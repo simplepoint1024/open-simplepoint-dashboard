@@ -18,7 +18,7 @@ import org.simplepoint.security.context.AuthorizationContextService;
 import org.simplepoint.security.service.ResourceRegistrationService;
 
 /** Declares the identity module and its deployment-independent dependencies. */
-@ModulePersistence(entityPackages = "org.simplepoint.security.entity")
+@ModulePersistence(entityPackages = {"org.simplepoint.security.entity", "org.simplepoint.plugin.rbac.core.entity"})
 @ModuleEvents(IdentityEventDeclarations.class)
 @ModuleMigrations
 @PlatformModule(

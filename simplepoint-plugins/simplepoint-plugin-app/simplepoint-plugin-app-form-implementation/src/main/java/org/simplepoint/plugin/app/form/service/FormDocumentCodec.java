@@ -157,7 +157,7 @@ public class FormDocumentCodec {
         field.validation(),
         field.access(),
         field.calculation(),
-        field.labelLocalization());
+        field.labelLocalization(), field.serialNumber());
   }
 
   private FormSceneDefinition canonicalScene(final FormSceneDefinition scene) {

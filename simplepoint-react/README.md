@@ -73,6 +73,31 @@ checks MF bundle budgets, and exercises the production artifacts in Chrome.
 Any failing step stops the gate. It requires Chrome (`CHROME_BIN` may override
 the executable). API fixtures never substitute for an authenticated staging E2E test.
 
+### Appearance presets
+
+The host offers Classic (default) and Google presets in Settings → Appearance.
+The preset, color mode (light, dark or system), and component size are independent
+choices stored together in the account preference `appearance.v1`. A change takes
+effect immediately and applies to open editors and overlays. The system mode also
+responds to changes in the operating system's color preference.
+
+The host's `src/appearance/palette.ts` defines the Google preset's Material 3
+color roles and supplies the colors used by the settings preview. `theme.ts` maps
+these roles to Ant Design tokens and shared component styles. Business pages
+inherit the host provider. For custom surfaces outside a component, consume the
+shared CSS variables such as `--sp-surface` and `--sp-surface-container`.
+The Google preset takes its desktop layout from Google Drive. The app bar and
+navigation share a canvas, the compact search field aligns with the content
+column, and the current
+page occupies one continuous reading surface. Within a page, group related
+controls with spacing and use dividers between rows. Use the lightest shadow for
+the main surface and interactive cards, a medium shadow for menus and a deeper
+shadow for dialogs. These roles have separate light and dark values. See the
+[Workspace desktop design reference](https://workspaceupdates.googleblog.com/2023/03/refreshed-ui-google-drive-docs-sheets-slides.html).
+Presets preserve the platform's table density, semantic status colors, and visible
+keyboard focus. See the [Material color roles](https://material-web.dev/theming/color/)
+and [shape scale](https://material-web.dev/theming/shape/).
+
 ### Tab resource lifecycle
 
 `TabPanels` restores tab labels without eagerly mounting their pages. Visited

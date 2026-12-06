@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 
 /** Exercise actual pointer geometry, not synthetic change events. No design document mutation. */
-export async function smokeFormInspectors({clickReady, clickText, poll, evaluate, send}) {
-  const root = '.nb-tab-panel-active', drawer = '.sp-form-properties-drawer.ant-drawer-open';
+export async function smokeFormInspectors({root, clickReady, clickText, poll, evaluate, send}) {
+  const drawer = '.sp-form-properties-drawer.ant-drawer-open';
   const size = selector => evaluate(`document.querySelector('${selector}')?.getBoundingClientRect().width ?? 0`);
   const drag = async (selector, delta) => {
     await poll(() => evaluate("!document.getAnimations().some(a=>a.playState==='running'&&a.effect?.getTiming().iterations!==Infinity)"), 'settled drag target');

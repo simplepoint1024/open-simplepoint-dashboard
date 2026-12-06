@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 
 /** Real DOM measurements catch nested-grid and viewport regressions that model tests cannot. */
-export async function smokeFormDesignerLayout({action, clickReady, clickText, fill, poll, evaluate, send}) {
-  const root = '.nb-tab-panel-active';
+export async function smokeFormDesignerLayout({root, action, clickReady, clickText, fill, poll, evaluate, send}) {
   const node = id => `${root} [data-design-node="${id}"]`;
   const selectedId = () => evaluate(`document.querySelector('${root} .sp-form-canvas-node.is-selected').dataset.designNode`);
   const insert = type => clickText(`${root} [data-palette-type="${type}"] button`, type === 'layout.grid' ? '栅格' : type === 'layout.group' ? '分组' : '单行文本');
@@ -32,8 +31,8 @@ export async function smokeFormDesignerLayout({action, clickReady, clickText, fi
   await fill(root + ' #design_property_columnSpan', '12');
   const bounds = await evaluate(`(() => {
     const first=document.querySelector('${node(first)}').getBoundingClientRect(), second=document.querySelector('${node(second)}').getBoundingClientRect();
-    const label=document.querySelector('${root} label[for="design_property_fieldLabel"]').getBoundingClientRect();
-    const input=document.querySelector('${root} #design_property_fieldLabel').getBoundingClientRect();
+    const label=document.querySelector('${root} label[for="design_property_fieldLabelLocalization"]').getBoundingClientRect();
+    const input=document.querySelector('${root} #design_property_fieldLabelLocalization').getBoundingClientRect();
     return {first:{left:first.left,right:first.right,top:first.top}, second:{left:second.left,top:second.top}, label:{top:label.top,bottom:label.bottom,right:label.right},input:{left:input.left,top:input.top,bottom:input.bottom}};
   })()`);
   assert.ok(Math.abs(bounds.first.top - bounds.second.top) < 2, 'half-width fields share the same row inside nested layouts');

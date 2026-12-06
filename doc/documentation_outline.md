@@ -26,9 +26,8 @@
 4. `doc/architecture/project_structure_diagram.md`：模块分层与源码入口。
 5. `doc/architecture/service_topology.md`：核心服务职责与调用关系。
 6. `doc/resource/resource_model.md`：权限、角色、资源、菜单关系。
-7. `doc/design/plugin_architecture.md`：插件加载、依赖与生命周期。
-8. `doc/deployment/local_development.md` / `container_images.md`：本地与容器部署说明。
-9. `doc/troubleshooting/common_issues.md`：常见问题与排障路径。
+7. `doc/deployment/local_development.md` / `container_images.md`：本地与容器部署说明。
+8. `doc/troubleshooting/common_issues.md`：常见问题与排障路径。
 
 ## 4. 文档结构建议
 
@@ -45,7 +44,6 @@
 | `doc/architecture/` | `component_design.md` | 完善 | 核心组件职责、时序、交互边界 | P1 |
 | `doc/architecture/` | `deployment_diagram.md` | 完善 | 运行时组件、依赖中间件、服务拓扑 | P1 |
 | `doc/architecture/` | `service_topology.md` | 新增 | `host`、`common`、`authorization`、`auditing`、`dna` 的边界、职责与调用关系 | P0 |
-| `doc/architecture/` | `plugin_architecture.md` | 新增 | 插件 classloader、安装/卸载、依赖关系、生命周期与扩展点 | P0 |
 | `doc/architecture/` | `multi_tenant_model.md` | 新增 | 多租户隔离、上下文传递、实体与仓储层约定 | P0 |
 | `doc/architecture/` | `schema_driven_ui.md` | 新增 | `/schema` 接口、按钮声明、字典选项、前端渲染流程 | P0 |
 | `doc/architecture/` | `frontend_microfrontend.md` | 完善 | Nx 工作区、Module Federation、打包到后端静态资源、远程模块约定 | P1 |
@@ -53,7 +51,6 @@
 | `doc/design/` | `base_abstractions.md` | 新增 | `BaseController`、`BaseServiceImpl`、`BaseRepository` 等基础抽象说明 | P0 |
 | `doc/design/` | `authorization_flow.md` | 新增 | 登录、鉴权、权限解析、菜单过滤、按钮显示链路 | P0 |
 | `doc/design/` | `data_initialization.md` | 新增 | 初始化数据、种子数据、i18n 初始化与执行顺序 | P1 |
-| `doc/design/` | `amqprpc_design_usage.md` | 完善 | AMQP RPC 使用场景、模块位置、调用约定、示例 | P1 |
 | `doc/design/` | `extending_a_business_module.md` | 新增 | 新增一个业务能力时 API / repository / service / rest / frontend 的完整路径 | P0 |
 | `doc/api/` | `api_conventions.md` | 新增 | 统一响应体、分页、错误码、认证头、租户头、OpenAPI 约定 | P0 |
 | `doc/api/` | `authentication_api.md` | 新增 | 登录、令牌、OIDC / OAuth2 相关接口说明 | P1 |
@@ -89,7 +86,6 @@
 - `README.md`
 - `doc/quick_start.md`
 - `doc/architecture/service_topology.md`
-- `doc/architecture/plugin_architecture.md`
 - `doc/architecture/multi_tenant_model.md`
 - `doc/architecture/schema_driven_ui.md`
 - `doc/design/base_abstractions.md`
@@ -114,7 +110,6 @@
 - `doc/architecture/frontend_microfrontend.md`
 - `doc/architecture/dev_environment.md`
 - `doc/design/data_initialization.md`
-- `doc/design/amqprpc_design_usage.md`
 - `doc/api/authentication_api.md`
 - `doc/api/permission_api.md`
 - `doc/api/examples.http.md`

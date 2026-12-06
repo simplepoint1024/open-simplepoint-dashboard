@@ -278,17 +278,21 @@ class ApplicationFormMappedRecordTest {
       when(contexts.forRelations(eq(form), any())).thenReturn(context);
       when(context.fieldPermissions()).thenReturn(Map.of());
       var payloads = new FormRecordPayloadCompiler();
+      var details = new FormDetailRecordCoordinator(owned, payloads, mock(FormAttachmentReferenceValidator.class));
+      var authority = new FormRecordReadAuthority(owned, contexts, mock(FormRelationTargetResolver.class));
+      var queries = new FormRecordQueries(resolver, dna, contexts, details, mock(FormRecordIdentityLabels.class), authority);
+      var invariants = mock(FormRecordInvariantValidator.class);
       records =
           new ApplicationFormRecordServiceImpl(
               resolver,
               payloads,
               dna,
               contexts,
-              mock(FormRecordInvariantValidator.class),
-              new FormDetailRecordCoordinator(
-                  owned, payloads, mock(FormAttachmentReferenceValidator.class)),
-              mock(FormRecordIdentityLabels.class),
-              new FormRecordReadAuthority(owned, contexts, mock(FormRelationTargetResolver.class)),
+              invariants,
+              details,
+              queries,
+              new FormRecordPreview(resolver, payloads, contexts, invariants, details, queries, mappingAuthority),
+              authority,
               mappingAuthority);
     }
   }

@@ -64,7 +64,8 @@ class AiModuleMigrationPostgresTest {
       assertEquals(21, engine.migrate(plan, sources).size());
       var expected = new TreeSet<String>();
       plan.schemas().forEach(schema -> expected.addAll(schema.tables()));
-      assertEquals(179, expected.size());
+      assertTrue(expected.contains("simpoint_app_form_approval_executions"));
+      assertTrue(expected.contains("simpoint_workflow_submission_requests"));
       assertEquals(
           expected,
           new TreeSet<>(

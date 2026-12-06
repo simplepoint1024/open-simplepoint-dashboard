@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 
 /** Exercise the shared data editor through actual platform controls and persisted HTTP drafts. */
-export async function smokeFormDataDesigner({action, clickText, clickReady, clickMenu, fill, poll, evaluate, save, draft, textField, countField}) {
-  const root = '.nb-tab-panel-active', area = root + ' .sp-form-data-editor';
+export async function smokeFormDataDesigner({root, action, clickText, clickReady, clickMenu, fill, poll, evaluate, save, draft, textField, countField}) {
+  const area = root + ' .sp-form-data-editor';
   const dialog = '.sp-form-data-modal:not([style*="display: none"]) .ant-modal';
   const field = name => `${dialog} #data_field_${name}`;
   const select = async (selector, text) => {
@@ -14,7 +14,7 @@ export async function smokeFormDataDesigner({action, clickText, clickReady, clic
   };
   const edit = async id => {
     await clickText(`${area} [data-row-key="${id}"] button`, '编辑字段');
-    await poll(() => evaluate(`!!document.querySelector('${field('label')}')`), 'field editor open');
+    await poll(() => evaluate(`!!document.querySelector('${field('labelLocalization')}')`), 'field editor open');
   };
   const closed = () => poll(() => evaluate(`!document.querySelector('${dialog}')`), 'data edit applied and closed');
   await clickText(root + ' .sp-form-designer > .sp-page-section .ant-tabs-tab, ' + root + ' .sp-form-designer .ant-tabs-tab', '数据设计');
@@ -40,16 +40,16 @@ export async function smokeFormDataDesigner({action, clickText, clickReady, clic
   assert.equal(saved.defaultValue.value, '12345678901234567890.123456789012345678');
   assert.equal(saved.storageRequired, true); assert.equal(saved.writePolicy, 'CREATE_ONLY');
 
-  await edit(textField.fieldId); await fill(field('label'), '尚未应用的字段');
+  await edit(textField.fieldId); await fill(field('labelLocalization'), '尚未应用的字段');
   await clickMenu('首页');
   await poll(() => evaluate(`!document.querySelector('${dialog}')`), 'retained editor hides its modal after the close transition');
   await clickMenu('应用工作台测试');
-  await poll(() => evaluate(`document.querySelector('${field('label')}')?.value==='尚未应用的字段'`), 'modal edit survives background retention');
+  await poll(() => evaluate(`document.querySelector('${field('labelLocalization')}')?.value==='尚未应用的字段'`), 'modal edit survives background retention');
   await clickText(dialog + ' .ant-modal-footer button', '取消');
   await clickText('.sp-form-data-discard .ant-modal-footer button', '放弃修改'); await closed();
   assert.equal(draft().document.fields.find(item => item.fieldId === textField.fieldId).label, textField.label);
   await clickText(area + ' button', '新增字段');
-  await fill(field('label'), '独立数据字段');
+  await fill(field('labelLocalization'), '独立数据字段');
   await clickText(dialog + ' .ant-modal-footer button', '添加'); await closed(); await save();
   const independent = draft().document.fields.find(item => item.label === '独立数据字段');
   assert.ok(independent?.fieldId); assert.equal(independent.storageLabel, independent.label);

@@ -12,7 +12,7 @@ test('frontend build cache includes the server-owned workflow modeling contract'
 });
 
 test('translation discovery ignores deployment snapshots while retaining duplicate source detection', () => {
-  const source = readFileSync(new URL('./sync-i18n-bundles.mjs', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('./i18n/backend-resources.mjs', import.meta.url), 'utf8');
   const ast = parse(source, {sourceType: 'module'});
   const ignored = ast.program.body.filter(node => node.type === 'VariableDeclaration')
     .flatMap(node => node.declarations).find(node => node.id.name === 'ignoredDirectories');

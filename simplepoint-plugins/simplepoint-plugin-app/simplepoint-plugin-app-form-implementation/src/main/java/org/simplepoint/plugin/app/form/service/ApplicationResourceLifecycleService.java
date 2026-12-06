@@ -1,14 +1,20 @@
 package org.simplepoint.plugin.app.form.service;
 
+import static org.simplepoint.plugin.app.form.api.ApplicationWorkbenchResources.PUBLISH_FORM;
+
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.simplepoint.events.api.EventMessage;
 import org.simplepoint.events.api.EventPublisher;
 import org.simplepoint.platform.resource.ResourceLifecycleEvents;
@@ -28,20 +34,139 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnProperty(prefix = "simplepoint.events", name = "enabled", havingValue = "true")
 public class ApplicationResourceLifecycleService {
+  static final int MAX_OFFLINE_FORMS = 100;
+  private static final int MAX_OFFLINE_PAGES = 500;
+  private static final Set<ApplicationFormPageBindingStatus> SETTLED_BINDINGS = Set.of(
+      ApplicationFormPageBindingStatus.ACTIVE, ApplicationFormPageBindingStatus.RETIRED,
+      ApplicationFormPageBindingStatus.CANCELLED);
   private final EntityManager em;
   private final FormRequestContext context;
   private final ApplicationAccessPort applications;
   private final ApplicationPageAccessPort pages;
   private final EventPublisher events;
+  private final FormEventSubscriptionStore integrations;
 
   /** Creates the lifecycle coordinator without depending on participant implementations. */
   public ApplicationResourceLifecycleService(EntityManager em, FormRequestContext context,
-      ApplicationAccessPort applications, ApplicationPageAccessPort pages, EventPublisher events) {
+      ApplicationAccessPort applications, ApplicationPageAccessPort pages, EventPublisher events,
+      FormEventSubscriptionStore integrations) {
     this.em = em;
     this.context = context;
     this.applications = applications;
     this.pages = pages;
     this.events = events;
+    this.integrations = integrations;
+  }
+
+  /** Lists every online page of the selected forms and the blockers shown before confirmation. */
+  @Transactional(readOnly = true)
+  public List<OfflinePage> planOffline(String applicationId, List<String> formIds) {
+    ApplicationWorkbenchAccess.require(PUBLISH_FORM);
+    var tenant = context.requireActor().tenantId();
+    applications.requireApplication(tenant, applicationId);
+    return offlinePages(tenant, applicationId, formSelection(formIds));
+  }
+
+  /** Accepts the entire batch and its outbox messages in one application transaction. */
+  @Transactional
+  public List<LifecycleView> offlineForms(String applicationId, OfflineBatch batch) {
+    ApplicationWorkbenchAccess.require(PUBLISH_FORM);
+    if (batch == null) throw selectionChanged();
+    var forms = formSelection(batch.formIds());
+    var entries = batch.pages();
+    if (entries == null || entries.isEmpty() || entries.size() > MAX_OFFLINE_PAGES) throw selectionChanged();
+    var requested = new HashMap<String, OfflineMember>();
+    var operationIds = new HashSet<UUID>();
+    for (var entry : entries) {
+      if (entry == null || !boundedId(entry.pageId()) || !forms.contains(entry.formId())
+          || entry.expectedGeneration() < 0 || requested.putIfAbsent(entry.pageId(), entry) != null
+          || !operationIds.add(operationIdentity(entry.operationId()))) throw selectionChanged();
+    }
+    if (!entries.stream().map(OfflineMember::formId).collect(Collectors.toSet()).equals(forms))
+      throw selectionChanged();
+    var tenant = context.requireActor().tenantId();
+    applications.requireApplicationForUpdate(tenant, applicationId);
+    int replays = 0;
+    for (var entry : entries) {
+      var prior = em.find(ApplicationResourceOfflineEntity.class, entry.operationId());
+      if (prior == null) continue;
+      if (!tenant.equals(prior.getTenantId()) || !applicationId.equals(prior.getApplicationId())
+          || !entry.pageId().equals(prior.getPageId()) || !entry.formId().equals(prior.getFormId())
+          || entry.expectedGeneration() != prior.getGeneration()) throw selectionChanged();
+      replays++;
+    }
+    if (replays == 0) {
+      var plan = offlinePages(tenant, applicationId, forms);
+      if (plan.size() != entries.size()) throw selectionChanged();
+      for (var page : plan) {
+        var entry = requested.get(page.pageId());
+        if (entry == null || !page.formId().equals(entry.formId())
+            || page.generation() != entry.expectedGeneration()) throw selectionChanged();
+        if (page.publicationPending() || page.unfinishedSubmissions() > 0) {
+          throw new ApplicationFormException(ApplicationFormErrorCode.OFFLINE_BATCH_BLOCKED,
+              "An offline target still has pending work");
+        }
+      }
+    } else if (replays != entries.size()) {
+      throw selectionChanged();
+    }
+    return entries.stream().sorted(Comparator.comparing(OfflineMember::pageId))
+        .map(entry -> offline(applicationId, entry.pageId(), entry.operationId(), entry.expectedGeneration()))
+        .toList();
+  }
+
+  private List<OfflinePage> offlinePages(String tenant, String applicationId, Set<String> forms) {
+    var bindings = em.createQuery("select b from ApplicationFormPageBindingEntity b"
+        + " join WorkspaceApplicationPage p on p.id = b.pageId and p.tenantId = b.tenantId"
+        + " where b.tenantId = :tenant and b.applicationId = :app and b.formId in :forms"
+        + " and p.applicationId = :app and p.formId = b.formId and p.status = 'PUBLISHED'"
+        + " and b.status = :active order by b.pageId", ApplicationFormPageBindingEntity.class)
+        .setParameter("tenant", tenant).setParameter("app", applicationId).setParameter("forms", forms)
+        .setParameter("active", ApplicationFormPageBindingStatus.ACTIVE).setMaxResults(MAX_OFFLINE_PAGES + 1)
+        .getResultList();
+    var pageIds = bindings.stream().map(ApplicationFormPageBindingEntity::getPageId).toList();
+    if (pageIds.size() > MAX_OFFLINE_PAGES || new HashSet<>(pageIds).size() != pageIds.size()
+        || !bindings.stream().map(ApplicationFormPageBindingEntity::getFormId)
+            .collect(Collectors.toSet()).equals(forms)) throw selectionChanged();
+    var unfinished = new HashMap<String, Long>();
+    em.createQuery("select s.pageId, count(s) from ApplicationFormSubmissionEntity s"
+        + " where s.tenantId = :tenant and s.pageId in :pages and s.step <> 'TERMINAL' group by s.pageId",
+        Object[].class).setParameter("tenant", tenant).setParameter("pages", pageIds).getResultList()
+        .forEach(row -> unfinished.put((String) row[0], (Long) row[1]));
+    var pending = new HashSet<>(em.createQuery("select distinct b.pageId from ApplicationFormPageBindingEntity b"
+        + " where b.tenantId = :tenant and b.applicationId = :app and b.pageId in :pages and b.status not in :settled",
+        String.class).setParameter("tenant", tenant).setParameter("app", applicationId)
+        .setParameter("pages", pageIds).setParameter("settled", SETTLED_BINDINGS).getResultList());
+    return bindings.stream().map(binding -> new OfflinePage(binding.getPageId(), binding.getFormId(),
+        binding.getGeneration(), unfinished.getOrDefault(binding.getPageId(), 0L), pending.contains(binding.getPageId())))
+        .toList();
+  }
+
+  private static Set<String> formSelection(List<String> ids) {
+    if (ids == null || ids.isEmpty() || ids.size() > MAX_OFFLINE_FORMS
+        || ids.stream().anyMatch(id -> !boundedId(id))) throw selectionChanged();
+    var forms = new HashSet<>(ids);
+    if (forms.size() != ids.size()) throw selectionChanged();
+    return forms;
+  }
+
+  private static boolean boundedId(String id) {
+    return id != null && !id.isBlank() && id.length() <= 36;
+  }
+
+  private static UUID operationIdentity(String id) {
+    try {
+      var uuid = UUID.fromString(id);
+      if (uuid.toString().equals(id)) return uuid;
+    } catch (IllegalArgumentException | NullPointerException invalid) {
+      throw selectionChanged();
+    }
+    throw selectionChanged();
+  }
+
+  private static ApplicationFormException selectionChanged() {
+    return new ApplicationFormException(ApplicationFormErrorCode.OFFLINE_SELECTION_CHANGED,
+        "The selected forms or online pages have changed");
   }
 
   /** Inspects persisted blockers and progress; a repeated inspection never starts an operation. */
@@ -110,13 +235,13 @@ public class ApplicationResourceLifecycleService {
     Long publishing = em.createQuery("select count(b) from ApplicationFormPageBindingEntity b "
         + "where b.tenantId = :tenant and b.pageId = :page and b.status not in :closed", Long.class)
         .setParameter("tenant", actor.tenantId()).setParameter("page", pageId)
-        .setParameter("closed", Set.of(ApplicationFormPageBindingStatus.ACTIVE,
-            ApplicationFormPageBindingStatus.RETIRED, ApplicationFormPageBindingStatus.CANCELLED))
+        .setParameter("closed", SETTLED_BINDINGS)
         .getSingleResult();
     if (publishing > 0) {
       throw conflict("Finish or cancel the pending publication first");
     }
     pages.offlineBinding(actor.tenantId(), applicationId, pageId, false);
+    integrations.revokePage(actor.tenantId(), pageId);
     Instant now = Instant.now();
     var operation = new ApplicationResourceOfflineEntity();
     operation.setId(operationId);
@@ -248,4 +373,11 @@ public class ApplicationResourceLifecycleService {
   public record LifecycleView(String operationId, String pageId, long generation, String state,
                               long unfinishedSubmissions, List<String> requiredParticipants,
                               List<String> completedParticipants) {}
+
+  public record OfflinePage(String pageId, String formId, long generation, long unfinishedSubmissions,
+                            boolean publicationPending) {}
+
+  public record OfflineMember(String pageId, String formId, String operationId, long expectedGeneration) {}
+
+  public record OfflineBatch(List<String> formIds, List<OfflineMember> pages) {}
 }

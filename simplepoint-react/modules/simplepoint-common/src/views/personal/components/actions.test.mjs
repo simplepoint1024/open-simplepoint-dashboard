@@ -12,12 +12,13 @@ test('personal toolbar guards selection, lifecycle, archive and trash transition
   assert.equal(canPersonalAction('items', 'delete', {...item, deletedAt: 'now'}), false);
 });
 
-test('business todos cannot be manually completed and messages cannot be created or deleted', () => {
+test('business todos cannot be manually completed and messages support read, trash and restore guards', () => {
   for (const key of ['COMPLETE', 'CANCEL', 'REOPEN', 'edit']) assert.equal(canPersonalAction('todos', key, {source: 'WORKFLOW', status: 'PENDING'}), false);
   assert.equal(canPersonalAction('todos', 'COMPLETE', {source: 'MANUAL', status: 'PENDING'}), true);
   assert.equal(canPersonalAction('todos', 'REOPEN', {source: 'MANUAL', status: 'DONE'}), true);
   assert.equal(canPersonalAction('messages', 'add'), false);
-  assert.equal(canPersonalAction('messages', 'delete', {readAt: null, archived: false}), false);
+  assert.equal(canPersonalAction('messages', 'delete', {readAt: null, archived: false}), true);
+  assert.equal(canPersonalAction('messages', 'RESTORE', {deletedAt: 'now'}), true);
   assert.equal(canPersonalAction('messages', 'READ', {readAt: null}), true);
   assert.equal(canPersonalAction('messages', 'UNREAD', {readAt: 'now'}), true);
 });

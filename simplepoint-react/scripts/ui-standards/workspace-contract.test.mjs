@@ -26,5 +26,7 @@ test('workspace administration has independent authorized component identities',
     assert.equal(resource.component, component); assert.equal(resource.path, path);
     assert.deepEqual(resource.scopes, ['TENANT', 'PERSONAL']); assert.equal(resource.publicAccess, false);
   }
-  for (const code of ['app.templates.view','app.marketplace.view']) assert.equal(app.get(code).disabled, true);
+  assert.equal(app.get('app.workbench.view').disabled, false);
+  assert.equal(app.has('app.templates.view'), false);
+  assert.equal(app.has('app.marketplace.view'), false);
 });

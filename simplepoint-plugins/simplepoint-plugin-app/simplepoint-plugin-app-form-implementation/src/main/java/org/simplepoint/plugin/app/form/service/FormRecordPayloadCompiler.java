@@ -198,7 +198,7 @@ public class FormRecordPayloadCompiler {
     return storage;
   }
 
-  private static void validateChoice(final FormFieldDefinition field, final Object value) {
+  static void validateChoice(final FormFieldDefinition field, final Object value) {
     try {
       FormFieldValidations.value(field, value);
       FormChoiceValues.validateStoredTemporal(field, value);

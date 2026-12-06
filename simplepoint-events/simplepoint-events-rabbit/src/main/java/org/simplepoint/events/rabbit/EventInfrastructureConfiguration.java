@@ -13,7 +13,9 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import javax.sql.DataSource;
+import org.simplepoint.events.api.EventDispatchPolicy;
 import org.simplepoint.events.api.EventHandler;
+import org.simplepoint.events.api.EventIngressProvider;
 import org.simplepoint.events.api.EventPublisher;
 import org.simplepoint.events.jdbc.EventCodec;
 import org.simplepoint.events.jdbc.EventDispatcher;
@@ -116,14 +118,17 @@ public class EventInfrastructureConfiguration {
   }
 
   @Bean
-  SmartLifecycle additionalEventWorkers(LegacyEventChannels channels, List<EventHandler> handlers) {
-    return channels.runtime(handlers);
+  SmartLifecycle additionalEventWorkers(LegacyEventChannels channels, List<EventHandler> handlers,
+      List<EventIngressProvider> ingress, List<EventDispatchPolicy> policies) {
+    return channels.runtime(handlers, ingress, policies);
   }
 
   @Bean
   EventDispatcher platformEventDispatcher(
-      JdbcEventStore store, RabbitEventTransport transport, List<EventHandler> handlers) {
-    return new EventDispatcher(store, transport, handlers.stream().filter(LegacyEventChannels::usesDefaultOwner).toList());
+      JdbcEventStore store, RabbitEventTransport transport, DefaultEventHandlers handlers,
+      List<EventDispatchPolicy> policies) {
+    return new EventDispatcher(store, transport, handlers.values(),
+        policies.stream().filter(LegacyEventChannels::usesDefaultOwner).toList());
   }
 
   @Bean
@@ -134,11 +139,11 @@ public class EventInfrastructureConfiguration {
 
   @Bean
   Declarables platformEventTopology(
-      List<EventHandler> handlers, EventInfrastructureProperties properties) {
+      DefaultEventHandlers handlers, EventInfrastructureProperties properties) {
     List<org.springframework.amqp.core.Declarable> declarations = new ArrayList<>();
-    for (EventHandler handler : handlers) {
-      if (!LegacyEventChannels.usesDefaultOwner(handler)) continue;
+    for (EventHandler handler : handlers.values()) {
       var subscription = handler.subscription();
+      if (subscription.tenantId() != null) continue;
       DirectExchange exchange =
           new DirectExchange(RabbitEventTransport.exchange(subscription.producer()), true, false);
       Queue queue =
@@ -165,12 +170,21 @@ public class EventInfrastructureConfiguration {
       ConnectionFactory factory,
       JdbcEventStore store,
       EventCodec codec,
-      List<EventHandler> handlers,
+      DefaultEventHandlers handlers,
       EventInfrastructureProperties properties) {
     return listeners(
-        factory, store, codec, handlers.stream().filter(LegacyEventChannels::usesDefaultOwner).toList(),
-        properties.getService(), properties.isDeclareTopology());
+        factory, store, codec, handlers.values(), properties.getService(), properties.isDeclareTopology());
   }
+
+  @Bean
+  DefaultEventHandlers defaultEventHandlers(List<EventHandler> handlers, List<EventIngressProvider> ingress) {
+    var selected = new ArrayList<>(handlers.stream().filter(LegacyEventChannels::usesDefaultOwner).toList());
+    ingress.stream().filter(LegacyEventChannels::usesDefaultOwner)
+        .forEach(provider -> selected.addAll(EventIngressProvider.verified(provider)));
+    return new DefaultEventHandlers(List.copyOf(selected));
+  }
+
+  record DefaultEventHandlers(List<EventHandler> values) {}
 
   /**
    * Builds receivers for one immutable logical owner; the caller owns lifecycle and connections.
@@ -190,7 +204,7 @@ public class EventInfrastructureConfiguration {
       container.setPrefetchCount(8);
       container.setConcurrentConsumers(1);
       container.setMaxConcurrentConsumers(2);
-      container.setAutoDeclare(declareTopology);
+      container.setAutoDeclare(declareTopology && handler.subscription().tenantId() == null);
       container.setMissingQueuesFatal(false);
       container.setDefaultRequeueRejected(true);
       container.setErrorHandler(

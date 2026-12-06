@@ -32,6 +32,7 @@ dependencies {
     testImplementation(project(":simplepoint-platform:simplepoint-platform-bootstrap"))
     testImplementation(project(":simplepoint-plugins:simplepoint-plugins-i18n:simplepoint-plugin-i18n-api"))
     testImplementation(project(":simplepoint-platform:simplepoint-platform-composition"))
+    testImplementation(project(":simplepoint-platform:simplepoint-platform-resource-api"))
     testImplementation(project(":simplepoint-platform:simplepoint-platform-bootstrap-registry"))
     testImplementation("org.springframework:spring-context")
     testRuntimeOnly(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-http"))

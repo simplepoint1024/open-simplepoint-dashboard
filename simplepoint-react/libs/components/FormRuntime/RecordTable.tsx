@@ -23,7 +23,7 @@ import {useQueryClient} from '@tanstack/react-query';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 import {scopedQueryKey} from '@simplepoint/shared/api/queryScope';
 import {App, Modal} from 'antd';
-import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
+import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode} from 'react';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
 import {asyncComponent} from '../AsyncComponent';
@@ -39,6 +39,7 @@ import {usePageSelected} from '@simplepoint/shared/page/hooks';
 import ReferenceInspector from './ReferenceInspector';
 import {canUnlinkRecord, type InverseUnlink} from './inverseUnlink';
 
+const RecordImportDrawer = asyncComponent(() => import('./import/RecordImportDrawer'));
 const InverseRecords = lazy(() => import('./InverseRecords'));
 const CollectionRecords = lazy(() => import('./CollectionRecords'));
 const PublishedFormRuntime = asyncComponent(() => import('./Published'));
@@ -66,7 +67,8 @@ export type RecordTableEndpoint = {baseUrl: string; params?: Record<string, stri
   preferenceKey: string; submission?: {baseUrl: string; params?: Record<string, string>}; unlink?: InverseUnlink;
   initialValues?: Record<string, unknown>; fixedReferenceField?: string};
 
-type Props = {recordId?: string; showRelations?: boolean; endpoint?: RecordTableEndpoint; available?: boolean; descriptor: ApplicationFormRuntimeView; onInteractionLockChange?: (locked: boolean) => void;
+export type RecordActionContent = {baseUrl: string; record: RecordRow; descriptor: ApplicationFormRuntimeView; onClose: () => void};
+type Props = {customActions?: Record<string, ComponentType<RecordActionContent>>; recordId?: string; showRelations?: boolean; endpoint?: RecordTableEndpoint; available?: boolean; descriptor: ApplicationFormRuntimeView; onInteractionLockChange?: (locked: boolean) => void;
   onReadAccessDenied?: (error: unknown) => void};
 
 /** Standard SimpleTable record manager over the page-bound APP record facade. */
@@ -78,7 +80,7 @@ export default function RecordTable(props: Props) {
   return <RecordTableSession key={owner} {...props}/>;
 }
 
-function RecordTableSession({descriptor: sourceDescriptor, recordId, available = true, onInteractionLockChange, onReadAccessDenied, endpoint, showRelations = true}: Props) {
+function RecordTableSession({descriptor: sourceDescriptor, recordId, available = true, onInteractionLockChange, onReadAccessDenied, endpoint, customActions, showRelations = true}: Props) {
   const {t, locale} = useI18n();
   const descriptor = useMemo(() => ({...sourceDescriptor, document: localizeFormDocument(sourceDescriptor.document, locale)}), [sourceDescriptor, locale]);
   const references = useRecordReferences(descriptor);
@@ -87,6 +89,9 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
   const operation = useOperationScope(endpointIdentity);
   const queries = useQueryClient(), scope = useQueryScope();
   const [submission, setSubmission] = useState<FormRecord>();
+  const [extended, setExtended] = useState<{key: string; record: RecordRow}>();
+  const ActiveAction = extended && customActions?.[extended.key];
+  const [importOpen, setImportOpen] = useState(false);
   const [unlink, setUnlink] = useState<FormRecord>();
   const [detail, setDetail] = useState<FormRecord>();
   const [recordContent, setRecordContent] = useState<FormRecord>();
@@ -95,13 +100,13 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
   const detailLocked = inverseLocked || collectionLocked;
   const [history, setHistory] = useState<string>(), [historyLocked, setHistoryLocked] = useState(false);
   const [tableLocked, setTableLocked] = useState(false);
-  const listActionsDisabled = !available || operation.busy || tableLocked || detailLocked || !!submission || !!detail || !!history || !!unlink;
+  const listActionsDisabled = !available || !!extended || importOpen || operation.busy || tableLocked || detailLocked || !!submission || !!detail || !!history || !!unlink;
   const columns = useMemo(() => referenceColumns(descriptor.document, listActionsDisabled), [descriptor.document, listActionsDisabled]);
   const interaction = useCallback((locked: boolean) => setTableLocked(locked), []);
   const writeMappings = useRef<MappingIntent | undefined>(undefined);
   const writeState = useRef<RecordState>('DRAFT');
-  useEffect(() => {onInteractionLockChange?.(tableLocked || detailLocked || operation.busy || !!submission || !!detail || !!history || !!unlink);},
-    [tableLocked, detailLocked, operation.busy, submission, detail, history, unlink, onInteractionLockChange]);
+  useEffect(() => {onInteractionLockChange?.(!!extended || importOpen || tableLocked || detailLocked || operation.busy || !!submission || !!detail || !!history || !!unlink);},
+    [extended, importOpen, tableLocked, detailLocked, operation.busy, submission, detail, history, unlink, onInteractionLockChange]);
   const [pending, setPending] = useState<{method: 'POST' | 'PUT'; url: string; body: {
     runtime: ReturnType<typeof runtimeIdentity>; idempotencyKey: string; expectedVersion?: number;
     state: RecordState; referenceMappings?: MappingIntent; values: Record<string, unknown>;
@@ -137,6 +142,9 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
     } finally {operation.finish(request);}
   };
   return <ReferenceInspector ownerKey={JSON.stringify([descriptor.applicationId, descriptor.pageId, descriptor.formId, descriptor.formVersion, endpointIdentity])} enabled={available}>
+    {extended && ActiveAction && <PageSection selected={available}>
+      <ActiveAction record={extended.record} baseUrl={baseUrl} descriptor={descriptor} onClose={() => setExtended(undefined)}/>
+    </PageSection>}
     <ReferenceRuntimeContext.Provider value={available ? references : undefined}><SimpleTable<RecordRow>
     name={endpoint?.preferenceKey ?? `app.runtime.records.${descriptor.pageId}`}
     storageKey={endpoint?.preferenceKey ?? `app.runtime.records.${descriptor.pageId}`}
@@ -149,10 +157,14 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
     columnOverrides={columns}
     confirmDiscard
     drawerWidth="min(1100px, 94vw)"
-    isButtonDisabled={(button, _keys, rows) => !available || detailLocked || operation.busy || !!submission || !!detail || !!history || !!unlink
+    isButtonVisible={button => button.key !== 'importRecords' || !endpoint && !recordId}
+    isButtonDisabled={(button, _keys, rows) => !!extended || importOpen || !available || detailLocked || operation.busy || !!submission || !!detail || !!history || !!unlink
       || button.key === 'unlink' && !canUnlinkRecord(endpoint?.unlink, rows[0]?.recordState)
       || button.key === 'startProcess' && rows[0]?.recordState !== 'DRAFT'}
-    customButtonEvents={{unlink: (_keys, rows) => {if (canUnlinkRecord(endpoint?.unlink, rows[0]?.recordState)) void openRecord(rows[0], 'unlink');}, startProcess: (_keys, rows) => void openRecord(rows[0], 'submit'),
+    customButtonEvents={{...Object.fromEntries(Object.keys(customActions ?? {}).map(key => [key, (_keys: unknown[], rows: RecordRow[]) => {
+      if (!listActionsDisabled && !endpoint && rows[0]) setExtended({key, record: rows[0]});
+    }])), importRecords: () => {if (!listActionsDisabled && !endpoint && !recordId) setImportOpen(true);},
+      unlink: (_keys, rows) => {if (canUnlinkRecord(endpoint?.unlink, rows[0]?.recordState)) void openRecord(rows[0], 'unlink');}, startProcess: (_keys, rows) => void openRecord(rows[0], 'submit'),
       view: (_keys, rows) => void openRecord(rows[0], 'view'), history: (_keys, rows) => {if (rows[0]) setHistory(rows[0].id);}}}
     formReadOnly={Boolean(pending)}
     formCloseDisabled={Boolean(pending)}
@@ -264,6 +276,8 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
       open={!!history} defaultHeight={520} locked={historyLocked} onClose={() => setHistory(undefined)}>
       {history && <SubmissionHistory key={history} recordId={history} applicationId={descriptor.applicationId} pageId={descriptor.pageId} onInteractionLockChange={setHistoryLocked}/>}
     </ResourceDrawer>
+    {importOpen && <RecordImportDrawer url={baseUrl + '/import'} descriptor={descriptor} available={available}
+      onClose={() => {setImportOpen(false); void queries.invalidateQueries({queryKey: scopedQueryKey(scope, [baseUrl])});}} onSaved={() => void queries.invalidateQueries({queryKey: scopedQueryKey(scope, [baseUrl])})}/>}
     {unlink && endpoint?.unlink && <RelatedUnlinkDialog descriptor={descriptor} record={unlink} relation={endpoint.unlink}
       url={recordUrl(`/${encodeURIComponent(unlink.id)}/unlink`)} onClose={() => setUnlink(undefined)}
       onCompleted={() => {setUnlink(undefined); message.success(t('app.runtime.relation.unlinked', '已解除关联'));

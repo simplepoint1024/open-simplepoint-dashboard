@@ -22,6 +22,11 @@ public final class WorkflowModels {
   /** A latest published process whose start form matches the selected immutable business form. */
   public record BoundDefinition(String id, String name, int version, String description) {}
 
+  /** Minimal identity used to match a form's execution rules without exposing process metadata. */
+  public record BoundVersion(String id, int version) {}
+
+  public static final int MAX_BOUND_VERSIONS = 500;
+
   /** Creates a stable process identity and its first draft. */
   public record CreateDefinitionCommand(
       String key, String name, String category, String description) {}

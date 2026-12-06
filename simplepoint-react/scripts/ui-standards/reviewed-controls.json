@@ -238,6 +238,17 @@
     {
       "file": "modules/simplepoint-host/src/layouts/navigation-bar/index.tsx",
       "component": "Button",
+      "fingerprint": "1962e98033e921dd14cb1c7c9eed2f17afc8dd6d541f9d9cc29f2fb164d68f73",
+      "reviewedAtLine": 758,
+      "category": "navigation-control",
+      "reason": "The top bar opens the shared authorized navigation tree and toggles its desktop rail or mobile navigation drawer.",
+      "evidence": [
+        "scripts/smoke-host-preferences.mjs"
+      ]
+    },
+    {
+      "file": "modules/simplepoint-host/src/layouts/navigation-bar/index.tsx",
+      "component": "Button",
       "fingerprint": "fb418d2eded3e604b6d54a7888a9653063d42dfa34b444d25a57a366c2e14e03",
       "reviewedAtLine": 790,
       "category": "navigation-control",
@@ -251,7 +262,7 @@
       "file": "modules/simplepoint-host/src/layouts/navigation-bar/top-bar.tsx",
       "component": "html:button",
       "fingerprint": "b8cb1bfeb56a637102f8321b3744bdc9fc474e89ea7b4a58b67520c3e41ca87c",
-      "reviewedAtLine": 143,
+      "reviewedAtLine": 134,
       "category": "navigation-control",
       "reason": "Workspace navigation trigger opens the shared authorized TenantSelect directory panel, preserving search, paging, keyboard access and unsaved-work navigation guards; it is not a business CRUD action.",
       "evidence": [
@@ -263,7 +274,7 @@
       "file": "modules/simplepoint-host/src/layouts/navigation-bar/top-bar.tsx",
       "component": "html:button",
       "fingerprint": "3ea331533febea6880c49efab7d57740b863b8564bb796749f6cc4fbf8e8eceb",
-      "reviewedAtLine": 338,
+      "reviewedAtLine": 253,
       "category": "navigation-control",
       "reason": "This global shell trigger opens tenant/role/language navigation or changes local theme/size/fullscreen, shortcuts or a project link. It is not a resource form; destructive cache cleanup uses a guarded platform action.",
       "evidence": [
@@ -274,10 +285,10 @@
     {
       "file": "modules/simplepoint-host/src/layouts/navigation-bar/top-bar.tsx",
       "component": "Button",
-      "fingerprint": "7397e8ac418d5574f18549df47056ef6c442b434ac297f44ffe26e659c9f5116",
-      "reviewedAtLine": 459,
+      "fingerprint": "3d6dda5e4307f589ac38bd7a3459b129dd57503e39456d90d37cfe07909a4cda",
+      "reviewedAtLine": 378,
       "category": "navigation-control",
-      "reason": "This global shell trigger opens tenant/role/language navigation or changes local theme/size/fullscreen, shortcuts or a project link. It is not a resource form; destructive cache cleanup uses a guarded platform action.",
+      "reason": "Global size shortcut cycles the shared account appearance preference and exposes the current interface size to assistive technology.",
       "evidence": [
         "scripts/smoke-mf.mjs",
         "scripts/smoke-host-preferences.mjs"
@@ -286,10 +297,10 @@
     {
       "file": "modules/simplepoint-host/src/layouts/navigation-bar/top-bar.tsx",
       "component": "Button",
-      "fingerprint": "cd8c8b26390f6b41c6369847f2e1c2a155932a09cee5d4af9d3e71c603ca6eb3",
-      "reviewedAtLine": 531,
+      "fingerprint": "fc3f6d7b292eec8565d2bab67711c0e6530d79b55dcb72034e7d8d30565cc047",
+      "reviewedAtLine": 438,
       "category": "navigation-control",
-      "reason": "This global shell trigger opens tenant/role/language navigation or changes local theme/size/fullscreen, shortcuts or a project link. It is not a resource form; destructive cache cleanup uses a guarded platform action.",
+      "reason": "Global color mode shortcut cycles the shared account appearance preference and exposes the selected mode to assistive technology.",
       "evidence": [
         "scripts/smoke-mf.mjs",
         "scripts/smoke-host-preferences.mjs"
@@ -299,7 +310,7 @@
       "file": "modules/simplepoint-host/src/layouts/navigation-bar/top-bar.tsx",
       "component": "Button",
       "fingerprint": "667dd059c971ac92d97bb0bbeeaace19a9eadfcaa13bf48a6c7cfd2ca59f55d3",
-      "reviewedAtLine": 571,
+      "reviewedAtLine": 478,
       "category": "navigation-control",
       "reason": "This global shell trigger opens tenant/role/language navigation or changes local theme/size/fullscreen, shortcuts or a project link. It is not a resource form; destructive cache cleanup uses a guarded platform action.",
       "evidence": [
@@ -311,7 +322,7 @@
       "file": "modules/simplepoint-host/src/layouts/navigation-bar/top-bar.tsx",
       "component": "Button",
       "fingerprint": "141292cd03b06f5e25fb79136d661b500f1e565972cbcd6d03527d1945f7df3a",
-      "reviewedAtLine": 640,
+      "reviewedAtLine": 547,
       "category": "navigation-control",
       "reason": "This global shell trigger opens tenant/role/language navigation or changes local theme/size/fullscreen, shortcuts or a project link. It is not a resource form; destructive cache cleanup uses a guarded platform action.",
       "evidence": [
@@ -321,25 +332,45 @@
     },
     {
       "file": "modules/simplepoint-host/src/layouts/navigation-bar/top-bar.tsx",
-      "component": "Button",
-      "fingerprint": "43d52b938018c3ac03c51266417cc30c7812eee9043272d22f0db6e2a1d51710",
-      "reviewedAtLine": 672,
+      "component": "html:button",
+      "fingerprint": "72731b47efdedf626ebd205beb8d4df2430555a32251d9ca655441ad89618164",
+      "reviewedAtLine": 563,
       "category": "navigation-control",
-      "reason": "This global shell trigger opens tenant/role/language navigation or changes local theme/size/fullscreen, shortcuts or a project link. It is not a resource form; destructive cache cleanup uses a guarded platform action.",
+      "reason": "The top bar opens its existing menu-search dialog using native keyboard activation and announced dialog semantics.",
       "evidence": [
-        "scripts/smoke-mf.mjs",
         "scripts/smoke-host-preferences.mjs"
       ]
     },
     {
       "file": "modules/simplepoint-host/src/layouts/navigation-bar/top-bar.tsx",
       "component": "Button",
-      "fingerprint": "e5827a787a080032bae6d0933b1184d05879f2f61646a8d2940b7edc8be0ece5",
-      "reviewedAtLine": 689,
+      "fingerprint": "50aef6a3481cc763c8815e81497ec4e7d41373a7c29417aaa4147cf921ab9134",
+      "reviewedAtLine": 578,
       "category": "navigation-control",
-      "reason": "This global shell trigger opens tenant/role/language navigation or changes local theme/size/fullscreen, shortcuts or a project link. It is not a resource form; destructive cache cleanup uses a guarded platform action.",
+      "reason": "The header tool opens keyboard shortcut help in the application shell.",
       "evidence": [
-        "scripts/smoke-mf.mjs",
+        "scripts/smoke-host-preferences.mjs"
+      ]
+    },
+    {
+      "file": "modules/simplepoint-host/src/layouts/navigation-bar/top-bar.tsx",
+      "component": "Button",
+      "fingerprint": "784e00141e465ec51f9f442c869db056bc4aa465925e02ef9799f3acb32b449b",
+      "reviewedAtLine": 586,
+      "category": "navigation-control",
+      "reason": "The header tool opens the platform source repository in a separate browser tab.",
+      "evidence": [
+        "scripts/smoke-host-preferences.mjs"
+      ]
+    },
+    {
+      "file": "modules/simplepoint-host/src/layouts/navigation-bar/top-bar.tsx",
+      "component": "Button",
+      "fingerprint": "00d337f72cb652cbc6aa1da3c0fcff8a243a818ae180f0d31d0a6043b2989c7d",
+      "reviewedAtLine": 617,
+      "category": "navigation-control",
+      "reason": "The header button discloses the secondary display and navigation tools anchored to the application bar.",
+      "evidence": [
         "scripts/smoke-host-preferences.mjs"
       ]
     },

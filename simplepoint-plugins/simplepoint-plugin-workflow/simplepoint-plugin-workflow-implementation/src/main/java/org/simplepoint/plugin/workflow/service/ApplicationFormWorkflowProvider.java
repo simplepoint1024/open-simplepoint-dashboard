@@ -109,8 +109,14 @@ public class ApplicationFormWorkflowProvider implements WorkflowFormProvider {
       String taskDefinitionKey,
       Map<String, Object> variables,
       WorkflowFormContext context) {
-    if ("start".equals(stage) && !WorkflowBusinessSubmissionScope.active()) {
-      throw new WorkflowException(WorkflowException.Code.FORBIDDEN, "业务表单必须通过已受理的 APP 提交发起流程");
+    if ("start".equals(stage)) {
+      if (!WorkflowBusinessSubmissionScope.active()) {
+        throw new WorkflowException(WorkflowException.Code.FORBIDDEN,
+            "业务表单必须通过已受理的 APP 提交发起流程");
+      }
+      // The authenticated worker already resolved the exact immutable input before opening the
+      // engine transaction. Human task submissions still check the stored form binding below.
+      return;
     }
     if (context == null || context.authority() == null) {
       throw invalid("业务表单提交缺少流程上下文");

@@ -72,12 +72,6 @@ class ObjectStoragePermissionHttpTest {
     @Bean ObjectStorageServiceController storageController(ObjectStorageObjectServiceImpl service) {
       return new ObjectStorageServiceController(service);
     }
-    @Bean org.simplepoint.plugin.webmvc.handler.ServletMappingPluginInstanceHandler pluginMapping(
-        org.springframework.context.ApplicationContext context) {
-      var mapping = new org.simplepoint.plugin.webmvc.handler.ServletMappingPluginInstanceHandler(
-          new org.simplepoint.plugin.spring.handle.SpringBeanPluginInstanceHandler(context));
-      mapping.setOrder(-1); return mapping;
-    }
     @Bean org.springframework.web.servlet.handler.MappedInterceptor resourcePermissions() throws Exception {
       var catalog = new org.simplepoint.security.oauth2.resourceserver.scope.ClasspathResourceScopeRegistry(new com.fasterxml.jackson.databind.ObjectMapper());
       return new org.simplepoint.security.oauth2.resourceserver.config.ResourceServerAutoConfiguration().resourceScopeInterceptor(catalog);

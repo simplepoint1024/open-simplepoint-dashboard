@@ -58,6 +58,8 @@ abstract class WorkflowEngineFixture {
   protected TenantDirectory tenants;
   protected org.simplepoint.plugin.rbac.tenant.api.service.AuditIdentityDirectory auditIdentities;
   protected JpaTransactionManager manager;
+  protected WorkflowSubmissionJournal submissions;
+  protected org.simplepoint.events.api.EventPublisher events;
   protected DriverManagerDataSource source;
   private DriverManagerDataSource postgresAdmin;
   private String postgresSchema;
@@ -108,6 +110,7 @@ abstract class WorkflowEngineFixture {
             .addAnnotatedClass(
                 org.simplepoint.plugin.workflow.entity.WorkflowFormBindingEntity.class)
             .addAnnotatedClass(WorkflowEngineSignalEntity.class)
+            .addAnnotatedClass(org.simplepoint.plugin.workflow.entity.WorkflowSubmissionRequest.class)
             .addAnnotatedClass(WorkflowInboxReadModel.class)
             .addAnnotatedClass(WorkflowHistoryRemovalBatchEntity.class)
             .addAnnotatedClass(WorkflowHistoryRemovalEntity.class)
@@ -146,6 +149,8 @@ abstract class WorkflowEngineFixture {
         .configure(configuration);
     engine = configuration.buildProcessEngine();
     final var entityManager = SharedEntityManagerCreator.createSharedEntityManager(factory);
+    events = mock(org.simplepoint.events.api.EventPublisher.class);
+    submissions = new WorkflowSubmissionJournal(entityManager, events);
     tenants = mock(TenantDirectory.class);
     auditIdentities =
         mock(org.simplepoint.plugin.rbac.tenant.api.service.AuditIdentityDirectory.class);
@@ -174,7 +179,8 @@ abstract class WorkflowEngineFixture {
             new ObjectMapper(),
             tenants,
             auditIdentities,
-            formProviders());
+            formProviders(),
+            submissions);
     var authorization = new AuthorizationContext();
     authorization.setScopeType(AuthorizationScopeType.TENANT);
     authorization.setUserId("actor");

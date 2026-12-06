@@ -114,18 +114,18 @@
 
 .sp-table-button {
     min-width: 72px;
-    border-radius: 4px;
+    border-radius: var(--sp-action-radius, 4px);
     box-shadow: none;
     font-weight: 500;
 }
 
-.sp-table-button.ant-btn-default:not(.ant-btn-dangerous) {
+:where(html:not([data-preset=google])) .sp-table-button.ant-btn-default:not(.ant-btn-dangerous) {
     border-color: var(--ant-color-border-secondary, rgba(5, 5, 5, 0.12));
     color: var(--ant-color-text, rgba(0, 0, 0, 0.88));
     background: var(--ant-color-bg-container, #fff);
 }
 
-.sp-table-button.ant-btn-default:not(.ant-btn-dangerous):hover {
+:where(html:not([data-preset=google])) .sp-table-button.ant-btn-default:not(.ant-btn-dangerous):hover {
     border-color: var(--ant-color-primary, #1677ff);
     color: var(--ant-color-primary, #1677ff);
     background: var(--ant-color-primary-bg, #e6f4ff);
@@ -136,7 +136,7 @@
     height: 32px;
     padding: 0;
     border: 1px solid transparent;
-    border-radius: 6px;
+    border-radius: var(--sp-action-radius, 6px);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -191,13 +191,13 @@
     display: flex;
     flex-direction: column;
     border-color: var(--ant-color-border-secondary, rgba(5, 5, 5, 0.08)) !important;
-    border-radius: 8px !important;
-    border-start-start-radius: 8px !important;
-    border-start-end-radius: 8px !important;
-    border-end-start-radius: 8px !important;
-    border-end-end-radius: 8px !important;
+    border-radius: var(--sp-panel-radius, 8px) !important;
+    border-start-start-radius: var(--sp-panel-radius, 8px) !important;
+    border-start-end-radius: var(--sp-panel-radius, 8px) !important;
+    border-end-start-radius: var(--sp-panel-radius, 8px) !important;
+    border-end-end-radius: var(--sp-panel-radius, 8px) !important;
     overflow: hidden;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 20px rgba(15, 23, 42, 0.035);
+    box-shadow: var(--sp-table-shadow, 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 20px rgba(15, 23, 42, 0.035));
 }
 
 .sp-table-fill .ant-table-body {
@@ -225,14 +225,14 @@
     padding-top: 9px;
     padding-bottom: 9px;
     border-color: var(--ant-color-border-secondary, rgba(5, 5, 5, 0.08)) !important;
-    color: var(--ant-color-text-heading, rgba(0, 0, 0, 0.88));
-    font-weight: 600;
+    color: var(--sp-table-heading, var(--ant-color-text-heading, rgba(0, 0, 0, 0.88)));
+    font-weight: var(--sp-table-heading-weight, 600);
     letter-spacing: 0;
-    background: linear-gradient(180deg, #fafcff 0%, var(--ant-color-fill-quaternary, #f5f7fa) 100%) var(--ant-color-bg-container, #fff) !important;
+    background: var(--sp-table-header, linear-gradient(180deg, #fafcff 0%, var(--ant-color-fill-quaternary, #f5f7fa) 100%) var(--ant-color-bg-container, #fff)) !important;
 }
 
 .sp-table-fill.ant-table-wrapper .ant-table-thead > tr > th::before {
-    background-color: var(--ant-color-border-secondary, rgba(5, 5, 5, 0.08)) !important;
+    background-color: var(--sp-table-header-split, var(--ant-color-border-secondary, rgba(5, 5, 5, 0.08))) !important;
 }
 
 /* Keep fixed header cells sticky. A relative position applies their inset twice. */
@@ -327,7 +327,7 @@
 .sp-table-fill.ant-table-wrapper .ant-pagination-item,
 .sp-table-fill.ant-table-wrapper .ant-pagination-prev .ant-pagination-item-link,
 .sp-table-fill.ant-table-wrapper .ant-pagination-next .ant-pagination-item-link {
-    border-radius: 4px;
+    border-radius: var(--sp-action-radius, 4px);
 }
 
 .sp-table-fill.ant-table-wrapper .ant-pagination-item-active {
@@ -372,67 +372,67 @@
     line-height: 20px;
 }
 
-.theme-light .sp-table-striped.sp-table-fill.ant-table-wrapper .ant-table-tbody > tr:nth-child(even) > .ant-table-cell {
-    background-color: #fbfcff;
+:is(.theme-light, [data-theme=light]) .sp-table-striped.sp-table-fill.ant-table-wrapper .ant-table-tbody > tr:nth-child(even) > .ant-table-cell {
+    background-color: var(--sp-table-stripe, #fbfcff);
 }
 
-.theme-light .sp-table-fill.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td {
-    background-color: #eef5ff !important;
+:is(.theme-light, [data-theme=light]) .sp-table-fill.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td {
+    background-color: var(--sp-table-hover, #eef5ff) !important;
 }
 
-.theme-light .sp-table-no-hover.sp-table-fill.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td {
+:is(.theme-light, [data-theme=light]) .sp-table-no-hover.sp-table-fill.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td {
     background-color: var(--ant-color-bg-container, #fff) !important;
 }
 
-.theme-light .sp-table-no-hover.sp-table-striped.sp-table-fill.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:nth-child(even):hover > td {
-    background-color: #fbfcff !important;
+:is(.theme-light, [data-theme=light]) .sp-table-no-hover.sp-table-striped.sp-table-fill.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:nth-child(even):hover > td {
+    background-color: var(--sp-table-stripe, #fbfcff) !important;
 }
 
-.theme-dark .sp-table-button.ant-btn-default:not(.ant-btn-dangerous) {
+:where(html:not([data-preset=google])) :is(.theme-dark, [data-theme=dark]) .sp-table-button.ant-btn-default:not(.ant-btn-dangerous) {
     border-color: rgba(255, 255, 255, 0.16);
     background: rgba(255, 255, 255, 0.02);
 }
 
-.theme-dark .sp-table-button.ant-btn-default:not(.ant-btn-dangerous):hover {
+:where(html:not([data-preset=google])) :is(.theme-dark, [data-theme=dark]) .sp-table-button.ant-btn-default:not(.ant-btn-dangerous):hover {
     background: rgba(22, 119, 255, 0.16);
 }
 
-.theme-dark .sp-table-fill.ant-table-wrapper .ant-table {
+:is(.theme-dark, [data-theme=dark]) .sp-table-fill.ant-table-wrapper .ant-table {
     background: var(--ant-color-bg-container, #141414);
 }
 
-.theme-dark .sp-table-fill.ant-table-wrapper .ant-table-thead > tr > th,
-.theme-dark .sp-table-fill.ant-table-wrapper .ant-table-thead > tr > td {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.035)) var(--ant-color-bg-container, #141414) !important;
+:is(.theme-dark, [data-theme=dark]) .sp-table-fill.ant-table-wrapper .ant-table-thead > tr > th,
+:is(.theme-dark, [data-theme=dark]) .sp-table-fill.ant-table-wrapper .ant-table-thead > tr > td {
+    background: var(--sp-table-header, linear-gradient(180deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.035)) var(--ant-color-bg-container, #141414)) !important;
     border-color: rgba(255, 255, 255, 0.1) !important;
 }
 
-.theme-dark .sp-table-striped.sp-table-fill.ant-table-wrapper .ant-table-tbody > tr:nth-child(even) > .ant-table-cell {
-    background-color: rgba(255, 255, 255, 0.025);
+:is(.theme-dark, [data-theme=dark]) .sp-table-striped.sp-table-fill.ant-table-wrapper .ant-table-tbody > tr:nth-child(even) > .ant-table-cell {
+    background-color: var(--sp-table-stripe, rgba(255, 255, 255, 0.025));
 }
 
-.theme-dark .sp-table-fill.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td {
-    background-color: rgba(22, 119, 255, 0.14) !important;
+:is(.theme-dark, [data-theme=dark]) .sp-table-fill.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td {
+    background-color: var(--sp-table-hover, rgba(22, 119, 255, 0.14)) !important;
 }
 
-.theme-dark .sp-table-no-hover.sp-table-fill.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td {
+:is(.theme-dark, [data-theme=dark]) .sp-table-no-hover.sp-table-fill.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td {
     background-color: var(--ant-color-bg-container, #141414) !important;
 }
 
-.theme-dark .sp-table-no-hover.sp-table-striped.sp-table-fill.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:nth-child(even):hover > td {
-    background-color: rgba(255, 255, 255, 0.025) !important;
+:is(.theme-dark, [data-theme=dark]) .sp-table-no-hover.sp-table-striped.sp-table-fill.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:nth-child(even):hover > td {
+    background-color: var(--sp-table-stripe, rgba(255, 255, 255, 0.025)) !important;
 }
 
-.theme-dark .sp-table-root:fullscreen,
-.theme-dark .sp-data-table-root:fullscreen {
+:is(.theme-dark, [data-theme=dark]) .sp-table-root:fullscreen,
+:is(.theme-dark, [data-theme=dark]) .sp-data-table-root:fullscreen {
     background: var(--ant-color-bg-layout, #000);
 }
 
-.theme-dark .sp-table-empty {
+:is(.theme-dark, [data-theme=dark]) .sp-table-empty {
     color: rgba(255, 255, 255, 0.42);
 }
 
-.theme-dark .sp-table-empty-icon {
+:is(.theme-dark, [data-theme=dark]) .sp-table-empty-icon {
     color: rgba(255, 255, 255, 0.24);
 }
 
@@ -516,3 +516,45 @@
 /* Record actions stay lightweight; toolbar and dialog actions retain their own hierarchy. */
 .sp-table-row-action.ant-btn { min-width: 0; padding-inline: 4px; border-color: transparent; box-shadow: none; }
 .sp-table-button.ant-btn-icon-only { min-width: var(--ant-control-height, 32px); }
+
+/* Workspace lists share the page surface; the border preference still controls column dividers. */
+html[data-preset=google] .sp-table-fill {
+    --sp-panel-radius: 0px;
+    --sp-table-heading: var(--ant-color-text);
+    --sp-table-heading-weight: 500;
+    --sp-table-header-split: transparent;
+}
+
+html[data-preset=google] .sp-table-fill .ant-table-container :is(.ant-table-thead, .ant-table-tbody) > tr > .ant-table-cell {
+    border-block-end-color: color-mix(in srgb, var(--ant-color-border) 24%, var(--ant-color-border-secondary)) !important;
+    border-inline-end-color: color-mix(in srgb, var(--ant-color-border-secondary) 48%, var(--sp-surface)) !important;
+}
+
+html[data-preset=google] .sp-table-fill.ant-table-wrapper .ant-table-tbody > tr.ant-table-row-selected:hover > td {
+    background-color: var(--sp-selected) !important;
+}
+
+html[data-preset=google] .sp-table-fill .ant-pagination-item-active {
+    background-color: var(--sp-selected);
+    border-color: transparent;
+}
+
+html[data-preset=google] .sp-table-empty {
+    color: var(--ant-color-text-secondary);
+}
+
+html[data-preset=google] .sp-table-icon-button:hover {
+    color: var(--ant-color-text);
+    background-color: var(--sp-surface-container-high);
+    border-color: transparent;
+}
+
+html[data-preset=google] .sp-table-settings-drawer .ant-drawer-header,
+html[data-preset=google] .sp-table-settings-drawer .ant-drawer-footer {
+    background: var(--sp-surface-container);
+}
+
+html[data-preset=google] .sp-table-settings-drawer .ant-drawer-title {
+    font-size: 22px;
+    font-weight: 400;
+}

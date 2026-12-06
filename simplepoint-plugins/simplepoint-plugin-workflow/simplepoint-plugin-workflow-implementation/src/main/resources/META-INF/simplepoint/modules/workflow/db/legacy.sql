@@ -178,3 +178,138 @@ CREATE TABLE IF NOT EXISTS simpoint_workflow_form_bindings (
   form_version INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_workflow_bound_form ON simpoint_workflow_form_bindings(tenant_id, provider, form_id, form_version);
+
+-- Workflow-owned display projection. It never contains account credentials or grants.
+create table if not exists simpoint_workflow_member_label_state (
+  tenant_id varchar(255) primary key,
+  active_generation varchar(36),
+  source_epoch varchar(36),
+  source_revision bigint check (source_revision >= 0),
+  tenant_active boolean,
+  observed_epoch varchar(36),
+  observed_revision bigint check (observed_revision >= 0),
+  build_generation varchar(36),
+  build_epoch varchar(36),
+  build_revision bigint check (build_revision >= 0),
+  build_cursor varchar(255),
+  build_pages integer not null default 0 check (build_pages >= 0),
+  build_rows bigint not null default 0 check (build_rows >= 0),
+  build_complete boolean not null default false,
+  build_tenant_active boolean,
+  lease_owner varchar(36),
+  lease_until timestamp with time zone,
+  updated_at timestamp with time zone not null default current_timestamp,
+  constraint ck_workflow_member_labels_observed check (
+    (observed_epoch is null and observed_revision is null)
+    or (observed_epoch is not null and observed_revision is not null)),
+  constraint ck_workflow_member_labels_active check (
+    (active_generation is null and source_epoch is null and source_revision is null and tenant_active is null)
+    or (active_generation is not null and source_epoch is not null and source_revision is not null and tenant_active is not null)),
+  constraint ck_workflow_member_labels_build check (
+    (build_generation is null and build_epoch is null and build_revision is null and build_cursor is null
+      and build_pages=0 and build_rows=0 and not build_complete and build_tenant_active is null)
+    or (build_generation is not null and build_epoch is not null and build_revision is not null
+      and ((build_pages=0 and build_rows=0 and build_cursor is null and not build_complete and build_tenant_active is null)
+        or (build_pages>0 and build_tenant_active is not null
+          and ((build_complete and build_cursor is null) or (not build_complete and build_cursor is not null)))))),
+  constraint ck_workflow_member_labels_lease check (
+    (lease_owner is null and lease_until is null)
+    or (lease_owner is not null and lease_until is not null and build_generation is not null)),
+  constraint ck_workflow_member_labels_generations check (
+    active_generation is null or build_generation is null or active_generation <> build_generation)
+);
+
+create table if not exists simpoint_workflow_member_labels (
+  tenant_id varchar(255) not null,
+  generation varchar(36) not null,
+  user_id varchar(255) not null,
+  name varchar(767),
+  primary key (tenant_id, generation, user_id),
+  constraint fk_workflow_member_label_tenant foreign key (tenant_id)
+    references simpoint_workflow_member_label_state(tenant_id)
+);
+
+-- Refresh intent is durable and independent of both staging-generation and event-delivery leases.
+create table if not exists simpoint_workflow_member_label_refresh (
+  tenant_id varchar(255) primary key references simpoint_workflow_member_label_state(tenant_id) on delete cascade,
+  generation bigint not null default 0 check (generation >= 0),
+  due_at timestamptz not null default now(),
+  lease_token varchar(36),
+  lease_until timestamptz,
+  failures integer not null default 0 check (failures between 0 and 20),
+  last_error varchar(64),
+  checked_at timestamptz,
+  check ((lease_token is null and lease_until is null)
+      or (lease_token is not null and lease_until is not null))
+);
+create index if not exists idx_workflow_member_label_refresh_due
+  on simpoint_workflow_member_label_refresh(due_at, tenant_id);
+insert into simpoint_workflow_member_label_refresh(tenant_id)
+  select tenant_id from simpoint_workflow_member_label_state on conflict do nothing;
+
+create or replace function simplepoint_track_member_label_refresh() returns trigger
+language plpgsql as '
+begin
+  execute format(''insert into %I.simpoint_workflow_member_label_refresh(tenant_id)''
+    || '' values ($1) on conflict do nothing'', TG_TABLE_SCHEMA) using NEW.tenant_id;
+  return NEW;
+end;
+';
+create or replace trigger simplepoint_member_labels_track_refresh
+  after insert on simpoint_workflow_member_label_state
+  for each row execute function simplepoint_track_member_label_refresh();
+
+CREATE TABLE IF NOT EXISTS simpoint_workflow_personal_archive (
+  id VARCHAR(36) PRIMARY KEY,
+  tenant_id VARCHAR(64) NOT NULL,
+  user_id VARCHAR(64) NOT NULL,
+  list_name VARCHAR(16) NOT NULL,
+  entry_id VARCHAR(128) NOT NULL,
+  process_instance_id VARCHAR(64) NOT NULL
+    REFERENCES simpoint_workflow_instances(process_instance_id) ON DELETE CASCADE,
+  archived_at TIMESTAMP WITH TIME ZONE NOT NULL,
+  CONSTRAINT uk_workflow_personal_archive_entry UNIQUE (tenant_id, user_id, list_name, entry_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_workflow_personal_archive_process
+  ON simpoint_workflow_personal_archive (process_instance_id);
+
+CREATE TABLE IF NOT EXISTS simpoint_workflow_history_removal_batches (batch_key VARCHAR(64) PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS simpoint_workflow_history_removals (
+  instance_id VARCHAR(64) PRIMARY KEY,
+  tenant_id VARCHAR(64) NOT NULL,
+  actor_id VARCHAR(64) NOT NULL,
+  operation_id VARCHAR(36) NOT NULL UNIQUE,
+  batch_id VARCHAR(36) NOT NULL,
+  definition_version INTEGER NOT NULL,
+  ended_at TIMESTAMP WITH TIME ZONE NOT NULL,
+  requested_at TIMESTAMP WITH TIME ZONE NOT NULL,
+  app_completed BOOLEAN NOT NULL DEFAULT FALSE,
+  personal_completed BOOLEAN NOT NULL DEFAULT FALSE,
+  completed_at TIMESTAMP WITH TIME ZONE
+);
+CREATE INDEX IF NOT EXISTS idx_workflow_history_removals_batch
+  ON simpoint_workflow_history_removals (tenant_id, batch_id);
+
+ALTER TABLE simpoint_workflow_operation_receipts ADD COLUMN IF NOT EXISTS process_instance_id VARCHAR(64);
+ALTER TABLE simpoint_workflow_operation_receipts ADD COLUMN IF NOT EXISTS purged BOOLEAN NOT NULL DEFAULT FALSE;
+UPDATE simpoint_workflow_operation_receipts
+SET process_instance_id = CAST(result_json AS jsonb) ->> 'id'
+WHERE process_instance_id IS NULL AND NOT purged;
+CREATE INDEX IF NOT EXISTS idx_workflow_receipt_process
+  ON simpoint_workflow_operation_receipts (tenant_id, process_instance_id);
+
+CREATE TABLE IF NOT EXISTS simpoint_workflow_submission_requests (
+    id varchar(64) PRIMARY KEY,
+    tenant_id varchar(64) NOT NULL,
+    definition_version integer NOT NULL,
+    instance_id varchar(64),
+    error_code varchar(60),
+    next_attempt_at timestamp with time zone,
+    attempts integer NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_workflow_submission_due
+    ON simpoint_workflow_submission_requests (next_attempt_at, id);
+
+ALTER TABLE simpoint_workflow_submission_requests ADD COLUMN IF NOT EXISTS automation_nodes text;

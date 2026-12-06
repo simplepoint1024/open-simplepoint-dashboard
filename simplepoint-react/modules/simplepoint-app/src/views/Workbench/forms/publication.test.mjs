@@ -10,7 +10,7 @@ test('lost freeze response recovers the captured design even after another edito
   const captured = intent(); let published;
   const result = await publishIntent(captured, {current: () => true, mayReconcile: () => true,
     freeze: async () => {throw new Error('lost response');},
-    versions: async () => [{formId: 'form-a', version: 6, checksum: 'other-design'}, {formId: 'form-a', version: 5, checksum: 'saved-design'}],
+    frozenRevision: async revision => {assert.equal(revision, 4); return {formId: 'form-a', version: 5, checksum: 'saved-design'};},
     publish: async (version, command) => {published = {version, command}; return release(version);},
   });
   assert.deepEqual(published, {version: 5, command: {pageId: 'page-a', idempotencyKey: 'same-operation'}});
@@ -21,7 +21,7 @@ test('lost publication response retries the same immutable version, destination 
   const captured = intent(); let freezes = 0; const calls = [];
   const transport = {current: () => true, mayReconcile: () => true,
     freeze: async () => {freezes++; return {formId: 'form-a', version: 5, checksum: 'saved-design'};},
-    versions: async () => [], publish: async (version, command) => {calls.push({version, command});
+    frozenRevision: async () => assert.fail('unexpected recovery'), publish: async (version, command) => {calls.push({version, command});
       if (calls.length === 1) throw new Error('lost publication response'); return release(version);},
   };
   await assert.rejects(publishIntent(captured, transport));
@@ -33,7 +33,7 @@ test('a changed authorization session cannot publish a completed freeze and inco
   let current = true, writes = 0;
   await assert.rejects(publishIntent(intent(), {current: () => current, mayReconcile: () => true,
     freeze: async () => {current = false; return {formId: 'form-a', version: 5, checksum: 'saved-design'};},
-    versions: async () => [], publish: async () => {writes++; return release(5);},
+    frozenRevision: async () => assert.fail('unexpected recovery'), publish: async () => {writes++; return release(5);},
   }), {name: 'AbortError'});
   assert.equal(writes, 0);
   assert.equal(releaseIsActive({dataPublication: release(5).dataPublication}), false);
@@ -44,7 +44,7 @@ test('a known validation failure never recovers a different version or starts a 
   let reads = 0, writes = 0;
   await assert.rejects(publishIntent(intent(), {current: () => true, mayReconcile: () => false,
     freeze: async () => {throw new Error('required input missing');},
-    versions: async () => {reads++; return [];}, publish: async () => {writes++; return release(5);},
+    frozenRevision: async () => {reads++; assert.fail('unexpected recovery');}, publish: async () => {writes++; return release(5);},
   }), /required input missing/);
   assert.equal(reads, 0); assert.equal(writes, 0);
 });
@@ -53,9 +53,19 @@ test('an intent retired before data preparation is a valid terminal response, ne
   const captured = {...intent(), version: 5};
   const retired = {dataPublication: null, pageBinding: {...release(5).pageBinding, status: 'RETIRED'}};
   const result = await publishIntent(captured, {current: () => true, mayReconcile: () => true,
-    freeze: async () => {assert.fail('a replay must not freeze');}, versions: async () => [],
+    freeze: async () => {assert.fail('a replay must not freeze');}, frozenRevision: async () => assert.fail('unexpected recovery'),
     publish: async () => retired,
   });
   assert.equal(result, retired);
   assert.equal(releaseIsActive(result), false);
+});
+
+test('an older freeze of identical content cannot stand in for an unfrozen revision', async () => {
+  const conflict = new Error('draft already changed');
+  await assert.rejects(publishIntent(intent(), {
+    current: () => true, mayReconcile: () => true,
+    freeze: async () => {throw conflict;},
+    frozenRevision: async revision => {assert.equal(revision, 4); throw new Error('no receipt');},
+    publish: async () => assert.fail('stale design must not publish'),
+  }), error => error === conflict);
 });

@@ -5,7 +5,7 @@ import {isHttpError, resolveApiErrorMessage} from '@simplepoint/shared/api/clien
 import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
 import {usePageRetention} from '@simplepoint/shared/page/hooks';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
-import {sameDesignDocument} from '@simplepoint/components/FormDesigner/draftState';
+import {sameDesignDocument, sameDesignValue} from '@simplepoint/components/FormDesigner/draftState';
 
 type SaveRequest = {expectedRevision: number; document: DesignDocument};
 
@@ -16,6 +16,8 @@ export default function useFormDraft(endpoint: string, initial: FormDraft, edita
   const [revision, setRevision] = useState(initial.revision), [reset, setReset] = useState(0);
   const [checksum, setChecksum] = useState(initial.checksum);
   const [convertibleRelationIds, setConvertibleRelationIds] = useState(initial.convertibleRelationIds);
+  const [serialRules, setSerialRules] = useState<NonNullable<FormDraft['publishedSerialRules']>>(initial.publishedSerialRules ?? []);
+  const [publicationUnknown, setPublicationUnknown] = useState(false);
   const [publishedCollections, setPublishedCollections] = useState(initial.publishedCollections);
   const [error, setError] = useState(''), [conflict, setConflict] = useState(false), [retry, setRetry] = useState<SaveRequest>();
   const documentRef = useRef(document); documentRef.current = document;
@@ -25,6 +27,8 @@ export default function useFormDraft(endpoint: string, initial: FormDraft, edita
     setRevision(result.revision); setChecksum(result.checksum); setSaved(snapshot); setRetry(undefined); setConflict(false); setError('');
     setConvertibleRelationIds(result.convertibleRelationIds);
     setPublishedCollections(result.publishedCollections);
+    setSerialRules(result.publishedSerialRules ?? []);
+    setPublicationUnknown(false);
   };
   const send = async (request: SaveRequest) => {
     if (!editable || conflict) return false;
@@ -73,13 +77,18 @@ export default function useFormDraft(endpoint: string, initial: FormDraft, edita
       if (operation.current(controller.signal)) setError(resolveApiErrorMessage(cause, t('app.designer.loadFailed', '草稿加载失败')));
     } finally {operation.finish(controller);}
   };
-  const refreshRelationSources = async () => {
+  const refreshPublication = async () => {
+    setPublicationUnknown(true);
     const controller = operation.begin(); if (!controller) return;
     try {
       const remote = await get<FormDraft>(endpoint, undefined, {signal: controller.signal, notifyOnError: false});
       if (operation.current(controller.signal) && remote.formId === initial.formId) {
         setConvertibleRelationIds(remote.convertibleRelationIds);
         setPublishedCollections(remote.publishedCollections);
+        const installed = remote.publishedSerialRules ?? [];
+        if (!sameDesignValue(serialRules, installed)) setReset(value => value + 1);
+        setSerialRules(installed);
+        setPublicationUnknown(false);
       }
     } catch {
       if (operation.current(controller.signal)) {
@@ -89,7 +98,7 @@ export default function useFormDraft(endpoint: string, initial: FormDraft, edita
     } finally {operation.finish(controller);}
   };
   return {document, dirty, revision, checksum, reset, error, conflict, retry, busy: operation.busy, selected: operation.selected,
-    convertibleRelationIds, publishedCollections, refreshRelationSources,
+    convertibleRelationIds, publishedCollections, refreshPublication, serialRules, publicationUnknown,
     disabled: !editable || !operation.selected || conflict || Boolean(retry), save, reload,
     change: (next: DesignDocument) => {
       if (!editable || !operation.isSelected() || conflict || retry) return;

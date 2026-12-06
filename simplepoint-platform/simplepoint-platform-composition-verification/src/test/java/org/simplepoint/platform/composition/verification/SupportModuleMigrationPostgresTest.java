@@ -87,16 +87,16 @@ class SupportModuleMigrationPostgresTest {
               modules, context.getEnvironment(), new DefaultResourceLoader());
       var plan = ModuleMigrationPlan.discover(modules, persistence.bindings());
       assertEquals(List.of(), plan.undeclaredModules());
-      assertEquals(split ? 8 : 7, plan.schemas().size());
+      assertEquals(split ? 9 : 7, plan.schemas().size());
       assertEquals(
-          split ? 61 : 58,
+          split ? 71 : 65,
           plan.schemas().stream().mapToInt(schema -> schema.tables().size()).sum());
       assertEquals(
           persistence.bindings().require("identity"), persistence.bindings().require("storage"));
       assertTrue(
           plan.schemas().stream().noneMatch(schema -> schema.module().equals("audit-redis")));
       var engine = new ModuleMigrationEngine();
-      assertEquals(split ? 8 : 7, engine.migrate(plan, sources).size());
+      assertEquals(split ? 9 : 7, engine.migrate(plan, sources).size());
       context.registerBean(ModulePlan.class, () -> modules);
       context.register(Persistence.class);
       context.refresh();
@@ -111,7 +111,7 @@ class SupportModuleMigrationPostgresTest {
                   .getSingleResult());
         }
       }
-      assertEquals(44, entities);
+      assertEquals(51, entities);
       var personalStore = split ? personal.jdbc() : identity.jdbc();
       var notifications = split ? notification.jdbc() : identity.jdbc();
       var rateLimits = split ? limits.jdbc() : identity.jdbc();

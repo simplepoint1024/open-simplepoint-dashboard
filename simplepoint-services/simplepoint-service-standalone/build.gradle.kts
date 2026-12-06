@@ -18,7 +18,6 @@ dependencies {
     implementation(project(":simplepoint-cache:simplepoint-cache-redis"))
     implementation(project(":simplepoint-security:simplepoint-security-oauth2-resource"))
     implementation(project(":simplepoint-security:simplepoint-security-oauth2-server"))
-    implementation(project(":simplepoint-plugin:simplepoint-plugin-webmvc"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-common-ui"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-app:simplepoint-plugin-app-http"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-dna:simplepoint-plugin-dna-http"))

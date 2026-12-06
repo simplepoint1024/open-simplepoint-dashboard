@@ -12,6 +12,15 @@ export type TenantDirectorySelectProps = DirectoryProps<EntitySelectProps> & {
 };
 
 type DirectoryItem = {id: string; name: string; value: string};
+export async function loadTenantDirectorySelection(kind: TenantDirectoryKind, ids: readonly string[], signal: AbortSignal) {
+  const items: DirectoryItem[] = [];
+  for (const values of tenantDirectoryLookupBatches(ids)) {
+    items.push(...await get<DirectoryItem[]>(`/common/tenant-directory/${kind}/selected`,
+      {values: values.join(',')}, {signal, notifyOnError: false}));
+  }
+  return items;
+}
+
 const option = (row: Record<string, unknown>, unnamed: string): EntityOption | undefined =>
   typeof row.value === 'string' && row.value
     ? {value: row.value, label: typeof row.name === 'string' && row.name.trim() ? row.name.trim() : unnamed}
@@ -32,18 +41,10 @@ export default function TenantDirectorySelect({kind, ...props}: TenantDirectoryS
       key: JSON.stringify(['tenant-directory', kind, locale]),
       searchParams: (keyword, page, size) => ({keyword: keyword.trim(), page, size}),
       option: toOption,
-      resolve: async (ids, signal) => {
-        const options: EntityOption[] = [];
-        for (const values of tenantDirectoryLookupBatches(ids)) {
-          const items = await get<DirectoryItem[]>(`${endpoint}/selected`,
-            {values: values.join(',')}, {signal});
-          options.push(...items.flatMap(item => {
-            const resolved = toOption(item);
-            return resolved ? [resolved] : [];
-          }));
-        }
-        return options;
-      },
+      resolve: async (ids, signal) => (await loadTenantDirectorySelection(kind, ids, signal)).flatMap(item => {
+        const resolved = toOption(item);
+        return resolved ? [resolved] : [];
+      }),
     };
   }, [endpoint, kind, locale, t]);
   return <EntitySelect {...props} endpoint={endpoint} source={source}/>;

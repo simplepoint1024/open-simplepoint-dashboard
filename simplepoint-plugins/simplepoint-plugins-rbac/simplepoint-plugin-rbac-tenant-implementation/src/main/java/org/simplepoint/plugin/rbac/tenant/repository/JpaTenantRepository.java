@@ -29,12 +29,13 @@ public interface JpaTenantRepository extends BaseRepository<Tenant, String>, Ten
       select
           new org.simplepoint.plugin.rbac.tenant.api.vo.NamedTenantVo(t.id, t.name, t.tenantType, t.logo)
       from Tenant t
-      where t.ownerId = :userId
-         or exists (
+      where t.deletedAt is null
+        and (t.ownerId = :userId or exists (
              select utr.id
              from TenantUserRelevance utr
              where utr.tenantId = t.id and utr.userId = :userId
-         )
+               and utr.deletedAt is null and coalesce(utr.enabled, true) = true
+         ))
       order by
           case when t.tenantType = org.simplepoint.plugin.rbac.tenant.api.entity.TenantType.PERSONAL then 1 else 0 end,
           t.name
@@ -75,13 +76,14 @@ public interface JpaTenantRepository extends BaseRepository<Tenant, String>, Ten
       """
       select case when count(t) > 0 then true else false end
       from Tenant t
-      where t.id = :tenantId
+      where t.id = :tenantId and t.deletedAt is null
         and (
             t.ownerId = :userId
             or exists (
                 select utr.id
                 from TenantUserRelevance utr
                 where utr.tenantId = t.id and utr.userId = :userId
+                  and utr.deletedAt is null and coalesce(utr.enabled, true) = true
             )
         )
       """)

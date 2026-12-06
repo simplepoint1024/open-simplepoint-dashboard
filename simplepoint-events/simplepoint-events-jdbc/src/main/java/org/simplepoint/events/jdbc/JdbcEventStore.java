@@ -14,6 +14,7 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Consumer;
 import javax.sql.DataSource;
 import org.simplepoint.events.api.EventMessage;
 import org.simplepoint.events.api.EventPublisher;
@@ -23,6 +24,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -35,6 +37,9 @@ public final class JdbcEventStore implements EventPublisher {
   private final String owner;
   private final Clock clock;
   private final EventRetryPolicy policy;
+  private volatile Consumer<String> readySignal;
+  private final TransactionSynchronization inboxCommitted = commitSignal("INBOX");
+  private final TransactionSynchronization outboxCommitted = commitSignal("OUTBOX");
 
   /** Uses the same data source and transaction manager as the owning business service. */
   public JdbcEventStore(DataSource dataSource, PlatformTransactionManager manager,
@@ -55,7 +60,7 @@ public final class JdbcEventStore implements EventPublisher {
     if (!owner.equals(event.producer())) {
       throw new IllegalArgumentException("Event producer must be the local service");
     }
-    insert("OUTBOX", "", event);
+    insert("OUTBOX", "", event, codec.encode(event), outboxCommitted);
   }
 
   /** Commits reception before Rabbit acknowledgement. A duplicate cannot alter the original fact. */
@@ -63,7 +68,7 @@ public final class JdbcEventStore implements EventPublisher {
     subscription.validate(event);
     String encoded = codec.encode(event);
     try {
-      transactions.executeWithoutResult(status -> insert("INBOX", subscription.id(), event));
+      transactions.executeWithoutResult(status -> insert("INBOX", subscription.id(), event, encoded, inboxCommitted));
     } catch (DuplicateKeyException duplicate) {
       // PostgreSQL aborts a transaction after a unique violation; compare outside that transaction.
       String stored = jdbc.queryForObject("select envelope from sp_event_jobs_v1 "
@@ -167,13 +172,36 @@ public final class JdbcEventStore implements EventPublisher {
     return count == null ? 0 : count;
   }
 
-  private void insert(String direction, String subscription, EventMessage event) {
-    String envelope = codec.encode(event);
+  void readySignals(Consumer<String> signal) {
+    this.readySignal = signal;
+  }
+
+  private TransactionSynchronization commitSignal(String direction) {
+    return new TransactionSynchronization() {
+      @Override
+      public void afterCommit() {
+        var signal = readySignal;
+        if (signal != null) {
+          try {
+            signal.accept(direction);
+          } catch (RuntimeException ignored) {
+            // Scheduling is advisory. The committed job remains visible to the durable poller.
+          }
+        }
+      }
+    };
+  }
+
+  private void insert(String direction, String subscription, EventMessage event, String envelope,
+      TransactionSynchronization committed) {
     jdbc.update("insert into sp_event_jobs_v1 (id, owner, direction, subscription, event_id, "
         + "envelope, state, attempts, next_at, lease_until, created_at) "
         + "values (?, ?, ?, ?, ?, ?, 'PENDING', 0, ?, 0, ?)",
         UUID.randomUUID().toString(), owner, direction, subscription, event.eventId().toString(),
         envelope, clock.millis(), clock.millis());
+    if (readySignal != null && TransactionSynchronizationManager.isSynchronizationActive()) {
+      TransactionSynchronizationManager.registerSynchronization(committed);
+    }
   }
 
   private void complete(EventJob job) {

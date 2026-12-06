@@ -13,19 +13,72 @@ export async function smokeFormDesigner({clickMenu, clickReady, clickText, fill,
   workspace.enable(); applications.enable(workspace.tenantId); fixture.enable(workspace.tenantId, applications);
   await evaluate(`localStorage.setItem('sp.tenantId',${JSON.stringify(workspace.tenantId)});window.dispatchEvent(new CustomEvent('sp-set-tenant',{detail:${JSON.stringify(workspace.tenantId)}}));`);
   await clickMenu('应用工作台测试');
-  const root = '.nb-tab-panel-active', detail = '.app-application-details.ant-drawer-open';
-  await clickText(root + ' .sp-data-table-toolbar-extra button', '新建应用');
+  const workspaceRoot = '.nb-tab-panel-active', root = '.app-form-designer-drawer.ant-drawer-open', detail = '.app-application-details.ant-drawer-open';
+  await clickText(workspaceRoot + ' .sp-data-table-toolbar-extra button', '新建应用');
   const modal = '.app-application-create:not([style*="display: none"]) .ant-modal';
-  await poll(() => evaluate(`!!document.querySelector('${modal} #root_name')`), 'new application form ready');
-  await fill(modal + ' #root_name', '表单设计测试应用'); await fill(modal + ' #root_mainPageName', '客户');
+  await poll(() => evaluate(`!!document.querySelector('${modal} #root_nameLocalization')`), 'new application form ready');
+  await fill(modal + ' #root_nameLocalization', '表单设计测试应用'); await fill(modal + ' #root_mainPageNameLocalization', '客户');
   await clickReady(modal + ' .ant-modal-footer .ant-btn-primary');
-  await clickText(detail + ' button', '设计表单');
-  await clickText(root + ' .app-form-workspace button', '新建表单');
-  await poll(() => evaluate("!!document.querySelector('.ant-drawer-open #root_code')"), 'new form schema ready');
-  await fill('.ant-drawer-open #root_code', 'customer'); await fill('.ant-drawer-open #root_name', '客户登记');
-  await clickText('.ant-drawer-open button', '提交');
-  await poll(() => evaluate(`!!document.querySelector('${root} .sp-form-designer')`), 'created form opens its actual designer');
-  await smokeFormInspectors({clickReady, clickText, poll, evaluate, send});
+  await clickText(detail + ' [role=tab]', '表单管理');
+  await clickText(detail + ' .app-forms-table button', '新建表单');
+  const createForm = '.sp-simple-table-drawer.ant-drawer-open';
+  await poll(() => evaluate(`!!document.querySelector('${createForm} #root_code')`), 'new form schema ready');
+  await fill(createForm + ' #root_code', 'customer'); await fill(createForm + ' #root_name', '客户登记');
+  await clickText(createForm + ' button', '提交');
+  try {
+    await poll(() => evaluate(`!!document.querySelector('${root} .sp-form-designer')`), 'created form opens its actual designer');
+  } catch (error) {
+    console.error('Form designer entry', await evaluate(`[...document.querySelectorAll('.ant-drawer-open')].map(node=>({
+      className:node.className,text:node.textContent.slice(0,280), inputs:[...node.querySelectorAll('input')].map(input=>({id:input.id,value:input.value}))
+    }))`));
+    throw error;
+  }
+  if (process.env.MF_SMOKE_FORM_APPEARANCE_ONLY === '1') {
+    await clickText(root + ' .sp-form-designer .ant-tabs-tab', '数据设计');
+    await clickText(root + ' .sp-form-data-editor button', '新增字段');
+    const dialog = '.sp-form-data-modal:not([style*="display: none"]) .ant-modal';
+    const label = dialog + ' #data_field_labelLocalization';
+    const draftName = '未确认的报销凭证号';
+    const readLabel = () => evaluate(`document.querySelector('${label}')?.value`);
+    const modalColor = () => evaluate(`(() => {
+      const panel = document.querySelector('${dialog}')?.querySelector('.ant-modal-container, .ant-modal-content');
+      const color = panel?.getClientRects().length && getComputedStyle(panel).backgroundColor;
+      return color && color !== 'rgba(0, 0, 0, 0)' && color;
+    })()`);
+    const emulateMode = value => send('Emulation.setEmulatedMedia', {features: [{name: 'prefers-color-scheme', value}]});
+    const savedWrites = fixture.writes.length;
+    await fill(label, draftName);
+    const original = await poll(modalColor, 'classic designer modal is visible');
+    await evaluate("location.hash='#/settings'");
+    const settings = '.nb-tab-panel-active .settings-page';
+    await clickReady(settings + ' label:has(input[value="google"])');
+    await evaluate(`document.querySelector('${settings} #root_mode').closest('.ant-select').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);
+    await clickText('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option', '跟随系统');
+    await clickMenu('应用工作台测试');
+    await poll(async () => await readLabel() === draftName, 'Google style preserves unapplied field in retained modal');
+    const light = await poll(async () => {
+      const color = await modalColor();
+      return color && color !== original && color;
+    }, 'Google light modal surface replaces classic surface');
+    await emulateMode('dark');
+    const dark = await poll(async () => {
+      const color = await modalColor();
+      return await evaluate("document.documentElement.dataset.theme==='dark'")
+        && color && color !== light && color;
+    }, 'visible Google field modal adopts system dark surface');
+    assert.equal(await readLabel(), draftName);
+    await emulateMode('light');
+    await poll(async () => (await evaluate("document.documentElement.dataset.theme==='light'"))
+      && (await modalColor()) === light, 'open modal restores the Google light surface');
+    assert.equal(await readLabel(), draftName);
+    assert.equal(fixture.writes.length, savedWrites, 'appearance changes must not submit or save a pending field');
+    await clickText(dialog + ' .ant-modal-footer button', '添加');
+    await poll(() => evaluate(`document.querySelector('${root} .sp-form-data-editor')?.textContent.includes('${draftName}')`),
+      'retained field draft can still be applied');
+    console.log('PASS: designer field modal preserves unapplied edits across classic, Google light and Google dark', {classic: original, light, dark});
+    return;
+  }
+  await smokeFormInspectors({root, clickReady, clickText, poll, evaluate, send});
   const palette = type => `${root} [data-palette-type="${type}"]`;
   const property = id => `${root} #design_property_${id}`;
   const toolbar = root + ' .sp-form-designer-toolbar button';
@@ -36,6 +89,7 @@ export async function smokeFormDesigner({clickMenu, clickReady, clickText, fill,
     await clickText(actionMenu + ' .ant-dropdown-menu-item', label);
   };
   assert.equal(await evaluate(`[...document.querySelectorAll('${toolbar}')].every(b=>!b.textContent.trim() && !!b.querySelector('.anticon'))`), true, 'toolbar actions render icons without visible labels');
+  await poll(() => evaluate("!document.getAnimations().some(a=>a.playState==='running'&&a.effect?.getTiming().iterations!==Infinity)"), 'designer and inspector geometry settled');
   for (const label of ['返回', '预览', '操作']) {
     const point = await evaluate(`(()=>{const r=document.querySelector('${toolbar}[aria-label="${label}"]').getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()`);
     await send('Input.dispatchMouseEvent', {type:'mouseMoved', ...point});
@@ -69,13 +123,17 @@ export async function smokeFormDesigner({clickMenu, clickReady, clickText, fill,
       return {a:{x:x.x+x.width/2,y:x.y+x.height/2},b:{x:y.x+y.width/2,y:y.y+y.height/2}};})()`);
     await send('Input.dispatchMouseEvent', {type: 'mouseMoved', ...points.a});
     await send('Input.dispatchMouseEvent', {type: 'mousePressed', button: 'left', clickCount: 1, ...points.a});
-    for (let step = 1; step <= 12; step++) await send('Input.dispatchMouseEvent', {type: 'mouseMoved', buttons: 1,
-      x: points.a.x + (points.b.x - points.a.x) * step / 12, y: points.a.y + (points.b.y - points.a.y) * step / 12});
+    for (let step = 1; step <= 12; step++) {
+      await send('Input.dispatchMouseEvent', {type: 'mouseMoved', buttons: 1,
+        x: points.a.x + (points.b.x - points.a.x) * step / 12, y: points.a.y + (points.b.y - points.a.y) * step / 12});
+      if (step === 2) await poll(() => evaluate(`!!document.querySelector('${palette(type)}.is-dragging')`), 'designer pointer drag activates');
+    }
+    await poll(() => evaluate(`!!document.querySelector('${target}.is-over')`), 'designer drop target reacts');
     await send('Input.dispatchMouseEvent', {type: 'mouseReleased', button: 'left', clickCount: 1, ...points.b});
   };
   await drag('field.text', 'root-main');
-  await poll(() => evaluate(`!!document.querySelector('${property('fieldLabel')}')`), 'pointer drag creates a stable data field');
-  await fill(property('fieldLabel'), '客户名称'); await clickReady(property('submitRequired'));
+  await poll(() => evaluate(`!!document.querySelector('${property('fieldLabelLocalization')}')`), 'pointer drag creates a stable data field');
+  await fill(property('fieldLabelLocalization'), '客户名称'); await clickReady(property('submitRequired'));
   await poll(() => evaluate(`document.querySelector('${property('submitRequired')}')?.checked===true`), 'required toggle committed');
   await evaluate(`document.querySelector('${root} .sp-form-canvas-node.is-selected').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:600,clientY:300}))`);
   await clickText('.ant-dropdown:not(.ant-dropdown-hidden) .ant-dropdown-menu-item', '创建副本');
@@ -87,12 +145,12 @@ export async function smokeFormDesigner({clickMenu, clickReady, clickText, fill,
   await action('撤销');
   await clickText(palette('action.open-dialog') + ' button', '打开弹窗');
   await clickText(root + ' .sp-form-designer-scenes .ant-tabs-tab', '打开弹窗');
-  await clickText(palette('field.text') + ' button', '单行文本'); await fill(property('fieldLabel'), '地址');
+  await clickText(palette('field.text') + ' button', '单行文本'); await fill(property('fieldLabelLocalization'), '地址');
   await evaluate(`document.querySelector('${property('writePolicy')}').closest('.ant-select').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);
   await clickText('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option', '提交后不可修改');
   await clickText(palette('action.open-drawer') + ' button', '打开抽屉');
   await clickText(root + ' .sp-form-designer-scenes .ant-tabs-tab', '打开抽屉');
-  await clickText(palette('field.number') + ' button', '数字'); await fill(property('fieldLabel'), '数量');
+  await clickText(palette('field.number') + ' button', '数字'); await fill(property('fieldLabelLocalization'), '数量');
   await evaluate(`document.querySelector('${property('writePolicy')}').closest('.ant-select').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);
   await clickText('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option', '仅新增时填写');
   await clickText(root + ' .sp-form-designer-scenes .ant-tabs-tab', '主页面');
@@ -105,9 +163,19 @@ export async function smokeFormDesigner({clickMenu, clickReady, clickText, fill,
   const countField = draft().document.fields.find(field => field.label === '数量');
   assert.equal(addressField.writePolicy, 'UNTIL_SUBMITTED');
   assert.equal(countField.writePolicy, 'CREATE_ONLY');
-  await smokeFormDataDesigner({action, clickText, clickReady, clickMenu, fill, poll, evaluate, save, draft, textField, countField});
-  await smokeFormCalculationDesigner({clickReady, clickText, fill, poll, evaluate, save, draft, fixture, textField});
-  await smokeFormRuleDesigner({action, clickText, clickReady, fill, poll, evaluate, save, draft, textField, addressField, countField});
+  if (process.env.MF_SMOKE_FORM_DRAWER_ONLY === '1') {
+    await clickReady(toolbar + '[aria-label="返回"]');
+    const formRow = detail + ' [data-row-key="design-form-1"]';
+    await poll(() => evaluate(`!document.querySelector('${root}') && !!document.querySelector('${formRow}')`), 'return succeeds inside the application form tab');
+    await clickText(formRow + ' button', '设计表单');
+    await poll(() => evaluate(`!!document.querySelector('${root} .sp-form-designer')`), 'saved form resumes from its row action');
+    assert.equal(draft().document.fields.find(field => field.fieldId === textField.fieldId).label, '客户名称');
+    console.log('PASS: embedded form creation, authoring, save and reopen in the application drawer');
+    return;
+  }
+  await smokeFormDataDesigner({root, action, clickText, clickReady, clickMenu, fill, poll, evaluate, save, draft, textField, countField});
+  await smokeFormCalculationDesigner({root, clickReady, clickText, fill, poll, evaluate, save, draft, fixture, textField});
+  await smokeFormRuleDesigner({root, action, clickText, clickReady, fill, poll, evaluate, save, draft, textField, addressField, countField});
   const dialogScene = draft().document.scenes.find(scene => scene.type === 'DIALOG');
   const drawerScene = draft().document.scenes.find(scene => scene.type === 'DRAWER');
   await clickReady(toolbar + '[aria-label="预览"]');
@@ -129,32 +197,32 @@ export async function smokeFormDesigner({clickMenu, clickReady, clickText, fill,
   await clickText(preview + ' button', '提交');
   await poll(() => evaluate(`document.querySelector('${preview} .ant-alert')?.textContent.includes('预览校验通过')`), 'shared runtime accepts designed nested form');
   await clickReady(preview + ' .ant-modal-close');
-  await smokeFormDesignerLayout({action, clickReady, clickText, fill, poll, evaluate, send});
-  await smokeFormExtensions({action, clickReady, clickText, fill, poll, evaluate});
-  await smokeFormStandardComponents({action, clickReady, clickText, fill, poll, evaluate, send, save, draft});
+  await smokeFormDesignerLayout({root, action, clickReady, clickText, fill, poll, evaluate, send});
+  await smokeFormExtensions({root, action, clickReady, clickText, fill, poll, evaluate});
+  await smokeFormStandardComponents({root, action, clickReady, clickText, fill, poll, evaluate, send, save, draft});
   await clickReady(root + ' .sp-form-canvas-node.is-root > .sp-form-canvas-title');
   await clickText(palette('data.detail') + ' button', '明细行');
   const firstControl = draft().document.scenes[0].root.children.find(node => node.fieldId === textField.fieldId).componentId;
   await clickReady(`${root} [data-design-node="${firstControl}"]`);
-  fixture.loseSaveResponse(); await fill(property('fieldLabel'), '客户姓名'); await save();
+  fixture.loseSaveResponse(); await fill(property('fieldLabelLocalization'), '客户姓名'); await save();
   assert.equal(draft().document.fields.find(field => field.fieldId === textField.fieldId).label, '客户姓名');
   assert.equal(await evaluate(`!!document.querySelector('${root} .app-form-editor > .ant-alert-error')`), false);
-  fixture.holdNextSave(); await fill(property('fieldLabel'), '保存中的名称');
+  fixture.holdNextSave(); await fill(property('fieldLabelLocalization'), '保存中的名称');
   await action('保存'); await poll(() => fixture.isHeld(), 'held save dispatched');
-  await fill(property('fieldLabel'), '更新后的名称'); fixture.releaseSave();
+  await fill(property('fieldLabelLocalization'), '更新后的名称'); fixture.releaseSave();
   await poll(() => draft().document.fields.find(field => field.fieldId === textField.fieldId).label === '更新后的名称', 'edits made during save are persisted separately');
   await save();
-  fixture.externalEdit(); await fill(property('fieldLabel'), '本地冲突草稿');
+  fixture.externalEdit(); await fill(property('fieldLabelLocalization'), '本地冲突草稿');
   await action('保存');
   await poll(() => evaluate(`document.querySelector('${root} .app-form-editor > .ant-alert-error')?.textContent.includes('其他编辑')`), 'revision conflict keeps local content');
-  assert.equal(await evaluate(`document.querySelector('${property('fieldLabel')}').value`), '本地冲突草稿');
+  assert.equal(await evaluate(`document.querySelector('${property('fieldLabelLocalization')}').value`), '本地冲突草稿');
   assert.equal(draft().document.scenes[0].name, '外部修改');
   await action('重载');
   await clickText('.ant-modal button', '放弃修改');
   await poll(() => evaluate(`document.querySelector('${root} .sp-form-designer-scenes')?.textContent.includes('外部修改')`), 'explicit reload adopts the server draft');
   await clickReady(root + ' .sp-form-designer-toolbar button[aria-label="返回"]');
-  await poll(() => evaluate(`!!document.querySelector('${root} [data-row-key="design-form-1"]')`), 'created form survives reopening its catalog');
-  await evaluate(`document.querySelector('${root} [data-row-key="design-form-1"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
+  await poll(() => evaluate(`!!document.querySelector('${detail} [data-row-key="design-form-1"]')`), 'created form survives reopening its catalog');
+  await evaluate(`document.querySelector('${detail} [data-row-key="design-form-1"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
   await poll(() => evaluate(`document.querySelector('${root} .sp-form-designer-scenes')?.textContent.includes('外部修改')`), 'saved complete design reopened');
   await clickReady(toolbar + '[aria-label="操作"]');
   await poll(() => evaluate(`[...document.querySelectorAll('${actionMenu} .ant-dropdown-menu-item')].find(b=>b.textContent.replaceAll(' ','')==='撤销')?.getAttribute('aria-disabled')==='true'`),
@@ -164,13 +232,13 @@ export async function smokeFormDesigner({clickMenu, clickReady, clickText, fill,
   await poll(() => evaluate(`[...document.querySelectorAll('.ant-dropdown:not(.ant-dropdown-hidden) .ant-dropdown-menu-item')].find(b=>b.textContent.replaceAll(' ','')==='复制')?.getAttribute('aria-disabled')==='true'`), 'the root container cannot be copied');
   await clickReady(root + ' .sp-form-designer-tabs');
   await clickReady(`${root} [data-design-node="${firstControl}"]`);
-  await fill(property('fieldLabel'), '后台保留字段');
+  await fill(property('fieldLabelLocalization'), '后台保留字段');
   await clickMenu('首页');
   const backgroundWrites = fixture.writes.length;
   await new Promise(resolve => setTimeout(resolve, 1900));
   assert.equal(fixture.writes.length, backgroundWrites, 'background designer cannot dispatch autosaves');
   await clickMenu('应用工作台测试');
-  await poll(() => evaluate(`document.querySelector('${property('fieldLabel')}')?.value==='后台保留字段'`), 'design edits survive retained-page navigation');
+  await poll(() => evaluate(`document.querySelector('${property('fieldLabelLocalization')}')?.value==='后台保留字段'`), 'design edits survive retained-page navigation');
   await save();
   fixture.publication.cancelNextPublication();
   await action('发布');
@@ -275,8 +343,8 @@ export async function smokeFormDesigner({clickMenu, clickReady, clickText, fill,
   await clickText('.sp-simple-table-delete button', '确定');
   await poll(() => fixture.publication.records.size === 0, 'published record removed through the version-pinned delete contract');
   await clickReady(dataDrawer + ' .ant-drawer-close');
-  await poll(() => evaluate(`document.querySelector('${property('fieldLabel')}')?.disabled===false`), 'closing the data workspace restores the editable design session');
-  await fill(property('fieldLabel'), '第二版字段');
+  await poll(() => evaluate(`document.querySelector('${property('fieldLabelLocalization')}')?.disabled===false`), 'closing the data workspace restores the editable design session');
+  await fill(property('fieldLabelLocalization'), '第二版字段');
   await save();
   fixture.publication.interruptBeforeData();
   await action('发布');
@@ -294,13 +362,14 @@ export async function smokeFormDesigner({clickMenu, clickReady, clickText, fill,
   await reload();
   await poll(() => evaluate(`document.readyState==='complete' && !!document.querySelector('.ant-menu')`), 'host reloaded');
   await clickMenu('应用工作台测试');
-  await poll(() => evaluate(`!!document.querySelector('${root} [data-row-key="app-created"]')`), 'application catalog restored after reload');
-  await clickText(root + ' [data-row-key="app-created"] button', '查看');
-  await clickText(detail + ' button', '设计表单');
+  await poll(() => evaluate(`!!document.querySelector('${workspaceRoot} [data-row-key="app-created"]')`), 'application catalog restored after reload');
+  await clickText(workspaceRoot + ' [data-row-key="app-created"] button', '查看');
+  await clickText(detail + ' [role=tab]', '表单管理');
+  await clickText(detail + ' [data-row-key="design-form-1"] button', '设计表单');
   await poll(() => evaluate(`!!document.querySelector('${root} .sp-form-designer')`), 'bound page directly restores its designer after reload');
   await clickReady(`${root} [data-design-node="${firstControl}"]`);
-  await poll(() => evaluate(`!!document.querySelector('${root} .sp-form-designer-properties[data-component-id="${firstControl}"] #design_property_fieldLabel')`), 'reloaded selected control properties ready');
-  await fill(property('fieldLabel'), '尚未发布的新草稿');
+  await poll(() => evaluate(`!!document.querySelector('${root} .sp-form-designer-properties[data-component-id="${firstControl}"] #design_property_fieldLabelLocalization')`), 'reloaded selected control properties ready');
+  await fill(property('fieldLabelLocalization'), '尚未发布的新草稿');
   await save();
   await action('历史');
   const historyDrawer = '.app-form-release-history.ant-drawer-open';
@@ -387,9 +456,10 @@ export async function smokeFormDesigner({clickMenu, clickReady, clickText, fill,
   }
   fixture.readonly(true);
   await evaluate(`localStorage.setItem(${JSON.stringify('sp.contextId:' + workspace.tenantId)},'designer-readonly');window.dispatchEvent(new CustomEvent('sp-set-context-id',{detail:{tenantId:${JSON.stringify(workspace.tenantId)},contextId:'designer-readonly'}}));`);
-  await poll(() => evaluate(`!!document.querySelector('${root} [data-row-key="app-created"]')`), 'authorization change resets the old design session');
-  await clickText(root + ' [data-row-key="app-created"] button', '查看');
-  await clickText(detail + ' button', '设计表单');
+  await poll(() => evaluate(`!!document.querySelector('${workspaceRoot} [data-row-key="app-created"]')`), 'authorization change resets the old design session');
+  await clickText(workspaceRoot + ' [data-row-key="app-created"] button', '查看');
+  await clickText(detail + ' [role=tab]', '表单管理');
+  await clickText(detail + ' [data-row-key="design-form-1"] button', '设计表单');
 
   await poll(() => evaluate(`!!document.querySelector('${root} .sp-form-designer')`), 'view-only design ready');
   await clickReady(root + ' .sp-form-designer-toolbar button[aria-label="操作"]');

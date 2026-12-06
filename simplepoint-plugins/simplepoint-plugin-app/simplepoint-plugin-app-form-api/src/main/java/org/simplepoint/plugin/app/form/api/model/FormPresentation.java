@@ -12,7 +12,15 @@ public record FormPresentation(
     Integer labelWidth,
     @com.fasterxml.jackson.annotation.JsonInclude(
             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
-        List<FormInverseRelationView> inverseViews) {
+        List<FormInverseRelationView> inverseViews,
+    @com.fasterxml.jackson.annotation.JsonInclude(
+            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+        List<FormRelatedCalculation> relatedCalculations) {
+  public FormPresentation(List<String> listFieldOrder, Integer labelWidth,
+      List<FormInverseRelationView> inverseViews) {
+    this(listFieldOrder, labelWidth, inverseViews, List.of());
+  }
+
   /** Keeps old immutable documents and runtime projections free of invented view metadata. */
   public FormPresentation(List<String> listFieldOrder, Integer labelWidth) {
     this(listFieldOrder, labelWidth, List.of());
@@ -22,10 +30,18 @@ public record FormPresentation(
   public FormPresentation {
     listFieldOrder = listFieldOrder == null ? List.of() : List.copyOf(listFieldOrder);
     inverseViews = inverseViews == null ? List.of() : List.copyOf(inverseViews);
+    relatedCalculations = relatedCalculations == null ? List.of() : List.copyOf(relatedCalculations);
     if (inverseViews.size() > 20
         || new HashSet<>(inverseViews.stream().map(FormInverseRelationView::viewId).toList()).size()
             != inverseViews.size()) {
       throw new IllegalArgumentException("Inverse view budget or identity is invalid");
+    }
+    if (relatedCalculations.size() > FormRelatedCalculation.MAX_FORMULAS
+        || relatedCalculations.stream().mapToInt(formula -> formula.inputs().size()).sum()
+            > FormRelatedCalculation.MAX_INPUTS
+        || relatedCalculations.stream().map(FormRelatedCalculation::fieldId).distinct().count()
+            != relatedCalculations.size()) {
+      throw new IllegalArgumentException("Related calculation budget or identity is invalid");
     }
   }
 }

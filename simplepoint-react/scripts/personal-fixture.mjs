@@ -6,7 +6,7 @@ export const personalRoutes = [
 ].map(([key, component, label]) => ({id: 'my-' + key, code: 'common.view', type: 'PAGE', routeKind: 'item',
   path: '/my/' + key, component: 'common/personal/' + component, label, scopeTypes: ['PLATFORM', 'TENANT']}));
 export const personalNavigation = [
-  {id: 'home', code: 'dashboard.view', path: '/dashboard', component: 'common/Dashboard', label: '首页', routeKind: 'item', sort: 0, scopeTypes: ['PLATFORM']},
+  {id: 'home', code: 'dashboard.view', path: '/dashboard', component: 'host/Home', label: '首页', routeKind: 'item', sort: 0, scopeTypes: ['PLATFORM']},
   {id: 'my', code: 'personal.view', path: '/my', label: '我的', routeKind: 'submenu', sort: 1, scopeTypes: ['PLATFORM', 'TENANT'], children: personalRoutes},
 ];
 export function createPersonalFixture() {

@@ -66,7 +66,7 @@ public final class FormCalculationCompiler {
                   throw new FormulaException("FIELD_CONFIGURATION");
                 }
                 formulas.put(field.fieldId(), field.calculation().expression());
-              } else if (field.persistent()) {
+              } else if (field.persistent() && field.serialNumber() == null) {
                 inputs.add(field.fieldId());
               }
             }

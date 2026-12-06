@@ -94,7 +94,7 @@ public class FormStorageProjectionCompiler {
                       : logical;
                 })
             .toList());
-    List<LogicalIndexDefinition> indexes =
+    List<LogicalIndexDefinition> indexes = new ArrayList<>(
         document.indexes().stream()
             .sorted(Comparator.comparing(FormIndexDefinition::indexId))
             .map(
@@ -103,7 +103,8 @@ public class FormStorageProjectionCompiler {
                         index.storageCode(),
                         index.fieldIds().stream().map(fieldCodes::get).toList(),
                         index.unique()))
-            .toList();
+            .toList());
+    addSerialIndexes(fields, indexes);
     PhysicalSchemaDefinition schema =
         new PhysicalSchemaDefinition(
             DnaRuntimeApiVersion.CURRENT,
@@ -187,6 +188,7 @@ public class FormStorageProjectionCompiler {
               columns.addAll(index.fieldIds().stream().map(codes::get).toList());
               indexes.add(new LogicalIndexDefinition(index.storageCode(), columns, index.unique()));
             });
+    addSerialIndexes(fields, indexes);
     return encode(
         new PhysicalSchemaDefinition(
             DnaRuntimeApiVersion.CURRENT,
@@ -277,6 +279,12 @@ public class FormStorageProjectionCompiler {
 
   private LogicalFieldDefinition compileField(final FormFieldDefinition field) {
     return FormLogicalFields.define(field, compileValue(field, field.defaultValue()));
+  }
+
+  private static void addSerialIndexes(List<LogicalFieldDefinition> fields, List<LogicalIndexDefinition> indexes) {
+    fields.stream().filter(field -> field.serialNumber() != null).forEach(field -> indexes.add(
+        new LogicalIndexDefinition("auto_serial_" + checksum(field.fieldId().getBytes(StandardCharsets.UTF_8)).substring(0, 16),
+            List.of(field.code()), true)));
   }
 
   private static LogicalFieldDefinition recordStateField() {

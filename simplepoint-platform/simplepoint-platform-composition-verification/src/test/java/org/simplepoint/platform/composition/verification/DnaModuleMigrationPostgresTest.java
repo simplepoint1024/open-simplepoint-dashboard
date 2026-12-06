@@ -57,7 +57,7 @@ class DnaModuleMigrationPostgresTest {
       assertEquals(
           List.of("dna-core", "dna-federation", "dna-runtime", "platform-events"),
           plan.schemas().stream().map(ModuleMigrationPlan.ModuleSchema::module).toList());
-      assertEquals(30, plan.schemas().stream().mapToInt(schema -> schema.tables().size()).sum());
+      assertEquals(31, plan.schemas().stream().mapToInt(schema -> schema.tables().size()).sum());
       Map<String, javax.sql.DataSource> sources =
           split
               ? Map.of("default", primary.source(), "runtime", runtime.source())
@@ -65,7 +65,7 @@ class DnaModuleMigrationPostgresTest {
       assertTrue(
           migrations.migrate(plan, sources).stream()
               .allMatch(
-                  result -> result.applied() == (result.module().equals("dna-runtime") ? 6 : 1)));
+                  result -> result.applied() == (result.module().equals("dna-runtime") ? 7 : 1)));
       context.registerBean(ModulePlan.class, () -> modules);
       context.registerBean("dataSource", javax.sql.DataSource.class, primary::source);
       if (split) {
@@ -85,7 +85,7 @@ class DnaModuleMigrationPostgresTest {
                   .getSingleResult());
         }
       }
-      assertEquals(25, entityCount);
+      assertEquals(26, entityCount);
       primary
           .jdbc()
           .update(

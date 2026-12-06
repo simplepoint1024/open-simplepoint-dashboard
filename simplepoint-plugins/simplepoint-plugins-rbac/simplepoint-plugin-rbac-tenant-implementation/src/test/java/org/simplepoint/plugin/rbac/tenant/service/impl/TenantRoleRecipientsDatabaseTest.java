@@ -124,6 +124,26 @@ class TenantRoleRecipientsDatabaseTest {
   }
 
   @Test
+  void workspaceLookupExcludesRevokedMembershipWhilePreservingAnotherTenant() throws Exception {
+    var member = user("Member");
+    var owner = user("Owner");
+    var departed = tenant("Departed", owner);
+    var retained = tenant("Retained", owner);
+    membership(departed, member).setEnabled(false);
+    membership(retained, member).setEnabled(null);
+    em.flush();
+    var workspaceQuery = JpaTenantRepository.class.getMethod("getTenantsByUserId", String.class)
+        .getAnnotation(Query.class).value();
+    var membershipQuery = JpaTenantRepository.class.getMethod("hasUser", String.class, String.class)
+        .getAnnotation(Query.class).value();
+    assertThat(em.createQuery(workspaceQuery, org.simplepoint.plugin.rbac.tenant.api.vo.NamedTenantVo.class)
+        .setParameter("userId", member.getId()).getResultList())
+        .extracting(org.simplepoint.plugin.rbac.tenant.api.vo.NamedTenantVo::tenantId).containsExactly(retained.getId());
+    assertThat(em.createQuery(membershipQuery, Boolean.class).setParameter("tenantId", departed.getId())
+        .setParameter("userId", member.getId()).getSingleResult()).isFalse();
+  }
+
+  @Test
   void legacyNullEnabledUsesTheSameActiveSemanticsAsMembershipValidation() {
     var member = user("Legacy");
     member.setEnabled(null);

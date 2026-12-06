@@ -34,6 +34,13 @@ public interface RuntimeSchemaDialect extends DialectCapabilityProvider {
         "This dialect does not support transactional record write fences");
   }
 
+  /** Native, quoted table reference for the trusted counter allocator. */
+  default String recordSerialNumberCounterTable(JdbcDatabaseDialect coreDialect,
+      JdbcDatabaseDialect.SupportContext context, PhysicalSchemaTarget model) {
+    throw new DnaRuntimeException(DnaRuntimeErrorCode.DIALECT_OPERATION_UNSUPPORTED,
+        "This dialect does not support transactional serial numbers");
+  }
+
   /** Prepares a physical connection for portable Record transaction semantics. */
   default void prepareRecordTransaction(final Connection connection) throws SQLException {
   }

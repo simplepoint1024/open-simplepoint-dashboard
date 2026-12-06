@@ -1,6 +1,6 @@
 # 平台可靠事件
 
-业务只依赖 `simplepoint-events-api`；服务宿主依赖 `simplepoint-events-rabbit`。`jdbc` 管理本地事务与恢复，`rabbit` 管理传输。现存 `simplepoint-data-amqp` 是未纳入当前构建的低层/旧 RPC 封装，不具备业务事务可靠投递语义；不将旧 RPC 自动切换为事件。
+业务只依赖 `simplepoint-events-api`；服务宿主依赖 `simplepoint-events-rabbit`。`jdbc` 管理本地事务与恢复，`rabbit` 管理传输。跨服务业务事件统一走平台事务 Outbox/Inbox 契约，不通过旧 RPC 封装替代可靠事件。
 
 采用 `@EnablePlatformModules` 的组合宿主使用 [simplepoint-events-composition](simplepoint-events-composition/README.md)：从模块声明派生事件身份、发布版本和订阅，每个 owner 独立连接、存储绑定及 worker。以下单一 `simplepoint.events.service` 配置继续适用于旧服务入口，不能用于合并后的多个逻辑模块。
 
@@ -16,6 +16,7 @@ schema、接管历史账本及预置 broker 权限和拓扑；运行宿主只消
 - `EventPublisher.publish` 必须与业务修改使用同一个 DataSource 和事务管理器，并处于可写事务。事务回滚则 outbox 同时回滚。重复 eventId 不得描述不同事实。
 - `EventHandler` 只执行本地事务效果。inbox 完成、业务状态和回执 outbox 一起提交；远程调用不能放在处理事务里。每种独立业务效果有稳定 subscription ID；增加订阅要先迁移拓扑再启用发布。
 - Rabbit 接收端先持久化 inbox 再 ACK，业务处理由独立 worker 完成。ACK 和 publisher confirm 都不是业务完成。重要流程必须等待业务回执。
+- Inbox 和 Outbox 成功提交后分别唤醒本地 worker，同一方向的唤醒合并处理。定时扫描负责跨进程写入、到期重试和租约恢复。
 - 事件为显式 JSON 信封，最大 32 KiB（UTF-8），只允许对象载荷，不启用任意 Java 类型反序列化。包含 tenant、resource、generation、operation、correlation；禁止凭据与用户授权快照。载荷仍须由业务处理器验证。
 - JSON 小数载荷按 `BigDecimal` 读取，金额和秒的小数不得经过 `double` 中转。时间契约优先使用明确的 ISO instant 字符串；包含重复时间戳的载荷必须与信封核对。登录审计 v1 兼容旧数字时间戳时只接受原信封时间的精确 IEEE double 舍入值，并使用信封恢复原时间；新字符串时间戳不允许该兼容规则，其他时间差仍被拒绝。
 - 每个服务 Rabbit 用户名必须等于 `simplepoint.events.service`。消息 user_id 由 broker 验证，接收端检查 receivedUserId、来源 exchange、route 和事件版本。生产凭据不得授予 impersonator 或其他服务的 exchange 写权限。

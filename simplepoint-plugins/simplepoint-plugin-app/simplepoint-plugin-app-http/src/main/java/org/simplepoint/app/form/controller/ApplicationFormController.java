@@ -11,6 +11,7 @@ import org.simplepoint.plugin.app.form.api.model.ApplicationFormPublicationInspe
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormPublicationView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormReleaseView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormVersionView;
+import org.simplepoint.plugin.app.form.api.model.FrozenFormRevision;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormView;
 import org.simplepoint.plugin.app.form.api.model.CreateApplicationFormCommand;
 import org.simplepoint.plugin.app.form.api.model.PrepareApplicationFormDataCommand;
@@ -126,6 +127,26 @@ public class ApplicationFormController {
       @RequestBody final CreateVersionRequest request) {
     return Response.okay(
         formService.createVersion(applicationId, formId, request.expectedRevision()));
+  }
+
+  /** Reads only the selected immutable version for a design comparison. */
+  @GetMapping("/{formId}/versions/{number}")
+  @Operation(summary = "读取指定表单版本")
+  public Response<ApplicationFormVersionView> version(
+      @PathVariable("applicationId") final String applicationId,
+      @PathVariable("formId") final String formId,
+      @PathVariable("number") final int number) {
+    return Response.okay(formService.version(applicationId, formId, number));
+  }
+
+  /** Recovers the result of a freeze whose response was lost. */
+  @GetMapping("/{formId}/frozen-revisions/{revision}")
+  @Operation(summary = "按草稿修订号恢复已冻结版本")
+  public Response<FrozenFormRevision> frozenRevision(
+      @PathVariable("applicationId") String applicationId,
+      @PathVariable("formId") String formId,
+      @PathVariable("revision") long revision) {
+    return Response.okay(formService.frozenRevision(applicationId, formId, revision));
   }
 
   /** Lists immutable versions newest first. */

@@ -27,7 +27,7 @@ export default function useFormPublication(baseUrl: string, enabled: boolean, vi
       const options = {signal: controller.signal, notifyOnError: false};
       const result = await publishIntent(captured, {
         freeze: expectedRevision => post<FormVersion>(baseUrl + '/versions', {expectedRevision}, options),
-        versions: () => get<FormVersion[]>(baseUrl + '/versions', undefined, options),
+        frozenRevision: revision => get<FormVersion>(baseUrl + '/frozen-revisions/' + revision, undefined, options),
         publish: (version, command) => post<FormRelease>(`${baseUrl}/versions/${version}/publication`, command, options),
         current: () => operation.current(controller.signal),
         mayReconcile: cause => !isHttpError(cause) || cause.status === 0 || cause.status === 409 || cause.status >= 500,

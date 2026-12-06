@@ -1,7 +1,7 @@
 # Repository Guidelines
 
 ## Project Structure & Module Organization
-This repository is a full-stack SimplePoint dashboard project. Backend Java modules live at the root as `simplepoint-*` directories, including `simplepoint-api/src`, `simplepoint-core/src`, `simplepoint-boot`, and related support modules. The React frontend is isolated in `simplepoint-react`, a pnpm/Nx workspace with apps under `apps/*`, shared libraries under `libs/*`, and static/mock assets under `public/`. Documentation and operational notes are in `README.md`, `doc/`, `plugins/`, and module-level README files.
+This repository is a full-stack SimplePoint dashboard project. Backend Java modules live at the root as `simplepoint-*` directories, including `simplepoint-api/src`, `simplepoint-core/src`, `simplepoint-boot`, `simplepoint-platform`, `simplepoint-events`, `simplepoint-plugins`, and `simplepoint-services`. The React frontend is isolated in `simplepoint-react`, a pnpm workspace (Rsbuild/Rslib + Module Federation) with micro-frontend host/remotes under `modules/*` and shared libraries under `libs/*`. Documentation and operational notes are in `README.md`, `doc/`, and module-level README files.
 
 ## Build, Test, and Development Commands
 Use root Gradle commands for backend work:
@@ -20,7 +20,7 @@ pnpm build
 pnpm typecheck
 ```
 
-`pnpm dev:host` runs the host app locally. `pnpm build` builds the common package and host app through Nx. `pnpm typecheck` runs TypeScript checks for the common and host apps.
+`pnpm dev:host` runs the host app locally. `pnpm build` builds the host and remote modules through Rsbuild/Rslib. `pnpm typecheck` runs TypeScript checks across the frontend workspace.
 
 `-Psimplepoint.frontend.skip=true` is restricted to backend tests. Service distributions must run with frontend packaging enabled. `installDist`, `distZip`, and `distTar` depend on `verifyFrontendDistribution`, which checks the packaged entry and its declared JS/CSS assets. After deployment, verify the served federation manifests and entries as well as service health; a healthy Java service alone does not prove its UI is available.
 

@@ -1,0 +1,130 @@
+package org.simplepoint.plugin.app.form.service;
+
+import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
+import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
+import org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeIdentity;
+import org.simplepoint.plugin.app.form.api.model.CreateApplicationFormRecordCommand;
+import org.simplepoint.plugin.app.form.api.model.FormRecordState;
+import org.simplepoint.security.context.AuthorizationContextService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+
+/** Advances each durable operation outside APP's database transaction. */
+@Service
+@ConditionalOnProperty(prefix = "simplepoint.events", name = "enabled", havingValue = "true")
+public class FormApprovalWorker {
+  private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(FormApprovalWorker.class);
+  private final FormApprovalExecutionJournal executions;
+  private final FormSubmissionJournal submissions;
+  private final AuthorizationContextService authorization;
+  private final PublishedApplicationFormResolver forms;
+  private final DnaInvocationContextFactory contexts;
+  private final FormSubmissionHistory history;
+  private final ApplicationFormRecordServiceImpl records;
+  private final FormSubmissionCodec codec;
+  private final FormExternalResultService external;
+  private final FormWritebackExecutor writebacks;
+
+  public FormApprovalWorker(FormApprovalExecutionJournal executions, FormSubmissionJournal submissions,
+      AuthorizationContextService authorization, PublishedApplicationFormResolver forms,
+      DnaInvocationContextFactory contexts, FormSubmissionHistory history,
+      ApplicationFormRecordServiceImpl records, FormSubmissionCodec codec,
+      FormExternalResultService external, FormWritebackExecutor writebacks) {
+    this.executions = executions;
+    this.submissions = submissions;
+    this.authorization = authorization;
+    this.forms = forms;
+    this.contexts = contexts;
+    this.history = history;
+    this.records = records;
+    this.codec = codec;
+    this.external = external;
+    this.writebacks = writebacks;
+  }
+
+  @Scheduled(scheduler = "formApprovalScheduler",
+      fixedDelayString = "${simplepoint.app.form.approval.delay:2s}")
+  public void dispatch() {
+    executions.expireOutstandingResults();
+    for (String id : executions.due()) {
+      var work = executions.claim(id);
+      if (work == null) continue;
+      try {
+        execute(work);
+      } catch (RuntimeException failure) {
+        var code = failure instanceof ApplicationFormException domain
+            ? domain.errorCode() : ApplicationFormErrorCode.RUNTIME_UNAVAILABLE;
+        LOG.warn("Form approval operation deferred: id={}, kind={}, code={}", id, work.kind(), code);
+        boolean hold = switch (code) {
+          case RECORD_INVALID, RESOURCE_ACCESS_DENIED, RECORD_NOT_FOUND, PAGE_NOT_PUBLISHED,
+              RECORD_OPERATION_REJECTED, RECORD_REFERENCE_CONFLICT, RECORD_CONFLICT -> true;
+          default -> false;
+        };
+        executions.failed(work, code.name(), hold);
+      }
+    }
+  }
+
+  private void execute(FormApprovalExecutionJournal.Work work) {
+    if (work.planStep() == null) {
+      execute(work, approved(work.tenant(), work.submission()));
+      return;
+    }
+    var snapshot = submissions.snapshot(work.submission(), work.tenant());
+    if (!work.signal().instance().equals(snapshot.view().processInstanceId())) throw unavailable();
+    var step = FormExecutionPlanJournal.requireStep(snapshot.accepted().executionPlan(), work.planStep());
+    if (step.writeback() != null) {
+      writebacks.execute(work, snapshot, step.writeback());
+      return;
+    }
+    submissions.requireCurrentAttempt(snapshot);
+    execute(work, new FormSubmissionJournal.Snapshot(snapshot.view(),
+        snapshot.accepted().forStep(step.action()), snapshot.record()));
+  }
+
+  private void execute(FormApprovalExecutionJournal.Work work, FormSubmissionJournal.Snapshot snapshot) {
+    if (FormApprovalExecutionJournal.EXTERNAL.equals(work.kind())) {
+      external.request(work, snapshot);
+      return;
+    }
+    var plan = snapshot.accepted().approvalPlan();
+    if (plan == null) throw unavailable();
+    var source = snapshot.accepted().form();
+    var current = FormSubmissionAuthorization.current(authorization, snapshot.accepted());
+    try (var ignored = new FormSubmissionAuthorization(current, source.resourceCode())) {
+      forms.requireRead(source);
+      forms.resolveVersion(source.applicationId(), source.pageId(), source.formId(), source.formVersion());
+      var record = history.read(snapshot);
+      var policy = contexts.forForm(source).fieldPermissions();
+      if (!FormExecutionRules.matches(snapshot.accepted().executionCondition(), source, record, policy)) {
+        executions.skipped(work);
+        return;
+      }
+      var target = forms.resolveVersion(plan.applicationId(), plan.targetPageId(),
+          plan.targetFormId(), plan.targetFormVersion());
+      if (!plan.tenantId().equals(target.tenantId()) || !plan.targetFormId().equals(target.formId())
+          || plan.targetFormVersion() != target.formVersion()) {
+        throw FormApprovalMapping.invalid("The approved target form binding changed");
+      }
+      var input = FormApprovalMapping.create(plan, source, target, record, policy);
+      var command = new CreateApplicationFormRecordCommand(
+          new ApplicationFormRuntimeIdentity(target.formId(), target.formVersion()),
+          "approval:" + work.id(), FormRecordState.DRAFT, input);
+      if (!executions.pin(work, codec.write(command))) return;
+      var receipt = records.captureCreate(target, command);
+      executions.created(work, receipt.id());
+    }
+  }
+
+  private FormSubmissionJournal.Snapshot approved(String tenant, String submission) {
+    var snapshot = submissions.snapshot(submission, tenant);
+    if (!"COMPLETED".equals(snapshot.view().processStatus())) throw unavailable();
+    return snapshot;
+  }
+
+  private static ApplicationFormException unavailable() {
+    return new ApplicationFormException(ApplicationFormErrorCode.RECORD_NOT_FOUND,
+        "The approval execution target is unavailable");
+  }
+}

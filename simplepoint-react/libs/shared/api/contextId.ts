@@ -15,6 +15,8 @@ const API_SCOPE_RULES: ReadonlyArray<{ scope: ApiScope; prefix: string; exact?: 
   // Account discovery precedes workspace restoration, including a user's first login.
   // This remains an authenticated endpoint; it must not depend on an active tenant.
   { scope: 'global', prefix: '/userinfo', exact: true },
+  // Account preferences can load as soon as the user is known, before a workspace is selected.
+  { scope: 'global', prefix: '/common/users/preferences', exact: true },
   { scope: 'tenant', prefix: '/common/resources/service-routes' },
   { scope: 'global', prefix: '/common/i18n' },
   { scope: 'global', prefix: '/common/logging' },

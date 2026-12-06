@@ -5,7 +5,7 @@ import {requiredValueIssues} from './requiredValues';
 import {useCalculationPreview} from './useCalculationPreview';
 import {useLiveReferenceValues} from './useLiveReferenceValues';
 import {calculationInputs, type CalculationPreviewLoader} from './calculationPreview';
-import {formRuntimeFields} from '../FormComponents/runtimeFields';
+import {formRuntimeFields, formRuntimeWidgets} from '../FormComponents/runtimeFields';
 import {detailFormValues} from '../FormComponents/Detail/payload';
 import {Alert} from 'antd';
 import {useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type Ref} from 'react';
@@ -167,7 +167,7 @@ export default function SceneForm(props: SceneFormProps) {
         }
       }
       return errors;
-    }} fields={formRuntimeFields} ref={bindForm} schema={model.schema} uiSchema={model.uiSchema}
+    }} fields={formRuntimeFields} widgets={formRuntimeWidgets} ref={bindForm} schema={model.schema} uiSchema={model.uiSchema}
       idPrefix={`form_${sceneId}`} formData={sceneValues(detailFormValues(document, displayValues), model.fieldIds)}
       disabled={disabled || readOnly || !selected || submitting || mapping.editor.busy} submitLoading={submitting}
       hideSubmit={externalSubmit || Boolean(onAction) || Boolean(onApply) || !onSubmit} templates={templates}

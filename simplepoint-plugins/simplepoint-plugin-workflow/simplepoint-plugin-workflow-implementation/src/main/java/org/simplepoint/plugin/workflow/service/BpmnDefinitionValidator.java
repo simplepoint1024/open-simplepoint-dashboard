@@ -84,6 +84,7 @@ public class BpmnDefinitionValidator {
     inspectElements(document);
     BpmnMultiInstancePolicy.validate(document, this::validateCondition, contract);
     BpmnExecutionSurfacePolicy.validate(document);
+    BpmnApprovalActions.topology(document);
     requireStartAndEnd(document);
     Set<String> taskIds = new java.util.LinkedHashSet<>();
     NodeList tasks = document.getElementsByTagNameNS(BPMN_NAMESPACE, "userTask");

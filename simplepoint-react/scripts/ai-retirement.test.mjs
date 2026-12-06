@@ -7,7 +7,7 @@ const read = path => readFileSync(new URL(path, root), 'utf8');
 const retired = /(?:skill|agent|workflow)/i;
 
 test('retired AI pages, backend modules and schema initialization stay removed', () => {
-  const resources = JSON.parse(read('simplepoint-services/simplepoint-service-ai/src/main/resources/META-INF/simplepoint/resources/ai.json'));
+  const resources = JSON.parse(read('simplepoint-plugins/simplepoint-plugin-ai/simplepoint-plugin-ai-http/src/main/resources/META-INF/simplepoint/modules/ai-http/resources.json'));
   const walk = value => {
     if (!value || typeof value !== 'object') return;
     if (value.code) assert.equal(retired.test(value.code), false, value.code);

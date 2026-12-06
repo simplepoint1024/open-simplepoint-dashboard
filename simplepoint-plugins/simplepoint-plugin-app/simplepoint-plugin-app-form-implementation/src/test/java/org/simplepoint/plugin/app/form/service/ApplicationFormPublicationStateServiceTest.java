@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,13 +19,18 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.simplepoint.core.AuthorizationContext;
+import org.simplepoint.core.AuthorizationContextHolder;
+import org.simplepoint.core.AuthorizationScopeType;
 import org.simplepoint.core.RequestContextHolder;
+import org.simplepoint.events.api.EventMessage;
 import org.simplepoint.plugin.app.form.api.ApplicationFormApiVersion;
+import org.simplepoint.plugin.app.form.api.ApplicationWorkbenchResources;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormDocument;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormPageBindingStatus;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormPublicationStatus;
+import org.simplepoint.plugin.app.form.api.model.ApplicationFormStatus;
 import org.simplepoint.plugin.app.form.api.model.CreateApplicationFormCommand;
 import org.simplepoint.plugin.app.form.api.model.FormComponentDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
@@ -35,17 +41,23 @@ import org.simplepoint.plugin.app.form.api.model.FormStorageMode;
 import org.simplepoint.plugin.app.form.api.model.PrepareApplicationFormDataCommand;
 import org.simplepoint.plugin.app.form.api.model.SaveApplicationFormDraftCommand;
 import org.simplepoint.plugin.app.form.api.service.ApplicationAccessPort;
+import org.simplepoint.plugin.app.form.api.service.ApplicationFormService;
 import org.simplepoint.plugin.app.form.configuration.ApplicationFormPublicationProperties;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormDraftEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormPageBindingEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormPublicationEntity;
+import org.simplepoint.plugin.app.form.entity.ApplicationFormRemovalEntity;
+import org.simplepoint.plugin.app.form.entity.ApplicationFormSubmissionEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormVersionEntity;
+import org.simplepoint.plugin.app.form.entity.FormFreezeReceipt;
+import org.simplepoint.plugin.app.form.entity.ApplicationFormWritePolicyPublicationEntity;
 import org.simplepoint.plugin.app.form.service.FormDnaSchemaPublicationCoordinator.PreparedDnaSchema;
 import org.simplepoint.plugin.dna.runtime.api.migration.SchemaMigrationStatus;
 
 class ApplicationFormPublicationStateServiceTest {
 
+  private static final String APPLICATION_ID = "69ed957e-2027-451c-8765-231976b6e82a";
   private static final Instant START = Instant.parse("2026-10-13T00:00:00Z");
 
   private SessionFactory sessionFactory;
@@ -68,8 +80,12 @@ class ApplicationFormPublicationStateServiceTest {
             .addAnnotatedClass(ApplicationFormEntity.class)
             .addAnnotatedClass(ApplicationFormDraftEntity.class)
             .addAnnotatedClass(ApplicationFormVersionEntity.class)
+            .addAnnotatedClass(FormFreezeReceipt.class)
             .addAnnotatedClass(ApplicationFormPublicationEntity.class)
             .addAnnotatedClass(ApplicationFormPageBindingEntity.class)
+            .addAnnotatedClass(ApplicationFormRemovalEntity.class)
+            .addAnnotatedClass(ApplicationFormSubmissionEntity.class)
+            .addAnnotatedClass(ApplicationFormWritePolicyPublicationEntity.class)
             .buildMetadata()
             .buildSessionFactory();
     session = sessionFactory.openSession();
@@ -90,14 +106,14 @@ class ApplicationFormPublicationStateServiceTest {
                   storageCompiler,
                   org.mockito.Mockito.mock(FormRelationTargetResolver.class));
           var form =
-              forms.create(new CreateApplicationFormCommand("app-a", "orders", "Orders", null));
+              forms.create(new CreateApplicationFormCommand(APPLICATION_ID, "orders", "Orders", null));
           formId = form.id();
           forms.saveDraft(
-              "app-a", formId, new SaveApplicationFormDraftCommand(0, document("Order number")));
-          forms.createVersion("app-a", formId, 1);
+              APPLICATION_ID, formId, new SaveApplicationFormDraftCommand(0, document("Order number")));
+          forms.createVersion(APPLICATION_ID, formId, 1);
           forms.saveDraft(
-              "app-a", formId, new SaveApplicationFormDraftCommand(1, document("Order reference")));
-          forms.createVersion("app-a", formId, 2);
+              APPLICATION_ID, formId, new SaveApplicationFormDraftCommand(1, document("Order reference")));
+          forms.createVersion(APPLICATION_ID, formId, 2);
         });
   }
 
@@ -122,7 +138,7 @@ class ApplicationFormPublicationStateServiceTest {
         inTransaction(
             () ->
                 state.claim(
-                    "app-a",
+                    APPLICATION_ID,
                     formId,
                     new PrepareApplicationFormDataCommand(1, "publish-orders-v1")));
 
@@ -143,7 +159,7 @@ class ApplicationFormPublicationStateServiceTest {
         inTransaction(
             () ->
                 state.claim(
-                    "app-a", formId, new PrepareApplicationFormDataCommand(1, "another-click")));
+                    APPLICATION_ID, formId, new PrepareApplicationFormDataCommand(1, "another-click")));
     assertThat(replay.execute()).isFalse();
     assertThat(replay.view().id()).isEqualTo(claim.view().id());
 
@@ -170,7 +186,7 @@ class ApplicationFormPublicationStateServiceTest {
             () ->
                 stateAt(START)
                     .claim(
-                        "app-a",
+                        APPLICATION_ID,
                         formId,
                         new PrepareApplicationFormDataCommand(1, "publish-orders-v1")));
     var concurrent =
@@ -178,7 +194,7 @@ class ApplicationFormPublicationStateServiceTest {
             () ->
                 stateAt(START.plusSeconds(30))
                     .claim(
-                        "app-a",
+                        APPLICATION_ID,
                         formId,
                         new PrepareApplicationFormDataCommand(1, "publish-orders-v1")));
     assertThat(concurrent.execute()).isFalse();
@@ -188,7 +204,7 @@ class ApplicationFormPublicationStateServiceTest {
             () ->
                 stateAt(START.plusSeconds(1_201))
                     .claim(
-                        "app-a",
+                        APPLICATION_ID,
                         formId,
                         new PrepareApplicationFormDataCommand(1, "publish-orders-v1")));
     assertThat(reclaimed.execute()).isTrue();
@@ -205,7 +221,7 @@ class ApplicationFormPublicationStateServiceTest {
             () ->
                 stateAt(START)
                     .claim(
-                        "app-a",
+                        APPLICATION_ID,
                         formId,
                         new PrepareApplicationFormDataCommand(1, "publish-orders-v1")));
     inTransaction(
@@ -220,7 +236,7 @@ class ApplicationFormPublicationStateServiceTest {
             () ->
                 stateAt(START.plusSeconds(1))
                     .claim(
-                        "app-a",
+                        APPLICATION_ID,
                         formId,
                         new PrepareApplicationFormDataCommand(1, "publish-orders-v1")));
     assertThat(retry.execute()).isTrue();
@@ -233,7 +249,7 @@ class ApplicationFormPublicationStateServiceTest {
                     () ->
                         stateAt(START)
                             .claim(
-                                "app-a",
+                                APPLICATION_ID,
                                 formId,
                                 new PrepareApplicationFormDataCommand(2, "publish-orders-v1"))))
         .isInstanceOfSatisfying(
@@ -271,7 +287,7 @@ class ApplicationFormPublicationStateServiceTest {
         inTransaction(
             () ->
                 state.claim(
-                    "app-a",
+                    APPLICATION_ID,
                     formId,
                     new PrepareApplicationFormDataCommand(1, "relation-publication")));
     assertThat(claim.execute()).isTrue();
@@ -310,7 +326,7 @@ class ApplicationFormPublicationStateServiceTest {
                 inTransaction(
                     () ->
                         state.claim(
-                            "app-a",
+                            APPLICATION_ID,
                             formId,
                             new PrepareApplicationFormDataCommand(1, "invalid-snapshot"))))
         .isInstanceOfSatisfying(
@@ -361,7 +377,7 @@ class ApplicationFormPublicationStateServiceTest {
     var first =
         inTransaction(
             () ->
-                state.claim("app-a", formId, new PrepareApplicationFormDataCommand(1, "initial")));
+                state.claim(APPLICATION_ID, formId, new PrepareApplicationFormDataCommand(1, "initial")));
     inTransaction(
         () ->
             state.completeData(
@@ -387,12 +403,12 @@ class ApplicationFormPublicationStateServiceTest {
                 .setStatus(ApplicationFormPageBindingStatus.CANCELLED));
     var next =
         inTransaction(
-            () -> state.claim("app-a", formId, new PrepareApplicationFormDataCommand(2, "next")));
+            () -> state.claim(APPLICATION_ID, formId, new PrepareApplicationFormDataCommand(2, "next")));
     assertThat(next.execute()).isTrue();
     var old =
         inTransaction(
             () ->
-                state.claim("app-a", formId, new PrepareApplicationFormDataCommand(1, "initial")));
+                state.claim(APPLICATION_ID, formId, new PrepareApplicationFormDataCommand(1, "initial")));
     assertThat(old.execute()).isFalse();
     assertThat(old.view().status()).isEqualTo(ApplicationFormPublicationStatus.DATA_READY);
     assertThat(old.view().id()).isEqualTo(first.view().id());
@@ -402,10 +418,45 @@ class ApplicationFormPublicationStateServiceTest {
   void cancelledBindingDoesNotReleaseAnUnfinishedPhysicalSchemaPreparation() {
     var state = stateAt(START);
     inTransaction(
-        () -> state.claim("app-a", formId, new PrepareApplicationFormDataCommand(1, "initial")));
+        () -> state.claim(APPLICATION_ID, formId, new PrepareApplicationFormDataCommand(1, "initial")));
     inTransaction(
         () -> persistBinding("cancelled", "tenant-a", ApplicationFormPageBindingStatus.CANCELLED));
     assertNextVersionBlocked(state);
+  }
+
+  @Test
+  void removalIgnoresReusableSchemaOnlyAfterItsPageReleasesHaveClosed() {
+    var context = AuthorizationContextHolder.getContext();
+    context.setScopeType(AuthorizationScopeType.TENANT);
+    context.setResources(List.of(ApplicationWorkbenchResources.VIEW, ApplicationWorkbenchResources.DELETE_FORM));
+    var state = stateAt(START);
+    var preparation = inTransaction(
+        () -> state.claim(APPLICATION_ID, formId, new PrepareApplicationFormDataCommand(1, "prepare")));
+    inTransaction(() -> {
+      state.completeData(preparation.work().publicationId(), preparation.work().executionToken(),
+          new PreparedDnaSchema(UUID.randomUUID().toString(), 1, "migration-a", SchemaMigrationStatus.ACTIVE));
+      session.find(ApplicationFormEntity.class, formId).setStatus(ApplicationFormStatus.PUBLISHED);
+    });
+    var events = new ArrayList<EventMessage>();
+    var removal = new ApplicationFormRemoval(session, applicationAccess, requestContext,
+        new FormDocumentCodec(new ObjectMapper()), org.mockito.Mockito.mock(ApplicationFormService.class), events::add);
+    var selection = List.of(new ApplicationFormRemoval.Selection(formId, 2, UUID.randomUUID(), null));
+    assertRemovalBlocked(removal, selection);
+    inTransaction(() -> persistBinding("cancelled", "tenant-a", ApplicationFormPageBindingStatus.CANCELLED));
+    inTransaction(() -> persistBinding("live", "tenant-a", ApplicationFormPageBindingStatus.RESOURCE_READY));
+    assertRemovalBlocked(removal, selection);
+    assertThat(events).isEmpty();
+    inTransaction(() -> session.find(ApplicationFormPageBindingEntity.class, "live")
+        .setStatus(ApplicationFormPageBindingStatus.RETIRED));
+    assertThat(inTransaction(() -> removal.requestBatch(APPLICATION_ID, selection)))
+        .containsExactly(new ApplicationFormRemoval.Progress(selection.getFirst().id().toString(), formId, 2, false));
+    assertThat(events).singleElement().satisfies(event -> assertThat(event.resourceId()).isEqualTo(formId));
+  }
+
+  private void assertRemovalBlocked(ApplicationFormRemoval removal, List<ApplicationFormRemoval.Selection> selection) {
+    assertThatThrownBy(() -> inTransaction(() -> removal.requestBatch(APPLICATION_ID, selection)))
+        .isInstanceOfSatisfying(ApplicationFormException.class,
+            error -> assertThat(error.errorCode()).isEqualTo(ApplicationFormErrorCode.FORM_DELETE_BLOCKED));
   }
 
   private void assertNextVersionBlocked(final ApplicationFormPublicationStateService state) {
@@ -414,7 +465,7 @@ class ApplicationFormPublicationStateServiceTest {
                 inTransaction(
                     () ->
                         state.claim(
-                            "app-a", formId, new PrepareApplicationFormDataCommand(2, "next"))))
+                            APPLICATION_ID, formId, new PrepareApplicationFormDataCommand(2, "next"))))
         .isInstanceOfSatisfying(
             ApplicationFormException.class,
             error ->
@@ -427,7 +478,7 @@ class ApplicationFormPublicationStateServiceTest {
     var binding = new ApplicationFormPageBindingEntity();
     binding.setId(id);
     binding.setTenantId(tenant);
-    binding.setApplicationId("app-a");
+    binding.setApplicationId(APPLICATION_ID);
     binding.setPageId(id);
     binding.setFormId(formId);
     binding.setFormVersion(1);
@@ -528,7 +579,7 @@ class ApplicationFormPublicationStateServiceTest {
 
   private static ApplicationAccessPort applicationAccessPort() {
     return (tenantId, applicationId) -> {
-      if (!"tenant-a".equals(tenantId) || !"app-a".equals(applicationId)) {
+      if (!"tenant-a".equals(tenantId) || !APPLICATION_ID.equals(applicationId)) {
         throw new ApplicationFormException(
             ApplicationFormErrorCode.APPLICATION_NOT_FOUND, "Application was not found");
       }

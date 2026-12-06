@@ -61,6 +61,8 @@ export type TableButtonProps = ButtonProps & {
   argumentMinSize?: number;
   text?: string;
   iconOnly?: boolean;
+  /** Defaults to both wherever the action's selection size fits. */
+  placement?: 'row' | 'toolbar';
   color?: string;
   variant?: string;
 };
@@ -575,7 +577,7 @@ const App = <T extends object = any>(props: TableProps<T>) => {
           return wrap(rendered as React.ReactNode);
         }};
       });
-    const rowButtons = props.buttons?.filter(button => button.argumentMinSize === 1
+    const rowButtons = props.buttons?.filter(button => button.placement !== 'toolbar' && button.argumentMinSize === 1
       && (button.argumentMaxSize == null || button.argumentMaxSize >= 1));
     if (props.rowActions && rowButtons?.length) result.push({
       key: '__platform_row_actions__', title: t('table.actions', '操作'), fixed: 'right', width: 240,
@@ -708,7 +710,7 @@ const App = <T extends object = any>(props: TableProps<T>) => {
         <Row justify="space-between" align="middle" className="sp-table-toolbar-row">
           <Col className="sp-table-toolbar-main">
             <Space className="sp-table-button-group" size={[8, 8]} wrap>
-              <TableActions buttons={props.buttons} selectedKeys={selectedRowKeys} selectedRows={getSelectedRowsForEvent()}
+              <TableActions buttons={props.buttons?.filter(button => button.placement !== 'row')} selectedKeys={selectedRowKeys} selectedRows={getSelectedRowsForEvent()}
                 onButtonEvents={props.onButtonEvents} isButtonDisabled={props.isButtonDisabled} isButtonVisible={props.isButtonVisible} />
               {selectedRowKeys.length > 0 && (
                 <Tag
@@ -794,7 +796,7 @@ const App = <T extends object = any>(props: TableProps<T>) => {
             onSelectChange([keyOfRecord(record)], [record]);
             props.onRowDoubleClick?.(record, keyOfRecord(record));
           }})}
-          actions={record => <TableActions appearance="row" buttons={props.buttons?.filter(button => (button.argumentMinSize ?? 0) === 1
+          actions={record => <TableActions appearance="row" buttons={props.buttons?.filter(button => button.placement !== 'toolbar' && (button.argumentMinSize ?? 0) === 1
             && (button.argumentMaxSize == null || button.argumentMaxSize >= 1))}
             selectedKeys={[keyOfRecord(record)]} selectedRows={[record]} onButtonEvents={props.onButtonEvents}
             isButtonDisabled={props.isButtonDisabled} isButtonVisible={props.isButtonVisible} />}

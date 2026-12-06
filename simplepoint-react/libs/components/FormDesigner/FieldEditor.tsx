@@ -18,6 +18,7 @@ import type {ComponentDescriptor, DesignDocument, DesignField} from './contracts
 import type {FormFieldType, FormFieldWritePolicy} from '../FormRuntime/contracts.ts';
 import {allowedFieldTypes, applyFieldEdit, changeFieldType, persistentField, calculableField, type FieldEdit} from './dataModel.ts';
 import {businessReferenceField} from './relations/model';
+import SerialRuleControl from '../SerialNumberDesigner/RuleControl';
 
 type Props = {initialTab?: 'general' | 'calculation'; calculationScope?: string; document: DesignDocument; field: DesignField; value: FieldEdit; components: readonly ComponentDescriptor[];
   writePolicies: readonly FormFieldWritePolicy[]; disabled: boolean; formRef: RefObject<SFormHandle | null>;
@@ -96,6 +97,10 @@ export default function FieldEditor({initialTab = 'general', calculationScope, d
       value: {type: 'string', title: t('app.designer.choiceValue', '选项值'), minLength: 1, maxLength: 256},
       labelLocalization: localizedTextSchema(t('app.designer.choiceLabel', '显示名称')),
     }}};
+  if (field.serialNumber) {
+    for (const key of Object.keys(properties)) if (key !== 'storageCode' && key !== 'labelLocalization') delete properties[key];
+    required.splice(0, required.length, 'labelLocalization');
+  }
   const fromEditor = (data: any): FieldEdit => {
     const next = {...value, ...data} as FieldEdit;
     if (reference && next.storageRequired) next.defaultMode = 'NONE';
@@ -138,7 +143,12 @@ export default function FieldEditor({initialTab = 'general', calculationScope, d
   return <>{calculationError && <Alert type="error" showIcon title={calculationError === 'UNAVAILABLE'
     ? t('app.calculation.applyInvalid', '请检查公式中的字段、函数和参数，并确认函数目录已加载。') : calculationErrorText(calculationError, t)}/>}
     <Tabs activeKey={!calculated && tab === 'calculation' ? 'general' : tab} onChange={setTab} items={[
-    {key: 'general', icon: createIcon('SettingOutlined'), label: t('app.designer.general', '基础属性'), forceRender: true, children: basic},
+    {key: 'general', icon: createIcon('SettingOutlined'), label: t('app.designer.general', '基础属性'), forceRender: true, children: <>
+      {basic}
+      {value.serialNumber && <SerialRuleControl fieldId={field.fieldId} detailId={scope === 'parent' ? undefined : scope}
+        value={value.serialNumber} maxLength={field.length ?? undefined} disabled={disabled}
+        onChange={serialNumber => onChange({...value, serialNumber})}/>}
+    </>},
     ...(calculated ? [{key: 'calculation', icon: createIcon('CalculatorOutlined'), label: t('app.calculation.title', '计算公式'), children:
       <CalculationFieldEditor field={field} expression={value.expression ?? ''} scope={calculationScope} disabled={disabled}
         trialDocument={trialDocument}

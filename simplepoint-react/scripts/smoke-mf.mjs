@@ -86,7 +86,7 @@ import {createJdbcArtifactFixture, jdbcArtifactRoutes} from './jdbc-artifact-fix
 import {smokeJdbcArtifacts} from './smoke-jdbc-artifacts.mjs';
 const jdbcArtifactFixture = createJdbcArtifactFixture();
 import {createAppWorkbenchFixture, appWorkbenchRoute} from './app-workbench-fixture.mjs';
-import {smokeAppWorkbench} from './smoke-app-workbench.mjs';
+import {smokeAppWorkbench, smokeAppExecution} from './smoke-app-workbench.mjs';
 import {createFormDesignerFixture} from './form-designer-fixture.mjs';
 import {smokeFormDesigner} from './smoke-form-designer.mjs';
 const formDesignerFixture = createFormDesignerFixture();
@@ -209,9 +209,13 @@ let saveStatus = 200;
 let invalidUpload = false;
 const uploads = [];
 const profileSaves = [];
+const appearancePreferences = new Map();
+let rejectAppearanceSave = false;
 let currentProfile = {id: 'smoke', nickname: 'Smoke user', enabled: true,
   birthdate: '1990-01-02T12:30:41.123Z', gender: 'custom-value', locale: 'fr-FR', zoneinfo: 'UTC'};
 const profileFixture = {profileSaves, passwordSaves: [], pictureSaves: [], delay: 0,
+  appearance: () => appearancePreferences.get(workspacePreferenceUser),
+  failAppearanceOnce: () => {rejectAppearanceSave = true;},
   failSave: status => {saveStatus = status;}, failUpload: status => {uploadStatus = status;},
   invalidUpload: value => {invalidUpload = value;}, profile: () => currentProfile};
 const expectedUploadFailures = [];
@@ -424,6 +428,23 @@ const server = createServer(async (req, res) => {
     }
     if (pathname.startsWith('/common/users/preferences')) {
       const key = url.searchParams.get('key') || '';
+      if (key === 'appearance.v1') {
+        if (req.method === 'PUT') {
+          const chunks = [];
+          for await (const chunk of req) chunks.push(chunk);
+          if (rejectAppearanceSave) {
+            rejectAppearanceSave = false;
+            expectedUploadFailures.push({url: origin + req.url, status: 503});
+            return json(res, {message: 'Appearance sync unavailable (test)'}, 503);
+          }
+          appearancePreferences.set(workspacePreferenceUser, JSON.parse(Buffer.concat(chunks).toString()).value);
+          return respond(null, 204);
+        }
+        // The preference controller returns the stored string directly through ResponseEntity<String>.
+        record.end = performance.now();
+        res.writeHead(200, {'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store'});
+        return res.end(appearancePreferences.get(workspacePreferenceUser));
+      }
       if (key.includes('/common/personal/') || key.startsWith('sp.table.views.') || key.startsWith('sp.data-table.')) {
         if (key.startsWith('sp.table.views.') && req.method === 'GET' && queryViewFailure) {
           expectedUploadFailures.push({url: origin + req.url, status: 500});
@@ -550,13 +571,14 @@ try {
   await send('Network.setCacheDisabled', {cacheDisabled: true});
   await send('Page.enable');
   await send('Page.setLifecycleEventsEnabled', {enabled: true});
-  await send('Page.addScriptToEvaluateOnNewDocument', {source: `
+  const coldSettingsEntry = process.env.MF_SMOKE_HOST_PREFERENCES_ONLY === '1';
+  if (!coldSettingsEntry) await send('Page.addScriptToEvaluateOnNewDocument', {source: `
     localStorage.setItem('sp.tenantId', ${JSON.stringify(initialWorkflowWorkspace ? workflowTenant : '__platform__')});
     localStorage.setItem(${JSON.stringify('sp.contextId:' + (initialWorkflowWorkspace ? workflowTenant : '__platform__'))}, 'smoke-context');
     localStorage.setItem('sp.nav.tabs', JSON.stringify(${JSON.stringify(cacheTestRoutes.map(route => ({key: route.path, location: route.path, label: route.label, closable: true})))}));
   `});
   if (process.env.MF_SMOKE_WORKSPACE_PREFERENCE_ONLY === '1') domainSelectFixture.enable();
-  await send('Page.navigate', {url: origin});
+  await send('Page.navigate', {url: coldSettingsEntry ? origin + '/index.html#/settings' : origin});
   const clickMenu = async label => {
     await poll(() => evaluate(`!![...document.querySelectorAll('.ant-menu-item')].find(e => e.textContent.trim() === ${JSON.stringify(label)})`), `menu ${label}`);
     await evaluate(`[...document.querySelectorAll('.ant-menu-item')].find(e => e.textContent.trim() === ${JSON.stringify(label)}).click()`);
@@ -573,7 +595,8 @@ try {
   };
   if (process.env.MF_SMOKE_WORKSPACE_PREFERENCE_ONLY === '1') {
     await send('Emulation.setDeviceMetricsOverride', {width: 1440,height:900,deviceScaleFactor:1,mobile:false});
-    await smokeWorkspacePreference({send,evaluate,poll,clickReady,clickText,origin,setUser: user => {workspacePreferenceUser=user;}});
+    await smokeWorkspacePreference({send, evaluate, poll, clickReady, clickText, origin,
+      setUser: user => {workspacePreferenceUser = user;}, appearance: profileFixture.appearance});
     assert.deepEqual(exceptions, []);assert.deepEqual(warnings, []);
   } else if (process.env.MF_SMOKE_ORGANIZATION_SELECTION_ONLY === '1') {
     await smokeOrganizationSelection({clickMenu, clickReady, clickText, fill, poll, evaluate, fixture: organizationSelectionFixture});
@@ -799,6 +822,13 @@ try {
     assert.deepEqual(exceptions, []);
     assert.ok(warnings.every(message => message.startsWith('[API]') && /\/app\/(?:runtime\/)?applications\//.test(message)));
     assert.deepEqual(network.filter(r => r.status >= 400 && !expectedUploadFailures.some(f => f.url === r.url && f.status === r.status)), []);
+  } else if (process.env.MF_SMOKE_APP_EXECUTION_ONLY === '1') {
+    await send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false});
+    await clickMenu('首页');
+    await smokeAppExecution({clickMenu, clickReady, clickText, fill, poll, evaluate, fixture: appWorkbenchFixture, workspace: tenantResourceFixture});
+    assert.deepEqual(exceptions, []);
+    assert.deepEqual(network.filter(r => r.status >= 400), []);
+    console.log('PASS: workbench execution rules and subscription grants with production browser artifacts');
   } else if (process.env.MF_SMOKE_APP_WORKBENCH_ONLY === '1') {
     await send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false});
     await clickMenu('首页');
@@ -874,7 +904,7 @@ try {
     assert.deepEqual(warnings, []);
     assert.deepEqual(network.filter(r => r.status >= 400), []);
   } else if (process.env.MF_SMOKE_WORKFLOW_SCROLL_ONLY === '1') {
-    await smokeWorkflowScroll({poll, evaluate, send, clickText, fixture: workflowFixture});
+    await smokeWorkflowScroll({poll, evaluate, send, clickReady, clickText, fixture: workflowFixture});
     assert.deepEqual(exceptions, []);
     assert.ok(warnings.every(message => message.startsWith('[API]') && message.includes('/workflow/inbox/pending')));
     assert.deepEqual(network.filter(r => r.status >= 400 && !expectedUploadFailures.some(f => f.url === r.url && f.status === r.status)), []);
@@ -975,11 +1005,14 @@ try {
     assert.deepEqual(warnings, []);
     assert.deepEqual(network.filter(r => r.status >= 400), []);
     console.log('PASS: targeted profile access with production artifacts and native HTTP contracts');
-  } else if (process.env.MF_SMOKE_HOST_PREFERENCES_ONLY === '1') {
+  } else if (coldSettingsEntry) {
     await send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false});
+    await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .settings-page input[value="google"]')`), 'open settings directly on first workspace selection');
+    await poll(() => apiRequests.some(r => r.method === 'GET' && r.url === '/common/users/preferences?key=appearance.v1'), 'load account appearance on first sign-in');
     await smokeHostPreferences({clickMenu, clickReady, clickText, fill, poll, evaluate, send, chooseFile, fixture: profileFixture});
     assert.deepEqual(exceptions, []);
-    assert.ok(warnings.every(message => message.startsWith('[API]') && (message.includes('/users/me') || message.includes('/object-storage/upload'))));
+    assert.ok(warnings.every(message => message.startsWith('[API]') && (message.includes('/users/me') || message.includes('/object-storage/upload')
+      || message.includes('/users/preferences'))));
     assert.deepEqual(network.filter(r => r.status >= 400 && !expectedUploadFailures.some(f => f.url === r.url && f.status === r.status)), []);
     console.log('PASS: targeted host preferences with production artifacts and isolated API fixtures');
   } else if (process.env.MF_SMOKE_ROLE_AUTHORITY_ONLY === '1') {

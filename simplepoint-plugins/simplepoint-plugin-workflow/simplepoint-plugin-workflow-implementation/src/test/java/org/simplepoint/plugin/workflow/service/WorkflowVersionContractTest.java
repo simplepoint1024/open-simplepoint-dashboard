@@ -117,7 +117,7 @@ class WorkflowVersionContractTest {
             new ObjectMapper(),
             mock(TenantDirectory.class),
             mock(org.simplepoint.plugin.rbac.tenant.api.service.AuditIdentityDirectory.class),
-            List.of());
+            List.of(), null);
   }
 
   @AfterEach

@@ -360,3 +360,209 @@ ALTER TABLE simpoint_app_pages ADD COLUMN IF NOT EXISTS name_localization TEXT;
 ALTER TABLE simpoint_app_definitions ADD COLUMN IF NOT EXISTS navigation_definition TEXT;
 ALTER TABLE simpoint_app_definitions ADD COLUMN IF NOT EXISTS navigation_pending TEXT;
 ALTER TABLE simpoint_app_definitions ADD COLUMN IF NOT EXISTS navigation_revision BIGINT NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS simpoint_app_removed_submissions (
+  id VARCHAR(64) PRIMARY KEY,
+  tenant_id VARCHAR(64) NOT NULL,
+  process_instance_id VARCHAR(64) NOT NULL,
+  operation_id VARCHAR(36) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS simpoint_app_form_removals (
+  id VARCHAR(36) PRIMARY KEY,
+  tenant_id VARCHAR(64) NOT NULL,
+  application_id VARCHAR(36) NOT NULL,
+  form_id VARCHAR(36) NOT NULL UNIQUE,
+  form_version INTEGER NOT NULL,
+  draft_revision BIGINT,
+  requested_at TIMESTAMP WITH TIME ZONE NOT NULL,
+  completed_at TIMESTAMP WITH TIME ZONE
+);
+
+ALTER TABLE simpoint_app_pages ADD COLUMN IF NOT EXISTS publication_generation BIGINT NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS simpoint_app_catalog_removals (
+  id VARCHAR(36) PRIMARY KEY,
+  tenant_id VARCHAR(64) NOT NULL,
+  application_id VARCHAR(36) NOT NULL UNIQUE,
+  application_updated_at TIMESTAMP WITH TIME ZONE NOT NULL,
+  navigation_revision BIGINT NOT NULL,
+  requested_at TIMESTAMP WITH TIME ZONE NOT NULL,
+  catalog_requested_at TIMESTAMP WITH TIME ZONE,
+  completed_at TIMESTAMP WITH TIME ZONE
+);
+CREATE INDEX IF NOT EXISTS idx_app_catalog_removal_pending ON simpoint_app_catalog_removals
+  (requested_at, id) WHERE catalog_requested_at IS NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_app_submission_tenant_identity
+    ON simpoint_app_form_submissions (tenant_id, id);
+
+CREATE TABLE IF NOT EXISTS simpoint_app_form_approval_executions (
+    id varchar(64) PRIMARY KEY,
+    submission_id varchar(64) NOT NULL,
+    tenant_id varchar(64) NOT NULL,
+    kind varchar(24) NOT NULL,
+    state varchar(24) NOT NULL,
+    next_attempt_at timestamp with time zone,
+    execution_token varchar(36),
+    attempts integer NOT NULL,
+    command_json text,
+    result_record_id varchar(64),
+    error_code varchar(80),
+    CONSTRAINT uq_app_approval_submission_kind UNIQUE (submission_id, kind),
+    CONSTRAINT ck_app_approval_execution_kind CHECK (kind IN ('CREATE_RECEIPT')),
+    CONSTRAINT ck_app_approval_execution_state CHECK (
+        state IN ('PENDING', 'PROCESSING', 'ATTENTION')
+        OR (kind = 'CREATE_RECEIPT' AND state IN ('SUCCEEDED', 'SKIPPED'))
+    ),
+    CONSTRAINT fk_app_approval_submission FOREIGN KEY (tenant_id, submission_id)
+        REFERENCES simpoint_app_form_submissions (tenant_id, id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_app_approval_due
+    ON simpoint_app_form_approval_executions (next_attempt_at, id);
+
+CREATE TABLE IF NOT EXISTS simpoint_app_form_execution_rules (
+    id varchar(64) PRIMARY KEY,
+    binding_id varchar(64) NOT NULL,
+    tenant_id varchar(64) NOT NULL,
+    application_id varchar(36) NOT NULL,
+    page_id varchar(36) NOT NULL,
+    form_id varchar(36) NOT NULL,
+    version_number integer NOT NULL CHECK (version_number >= 0),
+    draft_revision bigint NOT NULL CHECK (draft_revision > 0),
+    spec_json text NOT NULL,
+    modified_at timestamp with time zone NOT NULL,
+    modified_by varchar(64) NOT NULL,
+    CONSTRAINT uq_app_execution_rule_version UNIQUE (binding_id, version_number),
+    CONSTRAINT fk_app_execution_rule_form FOREIGN KEY (tenant_id, form_id)
+        REFERENCES simpoint_app_forms (tenant_id, id) ON DELETE CASCADE,
+    CONSTRAINT fk_app_execution_rule_page FOREIGN KEY (tenant_id, application_id, page_id)
+        REFERENCES simpoint_app_pages (tenant_id, application_id, id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_app_execution_rule_graph
+    ON simpoint_app_form_execution_rules (tenant_id, application_id, binding_id, version_number);
+
+CREATE TABLE IF NOT EXISTS simpoint_app_form_event_subscriptions (
+    id varchar(64) PRIMARY KEY,
+    tenant_id varchar(64) NOT NULL,
+    client_id varchar(100) NOT NULL,
+    application_id varchar(36) NOT NULL,
+    page_id varchar(36) NOT NULL,
+    form_id varchar(36) NOT NULL,
+    form_version integer NOT NULL,
+    revision bigint NOT NULL CHECK (revision > 0),
+    grant_json text,
+    selection_json text,
+    changed_at timestamp with time zone NOT NULL,
+    CONSTRAINT uq_app_form_event_subscription_scope UNIQUE (tenant_id, client_id, page_id, form_id, form_version),
+    CONSTRAINT uq_app_form_event_subscription_tenant UNIQUE (tenant_id, id),
+    CONSTRAINT ck_app_form_event_subscription_selected CHECK (grant_json IS NOT NULL OR selection_json IS NULL),
+    CONSTRAINT fk_app_form_event_subscription_page FOREIGN KEY (tenant_id, application_id, page_id)
+        REFERENCES simpoint_app_pages (tenant_id, application_id, id) ON DELETE CASCADE,
+    CONSTRAINT fk_app_form_event_subscription_version FOREIGN KEY (tenant_id, form_id, form_version)
+        REFERENCES simpoint_app_form_versions (tenant_id, form_id, version_number) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_app_form_event_subscription_match
+    ON simpoint_app_form_event_subscriptions (tenant_id, page_id, form_id, form_version)
+    WHERE selection_json IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS simpoint_app_form_event_deliveries (
+    id varchar(64) PRIMARY KEY,
+    tenant_id varchar(64) NOT NULL,
+    subscription_id varchar(64) NOT NULL,
+    subscription_revision bigint NOT NULL,
+    submission_id varchar(64) NOT NULL,
+    fact varchar(16) NOT NULL CHECK (fact IN ('SUBMITTED', 'APPROVED', 'REJECTED', 'WITHDRAWN')),
+    audience varchar(96) NOT NULL,
+    state varchar(16) NOT NULL CHECK (state IN ('QUEUED', 'SUPPRESSED', 'CONFIRMED')),
+    wire_mode varchar(16) CHECK (wire_mode IN ('REFERENCE', 'INLINE')),
+    wire_fingerprint varchar(64),
+    confirmed_at timestamp with time zone,
+    CONSTRAINT ck_app_form_event_delivery_wire CHECK ((wire_mode IS NULL) = (wire_fingerprint IS NULL)),
+    CONSTRAINT uq_app_form_event_delivery_fact UNIQUE (subscription_id, subscription_revision, submission_id, fact),
+    CONSTRAINT fk_app_form_event_delivery_subscription FOREIGN KEY (tenant_id, subscription_id)
+        REFERENCES simpoint_app_form_event_subscriptions (tenant_id, id) ON DELETE CASCADE,
+    CONSTRAINT fk_app_form_event_delivery_submission FOREIGN KEY (tenant_id, submission_id)
+        REFERENCES simpoint_app_form_submissions (tenant_id, id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_app_form_event_delivery_submission
+    ON simpoint_app_form_event_deliveries (tenant_id, submission_id);
+
+CREATE TABLE IF NOT EXISTS simpoint_app_external_form_inputs (
+    id varchar(64) PRIMARY KEY,
+    tenant_id varchar(64) NOT NULL,
+    producer varchar(64) NOT NULL,
+    client_id varchar(100) NOT NULL,
+    request_id varchar(96) NOT NULL,
+    grant_id varchar(64) NOT NULL,
+    grant_revision bigint NOT NULL CHECK (grant_revision > 0),
+    page_id varchar(36) NOT NULL,
+    fingerprint varchar(64) NOT NULL,
+    command_json text,
+    state varchar(16) NOT NULL CHECK (state IN ('PENDING', 'PROCESSING', 'ATTENTION', 'CREATED', 'ACCEPTED', 'REJECTED')),
+    attempts integer NOT NULL CHECK (attempts >= 0),
+    write_started boolean NOT NULL,
+    next_attempt_at timestamp with time zone,
+    execution_token varchar(36),
+    received_at timestamp with time zone NOT NULL,
+    receipt_reference varchar(64),
+    error_code varchar(80)
+);
+CREATE INDEX IF NOT EXISTS idx_app_external_inputs_due ON simpoint_app_external_form_inputs (next_attempt_at, id);
+
+CREATE INDEX IF NOT EXISTS idx_app_submission_actor_history
+    ON simpoint_app_form_submissions (tenant_id, application_id, page_id, actor_id, created_at DESC, id DESC);
+
+CREATE INDEX IF NOT EXISTS idx_app_submission_record_history
+    ON simpoint_app_form_submissions (tenant_id, application_id, page_id, record_id, created_at DESC, id DESC);
+
+CREATE INDEX IF NOT EXISTS idx_app_event_delivery_progress
+    ON simpoint_app_form_event_deliveries (tenant_id, subscription_id, state) INCLUDE (confirmed_at);
+
+CREATE INDEX IF NOT EXISTS idx_app_external_invocation_progress
+    ON simpoint_app_external_form_inputs (tenant_id, page_id, client_id, state) INCLUDE (received_at);
+
+ALTER TABLE simpoint_app_form_submissions ADD COLUMN IF NOT EXISTS execution_plan boolean NOT NULL DEFAULT false;
+
+CREATE INDEX IF NOT EXISTS idx_app_submission_approval_attempt
+    ON simpoint_app_form_submissions (tenant_id, form_id, record_id, record_version DESC)
+    WHERE record_id IS NOT NULL;
+
+ALTER TABLE simpoint_app_form_approval_executions
+    ADD COLUMN IF NOT EXISTS plan_step varchar(64),
+    ADD COLUMN IF NOT EXISTS trigger_json text,
+    ADD COLUMN IF NOT EXISTS triggered_at timestamptz,
+    ADD COLUMN IF NOT EXISTS completed_at timestamptz,
+    ADD COLUMN IF NOT EXISTS writeback_json text,
+    ADD COLUMN IF NOT EXISTS external_output_json text,
+    DROP CONSTRAINT IF EXISTS uq_app_approval_submission_kind,
+    DROP CONSTRAINT IF EXISTS ck_app_approval_execution_kind,
+    DROP CONSTRAINT IF EXISTS ck_app_approval_execution_state,
+    DROP CONSTRAINT IF EXISTS ck_app_approval_execution_plan_step,
+    ADD CONSTRAINT ck_app_approval_execution_plan_step
+        CHECK ((plan_step IS NULL) = (trigger_json IS NULL) AND (plan_step IS NULL) = (triggered_at IS NULL)),
+    ADD CONSTRAINT ck_app_approval_execution_kind
+        CHECK (kind IN ('CREATE_RECEIPT', 'UPDATE_ORIGINAL', 'REQUEST_EXTERNAL_RESULT')),
+    ADD CONSTRAINT ck_app_approval_execution_state CHECK (
+        state IN ('PENDING', 'PROCESSING', 'ATTENTION')
+        OR (kind IN ('CREATE_RECEIPT', 'UPDATE_ORIGINAL') AND state IN ('SUCCEEDED', 'SKIPPED', 'REJECTED'))
+        OR (kind = 'REQUEST_EXTERNAL_RESULT' AND state IN ('WAITING_RESULT', 'SUCCEEDED', 'REJECTED', 'SKIPPED'))
+    );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_app_approval_submission_kind
+    ON simpoint_app_form_approval_executions (submission_id, kind) WHERE plan_step IS NULL;
+
+CREATE INDEX IF NOT EXISTS idx_app_approval_plan_history
+    ON simpoint_app_form_approval_executions (tenant_id, submission_id, triggered_at DESC, id DESC)
+    WHERE plan_step IS NOT NULL;
+
+create table if not exists simpoint_app_form_freezes (
+    tenant_id varchar(64) not null,
+    form_id varchar(36) not null,
+    draft_revision bigint not null,
+    version_number integer not null,
+    primary key (tenant_id, form_id, draft_revision),
+    foreign key (tenant_id, form_id, version_number)
+        references simpoint_app_form_versions (tenant_id, form_id, version_number) on delete cascade
+);

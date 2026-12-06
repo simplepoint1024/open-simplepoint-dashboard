@@ -30,6 +30,7 @@ import org.simplepoint.plugin.app.form.api.service.ApplicationAccessPort;
 import org.simplepoint.plugin.app.form.api.service.ApplicationFormCatalogService;
 import org.simplepoint.plugin.app.form.api.service.FormComponentRegistry;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormEntity;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -44,6 +45,10 @@ public class ApplicationFormCatalogServiceImpl implements ApplicationFormCatalog
   private final FormRequestContext context;
   private final ApplicationAccessPort applications;
   private final FormComponentRegistry components;
+  @Value("${simplepoint.events.enabled:false}")
+  private boolean lifecycleEnabled;
+  @Value("${simplepoint.app.numbering.business-zone:UTC}")
+  private String numberingBusinessZone = "UTC";
 
   /** Creates the directory over the same form storage used by draft and publication services. */
   public ApplicationFormCatalogServiceImpl(
@@ -104,15 +109,36 @@ public class ApplicationFormCatalogServiceImpl implements ApplicationFormCatalog
     for (String name : List.of("status", "draftRevision", "latestVersion", "publishedVersion", "updatedAt")) {
       enrich(properties, name, Map.of("readOnly", true));
     }
+    for (String name : List.of("draftRevision", "latestVersion", "publishedVersion")) {
+      Map<String, Object> ui = copy(copy(properties.get(name)).get("x-ui"));
+      ui.put("x-list-default-visible", false);
+      enrich(properties, name, Map.of("x-ui", ui));
+    }
     schema.put("properties", properties);
     schema.put("required", List.of("code", "name").stream().filter(properties::containsKey).toList());
     List<Map<String, Object>> buttons = new ArrayList<>();
     if (capability.canCreate()) {
       buttons.add(button("add", "app.form.create", 0, 0));
     }
-    buttons.add(button("design", "app.form.design", 1, 1));
+    buttons.add(Map.of("key", "design", "text", "i18n:app.form.design", "sort", 1,
+        "argumentMinSize", 1, "argumentMaxSize", 1, "icon", "EditOutlined", "placement", "row"));
+    buttons.add(Map.of("key", "open", "text", "i18n:app.page.open", "sort", 2,
+        "argumentMinSize", 1, "argumentMaxSize", 1, "icon", "ExportOutlined", "placement", "row"));
+    if (capability.canEdit() && capability.canPublish()) {
+      buttons.add(Map.of("key", "executionRule", "text", "i18n:app.execution.title", "sort", 3,
+          "argumentMinSize", 1, "argumentMaxSize", 1, "icon", "ApartmentOutlined", "placement", "row"));
+    }
+    if (FormEventIntegrationService.tenantManager(org.simplepoint.core.AuthorizationContextHolder.getContext())) {
+      buttons.add(Map.of("key", "eventSubscriptions", "text", "i18n:app.integration.title", "sort", 4,
+          "argumentMinSize", 1, "argumentMaxSize", 1, "icon", "ApiOutlined", "placement", "row"));
+    }
+    if (lifecycleEnabled && capability.canPublish()) {
+      buttons.add(Map.of("key", "offline", "text", "i18n:app.resource.takeOffline", "sort", 5,
+          "argumentMinSize", 1, "argumentMaxSize", ApplicationResourceLifecycleService.MAX_OFFLINE_FORMS,
+          "danger", true, "icon", "StopOutlined"));
+    }
     if (allowed(DELETE_FORM)) {
-      buttons.add(Map.of("key", "delete", "text", "i18n:app.form.delete", "sort", 2,
+      buttons.add(Map.of("key", "delete", "text", "i18n:app.form.delete", "sort", 6,
           "argumentMinSize", 1, "argumentMaxSize", 100, "danger", true, "icon", "DeleteOutlined"));
     }
     return Map.of("schema", schema, "buttons", List.copyOf(buttons));
@@ -122,12 +148,8 @@ public class ApplicationFormCatalogServiceImpl implements ApplicationFormCatalog
   public ApplicationFormDesignerContract designer(final String applicationId) {
     authorize(applicationId);
     return new ApplicationFormDesignerContract(
-        allowed(CREATE_FORM), allowed(EDIT_FORM), allowed(PUBLISH_FORM), components.descriptors().stream()
-            // Keep new authoring unavailable until the governed publication/runtime acceptance gate passes.
-            // The trusted registry still accepts incomplete drafts and validates their component contract.
-            .filter(component -> !org.simplepoint.plugin.app.form.component.ReferenceComponentContributor.TYPE
-                .equals(component.type())).toList(),
-        List.of(FormFieldWritePolicy.values())
+        allowed(CREATE_FORM), allowed(EDIT_FORM), allowed(PUBLISH_FORM), List.copyOf(components.descriptors()),
+        List.of(FormFieldWritePolicy.values()), org.simplepoint.api.numbering.SerialNumberRule.timeZones(), numberingBusinessZone
     );
   }
 

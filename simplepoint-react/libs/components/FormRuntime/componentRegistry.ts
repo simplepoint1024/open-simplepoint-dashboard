@@ -50,7 +50,7 @@ export const platformFormComponents = new FormComponentRegistry([
   {type: 'display.text', version: '1', kind: 'display'},
   ...['divider', 'image', 'alert', 'progress', 'icon', 'markdown'].map(type => ({type: `display.${type}`, version: '1', kind: 'display' as const})),
   field('field.rating', 'Rating'), field('field.cascader', 'Cascader'), field('field.transfer', 'Transfer'),
-  field('field.text'), field('field.textarea', 'textarea'), field('field.json', 'textarea'), field('field.switch', 'Switch'),
+  field('field.text'), field('field.serial-number', 'SerialNumber'), field('field.textarea', 'textarea'), field('field.json', 'textarea'), field('field.switch', 'Switch'),
   field('field.number', value => ['DECIMAL', 'INT64'].includes(value.type) ? 'Decimal' : undefined),
   field('field.select'), field('field.date'), field('field.time', 'Time'), field('field.datetime'),
   field('field.user', 'UserSelect'), field('field.role', 'RoleSelect'),

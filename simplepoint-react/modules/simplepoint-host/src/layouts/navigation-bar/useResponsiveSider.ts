@@ -15,5 +15,5 @@ export function useResponsiveSider() {
     return () => media.removeEventListener('change', change);
   }, []);
   return [narrow ? mobileCollapsed : desktopCollapsed,
-    narrow ? setMobileCollapsed : setDesktopCollapsed] as const;
+    narrow ? setMobileCollapsed : setDesktopCollapsed, narrow] as const;
 }

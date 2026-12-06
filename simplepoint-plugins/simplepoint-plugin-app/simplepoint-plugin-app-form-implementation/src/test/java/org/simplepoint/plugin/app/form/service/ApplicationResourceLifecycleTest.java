@@ -15,6 +15,9 @@ import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.simplepoint.core.AuthorizationContext;
+import org.simplepoint.core.AuthorizationScopeType;
+import org.simplepoint.core.RequestContextHolder;
 import org.simplepoint.events.api.EventMessage;
 import org.simplepoint.platform.resource.ResourceLifecycleEvents;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormPageBindingStatus;
@@ -25,6 +28,7 @@ import org.simplepoint.plugin.app.form.entity.ApplicationFormEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormPageBindingEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormSubmissionEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationResourceOfflineEntity;
+import org.simplepoint.plugin.app.form.entity.WorkspaceApplicationPage;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -47,12 +51,14 @@ class ApplicationResourceLifecycleTest {
         .addAnnotatedClass(ApplicationFormPageBindingEntity.class)
         .addAnnotatedClass(ApplicationFormSubmissionEntity.class)
         .addAnnotatedClass(ApplicationResourceOfflineEntity.class)
+        .addAnnotatedClass(WorkspaceApplicationPage.class)
         .buildMetadata().buildSessionFactory();
     em = SharedEntityManagerCreator.createSharedEntityManager(factory);
     tx = new TransactionTemplate(new JpaTransactionManager(factory));
     var actors = mock(FormRequestContext.class);
     when(actors.requireActor()).thenReturn(new FormRequestContext.FormActor("tenant", "actor"));
-    service = new ApplicationResourceLifecycleService(em, actors, mock(ApplicationAccessPort.class), pages, events::add);
+    service = new ApplicationResourceLifecycleService(em, actors, mock(ApplicationAccessPort.class), pages, events::add,
+        mock(FormEventSubscriptionStore.class));
     tx.executeWithoutResult(status -> {
       var form = new ApplicationFormEntity();
       form.setId("form"); form.setTenantId("tenant"); form.setApplicationId("app");
@@ -65,6 +71,7 @@ class ApplicationResourceLifecycleTest {
   @AfterEach
   void cleanup() {
     factory.close();
+    RequestContextHolder.clearContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY);
   }
 
   @Test
@@ -156,14 +163,80 @@ class ApplicationResourceLifecycleTest {
     verify(pages, never()).offlineBinding(anyString(), anyString(), anyString(), anyBoolean());
   }
 
+  @Test
+  void batchRequiresEveryPageAndReplaysTheAcceptedPageGenerations() {
+    tx.executeWithoutResult(status -> {
+      page("page");
+      page("second");
+      binding("second-binding", 4, "second");
+    });
+    assertThatThrownBy(() -> service.planOffline("app", List.of("form")))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    authorizeBatch();
+    var plan = tx.execute(status -> service.planOffline("app", List.of("form")));
+    assertThat(plan).extracting(ApplicationResourceLifecycleService.OfflinePage::pageId)
+        .containsExactly("page", "second");
+    var first = new ApplicationResourceLifecycleService.OfflineMember("page", "form", operationId, 1);
+    var second = new ApplicationResourceLifecycleService.OfflineMember("second", "form", UUID.randomUUID().toString(), 4);
+    assertThatThrownBy(() -> tx.execute(status ->
+        service.offlineForms("app", new ApplicationResourceLifecycleService.OfflineBatch(List.of("form"), List.of(first)))))
+        .hasMessageContaining("have changed");
+    assertThat(events).isEmpty();
+    var batch = new ApplicationResourceLifecycleService.OfflineBatch(List.of("form"), List.of(first, second));
+    tx.execute(status -> service.offlineForms("app", batch));
+    assertThat(events).hasSize(2);
+    tx.executeWithoutResult(status -> em.find(WorkspaceApplicationPage.class, "second").setStatus("OFFLINING"));
+    var replay = tx.execute(status -> service.offlineForms("app", batch));
+    assertThat(replay).hasSize(2);
+    assertThat(events).hasSize(2);
+  }
+
+  @Test
+  void batchWithAPendingPublicationDoesNotStartAnyPage() {
+    authorizeBatch();
+    tx.executeWithoutResult(status -> {
+      page("page");
+      page("second");
+      binding("second-binding", 1, "second");
+      binding("pending", 2, "second");
+      em.find(ApplicationFormPageBindingEntity.class, "pending").setStatus(ApplicationFormPageBindingStatus.DATA_PREPARING);
+    });
+    assertThat(tx.execute(status -> service.planOffline("app", List.of("form"))).getLast().publicationPending()).isTrue();
+    var batch = new ApplicationResourceLifecycleService.OfflineBatch(List.of("form"), List.of(
+        new ApplicationResourceLifecycleService.OfflineMember("page", "form", operationId, 1),
+        new ApplicationResourceLifecycleService.OfflineMember("second", "form", UUID.randomUUID().toString(), 1)));
+    assertThatThrownBy(() -> tx.execute(status -> service.offlineForms("app", batch))).hasMessageContaining("pending work");
+    assertThat(events).isEmpty();
+    verify(pages, never()).offlineBinding(anyString(), anyString(), anyString(), anyBoolean());
+  }
+
+  private static void authorizeBatch() {
+    var context = new AuthorizationContext();
+    context.setScopeType(AuthorizationScopeType.TENANT);
+    context.setResources(List.of("app.workbench.view", "app.workbench.forms.publish"));
+    RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
+  }
+
+  private void page(String id) {
+    var page = new WorkspaceApplicationPage();
+    page.setId(id); page.setTenantId("tenant"); page.setApplicationId("app"); page.setFormId("form");
+    page.setKind("ATTACHED"); page.setName(id); page.setStatus("PUBLISHED"); page.setFormVersion(1);
+    page.setCreatedAt(Instant.now()); page.setUpdatedAt(Instant.now());
+    em.persist(page);
+  }
+
   private void binding(String id, long generation) {
+    binding(id, generation, "page");
+  }
+
+  private void binding(String id, long generation, String pageId) {
     var binding = new ApplicationFormPageBindingEntity();
-    binding.setId(id); binding.setTenantId("tenant"); binding.setApplicationId("app"); binding.setPageId("page");
+    binding.setId(id); binding.setTenantId("tenant"); binding.setApplicationId("app"); binding.setPageId(pageId);
     binding.setFormId("form"); binding.setFormVersion(1); binding.setSceneId("main");
     binding.setIdempotencyKey(id); binding.setGeneration(generation); binding.setPolicyProtocolVersion(1);
-    binding.setStatus(ApplicationFormPageBindingStatus.ACTIVE); binding.setResourceManagedKey("page:page");
-    binding.setResourceId("resource"); binding.setResourceCode("app.runtime.page.test");
-    binding.setRuntimePath("/app/runtime/app/page"); binding.setCreatedAt(Instant.now()); binding.setUpdatedAt(Instant.now());
+    binding.setStatus(ApplicationFormPageBindingStatus.ACTIVE); binding.setResourceManagedKey("page:" + pageId);
+    binding.setResourceId("resource-" + pageId); binding.setResourceCode("app.runtime.page." + pageId);
+    binding.setRuntimePath("/app/runtime/app/" + pageId); binding.setCreatedAt(Instant.now()); binding.setUpdatedAt(Instant.now());
     em.persist(binding);
   }
 }

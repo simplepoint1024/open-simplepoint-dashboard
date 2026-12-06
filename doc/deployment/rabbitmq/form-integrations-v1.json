@@ -1,0 +1,91 @@
+{
+  "vhosts": [
+    {
+      "name": "/simplepoint"
+    }
+  ],
+  "exchanges": [
+    {
+      "vhost": "/simplepoint",
+      "name": "sp.events.app",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "vhost": "/simplepoint",
+      "name": "sp.form.integration",
+      "type": "headers",
+      "durable": true,
+      "auto_delete": false,
+      "internal": true,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "vhost": "/simplepoint",
+      "name": "sp.form.delivery.erp-warehouse",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-delivery-limit": -1
+      }
+    },
+    {
+      "vhost": "/simplepoint",
+      "name": "sp.form.delivery.audit-warehouse",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-delivery-limit": -1
+      }
+    }
+  ],
+  "bindings": [
+    {
+      "source": "sp.events.app",
+      "vhost": "/simplepoint",
+      "destination": "sp.form.integration",
+      "destination_type": "exchange",
+      "routing_key": "form.integration.delivery.v1",
+      "arguments": {}
+    },
+    {
+      "source": "sp.events.app",
+      "vhost": "/simplepoint",
+      "destination": "sp.form.integration",
+      "destination_type": "exchange",
+      "routing_key": "form.external.delivery.v1",
+      "arguments": {}
+    },
+    {
+      "source": "sp.form.integration",
+      "vhost": "/simplepoint",
+      "destination": "sp.form.delivery.erp-warehouse",
+      "destination_type": "queue",
+      "routing_key": "",
+      "arguments": {
+        "x-match": "all",
+        "sp-event-audience": "erp-warehouse",
+        "sp-event-tenant": "tenant-example"
+      }
+    },
+    {
+      "source": "sp.form.integration",
+      "vhost": "/simplepoint",
+      "destination": "sp.form.delivery.audit-warehouse",
+      "destination_type": "queue",
+      "routing_key": "",
+      "arguments": {
+        "x-match": "all",
+        "sp-event-audience": "audit-warehouse",
+        "sp-event-tenant": "tenant-example"
+      }
+    }
+  ]
+}

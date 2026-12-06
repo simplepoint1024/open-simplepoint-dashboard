@@ -1,6 +1,9 @@
 package org.simplepoint.plugin.dna.runtime.api.schema;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.Objects;
+import org.simplepoint.api.numbering.SerialNumberFormat;
+import org.simplepoint.api.numbering.SerialNumberRule;
 import java.util.regex.Pattern;
 
 /** One application field in a database-neutral target schema. */
@@ -13,11 +16,17 @@ public record LogicalFieldDefinition(
     Integer length,
     Integer precision,
     Integer scale,
-    LogicalValue defaultValue
+    LogicalValue defaultValue,
+    @JsonInclude(JsonInclude.Include.NON_NULL) SerialNumberRule serialNumber
 ) {
 
   private static final Pattern FIELD_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,63}");
   private static final Pattern FIELD_CODE = Pattern.compile("[a-z][a-z0-9_]{0,62}");
+
+  public LogicalFieldDefinition(String fieldId, String code, String displayName, LogicalFieldType type,
+      boolean nullable, Integer length, Integer precision, Integer scale, LogicalValue defaultValue) {
+    this(fieldId, code, displayName, type, nullable, length, precision, scale, defaultValue, null);
+  }
 
   /** Validates the logical type modifiers and canonical default value. */
   public LogicalFieldDefinition {
@@ -29,6 +38,10 @@ public record LogicalFieldDefinition(
     Objects.requireNonNull(type, "type");
     validateTypeModifiers(type, length, precision, scale);
     validateDefaultValue(type, nullable, defaultValue);
+    if (serialNumber != null && (type != LogicalFieldType.STRING || defaultValue != null
+        || length < SerialNumberFormat.maximumLength(serialNumber))) {
+      throw new IllegalArgumentException("Serial number requires a sufficiently wide STRING field");
+    }
   }
 
   private static void validateTypeModifiers(

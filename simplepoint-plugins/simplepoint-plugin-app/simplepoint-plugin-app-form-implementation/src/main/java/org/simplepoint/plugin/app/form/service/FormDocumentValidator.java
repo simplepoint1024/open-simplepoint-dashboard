@@ -104,6 +104,7 @@ public class FormDocumentValidator {
     validateRules(document.rules(), fields, scenes);
     validateDetails(document);
     FormRelationDocumentValidator.validate(document);
+    FormRelatedCalculationRules.validate(document, fields);
     FormAggregateValidation.validateDefinition(document);
     FormComponentValues.validateDefinition(document);
     if (FormCalculationCompiler.hasCalculations(document)) {
@@ -211,6 +212,13 @@ public class FormDocumentValidator {
         invalid("Business write policies require a persistent field");
       }
       validateTypeModifiers(field);
+      if (field.serialNumber() != null
+          && (field.type() != FormFieldType.STRING || field.storageMode() != FormStorageMode.STORED
+              || field.storageRequired() || field.submitRequired() || field.defaultValue() != null
+              || field.validation() != null || field.writePolicy() != null || field.calculation() != null || !field.choices().isEmpty()
+              || field.length() < org.simplepoint.api.numbering.SerialNumberFormat.maximumLength(field.serialNumber()))) {
+        invalid("A serial number requires an optional server-owned stored text field");
+      }
       try {
         FormFieldValidations.definition(field);
       } catch (IllegalArgumentException error) {
@@ -374,6 +382,7 @@ public class FormDocumentValidator {
           || !ids.add(index.indexId())
           || index.storageCode() == null
           || !CODE.matcher(index.storageCode()).matches()
+          || index.storageCode().startsWith("auto_serial_")
           || !codes.add(index.storageCode())
           || index.fieldIds().isEmpty()
           || index.fieldIds().size() > 8
@@ -492,6 +501,9 @@ public class FormDocumentValidator {
       FormFieldDefinition field = fields.get(component.fieldId());
       if (field == null || !descriptor.supportedFieldTypes().contains(field.type())) {
         invalid("Form component field binding is missing or incompatible");
+      }
+      if ("field.serial-number".equals(descriptor.type()) && field.serialNumber() == null) {
+        invalid("The serial number component requires a numbering rule on its field");
       }
     } else if (component.fieldId() != null) {
       invalid("A non-field component cannot bind a form field");

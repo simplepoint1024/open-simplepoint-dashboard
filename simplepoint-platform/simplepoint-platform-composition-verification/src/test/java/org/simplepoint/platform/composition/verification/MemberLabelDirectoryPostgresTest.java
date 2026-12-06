@@ -261,7 +261,7 @@ class MemberLabelDirectoryPostgresTest {
       engine.migrate(previous, Map.of("default", database.source()));
       seed(database.jdbc());
       assertEquals(
-          4,
+          identity.scripts().get("postgresql").size() - 1,
           engine.migrate(latest, Map.of("default", database.source())).stream()
               .filter(result -> result.module().equals("identity"))
               .findFirst()

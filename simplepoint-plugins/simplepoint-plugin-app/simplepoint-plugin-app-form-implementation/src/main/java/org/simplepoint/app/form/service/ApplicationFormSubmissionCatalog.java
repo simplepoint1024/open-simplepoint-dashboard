@@ -13,6 +13,7 @@ import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.core.query.TableQuery;
 import org.simplepoint.core.schema.ProjectionTableSchema;
 import org.simplepoint.data.jpa.ProjectionPages;
+import org.simplepoint.plugin.app.form.service.FormRecordAccessCheck;
 import org.simplepoint.plugin.app.form.service.FormRequestContext;
 import org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver;
 import org.springframework.data.domain.Page;
@@ -30,18 +31,18 @@ public class ApplicationFormSubmissionCatalog {
   private final EntityManager entityManager;
   private final PublishedApplicationFormResolver forms;
   private final FormRequestContext actors;
-  private final org.simplepoint.plugin.app.form.api.service.ApplicationFormRecordService records;
+  private final FormRecordAccessCheck recordAccess;
 
   /** Uses the APP read model with tenant, actor and page authorization. */
   public ApplicationFormSubmissionCatalog(
       EntityManager entityManager,
       PublishedApplicationFormResolver forms,
       FormRequestContext actors,
-      org.simplepoint.plugin.app.form.api.service.ApplicationFormRecordService records) {
+      FormRecordAccessCheck recordAccess) {
     this.entityManager = entityManager;
     this.forms = forms;
     this.actors = actors;
-    this.records = records;
+    this.recordAccess = recordAccess;
   }
 
   /** Safe submission projection with independently derived available actions. */
@@ -50,7 +51,12 @@ public class ApplicationFormSubmissionCatalog {
         @QueryField("title"),
         @QueryField("status"),
         @QueryField("processStatus"),
+        @QueryField("receiptStatus"),
+        @QueryField("externalStatus"),
+        @QueryField("externalReason"),
         @QueryField("formVersion"),
+        @QueryField("definitionId"),
+        @QueryField("definitionVersion"),
         @QueryField("createdAt"),
         @QueryField("updatedAt")
       },
@@ -59,13 +65,18 @@ public class ApplicationFormSubmissionCatalog {
       String id,
       String title,
       int formVersion,
+      String definitionId,
       int definitionVersion,
       String status,
       String processStatus,
+      String receiptStatus,
+      String externalStatus,
+      String externalReason,
       Instant createdAt,
       Instant updatedAt,
       String processInstanceId,
       boolean canSnapshot,
+      boolean canExecutionSteps,
       boolean canProgress,
       boolean canRetry,
       boolean canResubmit) {}
@@ -76,7 +87,7 @@ public class ApplicationFormSubmissionCatalog {
     var form = forms.resolve(applicationId, pageId);
     var actor = actors.requireActor();
     // A record-scoped history must pass the same row/data-scope check as its detail view.
-    if (recordId != null) records.get(applicationId, pageId, recordId);
+    if (recordId != null) recordAccess.requireReadable(form, recordId);
     boolean start = forms.capabilities(form).canStartProcess();
     return ProjectionPages.query(
         entityManager,
@@ -98,15 +109,24 @@ public class ApplicationFormSubmissionCatalog {
                 row.getId(),
                 row.getTitle(),
                 row.getFormVersion(),
+                row.getDefinitionId(),
                 row.getDefinitionVersion(),
                 row.getStatus(),
                 row.getProcessStatus(),
+                row.getReceiptStatus(),
+                row.getExternalStatus(),
+                row.getExternalReason(),
                 row.getCreatedAt(),
                 row.getUpdatedAt(),
                 row.getProcessInstanceId(),
                 row.isSnapshotAvailable(),
+                row.isExecutionPlan() && row.isSnapshotAvailable(),
                 actor.actorId().equals(row.getActorId()) && row.getProcessInstanceId() != null,
-                start && actor.actorId().equals(row.getActorId()) && Set.of("RETRY", "ATTENTION").contains(row.getStatus()),
+                start && actor.actorId().equals(row.getActorId())
+                    && (Set.of("RETRY", "ATTENTION").contains(row.getStatus())
+                        || "RUNNING".equals(row.getProcessStatus())
+                        || "ATTENTION".equals(row.getReceiptStatus())
+                        || row.isExternalRetryAllowed()),
                 start
                     && actor.actorId().equals(row.getActorId())
                     && row.getProcessStatus() != null
@@ -122,18 +142,18 @@ public class ApplicationFormSubmissionCatalog {
             ProjectionTableSchema.schema(
                 SubmissionRow.class,
                 "app.submission",
-                Map.of(
-                    "status",
-                        choices(
-                            "ACCEPTED", "PROCESSING", "RETRY", "ATTENTION", "FAILED", "SUCCEEDED"),
-                    "processStatus",
-                        choices("RUNNING", "COMPLETED", "REJECTED", "WITHDRAWN", "CANCELED"))));
+                Map.ofEntries(
+                    Map.entry("status", choices("ACCEPTED", "PROCESSING", "RETRY", "ATTENTION", "FAILED", "SUCCEEDED")),
+                    Map.entry("processStatus", choices("RUNNING", "COMPLETED", "REJECTED", "WITHDRAWN", "CANCELED")),
+                    Map.entry("receiptStatus", choices("PENDING", "PROCESSING", "SUCCEEDED", "SKIPPED", "ATTENTION")),
+                    Map.entry("externalStatus", choices("PENDING", "PROCESSING", "WAITING_RESULT", "SUCCEEDED", "REJECTED", "ATTENTION", "SKIPPED")))));
     List<Map<String, Object>> actions = new ArrayList<>();
     actions.add(action("snapshot", "FileSearchOutlined", 0));
     actions.add(action("progress", "ApartmentOutlined", 1));
+    actions.add(action("executionSteps", "BranchesOutlined", 2));
     if (forms.capabilities(form).canStartProcess()) {
-      actions.add(action("retry", "ReloadOutlined", 2));
-      actions.add(action("resubmit", "SendOutlined", 3));
+      actions.add(action("retry", "ReloadOutlined", 3));
+      actions.add(action("resubmit", "SendOutlined", 4));
     }
     result.put("buttons", actions);
     return result;

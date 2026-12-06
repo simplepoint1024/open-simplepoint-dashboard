@@ -2,6 +2,7 @@ package org.simplepoint.plugin.app.form.api.service;
 
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorDecoder;
 import org.simplepoint.plugin.app.form.api.model.FormWorkflowBindingCheck;
+import org.simplepoint.plugin.app.form.api.model.FormWorkflowStartInput;
 import org.simplepoint.plugin.app.form.api.model.FormWorkflowSubmissionCheck;
 import org.simplepoint.remoting.RemoteContract;
 
@@ -19,4 +20,7 @@ public interface ApplicationFormWorkflowPort {
 
   /** Checks the committed business snapshot against an engine-authenticated operation. */
   void validateSubmission(FormWorkflowSubmissionCheck check);
+
+  /** Reads the frozen engine input after reevaluating the submitter's current permission. */
+  FormWorkflowStartInput startInput(String tenantId, String submissionId, int definitionVersion);
 }

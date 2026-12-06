@@ -6,6 +6,7 @@ import {fixturePage, fixtureSchema} from './query-fixture.mjs';
 export function createFormPublicationFixture(forms, drafts) {
   let applications, loseFreeze = false, losePublication = false, failPreparation = false, cancelPublication = false;
   const requestIntents = new Map();
+  const frozenRevisions = new Map();
   const recordReceipts = new Map();
   const calculations = createCalculationRuntimeFixture();
   let blockPublication = false;
@@ -74,12 +75,21 @@ export function createFormPublicationFixture(forms, drafts) {
         return respond(fixturePage([...intents.values()].filter(item => item.applicationId === appId && item.formId === formId)
           .map(item => ({...item, canCancel: !readonly && item.status === 'DATA_PREPARING'})), fields, url)), true;
       }
-      const versionPath = url.pathname.match(/^\/app\/applications\/([^/]+)\/forms\/([^/]+)\/versions(?:\/(\d+)\/publication)?$/);
+      const freezePath = url.pathname.match(/^\/app\/applications\/([^/]+)\/forms\/([^/]+)\/frozen-revisions\/(\d+)$/);
+      if (freezePath && req.method === 'GET') {
+        const [, appId, formId, revision] = freezePath;
+        const version = frozenRevisions.get(`${appId}/${formId}/${revision}`);
+        return respond(version ? {formId, version: version.version, checksum: version.checksum} : {}, version ? 200 : 404), true;
+      }
+      const versionPath = url.pathname.match(/^\/app\/applications\/([^/]+)\/forms\/([^/]+)\/versions(?:\/(\d+)(?:\/publication)?)?$/);
       if (versionPath) {
         const [, appId, id, number] = versionPath, form = forms.find(item => item.id === id);
         assert.equal(form.applicationId, appId);
         const saved = versions.get(id) ?? []; versions.set(id, saved);
-        if (req.method === 'GET') return respond(saved), true;
+        if (req.method === 'GET') {
+          const result = number ? saved.find(item => item.version === Number(number)) : saved;
+          return respond(result ?? {}, result ? 200 : 404), true;
+        }
         assert.equal(readonly, false);
         const data = await read(req); writes.push({path: url.pathname, data});
         if (!number) {
@@ -90,6 +100,7 @@ export function createFormPublicationFixture(forms, drafts) {
           let version = saved.find(item => item.checksum === draft.checksum);
           if (!version) {version = {formId: id, version: saved.length + 1, checksum: draft.checksum,
             document: structuredClone(draft.document)}; saved.unshift(version);}
+          frozenRevisions.set(`${appId}/${id}/${data.expectedRevision}`, version);
           if (loseFreeze) {loseFreeze = false; expectedFailure(503); return respond({message: '版本响应丢失（测试）'}, 503), true;}
           return respond(version), true;
         }

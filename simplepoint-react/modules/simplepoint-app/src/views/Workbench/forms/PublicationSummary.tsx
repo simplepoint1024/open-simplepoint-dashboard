@@ -13,13 +13,12 @@ type Props = {base: string; document: DesignDocument; revision: number; intent?:
 export default function PublicationSummary({base, document, revision, intent, progress, open}: Props) {
   const {t} = useI18n(), selected = usePageSelected();
   const query = useData(['app', 'publication-summary', base, revision, intent?.version], async ({signal}) => {
-    const [form, versions] = await Promise.all([
-      get<FormSummary>(base, undefined, {signal}),
-      get<{version: number; document: DesignDocument}[]>(base + '/versions', undefined, {signal}),
-    ]);
-    const before = form.publishedVersion == null ? undefined : versions.find(version => version.version === form.publishedVersion)?.document;
-    if (form.publishedVersion != null && !before) throw new Error('Published definition unavailable');
-    const candidate = intent?.version == null ? document : versions.find(version => version.version === intent.version)?.document;
+    const form = await get<FormSummary>(base, undefined, {signal});
+    const loadVersion = async (number: number) =>
+      (await get<{document: DesignDocument}>(`${base}/versions/${number}`, undefined, {signal})).document;
+    const published = form.publishedVersion == null ? undefined : loadVersion(form.publishedVersion);
+    const [before, candidate] = await Promise.all([published, intent?.version == null ? document
+      : intent.version === form.publishedVersion ? published : loadVersion(intent.version)]);
     if (!candidate || intent && intent.version == null && intent.revision !== revision) throw new Error('Captured definition unavailable');
     return {before, candidate, version: form.publishedVersion};
   }, {enabled: open && selected, retry: false, refetchOnMount: 'always', refetchOnWindowFocus: false});

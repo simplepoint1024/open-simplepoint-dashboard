@@ -10,7 +10,7 @@ import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 import {usePageLocation} from '@simplepoint/shared/page/hooks';
 import PageSection from '@simplepoint/shared/page/Section';
-import RecordTable from './RecordTable.tsx';
+import RecordTable from '@simplepoint/components/FormRuntime/RecordTable';
 import {readFormReferenceLocation} from '@simplepoint/components/FormRuntime/referenceLocation';
 
 const ReferencePage = asyncComponent(() => import('@simplepoint/components/FormRuntime/ReferencePage'));

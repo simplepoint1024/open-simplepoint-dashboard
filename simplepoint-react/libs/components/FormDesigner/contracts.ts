@@ -8,6 +8,7 @@ export type DesignField = FormFieldDefinition & {
   storageMode: 'STORED' | 'REFERENCE' | 'ATTACHMENT' | 'COMPUTED' | 'TRANSIENT';
   storageRequired: boolean;
   calculation?: {languageVersion: '1'; expression: string} | null;
+  serialNumber?: import('../../shared/numbering/serialNumber.ts').SerialNumberRule | null;
 };
 export type DesignDocument = Omit<ApplicationFormDocument, 'fields' | 'details' | 'presentation'> & {
   fields: DesignField[];
@@ -27,6 +28,8 @@ export type ComponentDescriptor = {
   allowedChildTypes: string[];
 };
 export type DesignerContract = {
+  numberingTimeZones: string[];
+  numberingBusinessZone: string;
   canCreate: boolean;
   canEdit: boolean;
   canPublish: boolean;
@@ -34,6 +37,7 @@ export type DesignerContract = {
   writePolicies?: FormFieldWritePolicy[];
 };
 export type FormDraft = {formId: string; revision: number; document: DesignDocument; checksum: string; updatedAt: string;
+  publishedSerialRules?: import('../SerialNumberDesigner/context').PublishedSerialRule[];
   convertibleRelationIds?: string[]; publishedCollections?: FormCollectionRelation[]};
 export type FormSummary = {id: string; applicationId: string; code: string; name: string; description?: string;
   status: string; draftRevision: number; latestVersion: number; publishedVersion?: number | null};

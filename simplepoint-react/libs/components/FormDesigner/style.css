@@ -22,7 +22,7 @@
 .sp-form-designer-palette .ant-collapse-header { padding: 8px 12px !important; font-size: 12px; color: var(--ant-color-text-secondary) !important; }
 .sp-form-designer-palette .ant-collapse-body { padding: 4px 10px 12px !important; }
 .sp-form-palette-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.sp-form-palette-item { display: flex; align-items: center; min-width: 0; border: 1px solid var(--ant-color-border-secondary); border-radius: 4px; background: var(--ant-color-fill-quaternary); }
+.sp-form-palette-item { display: flex; align-items: center; min-width: 0; border: 1px solid var(--ant-color-border-secondary); border-radius: var(--sp-control-radius, 4px); background: var(--ant-color-fill-quaternary); }
 .sp-form-palette-item:hover { border-color: var(--ant-color-primary-border); background: var(--ant-color-primary-bg); }
 .sp-form-palette-item .sp-table-button-group, .sp-form-palette-item .ant-space-item, .sp-form-palette-item .ant-tooltip-open { min-width: 0; }
 .sp-form-palette-item .ant-btn { font-size: 12px; padding-inline: 3px; gap: 5px; }
@@ -40,7 +40,7 @@
 .sp-form-drag-handle { display: inline-flex; align-items: center; flex: none; padding: 4px 2px; cursor: grab; touch-action: none; color: var(--ant-color-text-quaternary); user-select: none; }
 .sp-form-drag-handle[aria-disabled="true"] { cursor: default; }
 .sp-form-drag-handle:focus-visible, .sp-form-canvas-node:focus-visible { outline: 2px solid var(--ant-color-primary); outline-offset: 2px; }
-.sp-form-canvas-node { position: relative; border: 1px solid transparent; border-radius: 4px; padding: 6px; background: var(--ant-color-bg-container); cursor: pointer; min-width: 0; }
+.sp-form-canvas-node { position: relative; border: 1px solid transparent; border-radius: var(--sp-control-radius, 4px); padding: 6px; background: var(--ant-color-bg-container); cursor: pointer; min-width: 0; }
 .sp-form-canvas-node.is-container { border-color: var(--ant-color-border-secondary); padding: 10px; }
 .sp-form-canvas-node.is-root { min-height: 240px; padding: 16px; }
 .sp-form-canvas-node:hover { border-color: var(--ant-color-primary-border); }
@@ -52,7 +52,7 @@
 .sp-form-canvas-node.is-control .sp-form-control-label { flex: 0 1 88px; }
 .sp-form-node-menu { margin-left: auto; flex: none; }
 .sp-form-node-menu > .ant-btn { width: 24px; height: 24px; }
-.sp-form-canvas-placeholder { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 24px; height: 32px; padding: 0 8px; border: 1px solid var(--ant-color-border); border-radius: 4px; color: var(--ant-color-text-quaternary); }
+.sp-form-canvas-placeholder { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 24px; height: 32px; padding: 0 8px; border: 1px solid var(--ant-color-border); border-radius: var(--sp-control-radius, 4px); color: var(--ant-color-text-quaternary); }
 .sp-form-canvas-placeholder > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sp-form-canvas-placeholder.is-action { flex: 0 1 auto; color: var(--ant-color-primary); border-color: var(--ant-color-primary-border); background: var(--ant-color-primary-bg); }
 .sp-form-switch-preview { display: block; width: 28px; height: 16px; border-radius: 8px; background: var(--ant-color-fill-secondary); }
@@ -67,7 +67,7 @@
 .sp-form-preview-floating-controls { position: sticky; top: 4px; z-index: 10; display: flex; justify-content: flex-end; height: 0; pointer-events: none; }
 .sp-form-preview-devices.ant-segmented { flex: none; align-self: flex-start; padding: 4px; font-weight: normal; background: var(--ant-color-bg-elevated); border-radius: 8px; box-shadow: var(--ant-box-shadow-secondary); pointer-events: auto; }
 .sp-form-preview-devices.ant-segmented .ant-segmented-item-selected,
-.sp-form-preview-devices.ant-segmented .ant-segmented-thumb { background: var(--ant-color-primary); color: var(--ant-color-text-light-solid, #fff); }
+.sp-form-preview-devices.ant-segmented .ant-segmented-thumb { background: var(--ant-color-primary); color: var(--sp-on-primary, var(--ant-color-text-light-solid, #fff)); }
 .sp-form-preview-content { padding-top: 44px; }
 .sp-form-preview-stage { height: 70dvh; overflow: auto; background: var(--ant-color-fill-quaternary); padding: 12px; overscroll-behavior: contain; }
 .sp-form-preview-viewport { box-sizing: border-box; min-height: 100%; margin-inline: auto; padding: 16px; background: var(--ant-color-bg-container); border-radius: var(--ant-border-radius-lg); box-shadow: 0 0 0 1px var(--ant-color-border-secondary); }

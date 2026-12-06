@@ -77,7 +77,7 @@ class IdentityModuleMigrationPostgresTest {
               modules, context.getEnvironment(), new DefaultResourceLoader());
       var plan = ModuleMigrationPlan.discover(modules, persistence.bindings());
       assertEquals(List.of(), plan.undeclaredModules());
-      assertEquals(58, plan.schemas().stream().mapToInt(schema -> schema.tables().size()).sum());
+      assertEquals(66, plan.schemas().stream().mapToInt(schema -> schema.tables().size()).sum());
       assertEquals(5, migrations.migrate(plan, sources).size());
       context.registerBean(ModulePlan.class, () -> modules);
       context.register(
@@ -102,7 +102,7 @@ class IdentityModuleMigrationPostgresTest {
                   .getSingleResult());
         }
       }
-      assertEquals(41, entities);
+      assertEquals(49, entities);
       var binding = persistence.bindings().require("identity");
       final var em = context.getBean(binding.entityManager(), EntityManager.class);
       var tx =
@@ -334,11 +334,12 @@ class IdentityModuleMigrationPostgresTest {
               + " values ('item','legacy','KEEP','历史选项',false)");
       var dictionaries = jdbc.queryForList("select * from simpoint_saas_dictionaries");
       var items = jdbc.queryForList("select * from simpoint_saas_dictionary_items");
-      final var resources = jdbc.queryForList("select * from simpoint_ac_resources");
+      final var resources = jdbc.queryForList("select *, null as shared_directory from simpoint_ac_resources");
       final var grants = jdbc.queryForList("select * from simpoint_ac_role_resource_grants");
       var changes = migrations.migrate(latest, Map.of("default", database.source()));
       assertEquals(
-          8 - previousVersion,
+          latest.schemas().stream().filter(owner -> owner.module().equals("identity"))
+              .findFirst().orElseThrow().scripts().get("postgresql").size() - previousVersion,
           changes.stream()
               .filter(change -> change.module().equals("identity"))
               .findFirst()
@@ -451,8 +452,8 @@ class IdentityModuleMigrationPostgresTest {
       jdbc.update(
           """
           insert into simpoint_saas_tenant_resources
-            (tenant_id,id,code,name,type,managed_owner,managed_key)
-          values ('tenant-a','page','page','客户资料','PAGE','app','page-key')
+            (tenant_id,id,code,name,type,managed_owner,managed_key,created_at,updated_at)
+          values ('tenant-a','page','page','客户资料','PAGE','app','page-key',now(),now())
           """);
       assertThrows(
           DataIntegrityViolationException.class,

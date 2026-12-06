@@ -57,10 +57,12 @@ export default function Properties({document, componentId, components, disabled,
     }
     properties.fieldLabelLocalization = localizedTextSchema(t('app.designer.fieldLabel', '字段名称'));
     data.fieldLabelLocalization = localizedDraft(field.label, field.labelLocalization, locale);
-    properties.placeholder = {type: 'string', title: t('app.designer.placeholder', '输入提示'), maxLength: 240};
-    properties.submitRequired = {type: 'boolean', title: t('app.designer.required', '提交时必填')};
-    data.placeholder = node.placeholder ?? undefined; data.submitRequired = field.submitRequired;
-    if (!field.calculation && writePolicies.length && ['STORED', 'REFERENCE', 'ATTACHMENT'].includes(field.storageMode)) {
+    if (!field.serialNumber) {
+      properties.placeholder = {type: 'string', title: t('app.designer.placeholder', '输入提示'), maxLength: 240};
+      properties.submitRequired = {type: 'boolean', title: t('app.designer.required', '提交时必填')};
+      data.placeholder = node.placeholder ?? undefined; data.submitRequired = field.submitRequired;
+    }
+    if (!field.serialNumber && !field.calculation && writePolicies.length && ['STORED', 'REFERENCE', 'ATTACHMENT'].includes(field.storageMode)) {
       properties.writePolicy = {type: 'string', title: t('app.designer.writePolicy', '字段写入规则'),
         description: t('app.designer.writePolicyHint', '发布后，写入限制同时约束使用旧版本的页面；旧页面原有的更严格限制仍保留。仅新增时填写的必填字段需在首次保存前填写。'),
         oneOf: [
@@ -70,11 +72,11 @@ export default function Properties({document, componentId, components, disabled,
         ].filter(option => writePolicies.includes(option.const as FormFieldWritePolicy))};
       data.writePolicy = field.writePolicy ?? 'EDITABLE';
     }
-    if (textField(field.type)) {
+    if (!field.serialNumber && textField(field.type)) {
       properties.validation = validationProperties(t, field.length ?? undefined);
       data.validation = field.validation ?? {};
     }
-    if (field.type === 'STRING') {
+    if (!field.serialNumber && field.type === 'STRING') {
       properties.length = {type: 'integer', title: t('app.designer.storageLength', '存储长度'), minimum: 1, maximum: 65535};
       data.length = field.length; required.push('length');
     }
@@ -145,7 +147,7 @@ export default function Properties({document, componentId, components, disabled,
               const validation = normalizedValidation(values.validation as typeof nextField.validation);
               if (validation) nextField.validation = validation; else delete nextField.validation;
             }
-            if (nextField.type === 'STRING') nextField.length = Number(values.length ?? 255);
+            if (properties.length) nextField.length = Number(values.length ?? 255);
             if (nextField.type === 'DECIMAL') {nextField.precision = Number(values.precision ?? 18); nextField.scale = Number(values.scale ?? 0);}
             if (properties.choices) nextField.choices = Array.isArray(values.choices) ? values.choices.map((choice, index) => {
               const previous = nextField.choices[index];

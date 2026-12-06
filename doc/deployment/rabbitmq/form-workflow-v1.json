@@ -1,0 +1,103 @@
+{
+  "vhosts": [
+    {
+      "name": "/simplepoint"
+    }
+  ],
+  "exchanges": [
+    {
+      "vhost": "/simplepoint",
+      "durable": true,
+      "auto_delete": false,
+      "name": "sp.events.app",
+      "type": "direct",
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "vhost": "/simplepoint",
+      "durable": true,
+      "auto_delete": false,
+      "name": "sp.events.workflow",
+      "type": "direct",
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "vhost": "/simplepoint",
+      "durable": true,
+      "auto_delete": false,
+      "name": "sp.events.workflow.form-submission.start",
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-delivery-limit": -1
+      }
+    },
+    {
+      "vhost": "/simplepoint",
+      "durable": true,
+      "auto_delete": false,
+      "name": "sp.events.app.form-submission.project",
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-delivery-limit": -1
+      }
+    },
+    {
+      "vhost": "/simplepoint",
+      "durable": true,
+      "auto_delete": false,
+      "name": "sp.events.app.form-submission.project-node",
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-delivery-limit": -1
+      }
+    },
+    {
+      "vhost": "/simplepoint",
+      "durable": true,
+      "auto_delete": false,
+      "name": "sp.events.workflow.form-submission.resume-wait",
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-delivery-limit": -1
+      }
+    }
+  ],
+  "bindings": [
+    {
+      "source": "sp.events.app",
+      "vhost": "/simplepoint",
+      "destination": "sp.events.workflow.form-submission.start",
+      "destination_type": "queue",
+      "routing_key": "form.workflow.start-requested.v1",
+      "arguments": {}
+    },
+    {
+      "source": "sp.events.workflow",
+      "vhost": "/simplepoint",
+      "destination": "sp.events.app.form-submission.project",
+      "destination_type": "queue",
+      "routing_key": "workflow.form-submission-result.v1",
+      "arguments": {}
+    },
+    {
+      "source": "sp.events.workflow",
+      "vhost": "/simplepoint",
+      "destination": "sp.events.app.form-submission.project-node",
+      "destination_type": "queue",
+      "routing_key": "workflow.form-node-approved.v1",
+      "arguments": {}
+    },
+    {
+      "source": "sp.events.app",
+      "vhost": "/simplepoint",
+      "destination": "sp.events.workflow.form-submission.resume-wait",
+      "destination_type": "queue",
+      "routing_key": "form.workflow-resume-requested.v1",
+      "arguments": {}
+    }
+  ]
+}

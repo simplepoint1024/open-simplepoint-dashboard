@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.hibernate.boot.MetadataSources;
@@ -15,6 +16,7 @@ import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.simplepoint.core.AuthorizationActorRole;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.AuthorizationScopeType;
@@ -23,11 +25,13 @@ import org.simplepoint.core.query.InvalidQueryException;
 import org.simplepoint.app.catalog.service.WorkspaceApplicationCatalog;
 import org.simplepoint.app.form.service.WorkspaceApplicationAccessPort;
 import org.simplepoint.plugin.app.form.api.ApplicationFormApiVersion;
+import org.simplepoint.plugin.app.form.api.ApplicationWorkbenchResources;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormDocument;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormDraftRevision;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormStatus;
+import org.simplepoint.plugin.app.form.api.model.FrozenFormRevision;
 import org.simplepoint.plugin.app.form.api.model.CreateApplicationFormCommand;
 import org.simplepoint.plugin.app.form.api.model.FormComponentDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
@@ -42,8 +46,10 @@ import org.simplepoint.plugin.app.form.entity.ApplicationFormDraftEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormPublicationEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormVersionEntity;
+import org.simplepoint.plugin.app.form.entity.FormFreezeReceipt;
 import org.simplepoint.plugin.app.form.entity.WorkspaceApplication;
 import org.simplepoint.plugin.app.form.entity.WorkspaceApplicationPage;
+import org.springframework.security.access.AccessDeniedException;
 
 /** Verifies form drafts and immutable versions against a real relational transaction. */
 class ApplicationFormServiceDatabaseTest {
@@ -64,6 +70,7 @@ class ApplicationFormServiceDatabaseTest {
             .addAnnotatedClass(ApplicationFormEntity.class)
             .addAnnotatedClass(ApplicationFormDraftEntity.class)
             .addAnnotatedClass(ApplicationFormVersionEntity.class)
+            .addAnnotatedClass(FormFreezeReceipt.class)
             .addAnnotatedClass(ApplicationFormPublicationEntity.class)
             .addAnnotatedClass(WorkspaceApplication.class)
             .addAnnotatedClass(WorkspaceApplicationPage.class)
@@ -173,12 +180,38 @@ class ApplicationFormServiceDatabaseTest {
             form.id(),
             new SaveApplicationFormDraftCommand(1, customerDocument("Legal name")));
     var versionTwo = service.createVersion("app-a", form.id(), secondDraft.revision());
+    assertThat(service.version("app-a", form.id(), 1)).isEqualTo(versionOne);
+    assertThat(service.version("app-a", form.id(), 2)).isEqualTo(versionTwo);
+    assertCode(() -> service.version("app-a", form.id(), 3), ApplicationFormErrorCode.VERSION_NOT_FOUND);
     assertThat(versionTwo.version()).isEqualTo(2);
     assertThat(versionTwo.storageChecksum()).isEqualTo(versionOne.storageChecksum());
     assertThat(versionTwo.physicalModelVersion()).isNull();
     assertThat(service.versions("app-a", form.id()))
         .extracting(version -> version.version())
         .containsExactly(2, 1);
+  }
+
+  @Test
+  void recoversOnlyCommittedFreezesIncludingReusedSnapshots() {
+    var form = service.create(new CreateApplicationFormCommand("app-a", "recover", "Recover", null));
+    var design = customerDocument("A");
+    service.saveDraft("app-a", form.id(), new SaveApplicationFormDraftCommand(0, design));
+    var first = service.createVersion("app-a", " " + form.id() + " ", 1);
+    service.saveDraft("app-a", form.id(), new SaveApplicationFormDraftCommand(1, design));
+    assertThat(service.createVersion("app-a", form.id(), 2).id()).isEqualTo(first.id());
+    service.saveDraft("app-a", form.id(), new SaveApplicationFormDraftCommand(2, design));
+    service.saveDraft("app-a", form.id(), new SaveApplicationFormDraftCommand(3, customerDocument("B")));
+    var second = service.createVersion("app-a", form.id(), 4);
+    session.flush();
+    session.clear();
+
+    var shared = new FrozenFormRevision(form.id(), first.version(), first.checksum());
+    assertThat(service.frozenRevision("app-a", form.id(), 1)).isEqualTo(shared);
+    assertThat(service.frozenRevision("app-a", form.id(), 2)).isEqualTo(shared);
+    assertCode(() -> service.frozenRevision("app-a", form.id(), 3), ApplicationFormErrorCode.VERSION_NOT_FOUND);
+    assertThat(service.frozenRevision("app-a", form.id(), 4).version()).isEqualTo(second.version());
+    authorize("tenant-b", "user-b");
+    assertCode(() -> service.frozenRevision("app-a", form.id(), 1), ApplicationFormErrorCode.APPLICATION_NOT_FOUND);
   }
 
   @Test
@@ -503,7 +536,7 @@ class ApplicationFormServiceDatabaseTest {
     var schema = (Map<?, ?>) result.get("schema");
     assertThat(((Map<?, ?>) schema.get("properties")).containsKey("name")).isFalse();
     assertThat(((List<?>) schema.get("required")).contains("name")).isFalse();
-    assertThat((List<?>) result.get("buttons")).hasSize(1);
+    assertThat((List<?>) result.get("buttons")).hasSize(2);
   }
 
   @Test
@@ -520,7 +553,7 @@ class ApplicationFormServiceDatabaseTest {
           ? List.of("app.workbench.view", "app.workbench.forms.delete")
           : List.of("app.workbench.view"));
       RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
-      assertThat((List<?>) catalog.schema("app-a").get("buttons")).hasSize(granted ? 2 : 1);
+      assertThat((List<?>) catalog.schema("app-a").get("buttons")).hasSize(granted ? 3 : 2);
     }
   }
 

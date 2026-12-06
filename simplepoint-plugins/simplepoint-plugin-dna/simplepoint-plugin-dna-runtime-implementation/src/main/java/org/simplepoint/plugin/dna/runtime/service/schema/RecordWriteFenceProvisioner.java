@@ -25,5 +25,6 @@ public class RecordWriteFenceProvisioner {
         backend, model, RuntimeInfrastructureTable.PUBLICATION_STAGES);
     RuntimeInfrastructureSchema.prepare(
         backend, model, RuntimeInfrastructureTable.PUBLICATION_CHUNKS);
+    RuntimeInfrastructureSchema.prepare(backend, model, RuntimeInfrastructureTable.SERIAL_COUNTERS);
   }
 }

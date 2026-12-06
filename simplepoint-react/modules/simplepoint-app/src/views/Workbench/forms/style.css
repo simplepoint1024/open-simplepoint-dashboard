@@ -1,5 +1,4 @@
 .app-form-workspace { height: 100%; min-height: 0; overflow: auto; padding: 16px; }
-.app-form-workspace-heading { margin-bottom: 16px; }
 .app-form-editor > .ant-alert { margin-bottom: 12px; }
 
 .app-form-workspace:has(.app-form-editor) { display: flex; flex-direction: column; overflow: hidden; padding: 12px; }
@@ -7,3 +6,25 @@
 .app-form-editor-identity { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; max-width: 100%; }
 .app-form-editor-name { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .app-form-editor-identity .ant-tag { flex-shrink: 0; margin-inline-end: 0; }
+
+.app-execution-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+  min-width: 0;
+}
+
+.app-execution-condition {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.app-execution-editor pre {
+  max-height: 240px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

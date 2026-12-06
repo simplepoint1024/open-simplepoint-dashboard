@@ -1,6 +1,7 @@
 import type {ItemType} from "antd/es/menu/interface";
 import {App as AntdApp, Avatar, Button, Dropdown, Popover, MenuProps, Tooltip, Popconfirm} from "antd";
-import {CreditCardOutlined, DesktopOutlined, DownOutlined, EditOutlined, FontSizeOutlined, FullscreenExitOutlined, FullscreenOutlined, GithubOutlined, GlobalOutlined, HomeOutlined, LogoutOutlined, MoonOutlined, QuestionCircleOutlined, SafetyCertificateOutlined, SearchOutlined, SettingOutlined, SunOutlined, UserOutlined} from "@simplepoint/shared/types/icon";
+import {AppstoreOutlined, CreditCardOutlined, DesktopOutlined, DownOutlined, EditOutlined, FontSizeOutlined, FullscreenExitOutlined, FullscreenOutlined, GithubOutlined, GlobalOutlined, HomeOutlined, LogoutOutlined, MoonOutlined, QuestionCircleOutlined, SafetyCertificateOutlined, SearchOutlined, SettingOutlined, SunOutlined, UserOutlined} from "@simplepoint/shared/types/icon";
+import {useAppearance} from '@/appearance/useAppearance';
 import React, {useEffect, useRef, useState} from 'react';
 import TableActions from '@simplepoint/components/Table/Actions';
 import TenantSelect from '@simplepoint/components/TenantSelect';
@@ -21,16 +22,6 @@ import { clearClientCaches, redirectToLogout } from '@simplepoint/shared/api/ses
 import {NotificationButton} from './NotificationButton';
 import {useNavigationGuard} from './NavigationGuard';
 
-// 为主题切换提供短暂的全局颜色过渡动画
-function startThemeTransition(duration = 240) {
-  try {
-    const el = document.documentElement;
-    if (!el || el.classList.contains('theme-transition')) return;
-    el.classList.add('theme-transition');
-    window.setTimeout(() => el.classList.remove('theme-transition'), duration + 60);
-  } catch {}
-}
-
 // 简单的文本组件，便于在任意位置渲染 t()
 const I18nText: React.FC<{ k: string; fallback?: string }> = ({ k, fallback }) => {
   const { t } = useI18n();
@@ -40,7 +31,7 @@ const I18nText: React.FC<{ k: string; fallback?: string }> = ({ k, fallback }) =
 const LogoTitle: React.FC = () => {
   const { t } = useI18n();
   return (
-    <span style={{ paddingLeft: '10px' }}>{t('app.title', 'Simple·Point')}</span>
+    <span className="nb-brand-title">{t('app.title', 'Simple·Point')}</span>
   );
 };
 
@@ -360,16 +351,14 @@ const HeaderUser: React.FC = () => {
   const { data: info } = useUserInfo();
   const nickname: string = userDisplayName(info) || t('user.defaultName', '用户');
   const picture: string | undefined = info?.picture || undefined;
-  const isMock = typeof window !== 'undefined' && /localhost|127\.0\.0\.1/.test(window.location.hostname);
   const greeting = t(getGreetingKeyByTime());
   return (
-    <div className="nb-header-user">
+    <div className="nb-header-user" title={nickname}>
       <Avatar size='default' alt={nickname} icon={!picture ? <UserOutlined/> : undefined} src={picture}/>
       <span className="nb-header-user-text">
         <span className="nb-greeting">{greeting}</span>
         <span className="nb-name"> {nickname}</span>
       </span>
-      {isMock && <span style={{marginLeft: 4, opacity: 0.65}}></span>}
     </div>
   );
 };
@@ -379,18 +368,13 @@ const HeaderUser: React.FC = () => {
  */
 const SizeButton = React.memo<{ type?: 'text'|'default' }>(({ type = 'default' }) => {
   const { t } = useI18n();
-  const order: Array<'small'|'middle'|'large'> = ['small','middle','large'];
-  const getNext = (cur: 'small'|'middle'|'large') => order[(order.indexOf(cur)+1)%order.length];
-  const onToggleSize = () => {
-    const cur = (localStorage.getItem('sp.globalSize') as 'small'|'middle'|'large') || 'middle';
-    const next = getNext(cur);
-    try { localStorage.setItem('sp.globalSize', next); } catch (e) { console.warn('[nav] Failed to save size:', e); }
-    window.dispatchEvent(new CustomEvent('sp-set-size', { detail: next }));
-  };
+  const {appearance: {size}, updateAppearance} = useAppearance();
+  const sizeLabel = size === 'small' ? t('size.small') : size === 'middle' ? t('size.middle') : t('size.large');
+  const tip = `${t('settings.size', '界面尺寸')} · ${sizeLabel}`;
   return (
-    <Tooltip title={<span>{t('tooltip.size','切换全局尺寸(小/中/大)')} · <a href="https://github.com/simplepoint1024/open-simplepoint-dashboard-react" target="_blank" rel="noopener noreferrer">GitHub</a></span>}>
-      <Button type={type} size="small" icon={<FontSizeOutlined/>} onClick={onToggleSize}
-              style={{width:28,height:28,padding:0,borderRadius:4,margin: type==='text'?0:'0 8px'}}/>
+    <Tooltip title={tip}>
+      <Button type={type} size="small" data-action="toggle-size" aria-label={tip} icon={<FontSizeOutlined/>}
+        onClick={() => updateAppearance({size: size === 'small' ? 'middle' : size === 'middle' ? 'large' : 'small'})}/>
     </Tooltip>
   );
 });
@@ -443,26 +427,14 @@ const ClearCacheButton = React.memo<{ type?: 'text'|'default' }>(({ type = 'defa
  */
 const ThemeButton = React.memo<{ compact?: boolean }>(({ compact }) => {
   const { t } = useI18n();
-  const [mode, setMode] = useState<'light'|'dark'|'system'>(() => (localStorage.getItem('sp.theme') as 'light'|'dark'|'system') || 'light');
-  useEffect(() => {
-    const handler = (e: Event) => setMode(((e as CustomEvent<string>).detail as 'light'|'dark'|'system') || 'light');
-    window.addEventListener('sp-set-theme', handler);
-    return () => window.removeEventListener('sp-set-theme', handler);
-  }, []);
-  const nextOf = (m: 'light'|'dark'|'system'): 'light'|'dark'|'system' => (m === 'light' ? 'dark' : m === 'dark' ? 'system' : 'light');
-  const toggle = () => {
-    const next = nextOf(mode);
-    startThemeTransition(240);
-    try { localStorage.setItem('sp.theme', next); } catch (e) { console.warn('[nav] Failed to save theme:', e); }
-    window.dispatchEvent(new CustomEvent('sp-set-theme', { detail: next }));
-    setMode(next);
-  };
-  const tip = `${t('settings.theme','主题模式')}: ${mode === 'system' ? t('settings.system','跟随系统') : (mode === 'dark' ? t('settings.dark','深色') : t('settings.light','浅色'))}`;
-  const Icon = mode === 'system' ? DesktopOutlined : (mode === 'dark' ? SunOutlined : MoonOutlined);
+  const {appearance: {mode}, updateAppearance} = useAppearance();
+  const modeLabel = mode === 'system' ? t('settings.system', '跟随系统') : mode === 'dark' ? t('settings.dark', '深色') : t('settings.light', '浅色');
+  const tip = `${t('settings.theme', '明暗模式')} · ${modeLabel}`;
+  const Icon = mode === 'system' ? DesktopOutlined : mode === 'dark' ? MoonOutlined : SunOutlined;
   return (
     <Tooltip title={tip}>
-      <Button aria-label="toggle-theme" type={compact ? 'text' : 'default'} size="small" icon={<Icon/>} onClick={toggle}
-              style={{width:28,height:28,padding:0,borderRadius:4,margin: compact ? 0 : '0 4px'}}/>
+      <Button data-action="toggle-theme" aria-label={tip} type={compact ? 'text' : 'default'} size="small" icon={<Icon/>}
+        onClick={() => updateAppearance({mode: mode === 'light' ? 'dark' : mode === 'dark' ? 'system' : 'light'})}/>
     </Tooltip>
   );
 });
@@ -586,14 +558,13 @@ export const HeaderSearchBar: React.FC<{ onOpen: () => void }> = ({ onOpen }) =>
   const { t } = useI18n();
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform);
   return (
-    <div className="nb-search-bar" onClick={onOpen} role="button" tabIndex={0}
-      onKeyDown={e => e.key === 'Enter' && onOpen()}
+    <button className="nb-search-bar" type="button" onClick={onOpen} aria-haspopup="dialog"
       aria-label={t('menu.search.placeholder', '搜索菜单…')}
     >
       <SearchOutlined className="nb-search-bar-icon" />
       <span className="nb-search-bar-placeholder">{t('menu.search.placeholder', '搜索菜单…')}</span>
-      <kbd className="nb-search-bar-kbd">{isMac ? '⌘K' : 'Ctrl+K'}</kbd>
-    </div>
+      <kbd className="nb-search-bar-kbd" aria-hidden="true">{isMac ? '⌘K' : 'Ctrl+K'}</kbd>
+    </button>
   );
 };
 
@@ -602,37 +573,48 @@ const ShortcutsButton: React.FC = () => {
   const {t} = useI18n();
   return (
     <Tooltip title={t('nav.shortcuts', '快捷键 (?)')}>
-      <Button type="text" icon={<QuestionCircleOutlined />} onClick={() => window.dispatchEvent(new CustomEvent('sp-open-shortcuts'))} />
+      <Button type="text" icon={<QuestionCircleOutlined />} aria-label={t('nav.shortcuts', '快捷键 (?)')} onClick={() => window.dispatchEvent(new CustomEvent('sp-open-shortcuts'))} />
     </Tooltip>
   );
 };
 
-/**
- * 紧凑工具组：语言 + 尺寸 + 主题
- */
-export const toolsSwitcherGroupItem = (): ItemType => {
-  return {
-    key: 'tools-switcher',
-    style: { paddingInline: 4, minWidth: 120, textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' },
-    label: (
-      <div className="nb-tools-item">
-        <NotificationButton />
-        <ShortcutsButton />
-        <Tooltip title="GitHub">
-          <Button
-            type="text"
-            icon={<GithubOutlined />}
-            onClick={() => window.open('https://github.com/simplepoint1024/open-simplepoint-dashboard', '_blank', 'noopener,noreferrer')}
-          />
-        </Tooltip>
-        <LanguageButton compact/>
-        <ThemeButton compact/>
-        <SizeButton type='text'/>
-        <FullscreenButton type='text'/>
-        <ClearCacheButton type='text'/>
-      </div>
-    )
-  };
+const ExtraTools = () => <>
+  <ShortcutsButton />
+  <Tooltip title="GitHub">
+    <Button type="text" icon={<GithubOutlined />} aria-label="GitHub"
+      onClick={() => window.open('https://github.com/simplepoint1024/open-simplepoint-dashboard', '_blank', 'noopener,noreferrer')}/>
+  </Tooltip>
+  <LanguageButton compact/>
+</>;
+
+const DisplayTools = () => <>
+  <SizeButton type="text"/>
+  <FullscreenButton type="text"/>
+  <ClearCacheButton type="text"/>
+</>;
+
+export const toolsSwitcherGroupItem = (): ItemType => ({
+  key: 'tools-switcher',
+  style: {paddingInline: 4, minWidth: 120, textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%'},
+  label: <div className="nb-tools-item">
+    <NotificationButton/><ExtraTools/><ThemeButton compact/><DisplayTools/>
+  </div>,
+});
+
+export const WorkspaceTools = () => {
+  const {t} = useI18n();
+  const [open, setOpen] = useState(false);
+  const label = t('table.more', '更多操作');
+  return <div className="nb-workspace-tools">
+    <NotificationButton/>
+    <ThemeButton compact/>
+    <Popover open={open} onOpenChange={setOpen} trigger="click" placement="bottomRight"
+      content={<div className="nb-workspace-extra-tools" role="group" aria-label={label}>
+        <ExtraTools/><DisplayTools/>
+      </div>}>
+      <Button type="text" icon={<AppstoreOutlined/>} title={label} aria-label={label} aria-expanded={open}/>
+    </Popover>
+  </div>;
 };
 
 /**

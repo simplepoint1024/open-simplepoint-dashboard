@@ -45,8 +45,7 @@ public class FormSubmissionPreparationService {
       String definitionId,
       int definitionVersion,
       String previousSubmissionId) {
-    return prepare(
-        applicationId, pageId, definitionId, definitionVersion, previousSubmissionId, null);
+    return prepare(applicationId, pageId, definitionId, definitionVersion, previousSubmissionId, null);
   }
 
   ApplicationFormSubmissionPreparation prepare(

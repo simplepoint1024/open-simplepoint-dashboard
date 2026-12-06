@@ -58,6 +58,10 @@ class ApplicationResourceLifecycleSecurityTest {
                       "page",
                       new ApplicationResourceLifecycleController.RetryRequest("op", "retry")))
           .isInstanceOf(AccessDeniedException.class);
+      assertThatThrownBy(() -> controller.planOffline("app", java.util.List.of("form")))
+          .isInstanceOf(AccessDeniedException.class);
+      assertThatThrownBy(() -> controller.offlineForms("app", null))
+          .isInstanceOf(AccessDeniedException.class);
       verifyNoInteractions(service);
       SecurityContextHolder.getContext()
           .setAuthentication(
@@ -67,6 +71,12 @@ class ApplicationResourceLifecycleSecurityTest {
                   AuthorityUtils.createAuthorityList("app.workbench.forms.publish")));
       controller.inspect("app", "page");
       verify(service).inspect("app", "page");
+      assertThatThrownBy(() -> controller.planOffline("app", java.util.List.of("form")))
+          .isInstanceOf(AccessDeniedException.class);
+      SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+          "publisher", "unused", AuthorityUtils.createAuthorityList("app.workbench.view", "app.workbench.forms.publish")));
+      controller.planOffline("app", java.util.List.of("form"));
+      verify(service).planOffline("app", java.util.List.of("form"));
     } finally {
       SecurityContextHolder.clearContext();
     }

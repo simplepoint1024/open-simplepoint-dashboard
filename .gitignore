@@ -46,11 +46,6 @@ bin/
 .env.*
 !.env.example
 
-### Terraform ###
-.terraform/
-*.tfstate
-*.tfstate.backup
-
 ### AI tool config ###
 .ai/
 

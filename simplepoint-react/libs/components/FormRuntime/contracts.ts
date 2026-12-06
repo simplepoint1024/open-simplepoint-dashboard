@@ -42,6 +42,7 @@ export type FormFieldDefinition = {
   referenceValueMode?: FormReferenceValueMode | null;
   /** Server-owned output; expressions and dependency metadata are never exposed to runtime clients. */
   calculated?: boolean | null;
+  generatedSerialNumber?: boolean | null;
   access?: FormFieldAccess | null;
   validation?: FormFieldValidation | null;
   fieldId: string;

@@ -11,6 +11,7 @@ import {schemaUi} from '../../SForm/schemaUi';
 import type {FormDetailDefinition} from '../../FormRuntime/contracts';
 import type {RecordState} from '../../FormRuntime/recordTableModel';
 import {detailRowSchema} from './schema';
+import {SerialNumberText} from '../SerialNumber/Value';
 import FormReferenceValue from '../Reference/Value';
 import {ReferenceInputContext} from '../Reference/inputs';
 
@@ -23,7 +24,8 @@ export default function DetailRows({schema, formData, uiSchema, disabled, readon
   const referenceInputs = useContext(ReferenceInputContext);
   const [editing, setEditing] = useState<string>();
   const identity = useRef<{keys: string[]; saved: Map<string, string>}>({keys: [], saved: new Map()});
-  const options = uiSchema?.['ui:options'] as {detail: FormDetailDefinition; recordState?: RecordState; readOnly?: boolean};
+  const options = uiSchema?.['ui:options'] as {detail: FormDetailDefinition; recordState?: RecordState;
+    readOnly?: boolean; showRowIdentifier?: boolean};
   const detail = options.detail;
   const rows: Row[] = Array.isArray(formData) ? formData : [];
   // Keys are UI-only. Retain widget ownership when rows are prepended/deleted or receive server IDs.
@@ -44,6 +46,7 @@ export default function DetailRows({schema, formData, uiSchema, disabled, readon
   const required = ((schema.items as RJSFSchema)?.properties?.values as RJSFSchema)?.required ?? [];
   const cell = (field: FormDetailDefinition['fields'][number], row: Row, index: number) => {
     if (!viewOnly && fieldOperationHidden(field, row.id ? options.recordState : undefined)) return null;
+    if (field.generatedSerialNumber) return <SerialNumberText value={row.values[field.fieldId]} awaiting={!viewOnly && !row.id}/>;
     const issue = errorSchema?.[index]?.values?.[field.fieldId];
     if (!viewOnly && (editing === keys[index] || issue?.__errors?.length)) {
       const definition = detailRowSchema(detail, row.id ? options.recordState : undefined, false);
@@ -82,6 +85,8 @@ export default function DetailRows({schema, formData, uiSchema, disabled, readon
       columns={[...detail.fields.filter(field => viewOnly || !fieldOperationHidden(field, undefined) || !fieldOperationHidden(field, options.recordState)).map(field => ({key: field.fieldId, title: field.label,
         width: field.type === 'TEXT' ? 260 : field.type === 'DATETIME' ? 200 : 180,
         render: (_: unknown, row: Row & {rowKey: string; rowIndex: number}) => cell(field, row, row.rowIndex)})),
+        ...(options.showRowIdentifier ? [{key: 'detailRowIdentifier', title: t('app.runtime.detailIdentifier', '明细行编号'),
+          width: 340, render: (_: unknown, row: Row) => row.id ? <code>{row.id}</code> : null}] : []),
         ...(!viewOnly ? [{key: 'actions', title: t('app.designer.actions', '操作'), width: 160, fixed: 'right' as const,
           render: (_: unknown, row: Row & {rowKey: string; rowIndex: number}) => <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
             {key: 'edit', sort: 0, icon: editing === row.rowKey ? 'CheckOutlined' : 'EditOutlined',

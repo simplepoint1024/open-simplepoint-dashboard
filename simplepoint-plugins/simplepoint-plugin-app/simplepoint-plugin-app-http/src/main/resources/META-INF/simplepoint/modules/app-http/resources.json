@@ -179,46 +179,6 @@
           ]
         },
         {
-          "code": "app.templates.view",
-          "name": "应用模板",
-          "label": "应用模板",
-          "title": "menu.app.templates",
-          "type": "PAGE",
-          "path": "/app/templates",
-          "component": "app/Templates",
-          "icon": "FileTextOutlined",
-          "routeKind": "item",
-          "description": "menu.app.templates",
-          "sort": 10,
-          "publicAccess": false,
-          "requireOrgTenant": true,
-          "grantable": true,
-          "disabled": true,
-          "scopeTypes": [
-            "TENANT"
-          ]
-        },
-        {
-          "code": "app.marketplace.view",
-          "name": "应用市场",
-          "label": "应用市场",
-          "title": "menu.app.marketplace",
-          "type": "PAGE",
-          "path": "/app/marketplace",
-          "component": "app/Marketplace",
-          "icon": "RocketOutlined",
-          "routeKind": "item",
-          "description": "menu.app.marketplace",
-          "sort": 20,
-          "publicAccess": false,
-          "requireOrgTenant": true,
-          "grantable": true,
-          "disabled": true,
-          "scopeTypes": [
-            "TENANT"
-          ]
-        },
-        {
           "code": "app.runtime.host",
           "name": "应用运行页宿主",
           "label": "应用运行页宿主",

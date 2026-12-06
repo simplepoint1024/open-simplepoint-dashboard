@@ -8,7 +8,7 @@ import org.simplepoint.plugin.rbac.tenant.api.entity.RetiredApplicationResource;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceException;
-import java.nio.charset.StandardCharsets;
+import static org.simplepoint.plugin.rbac.tenant.api.model.ManagedTenantResourceCommand.stableId;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -16,7 +16,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import java.util.regex.Pattern;
 import org.simplepoint.plugin.rbac.tenant.api.entity.TenantResource;
 import org.simplepoint.plugin.rbac.tenant.api.entity.TenantResourceKey;
@@ -158,6 +157,7 @@ public class ManagedTenantResourceServiceImpl implements ManagedTenantResourceSe
       if (item.getType() != ResourceType.PAGE || item.getNavigationRootKey() != null
           && !command.rootKey().equals(item.getNavigationRootKey())) throw ManagedNavigationPlan.invalid();
       item.setParentId(nodes.get(page.parentKey()).getId()); item.setName(page.name());
+      if (page.sort() != null) item.setSort(page.sort());
       item.setNameLocalization(page.nameLocalization()); item.setNavigationRootKey(command.rootKey()); item.setUpdatedAt(Instant.now());
     }
     var retained = entityManager.createQuery("from TenantResource r where r.tenantId = :tenant and r.managedOwner = :owner"
@@ -929,13 +929,6 @@ public class ManagedTenantResourceServiceImpl implements ManagedTenantResourceSe
 
   private static boolean isGrantable(final ResourceType type) {
     return type == ResourceType.PAGE || type == ResourceType.ACTION || type == ResourceType.FEATURE;
-  }
-
-  private static String stableId(
-      final String tenantId, final String owner, final String managedKey) {
-    return UUID.nameUUIDFromBytes(
-            (tenantId + "\u0000" + owner + "\u0000" + managedKey).getBytes(StandardCharsets.UTF_8))
-        .toString();
   }
 
   private static ManagedTenantResourceView view(final TenantResource resource) {

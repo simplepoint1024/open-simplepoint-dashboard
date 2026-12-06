@@ -17,6 +17,7 @@ import org.simplepoint.plugin.workflow.service.WorkflowActivityBehaviorFactory;
 import org.simplepoint.plugin.workflow.service.WorkflowEngineSignalListener;
 import org.simplepoint.workflow.migration.FlowableProcessSchema;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -38,6 +39,15 @@ import org.springframework.context.annotation.Configuration;
 @EnableConfigurationProperties(WorkflowMemberLabelProperties.class)
 @Configuration(proxyBeanMethods = false)
 public class WorkflowEngineConfiguration {
+
+  /** Keeps remote submission input reads off the engine's signal and notification scheduler. */
+  @Bean(defaultCandidate = false)
+  @ConditionalOnProperty(prefix = "simplepoint.events", name = "enabled", havingValue = "true")
+  public org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler workflowSubmissionScheduler() {
+    var scheduler = new org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler();
+    scheduler.setThreadNamePrefix("workflow-submission-");
+    return scheduler;
+  }
 
   /**
    * Flowable's Spring integration exposes all beans when this map is null; an empty map exposes

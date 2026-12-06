@@ -159,16 +159,24 @@ public final class FormMappedRuntimeDatabaseAssertions {
     var labels = mock(FormRecordIdentityLabels.class);
     when(labels.decorate(anyString(), any(ApplicationFormRecordView.class)))
         .thenAnswer(call -> call.getArgument(1));
+    var validator = new FormRecordInvariantValidator(invariants, payloads, dna);
+    var detailCoordinator =
+        new FormDetailRecordCoordinator(
+            owned, payloads, mock(FormAttachmentReferenceValidator.class));
+    var queries = new FormRecordQueries(resolver, dna, contexts, detailCoordinator, labels, reads);
+    var previews =
+        new FormRecordPreview(
+            resolver, payloads, contexts, validator, detailCoordinator, queries, authority);
     var records =
         new ApplicationFormRecordServiceImpl(
             resolver,
             payloads,
             dna,
             contexts,
-            new FormRecordInvariantValidator(invariants, payloads, dna),
-            new FormDetailRecordCoordinator(
-                owned, payloads, mock(FormAttachmentReferenceValidator.class)),
-            labels,
+            validator,
+            detailCoordinator,
+            queries,
+            previews,
             reads,
             authority);
     var observer =

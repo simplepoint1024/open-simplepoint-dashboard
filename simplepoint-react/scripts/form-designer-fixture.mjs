@@ -45,6 +45,7 @@ export function createFormDesignerFixture() {
       if (!active || !match) return false;
       assert.equal(req.headers['x-tenant-id'], tenant);
       const [, applicationId, path] = match;
+      if (path === '/removals/capability') return respond({enabled: false}), true;
       if (path === '/designer-contract') return respond({canCreate: !readonly, canEdit: !readonly, canPublish: !readonly,
         components, writePolicies: ['EDITABLE', 'CREATE_ONLY', 'UNTIL_SUBMITTED']}), true;
       if (path === '/catalog/schema') {

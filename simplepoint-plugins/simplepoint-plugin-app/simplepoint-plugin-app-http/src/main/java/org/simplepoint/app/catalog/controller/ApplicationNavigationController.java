@@ -20,6 +20,7 @@ public class ApplicationNavigationController {
   }
 
   @GetMapping
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('app.workbench.view')")
   public Response<ApplicationNavigationState.View> view(@PathVariable("id") String id) {
     return Response.okay(navigation.view(id));
   }

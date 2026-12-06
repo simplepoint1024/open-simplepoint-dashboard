@@ -14,7 +14,9 @@ public final class DetailComponentContributor implements FormComponentContributo
   @Override
   public Collection<FormComponentDescriptor> descriptors() {
     return List.of(new FormComponentDescriptor("data.detail", "1", false, false, Set.of(),
-        Map.of("detailId", new FormComponentPropertyDescriptor("detailId", Set.of(FormValueKind.STRING), true, null)),
+        Map.of("detailId", new FormComponentPropertyDescriptor("detailId", Set.of(FormValueKind.STRING), true, null),
+            "showRowIdentifier", new FormComponentPropertyDescriptor(
+                "showRowIdentifier", Set.of(FormValueKind.BOOLEAN), false, null)),
         Set.of(), Set.of()));
   }
 }

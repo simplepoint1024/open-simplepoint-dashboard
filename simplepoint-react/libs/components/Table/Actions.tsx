@@ -36,7 +36,7 @@ export default function TableActions<T>({buttons, selectedKeys, selectedRows, on
     return resolveResourceLabel(text, fallback, t);
   };
   const actions = buttons?.filter(button => isButtonVisible?.(button, selectedRows) !== false).map(button => {
-      const {argumentMinSize: min, argumentMaxSize: max, sort: _sort, color, variant, text, icon, title, iconOnly, children,
+      const {argumentMinSize: min, argumentMaxSize: max, sort: _sort, placement: _placement, color, variant, text, icon, title, iconOnly, children,
         authority: _authority, path: _path, ...rest} = button as TableButtonProps & {authority?: string; path?: string};
       const size = selectedKeys.length;
       const disabled = button.disabled || selectedRows.length !== size

@@ -11,7 +11,7 @@ const resources = [
     title: 'menu.dashboard',
     type: 'PAGE',
     path: '/dashboard',
-    component: 'common/Dashboard',
+    component: 'host/Home',
     icon: 'DashboardOutlined',
     routeKind: 'item',
     sort: 0,

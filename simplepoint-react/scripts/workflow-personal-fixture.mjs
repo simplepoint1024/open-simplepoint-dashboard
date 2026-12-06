@@ -61,6 +61,7 @@ export function createWorkflowPersonalFixture({xml, contract, definition}) {
       return respond({tenantWorkspace: req.headers['x-tenant-id'] !== '__platform__', canViewTodos: true, canViewMatters: true,
         pendingTodos: pending.length, activeMatters: active.length, todos: pending.slice(0, 5), matters: active.slice(0, 5)}), true;
     }
+    if (path === '/workflow/instances/history-removals/capability') return respond({maxSelection: 0}), true;
     if (path === '/workflow/runtime/permissions') return respond({canClaim: true, canComplete: true, canStartInstances: true,
       canViewAllInstances: true, canCancelInstances: true}), true;
     const list = path.match(/^\/workflow\/(inbox\/(?:pending|completed)|matters\/(?:started|copied|all))(\/archived)?(\/schema)?$/);

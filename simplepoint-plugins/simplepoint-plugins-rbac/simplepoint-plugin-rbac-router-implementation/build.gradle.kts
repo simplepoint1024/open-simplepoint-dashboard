@@ -7,7 +7,6 @@ dependencies {
     testRuntimeOnly(project(":simplepoint-plugins:simplepoint-plugins-rbac:simplepoint-plugin-rbac-module"))
     testRuntimeOnly("com.h2database:h2")
     testRuntimeOnly("org.postgresql:postgresql")
-    implementation(project(":simplepoint-plugin:simplepoint-plugin-api"))
     implementation(project(":simplepoint-remoting:simplepoint-remoting-core"))
     implementation(project(":simplepoint-security:simplepoint-security-core"))
     implementation(project(":simplepoint-data:simplepoint-data-jpa"))

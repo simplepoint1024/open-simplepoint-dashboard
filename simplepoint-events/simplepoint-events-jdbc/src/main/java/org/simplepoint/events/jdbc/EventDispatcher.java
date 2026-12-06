@@ -10,7 +10,9 @@ package org.simplepoint.events.jdbc;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.simplepoint.events.api.EventDispatchPolicy;
 import org.simplepoint.events.api.EventHandler;
+import org.simplepoint.events.api.EventPublication;
 import org.simplepoint.events.api.EventTransport;
 
 /** Bounded dispatcher; process owners can run independent instances against the same database. */
@@ -18,14 +20,26 @@ public final class EventDispatcher {
   private final JdbcEventStore store;
   private final EventTransport transport;
   private final Map<String, EventHandler> handlers = new HashMap<>();
+  private final Map<EventPublication, EventDispatchPolicy> policies = new HashMap<>();
+  private final EventCodec codec = new EventCodec();
 
   /** Builds an immutable registry and rejects ambiguous subscription ownership. */
   public EventDispatcher(JdbcEventStore store, EventTransport transport, List<EventHandler> handlers) {
+    this(store, transport, handlers, List.of());
+  }
+
+  public EventDispatcher(JdbcEventStore store, EventTransport transport, List<EventHandler> handlers,
+      List<EventDispatchPolicy> policies) {
     this.store = store;
     this.transport = transport;
     for (EventHandler handler : handlers) {
       if (this.handlers.putIfAbsent(handler.subscription().id(), handler) != null) {
         throw new IllegalArgumentException("Duplicate event subscription");
+      }
+    }
+    for (EventDispatchPolicy policy : policies) {
+      if (this.policies.putIfAbsent(policy.publication(), policy) != null) {
+        throw new IllegalArgumentException("Duplicate event dispatch policy");
       }
     }
   }
@@ -43,7 +57,7 @@ public final class EventDispatcher {
       }
       try {
         if ("OUTBOX".equals(direction)) {
-          transport.send(job.event());
+          send(job);
           store.sent(job);
         } else {
           store.process(job, () -> {
@@ -61,5 +75,27 @@ public final class EventDispatcher {
       processed++;
     }
     return processed;
+  }
+
+  /** Installs the local worker wakeup. Durable polling still handles every committed event. */
+  public void readySignals(java.util.function.Consumer<String> signal) {
+    store.readySignals(signal);
+  }
+
+  private void send(EventJob job) {
+    var event = job.event();
+    var policy = policies.get(new EventPublication(event.eventType(), event.schemaVersion()));
+    if (policy == null) {
+      if (event.audience() != null) throw new IllegalStateException("Targeted event policy unavailable");
+      transport.send(event);
+      return;
+    }
+    var projection = policy.prepare(event, codec::fits);
+    if (projection == null) return;
+    if (!event.withPayload(projection.payload()).equals(projection)) {
+      throw new IllegalStateException("Event projection changed its delivery identity");
+    }
+    transport.send(projection);
+    policy.confirmed(event);
   }
 }

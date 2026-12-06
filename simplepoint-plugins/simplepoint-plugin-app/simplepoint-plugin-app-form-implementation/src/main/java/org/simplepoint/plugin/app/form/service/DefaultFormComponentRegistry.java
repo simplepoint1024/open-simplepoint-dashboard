@@ -27,6 +27,7 @@ public class DefaultFormComponentRegistry implements FormComponentRegistry {
           container("layout.tabs"),
           display("display.text"),
           field("field.text", FormFieldType.STRING),
+          field("field.serial-number", FormFieldType.STRING),
           field("field.textarea", FormFieldType.STRING, FormFieldType.TEXT),
           field("field.json", FormFieldType.JSON),
           field("field.number", FormFieldType.INT32, FormFieldType.INT64, FormFieldType.DECIMAL),

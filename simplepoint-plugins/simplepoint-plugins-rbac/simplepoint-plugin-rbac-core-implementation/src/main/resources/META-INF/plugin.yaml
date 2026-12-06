@@ -1,9 +1,0 @@
-id: org.simplepoint.rbac.core.service
-name: RBAC Core Service
-version: "1.0"
-author: simplepoint
-description: RBAC resource grant, role, and user service layer
-backend:
-  packageScan:
-    service: org.simplepoint.plugin.rbac.core.service.impl
-  instances: {}

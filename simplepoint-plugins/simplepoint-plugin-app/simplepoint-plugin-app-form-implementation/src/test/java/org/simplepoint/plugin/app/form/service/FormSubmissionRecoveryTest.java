@@ -40,6 +40,20 @@ import org.simplepoint.plugin.app.form.api.model.FormCalculation;
 import org.simplepoint.plugin.app.form.api.model.FormComponentDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldType;
+import org.simplepoint.plugin.app.form.api.model.FormDetailDefinition;
+import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan;
+import org.simplepoint.plugin.app.form.api.model.FormExecutionRule;
+import org.simplepoint.plugin.app.form.api.model.CreateApplicationFormRecordCommand;
+import org.simplepoint.plugin.app.form.api.event.FormIntegrationEvents;
+import org.simplepoint.plugin.app.form.api.event.FormExternalActionEvents;
+import org.simplepoint.plugin.app.form.entity.FormExternalInvocation;
+import org.simplepoint.events.api.EventMessage;
+import org.simplepoint.plugin.app.form.api.model.FormEventSubscription;
+import org.simplepoint.plugin.app.form.api.model.FormEventSubscription.Kind;
+import org.simplepoint.plugin.app.form.api.model.FormEventSubscription.Mode;
+import org.simplepoint.plugin.app.form.configuration.FormIntegrationChannels;
+import org.simplepoint.plugin.app.form.configuration.FormIntegrationChannels.Channel;
+import org.simplepoint.plugin.app.form.entity.FormApprovalExecution;
 import org.simplepoint.plugin.app.form.api.model.FormRecordState;
 import org.simplepoint.plugin.app.form.api.model.FormSceneDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormSceneType;
@@ -54,7 +68,9 @@ import org.simplepoint.plugin.workflow.api.model.WorkflowFormContract;
 import org.simplepoint.plugin.workflow.api.model.WorkflowInvocationContext;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.ProcessInstanceSummary;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.RuntimeForm;
-import org.simplepoint.plugin.workflow.api.model.WorkflowModels.StartProcessCommand;
+import org.simplepoint.events.api.EventPublisher;
+import org.simplepoint.plugin.workflow.api.event.WorkflowSubmissionEvents;
+import org.simplepoint.plugin.workflow.api.event.WorkflowSubmissionEvents.Outcome;
 import org.simplepoint.plugin.workflow.api.service.WorkflowBusinessRuntimeService;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.orm.jpa.JpaTransactionManager;
@@ -69,6 +85,19 @@ class FormSubmissionRecoveryTest {
   private EntityManager manager;
   private FormSubmissionCodec codec;
   private FormSubmissionJournal journal;
+  private TransactionTemplate transaction;
+  private FormApprovalExecutionJournal approvals;
+  private FormExecutionRuleStore rules;
+  private FormEventSubscriptionStore subscriptions;
+  private FormExternalInvocationJournal invocations;
+  private final Channel clientA = new Channel("tenant", "client-a", "client-a", "ext-test-a");
+  private final Channel clientB = new Channel("tenant", "client-b", "client-b", "ext-test-b");
+  private final Channel foreignClient = new Channel("other", "client-other", "client-other");
+  private final FormIntegrationChannels integrationChannels =
+      new FormIntegrationChannels(List.of(clientA, clientB, foreignClient));
+  private final org.simplepoint.plugin.app.form.api.service.ApplicationPageAccessPort executionPages =
+      mock(org.simplepoint.plugin.app.form.api.service.ApplicationPageAccessPort.class);
+  private final EventPublisher events = mock(EventPublisher.class);
   private final MutableClock clock = new MutableClock();
   private final ApplicationFormRecordServiceImpl records =
       mock(ApplicationFormRecordServiceImpl.class);
@@ -96,19 +125,34 @@ class FormSubmissionRecoveryTest {
             .addAnnotatedClass(
                 org.simplepoint.plugin.app.form.entity.ApplicationFormPageBindingEntity.class)
             .addAnnotatedClass(ApplicationFormSubmissionEntity.class)
+            .addAnnotatedClass(FormApprovalExecution.class)
+            .addAnnotatedClass(FormExternalInvocation.class)
+            .addAnnotatedClass(org.simplepoint.plugin.app.form.entity.FormExecutionRuleEntity.class)
+            .addAnnotatedClass(org.simplepoint.plugin.app.form.entity.FormEventSubscriptionEntity.class)
+            .addAnnotatedClass(org.simplepoint.plugin.app.form.entity.FormEventDeliveryEntity.class)
             .addAnnotatedClass(org.simplepoint.plugin.app.form.entity.ApplicationRemovedSubmissionEntity.class)
             .buildMetadata()
             .buildSessionFactory();
     manager = SharedEntityManagerCreator.createSharedEntityManager(factory);
     var transactions = new JpaTransactionManager(factory);
     codec = new FormSubmissionCodec(new ObjectMapper().findAndRegisterModules());
-    ProxyFactory proxy = new ProxyFactory(new FormSubmissionJournal(manager, codec, clock));
-    proxy.setProxyTargetClass(true);
-    proxy.addAdvice(
-        new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
-    journal = (FormSubmissionJournal) proxy.getProxy();
-    new TransactionTemplate(transactions)
-        .executeWithoutResult(
+    var interceptor = new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource());
+    approvals = transactional(new FormApprovalExecutionJournal(manager, codec, clock, events,
+        new FormExecutionPlanJournal(manager, codec, clock, events)),
+        FormApprovalExecutionJournal.class, interceptor);
+    rules = transactional(new FormExecutionRuleStore(manager,
+        mock(org.simplepoint.plugin.app.form.api.service.ApplicationAccessPort.class), executionPages,
+        codec, clock), FormExecutionRuleStore.class, interceptor);
+    subscriptions = transactional(new FormEventSubscriptionStore(manager, codec, clock,
+        integrationChannels, events, mock(org.simplepoint.plugin.app.form.api.service.ApplicationAccessPort.class), executionPages),
+        FormEventSubscriptionStore.class, interceptor);
+    invocations = transactional(new FormExternalInvocationJournal(manager, clock, codec, subscriptions, events),
+        FormExternalInvocationJournal.class, interceptor);
+    journal = transactional(new FormSubmissionJournal(manager, codec, clock, events, approvals, rules,
+        subscriptions),
+        FormSubmissionJournal.class, interceptor);
+    transaction = new TransactionTemplate(transactions);
+    transaction.executeWithoutResult(
             status -> {
               var form = new ApplicationFormEntity();
               form.setId("form");
@@ -239,6 +283,13 @@ class FormSubmissionRecoveryTest {
                 "record", 0, FormRecordState.SUBMITTED, Map.of("name", "提交快照")));
   }
 
+  private static <T> T transactional(T target, Class<T> type, TransactionInterceptor interceptor) {
+    var proxy = new ProxyFactory(target);
+    proxy.setProxyTargetClass(true);
+    proxy.addAdvice(interceptor);
+    return type.cast(proxy.getProxy());
+  }
+
   private void persistVersion(int number, ApplicationFormDocument document) {
     new TransactionTemplate(new JpaTransactionManager(factory))
         .executeWithoutResult(
@@ -302,8 +353,8 @@ class FormSubmissionRecoveryTest {
     new FormSubmissionProcessor(journal, records, new FormWorkflowGateway(workflow)).advance(id);
     assertThat(journal.getOwned(id, "tenant", "actor").step()).isEqualTo("PREPARED");
     clock.advance(6);
-    when(workflow.start(any(), eq("definition"), any())).thenReturn(process("RUNNING"));
     new FormSubmissionProcessor(journal, records, new FormWorkflowGateway(workflow)).advance(id);
+    project(new Outcome("RUNNING", "process", null));
     verify(records, times(2)).captureCreate(any(), any(), eq(requirements));
     assertThat(journal.getOwned(id, "tenant", "actor").processStatus()).isEqualTo("RUNNING");
   }
@@ -366,7 +417,6 @@ class FormSubmissionRecoveryTest {
     new FormSubmissionProcessor(journal, records, new FormWorkflowGateway(workflow)).advance(id);
     assertThat(journal.getOwned(id, "tenant", "actor").step()).isEqualTo("PREPARED");
     clock.advance(6);
-    when(workflow.start(any(), eq("definition"), any())).thenReturn(process("RUNNING"));
     new FormSubmissionProcessor(journal, records, new FormWorkflowGateway(workflow)).advance(id);
     var commands =
         org.mockito.ArgumentCaptor.forClass(
@@ -380,6 +430,7 @@ class FormSubmissionRecoveryTest {
             eq(scope));
     assertThat(commands.getAllValues().get(0)).isEqualTo(commands.getAllValues().get(1));
     assertThat(commands.getValue().values()).isEmpty();
+    project(new Outcome("RUNNING", "process", null));
     assertThat(journal.getOwnedRelated(id, "tenant", "actor", scope).processStatus())
         .isEqualTo("RUNNING");
     org.mockito.Mockito.verify(records, org.mockito.Mockito.never())
@@ -519,6 +570,7 @@ class FormSubmissionRecoveryTest {
         first.token(),
         new ApplicationFormRecordView(
             "record", 0, FormRecordState.SUBMITTED, Map.of("name", "frozen")));
+    clock.advance(121);
     var next = journal.claim(id);
     assertThatThrownBy(() -> journal.rejected(id, next.token()))
         .isInstanceOf(ApplicationFormException.class);
@@ -527,32 +579,690 @@ class FormSubmissionRecoveryTest {
   }
 
   @Test
-  void restartAfterLostWorkflowResponseReusesTheCapturedDataAndTheSameStartKey() {
+  void failedOutboxWriteRollsBackCaptureAndRetryReusesTheSameDataOperation() {
     journal.accept(id, "fingerprint", accepted);
-    when(workflow.start(any(), eq("definition"), any()))
-        .thenThrow(new IllegalStateException("response lost"))
-        .thenReturn(process("RUNNING"));
+    org.mockito.Mockito.doThrow(new IllegalStateException("outbox failure")).doNothing()
+        .when(events).publish(any());
     new FormSubmissionProcessor(journal, records, new FormWorkflowGateway(workflow)).advance(id);
-    var pending = journal.getOwned(id, "tenant", "actor");
-    assertThat(pending.step()).isEqualTo("DATA_COMMITTED");
-    assertThat(pending.status()).isEqualTo("RETRY");
-    assertThat(pending.recordId()).isEqualTo("record");
-    assertThat(AuthorizationContextHolder.getContext()).isNull();
+    assertThat(journal.getOwned(id, "tenant", "actor").step()).isEqualTo("PREPARED");
     clock.advance(6);
     new FormSubmissionProcessor(journal, records, new FormWorkflowGateway(workflow)).advance(id);
-    assertThat(journal.getOwned(id, "tenant", "actor").processStatus()).isEqualTo("RUNNING");
-    verify(records, times(1)).captureCreate(any(), any(), org.mockito.ArgumentMatchers.isNull());
-    var commands = org.mockito.ArgumentCaptor.forClass(StartProcessCommand.class);
-    verify(workflow, times(2)).start(any(), eq("definition"), commands.capture());
-    assertThat(commands.getAllValues().get(0)).isEqualTo(commands.getAllValues().get(1));
-    assertThat(commands.getValue().variables()).containsEntry("name", "提交快照");
-    when(workflow.instance(any(), eq("process"))).thenReturn(process("REJECTED"));
-    clock.advance(21);
+    assertThat(journal.getOwned(id, "tenant", "actor").step()).isEqualTo("DATA_COMMITTED");
+    assertThat(journal.snapshot(id, "tenant").record().values()).containsEntry("name", "提交快照");
+    var emitted = org.mockito.ArgumentCaptor.forClass(org.simplepoint.events.api.EventMessage.class);
+    verify(events, times(2)).publish(emitted.capture());
+    assertThat(emitted.getAllValues()).allSatisfy(event -> {
+      WorkflowSubmissionEvents.START.validate(event);
+      assertThat(event.operationId()).isEqualTo("submission:" + id);
+      assertThat(event.payload().isEmpty()).isTrue();
+    });
+    assertThat(emitted.getAllValues().getFirst().eventId()).isEqualTo(emitted.getValue().eventId());
+    verifyNoInteractions(workflow);
+  }
+
+  @Test
+  void terminalFirstAndReplayedRunningResultsPreserveTheFinalDecision() {
+    journal.accept(id, "fingerprint", accepted);
+    var processor = new FormSubmissionProcessor(journal, records, new FormWorkflowGateway(workflow));
+    processor.advance(id);
+    assertThatThrownBy(() -> transaction.executeWithoutResult(status ->
+        journal.project("other", id, 1, new Outcome("REJECTED", "process", null))))
+        .isInstanceOf(ApplicationFormException.class);
+    project(new Outcome("REJECTED", "process", null));
+    project(new Outcome("RUNNING", "process", null));
+    assertThat(journal.getOwned(id, "tenant", "actor").processStatus()).isEqualTo("REJECTED");
+    assertThat(journal.recoverable(20)).isEmpty();
+    verifyNoInteractions(workflow);
+  }
+
+  @Test
+  void reconciliationReadsOnlyAnOverdueOrExplicitlyRetriedProjection() {
+    journal.accept(id, "fingerprint", accepted);
+    var processor = new FormSubmissionProcessor(journal, records, new FormWorkflowGateway(workflow));
+    processor.advance(id);
+    processor.advance(id);
+    verifyNoInteractions(workflow);
+    clock.advance(121);
+    when(workflow.submissionOutcome("tenant", id, 1)).thenReturn(new Outcome("RUNNING", "process", null));
+    processor.advance(id);
+    clock.advance(600);
+    processor.advance(id);
+    verify(workflow).submissionOutcome("tenant", id, 1);
+    journal.retry(id, "tenant", "actor");
+    when(workflow.submissionOutcome("tenant", id, 1)).thenReturn(new Outcome("COMPLETED", "process", null));
+    processor.advance(id);
+    assertThat(journal.getOwned(id, "tenant", "actor").processStatus()).isEqualTo("COMPLETED");
+  }
+
+  private void project(Outcome outcome) {
+    var message = WorkflowSubmissionEvents.result("tenant", id, 1, outcome, clock.instant());
+    transaction.executeWithoutResult(status -> new FormWorkflowResultHandler(journal).handle(message));
+  }
+
+  @Test
+  void workflowCompletionNeedsAnAffirmativeApprovalToNotifySubscribersOrExecuteActions() {
+    var fixture = approval();
+    var form = fixture.submission().form();
+    bindExecutionPage(form);
+    var allowed = new FormEventSubscription.Selection(Set.of(Kind.APPROVED), Set.of("name"), Map.of(), Mode.REFERENCE);
+    var grant = subscriptions.grant(form, clientA, 0, new FormEventSubscriptionStore.Authority(
+        "owner", null, allowed, null, null));
+    subscriptions.select(clientA, grant.id(), grant.revision(), allowed);
+    for (Boolean decision : java.util.Arrays.asList(false, null)) {
+      var submission = decision == null ? "d".repeat(64) : id;
+      journal.accept(submission, "fingerprint", fixture.submission());
+      var work = journal.claim(submission);
+      journal.captured(submission, work.token(), fixture.snapshot());
+      var outcome = new Outcome("COMPLETED", "automatic-process", null, clock.instant(), decision);
+      transaction.executeWithoutResult(tx -> journal.project("tenant", submission, 1, outcome));
+      assertThat(journal.getOwned(submission, "tenant", "actor").processStatus()).isEqualTo("COMPLETED");
+    }
+    assertThat(approvals.due()).isEmpty();
+    var deliveries = transaction.execute(tx -> manager.createQuery(
+        "select d.fact from FormEventDeliveryEntity d", String.class).getResultList());
+    assertThat(deliveries).isEmpty();
+  }
+
+  @Test
+  void approvedReceiptRecoversIndependentlyAndRetainsSourceIdentity() {
+    var fixture = approval();
+    when(records.captureCreate(any(), any(), org.mockito.ArgumentMatchers.isNull()))
+        .thenReturn(fixture.snapshot());
+    journal.accept(id, "fingerprint", fixture.submission());
     new FormSubmissionProcessor(journal, records, new FormWorkflowGateway(workflow)).advance(id);
-    var terminal = journal.getOwned(id, "tenant", "actor");
-    assertThat(terminal.step()).isEqualTo("TERMINAL");
-    assertThat(terminal.processStatus()).isEqualTo("REJECTED");
-    assertThat(journal.recoverable(20)).doesNotContain(id);
+    assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+      journal.project("tenant", id, 1, new Outcome("COMPLETED", "process", null, clock.instant(), true));
+      throw new IllegalStateException("rollback");
+    })).isInstanceOf(IllegalStateException.class);
+    assertThat(approvals.due()).isEmpty();
+    project(new Outcome("COMPLETED", "process", null, clock.instant(), true));
+    project(new Outcome("COMPLETED", "process", null, clock.instant(), true));
+    assertThat(approvals.due()).hasSize(1);
+
+    var persisted = new java.util.HashMap<String, CreateApplicationFormRecordCommand>();
+    when(records.captureCreate(eq(fixture.target()), any())).thenAnswer(call -> {
+      CreateApplicationFormRecordCommand command = call.getArgument(1);
+      var previous = persisted.putIfAbsent(command.idempotencyKey(), command);
+      if (previous == null) throw new IllegalStateException("committed response lost");
+      assertThat(previous).isEqualTo(command);
+      return new ApplicationFormRecordView("pending-receipt", 0, FormRecordState.DRAFT, command.values());
+    });
+    fixture.worker().dispatch();
+    verify(events, times(1)).publish(any());
+
+    clock.advance(3);
+    fixture.worker().dispatch();
+    fixture.worker().dispatch();
+    assertThat(persisted.values()).singleElement().satisfies(command -> {
+      assertThat(command.state()).isEqualTo(FormRecordState.DRAFT);
+      assertThat(command.values()).containsEntry("source-record", "purchase-1");
+      assertThat(command.values()).containsEntry("receipt-lines",
+          List.of(Map.of("values", Map.of("sku", "item-1", "source-row", "line-1"))));
+    });
+    assertThat(approvals.due()).isEmpty();
+    var effects = transaction.execute(status -> manager.createQuery(
+        "from FormApprovalExecution where submissionId = :id", FormApprovalExecution.class)
+        .setParameter("id", id).getResultList());
+    assertThat(effects).anySatisfy(row -> {
+      assertThat(row.getState()).isEqualTo("SUCCEEDED");
+      assertThat(row.getResultRecordId()).isEqualTo("pending-receipt");
+    });
+  }
+
+  @Test
+  void rejectionDoesNotScheduleEffects() {
+    var fixture = approval();
+    journal.accept(id, "fingerprint", fixture.submission());
+    new FormSubmissionProcessor(journal, records, new FormWorkflowGateway(workflow)).advance(id);
+    project(new Outcome("REJECTED", "process", null));
+    fixture.worker().dispatch();
+    assertThat(approvals.due()).isEmpty();
+    verify(events).publish(any());
+  }
+
+  @Test
+  void publishedExecutionKeepsTheAcceptedVersionAndSkipsUnmatchedConditions() {
+    var fixture = approval();
+    var source = fixture.submission().form();
+    var target = fixture.target();
+    bindExecutionPage(source);
+    bindExecutionPage(target);
+    var scope = executionScope(source);
+    var condition = new org.simplepoint.plugin.app.form.api.model.FormCondition(
+        org.simplepoint.plugin.app.form.api.model.FormConditionOperator.IS_EMPTY, "name", List.of(), List.of());
+    var rule = executionReceipt(target, condition, "source-record", "order-lines", "receipt-lines",
+        "source-row", Map.of("item", "sku"));
+    assertThat(rules.save(scope, "actor", 0, rule)).isEqualTo(1);
+    assertThat(rules.save(scope, "actor", 0, rule)).isEqualTo(1);
+    assertThat(rules.requireDraft(scope, 1)).isEqualTo(rule);
+    assertThatThrownBy(() -> rules.requireDraft(scope, 0)).isInstanceOf(ApplicationFormException.class);
+    assertThatThrownBy(() -> rules.publish(scope, "actor", 0, rule)).isInstanceOf(ApplicationFormException.class);
+    var published = rules.publish(scope, "actor", 1, rule);
+    assertThat(rules.publish(scope, "actor", 1, rule)).isEqualTo(published);
+    assertThat(published.version()).isEqualTo(1);
+
+    when(records.captureCreate(any(), any(), org.mockito.ArgumentMatchers.isNull()))
+        .thenReturn(fixture.snapshot());
+    journal.accept(id, "fingerprint", fixture.submission());
+    var processor = new FormSubmissionProcessor(journal, records, new FormWorkflowGateway(workflow));
+    processor.advance(id);
+    var frozen = journal.snapshot(id, "tenant").accepted();
+    assertThat(frozen.publishedExecutionVersion()).isEqualTo(1);
+    assertThat(frozen.executionCondition()).isEqualTo(condition);
+
+    var disabled = new org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Spec(
+        org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Action.NONE, null, null, null);
+    assertThat(rules.save(scope, "actor", 1, disabled)).isEqualTo(2);
+    assertThat(rules.publish(scope, "actor", 2, disabled).version()).isEqualTo(2);
+    var nextId = "c".repeat(64);
+    journal.accept(nextId, "fingerprint", fixture.submission());
+    processor.advance(nextId);
+    var later = journal.snapshot(nextId, "tenant").accepted();
+    assertThat(later.publishedExecutionVersion()).isEqualTo(2);
+    assertThat(later.approvalPlan()).isNull();
+    assertThat(journal.snapshot(id, "tenant").accepted().approvalPlan()).isEqualTo(frozen.approvalPlan());
+
+    project(new Outcome("COMPLETED", "process", null, clock.instant(), true));
+    fixture.worker().dispatch();
+    var states = transaction.execute(status -> manager.createQuery(
+        "select e.state from FormApprovalExecution e where e.submissionId = :id", String.class)
+        .setParameter("id", id).getResultList());
+    assertThat(states).containsExactly("SKIPPED");
+    verify(records, times(0)).captureCreate(eq(target), any());
+    assertThat(rules.workspace(scope).versions().stream().map(item -> item.version()))
+        .containsExactly(2, 1);
+  }
+
+  @Test
+  void executionStepsFollowOnlyTheFrozenPlanAndMatchingBusinessReceipt() {
+    var fixture = approval();
+    var source = fixture.submission().form();
+    bindExecutionPage(source);
+    var scope = executionScope(source);
+    var writeback = new FormExecutionPlan.Writeback(null, FormExecutionPlan.ConflictPolicy.PROTECT_FIELDS,
+        List.of(new FormExecutionPlan.Assignment(new FormExecutionPlan.Target(null, "name"),
+            new FormExecutionPlan.Value(FormExecutionPlan.Source.DECISION, null, null, null, null))));
+    var spec = FormExecutionRule.Spec.plan(new FormExecutionPlan(List.of(
+        new FormExecutionPlan.Step("started", "Approved",
+            new FormExecutionPlan.Trigger(FormExecutionPlan.TriggerKind.APPROVED, null), null, writeback, null),
+        new FormExecutionPlan.Step("confirmed", "Confirmed",
+            new FormExecutionPlan.Trigger(FormExecutionPlan.TriggerKind.STEP_SUCCEEDED, "started"), null, writeback, null),
+        new FormExecutionPlan.Step("rejected", "Rejected",
+            new FormExecutionPlan.Trigger(FormExecutionPlan.TriggerKind.STEP_FAILED, "started"), null, writeback, null))));
+    rules.save(scope, "actor", 0, spec);
+    rules.publish(scope, "actor", 1, spec);
+    when(records.captureCreate(any(), any(), org.mockito.ArgumentMatchers.isNull())).thenReturn(fixture.snapshot());
+    journal.accept(id, "fingerprint", fixture.submission());
+    new FormSubmissionProcessor(journal, records, new FormWorkflowGateway(workflow)).advance(id);
+    var disabled = new FormExecutionRule.Spec(FormExecutionRule.Action.NONE, null, null, null);
+    rules.save(scope, "actor", 1, disabled);
+    rules.publish(scope, "actor", 2, disabled);
+    var outcome = new Outcome("COMPLETED", "process", null, clock.instant(), true);
+    project(outcome);
+    project(outcome);
+    var pending = approvals.due();
+    assertThat(pending).hasSize(1);
+    var started = approvals.claim(pending.getFirst());
+    assertThat(started.planStep()).isEqualTo("started");
+    var receipt = new FormExecutionPlanJournal.WritebackReceipt(fixture.snapshot().version(), List.of());
+    approvals.written(started, fixture.snapshot().id(), receipt);
+    approvals.written(started, fixture.snapshot().id(), receipt);
+    var next = approvals.due();
+    assertThat(next).hasSize(1);
+    var confirmed = approvals.claim(next.getFirst());
+    assertThat(confirmed.planStep()).isEqualTo("confirmed");
+    var planJournal = new FormExecutionPlanJournal(manager, codec, clock, events);
+    transaction.executeWithoutResult(status -> {
+      assertThat(manager.find(FormApprovalExecution.class, started.id()).getWritebackJson()).isNull();
+      assertThat(planJournal.priorWrites(confirmed).version()).isNull();
+    });
+    assertThat(confirmed.signal().receipt().operationId()).isEqualTo(started.id());
+    assertThat(confirmed.signal().decidedAt()).isEqualTo(clock.instant());
+  }
+
+  @Test
+  void executionPublicationRejectsCyclesAndStalePageVersions() {
+    var fixture = approval();
+    var first = fixture.submission().form();
+    var second = fixture.target();
+    transaction.executeWithoutResult(status -> {
+      var form = new ApplicationFormEntity();
+      form.setId(second.formId());
+      form.setTenantId("tenant");
+      form.setApplicationId("app");
+      form.setCode("target");
+      form.setName("目标表单");
+      form.setStatus(ApplicationFormStatus.PUBLISHED);
+      form.setCreatedAt(clock.instant());
+      form.setUpdatedAt(clock.instant());
+      manager.persist(form);
+    });
+    bindExecutionPage(first);
+    bindExecutionPage(second);
+    var valid = executionReceipt(second, null, "source-record", "order-lines", "receipt-lines",
+        "source-row", Map.of("item", "sku"));
+    // Unrelated workflow bindings are outside the reachable graph for either proposed edge.
+    transaction.executeWithoutResult(status -> {
+      var unrelated = new org.simplepoint.plugin.app.form.entity.FormExecutionRuleEntity();
+      unrelated.setId("e".repeat(64));
+      unrelated.setBindingId("f".repeat(64));
+      unrelated.setPageId("unrelated");
+      unrelated.setFormId("unrelated");
+      unrelated.setApplicationId(first.applicationId());
+      unrelated.setTenantId(first.tenantId());
+      unrelated.setVersion(1);
+      unrelated.setDraftRevision(1);
+      unrelated.setModifiedAt(clock.instant());
+      unrelated.setModifiedBy("actor");
+      unrelated.setSpecJson("{\"action\":\"UNRELATED_PROVIDER\"}");
+      manager.persist(unrelated);
+    });
+    var reverse = executionReceipt(first, null, "name", "receipt-lines", "order-lines",
+        "item", Map.of("sku", "note"));
+    rules.save(executionScope(first), "actor", 0, valid);
+    rules.publish(executionScope(first), "actor", 1, valid);
+    rules.save(executionScope(second), "actor", 0, reverse);
+    assertThatThrownBy(() -> rules.publish(executionScope(second), "actor", 1, reverse))
+        .isInstanceOfSatisfying(ApplicationFormException.class,
+            failure -> assertThat(failure.getMessage()).contains("cycle"));
+    when(executionPages.requireActiveBinding("tenant", "app", second.pageId())).thenReturn(
+        new org.simplepoint.plugin.app.form.api.model.ApplicationPageBindingTarget(
+            second.pageId(), second.pageName(), second.formId(), 2, second.resourceCode()));
+    assertThatThrownBy(() -> rules.publish(executionScope(first), "actor", 1, valid))
+        .isInstanceOfSatisfying(ApplicationFormException.class, failure -> assertThat(failure.errorCode())
+            .isEqualTo(org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode.DRAFT_REVISION_CONFLICT));
+  }
+
+  @Test
+  void downstreamDraftUsesOnlyTheCurrentPublicationOfTheExactBoundWorkflow() {
+    var form = approval().submission().form();
+    bindExecutionPage(form);
+    var scope = executionScope(form);
+    var bound = new org.simplepoint.plugin.workflow.api.model.WorkflowModels.BoundVersion("definition", 1);
+    var otherVersion = new org.simplepoint.plugin.workflow.api.model.WorkflowModels.BoundVersion("definition", 2);
+    var original = new FormExecutionRule.Spec(FormExecutionRule.Action.REQUEST_EXTERNAL_RESULT, null, null,
+        new FormExecutionRule.External("client-a"));
+    var updated = new FormExecutionRule.Spec(FormExecutionRule.Action.REQUEST_EXTERNAL_RESULT, null, null,
+        new FormExecutionRule.External("client-b"));
+    rules.save(scope, "actor", 0, original);
+    assertThat(rules.publishedFor(form, List.of(bound))).isEmpty();
+    rules.publish(scope, "actor", 1, original);
+    rules.save(scope, "actor", 1, updated);
+    assertThat(rules.publishedFor(form, List.of(bound))).containsExactly(original);
+    rules.publish(scope, "actor", 2, updated);
+    assertThat(rules.publishedFor(form, List.of(otherVersion))).isEmpty();
+    assertThat(rules.publishedFor(form, List.of(bound, otherVersion))).containsExactly(updated);
+  }
+
+  private void bindExecutionPage(PublishedApplicationForm form) {
+    when(executionPages.requireActiveBinding(form.tenantId(), form.applicationId(), form.pageId()))
+        .thenReturn(new org.simplepoint.plugin.app.form.api.model.ApplicationPageBindingTarget(
+            form.pageId(), form.pageName(), form.formId(), form.formVersion(), form.resourceCode()));
+  }
+
+  private FormExecutionRuleStore.Scope executionScope(PublishedApplicationForm form) {
+    return new FormExecutionRuleStore.Scope(form,
+        new org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Binding(1, "definition", 1));
+  }
+
+  private org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Spec executionReceipt(
+      PublishedApplicationForm target, org.simplepoint.plugin.app.form.api.model.FormCondition condition,
+      String sourceRecord, String sourceDetail, String targetDetail, String sourceRow,
+      Map<String, String> detailFields) {
+    return new org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Spec(
+        org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Action.CREATE_RECEIPT, condition,
+        new org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Receipt(target.pageId(), target.formId(),
+            target.formVersion(), sourceRecord, Map.of(), sourceDetail, targetDetail, sourceRow, detailFields), null);
+  }
+
+  @Test
+  void twoServicesGetOnlyTheirSelectedEventAndFieldsAndRevocationFencesReplay() {
+    var fixture = approval();
+    var source = fixture.submission().form();
+    var runtime = new ApplicationFormRuntimeIdentity(source.formId(), source.formVersion());
+    var auth = mock(org.simplepoint.security.context.AuthorizationContextService.class);
+    var owner = new org.simplepoint.core.AuthorizationContext();
+    owner.setUserId("owner");
+    owner.setActorRole(org.simplepoint.core.AuthorizationActorRole.TENANT_OWNER);
+    owner.setScopeType(org.simplepoint.core.AuthorizationScopeType.TENANT);
+    owner.setAttributes(Map.of("X-Tenant-Id", "tenant"));
+    owner.setResources(Set.of("app.workbench.view", "app.workbench.forms.publish", "app.page"));
+    when(auth.checkedCalculate(eq("tenant"), eq("owner"), any(), any())).thenReturn(owner);
+    var forms = mock(PublishedApplicationFormResolver.class);
+    when(forms.resolve("app", "page")).thenReturn(source);
+    var history = mock(FormSubmissionHistory.class);
+    when(history.read(any())).thenReturn(fixture.snapshot());
+    var service = new FormEventIntegrationService(integrationChannels, subscriptions, forms,
+        fixture.contexts(), auth, journal, history, codec, new ObjectMapper(), new FormWorkflowGateway(workflow),
+        mock(FormExternalInvocationJournal.class));
+    var firstScope = new FormEventSubscription.Selection(Set.of(Kind.SUBMITTED), Set.of("name"), Map.of(), Mode.INLINE);
+    var secondScope = new FormEventSubscription.Selection(Set.of(Kind.APPROVED), Set.of("note"), Map.of(), Mode.REFERENCE);
+    FormEventSubscription.View a;
+    FormEventSubscription.View b;
+    try (var ignored = new FormSubmissionAuthorization(owner, "app.page")) {
+      assertThatThrownBy(() -> service.grant("app", "page", new FormEventSubscription.Grant(
+          clientA.clientId(), 0, new ApplicationFormRuntimeIdentity(source.formId(), source.formVersion() + 1),
+          firstScope, null, null))).isInstanceOfSatisfying(ApplicationFormException.class,
+              failure -> assertThat(failure.errorCode()).isEqualTo(
+                  org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode.RUNTIME_VERSION_CONFLICT));
+      a = service.grant("app", "page",
+          new FormEventSubscription.Grant(clientA.clientId(), 0, runtime, firstScope, null, null));
+      b = service.grant("app", "page",
+          new FormEventSubscription.Grant(clientB.clientId(), 0, runtime, secondScope, null, null));
+      assertThatThrownBy(() -> service.grant("app", "page",
+          new FormEventSubscription.Grant(foreignClient.clientId(), 0, runtime, secondScope, null, null)))
+          .isInstanceOf(ApplicationFormException.class);
+    }
+    authenticateApprovalClient("client-a");
+    assertThat(service.catalog(null, 50).subscriptions()).containsExactly(a);
+    assertThatThrownBy(() -> service.select(a.id(), new FormEventSubscription.Change(a.revision(), secondScope)))
+        .isInstanceOf(ApplicationFormException.class);
+    assertThatThrownBy(() -> service.select(b.id(), new FormEventSubscription.Change(b.revision(), secondScope)))
+        .isInstanceOf(ApplicationFormException.class);
+    var active = service.select(a.id(), new FormEventSubscription.Change(a.revision(), firstScope));
+    authenticateApprovalClient("client-b");
+    var activeSecond = service.select(b.id(), new FormEventSubscription.Change(b.revision(), secondScope));
+    assertThat(service.catalog(null, 50).subscriptions()).containsExactly(activeSecond);
+
+    when(records.captureCreate(any(), any(), org.mockito.ArgumentMatchers.isNull())).thenReturn(fixture.snapshot());
+    journal.accept(id, "fingerprint", new AcceptedFormSubmission(source, accepted.command(),
+        accepted.dataAuthority(), accepted.workflowAuthority(), accepted.workflow(), null, null, null, null, null));
+    new FormSubmissionProcessor(journal, records, new FormWorkflowGateway(workflow)).advance(id);
+    project(new Outcome("COMPLETED", "process", null, clock.instant(), true));
+    project(new Outcome("COMPLETED", "process", null, clock.instant(), true));
+    var messages = org.mockito.ArgumentCaptor.forClass(org.simplepoint.events.api.EventMessage.class);
+    verify(events, times(3)).publish(messages.capture());
+    var targeted = messages.getAllValues().stream().filter(FormIntegrationEvents.DELIVERY::accepts).toList();
+    assertThat(targeted).hasSize(2);
+    var submitted = targeted.get(0);
+    var approved = targeted.get(1);
+    assertThat(submitted.audience()).isEqualTo(clientA.audience());
+    assertThat(submitted.payload().path("event").textValue()).isEqualTo("SUBMITTED");
+    assertThat(approved.audience()).isEqualTo(clientB.audience());
+    assertThat(approved.payload().path("event").textValue()).isEqualTo("APPROVED");
+    assertThat(targeted).allSatisfy(event -> assertThat(event.payload().has("data")).isFalse());
+
+    // The transport rejects the oversized inline envelope before pinning its wire mode.
+    assertThat(service.prepare(submitted, ignored -> false)).isEqualTo(submitted);
+    assertThat(service.prepare(submitted, ignored -> true)).isEqualTo(submitted);
+    assertThat(service.prepare(approved, ignored -> true)).isEqualTo(approved);
+    assertThat(service.snapshot(approved.operationId())).containsEntry("fields", Map.of("note", "internal note"));
+    assertThatThrownBy(() -> service.snapshot(submitted.operationId())).isInstanceOf(ApplicationFormException.class);
+    authenticateApprovalClient("client-a");
+    assertThat(service.snapshot(submitted.operationId())).containsEntry("fields", Map.of("name", "supplier"));
+    try (var ignored = new FormSubmissionAuthorization(owner, "app.page")) {
+      service.grant("app", "page", new FormEventSubscription.Grant("client-a", active.revision(), runtime, null, null, null));
+    }
+    assertThat(service.prepare(submitted, ignored -> true)).isNull();
+    assertThatThrownBy(() -> service.snapshot(submitted.operationId())).isInstanceOf(ApplicationFormException.class);
+    transaction.executeWithoutResult(status -> subscriptions.revokePage("tenant", "page"));
+    assertThat(service.prepare(approved, ignored -> true)).isNull();
+    authenticateApprovalClient("client-b");
+    assertThat(service.catalog(null, 50).subscriptions()).isEmpty();
+  }
+
+  @Test
+  void externalRequestUsesGrantedMappingsAndRetainsOneReceiptAcrossRedelivery() {
+    var fixture = approval();
+    var form = fixture.submission().form();
+    var grant = subscriptions.grant(form, clientA, 0,
+        new FormEventSubscriptionStore.Authority("owner", null, null, null, new FormEventSubscription.Inbound(
+            new FormEventSubscription.Invocation(FormEventSubscription.Action.CREATE_DRAFT,
+                Map.of("company", "name"), Map.of("items", new FormEventSubscription.DetailInput(
+                    "order-lines", Map.of("product", "item"))), null, null), false)));
+    var request = externalMessage(clientA, "request-1", grant.id(), grant.revision(), """
+        {"kind":"INVOKE","input":{"company":"Example","items":[{"product":"Part"}]}}
+        """);
+    var ingressBinding = FormExternalActionEvents.subscription(clientA.externalProducer(), clientA.tenantId());
+    ingressBinding.validate(request);
+    assertThatThrownBy(() -> ingressBinding.validate(externalMessage(clientB, "request-1", grant.id(),
+        grant.revision(), request.payload().toString()))).isInstanceOf(IllegalArgumentException.class);
+    acceptExternal(clientA, request);
+    acceptExternal(clientA, externalMessage(clientA, "request-1", grant.id(), grant.revision(),
+        """
+        {"input":{"items":[{"product":"Part"}],"company":"Example"},"kind":"INVOKE"}
+        """));
+    assertThat(invocations.due()).hasSize(1);
+    var work = invocations.claim(invocations.due().getFirst());
+    assertThat(work.command().values()).isEqualTo(Map.of("name", "Example", "order-lines",
+        List.of(Map.of("values", Map.of("item", "Part")))));
+    assertThat(invocations.markStarted(work, clientA)).isTrue();
+    clock.advance(240);
+    var recovered = invocations.claim(work.id());
+    assertThat(recovered.token()).isNotEqualTo(work.token());
+    invocations.complete(work, clientA, "CREATED", "stale-lease");
+    invocations.complete(recovered, clientA, "CREATED", "record");
+    acceptExternal(clientA, request);
+    assertThat(invocations.due()).isEmpty();
+    assertThatThrownBy(() -> acceptExternal(clientA, request.withPayload(codec.read(
+        """
+        {"kind":"INVOKE","input":{"company":"Changed"}}
+        """, com.fasterxml.jackson.databind.JsonNode.class))))
+        .isInstanceOf(IllegalArgumentException.class);
+
+    acceptExternal(clientB, externalMessage(clientB, "request-1", grant.id(), grant.revision(),
+        request.payload().toString()));
+    var progress = invocations.progress(clientA.tenantId(), form.pageId(),
+        List.of(clientA.clientId(), clientB.clientId()));
+    assertThat(progress).containsOnlyKeys(clientA.clientId(), clientB.clientId());
+    assertThat(progress.get(clientA.clientId()).accepted()).isEqualTo(1);
+    assertThat(progress.get(clientA.clientId()).pending()).isZero();
+    assertThat(invocations.progress(clientA.tenantId(), "other-page", List.of(clientA.clientId()))).isEmpty();
+    assertThat(progress.get(clientB.clientId()).rejected()).isEqualTo(1);
+    assertThat(invocations.progress("other-tenant", form.pageId(), List.of(clientB.clientId()))).isEmpty();
+    var messages = org.mockito.ArgumentCaptor.forClass(EventMessage.class);
+    verify(events, times(2)).publish(messages.capture());
+    var published = messages.getAllValues();
+    assertThat(published.getFirst().audience()).isEqualTo(clientA.audience());
+    assertReceiptRecipient(clientA, published.getFirst());
+    assertThat(published.getFirst().payload().path("reference").asText()).isEqualTo("record");
+    assertThat(published.getLast().audience()).isEqualTo(clientB.audience());
+    assertThat(published.getLast().payload().path("code").asText()).isEqualTo("RESOURCE_ACCESS_DENIED");
+    assertThat(published.getLast().payload().has("reference")).isFalse();
+
+    var replacement = new Channel(clientA.tenantId(), clientA.clientId(), clientA.audience(), "ext-replacement");
+    acceptExternal(replacement, externalMessage(replacement, request.operationId(), request.correlationId(),
+        request.generation(), request.payload().toString()));
+    var newWork = invocations.claim(invocations.due().getFirst());
+    invocations.complete(newWork, replacement, "CREATED", "new-record");
+    var allReceipts = org.mockito.ArgumentCaptor.forClass(EventMessage.class);
+    verify(events, times(3)).publish(allReceipts.capture());
+    var newReceipt = allReceipts.getValue();
+    var oldReceipt = published.getFirst();
+    assertThat(newReceipt.eventId()).isNotEqualTo(oldReceipt.eventId());
+    assertThat(prepareReceipt(replacement, oldReceipt)).isNull();
+    assertThat(prepareReceipt(clientA, newReceipt)).isNull();
+    assertThat(prepareReceipt(replacement, newReceipt)).isSameAs(newReceipt);
+  }
+
+  @Test
+  void externalResultSettlesOnlyTheOriginalOperationAndGrant() {
+    var fixture = approval();
+    var form = fixture.submission().form();
+    var allowed = new FormEventSubscription.Selection(Set.of(Kind.APPROVED), Set.of("name"),
+        Map.of(), Mode.REFERENCE);
+    var authority = new FormEventSubscriptionStore.Authority("owner", null, allowed, null,
+        new FormEventSubscription.Inbound(null, true));
+    var grant = subscriptions.grant(form, clientA, 0, authority);
+    transaction.executeWithoutResult(status -> approvals.enqueueExternal("tenant", id, 1));
+    var work = approvals.claim(approvals.due().getFirst());
+    String digest = "e".repeat(64);
+    approvals.dispatchExternal(work, new FormApprovalExecutionJournal.ExternalExpectation(form.pageId(),
+        grant.id(), grant.revision(), clientA.clientId(), clientA.externalProducer(), digest),
+        FormExternalActionEvents.requested("tenant", form.pageId(), grant.revision(), work.id(), id,
+            clientA.audience(), digest, clock.instant()));
+    assertThat(approvals.externalRequest("tenant", work.id())).isNotNull();
+    var report = externalMessage(clientA, work.id(), id, grant.revision(),
+        """
+        {"kind":"REPORT","inputFingerprint":"%s","status":"SUCCEEDED"}
+        """.formatted(digest));
+    reportExternal(clientB, externalMessage(clientB, work.id(), id, grant.revision(), report.payload().toString()));
+    reportExternal(clientA, externalMessage(clientA, work.id(), id, grant.revision() + 1, report.payload().toString()));
+    reportExternal(clientA, externalMessage(clientA, work.id(), id, grant.revision(),
+        report.payload().toString().replace(digest, "b".repeat(64))));
+    assertThat(approvals.externalRequest("tenant", work.id())).isNotNull();
+    clock.advance(172800);
+    approvals.expireOutstandingResults();
+    assertThat(approvals.externalRequest("tenant", work.id())).isNull();
+    assertThat(approvals.due()).isEmpty();
+    transaction.executeWithoutResult(status -> approvals.retry("tenant", id));
+    assertThat(approvals.due()).isEmpty();
+    reportExternal(clientA, report);
+    reportExternal(clientA, externalMessage(clientA, work.id(), id, grant.revision(), report.payload().toString()));
+
+    transaction.executeWithoutResult(status -> {
+      var completed = manager.find(FormApprovalExecution.class, work.id());
+      assertThat(completed.getState()).isEqualTo("SUCCEEDED");
+    });
+    var messages = org.mockito.ArgumentCaptor.forClass(EventMessage.class);
+    verify(events, times(2)).publish(messages.capture());
+    assertThat(messages.getAllValues()).allSatisfy(message -> assertThat(message.audience()).isEqualTo(clientA.audience()));
+    assertThat(messages.getValue().payload().path("kind").asText()).isEqualTo("RESULT_RECEIPT");
+    assertReceiptRecipient(clientA, messages.getValue());
+    transaction.executeWithoutResult(status -> manager.find(FormApprovalExecution.class, work.id()).setCommandJson(null));
+    assertThat(prepareReceipt(clientA, messages.getValue())).isNull();
+  }
+
+  private void assertReceiptRecipient(Channel original, EventMessage receipt) {
+    assertThat(prepareReceipt(original, receipt)).isSameAs(receipt);
+    assertThat(prepareReceipt(new Channel(original.tenantId(), "new-client", original.audience(),
+        original.externalProducer()), receipt)).isNull();
+    assertThat(prepareReceipt(new Channel(original.tenantId(), original.clientId(), original.audience(),
+        "ext-replacement"), receipt)).isNull();
+    var payload = (com.fasterxml.jackson.databind.node.ObjectNode) receipt.payload();
+    assertThat(prepareReceipt(original, receipt.withPayload(payload.put("kind", "UNKNOWN")))).isNull();
+  }
+
+  private EventMessage prepareReceipt(Channel channel, EventMessage receipt) {
+    return new FormExternalResultService(new FormIntegrationChannels(List.of(channel)), subscriptions, null, approvals,
+        null, null, null, null, codec, clock, null, invocations).prepare(receipt, message -> true);
+  }
+
+  private EventMessage externalMessage(Channel channel, String operation, String correlation, long revision,
+      String payload) {
+    return new EventMessage(UUID.randomUUID(), FormExternalActionEvents.INGRESS.eventType(), 1,
+        channel.externalProducer(), channel.tenantId(), "page", revision, operation, correlation, clock.instant(),
+        codec.read(payload, com.fasterxml.jackson.databind.JsonNode.class));
+  }
+
+  private void acceptExternal(Channel channel, EventMessage request) {
+    transaction.executeWithoutResult(status -> invocations.accept(channel, request,
+        FormExternalActionEvents.readInvoke(request)));
+  }
+
+  private void reportExternal(Channel channel, EventMessage request) {
+    transaction.executeWithoutResult(status -> approvals.externalResult(request,
+        FormExternalActionEvents.readReport(request), subscriptions, channel));
+  }
+
+  private ApprovalFixture approval() {
+    var source = approvedForm("tenant", "page", "form",
+        List.of(approvalField("name"), approvalField("note")),
+        List.of(new FormDetailDefinition("order-lines", "lines", "采购明细",
+            List.of(approvalField("item")), List.of())));
+    bindExecutionPage(source);
+    var target = approvedForm("tenant", "receipt-page", "receipt",
+        List.of(approvalField("supplier"), approvalField("source-record")),
+        List.of(new FormDetailDefinition("receipt-lines", "lines", "待收货明细",
+            List.of(approvalField("sku"), approvalField("source-row")), List.of())));
+    var plan = new FormExecutionRules.ReceiptPlan(1, "tenant", "app", "page", "form", 1,
+        "definition", 1, "receipt-page", "receipt", 1, "source-record", Map.of("name", "supplier"),
+        new FormExecutionRules.ReceiptDetail("order-lines", "receipt-lines", "source-row", Map.of("item", "sku")));
+    var submission = new AcceptedFormSubmission(source, accepted.command(), accepted.dataAuthority(),
+        accepted.workflowAuthority(), accepted.workflow(), null, null, null, null, plan);
+    var snapshot = new ApplicationFormRecordView("purchase-1", 4, FormRecordState.SUBMITTED,
+        Map.of("name", "supplier", "note", "internal note", "order-lines",
+            List.of(Map.of("id", "line-1", "version", 0, "values", Map.of("item", "item-1")))));
+    var authorization = mock(org.simplepoint.security.context.AuthorizationContextService.class);
+    var policy = new org.simplepoint.core.AuthorizationContext();
+    policy.setUserId("actor");
+    policy.setScopeType(org.simplepoint.core.AuthorizationScopeType.TENANT);
+    policy.setAttributes(Map.of("X-Tenant-Id", "tenant"));
+    policy.setResources(Set.of("app.page", "app.receipt-page.records.create"));
+    when(authorization.checkedCalculate(eq("tenant"), eq("actor"), any(), any())).thenReturn(policy);
+    var forms = mock(PublishedApplicationFormResolver.class);
+    when(forms.resolveVersion("app", "receipt-page", "receipt", 1)).thenReturn(target);
+    var contexts = mock(DnaInvocationContextFactory.class);
+    when(contexts.forForm(source)).thenReturn(accepted.dataAuthority());
+    var history = mock(FormSubmissionHistory.class);
+    when(history.read(any())).thenReturn(snapshot);
+    return new ApprovalFixture(submission, snapshot, target, policy, contexts,
+        new FormApprovalWorker(approvals, journal, authorization,
+            forms, contexts, history, records, codec, mock(FormExternalResultService.class),
+            mock(FormWritebackExecutor.class)));
+  }
+
+  private static PublishedApplicationForm approvedForm(String tenant, String page, String form,
+      List<FormFieldDefinition> fields, List<FormDetailDefinition> details) {
+    var document = new ApplicationFormDocument("1", fields, List.of(), List.of(), List.of(), details);
+    var bindings = details.stream().map(detail -> new FormDetailBinding(detail.detailId(),
+        detail.detailId() + "-model", 1, "f".repeat(64))).toList();
+    return new PublishedApplicationForm(tenant, "app", page, page, form, form, 1,
+        "app." + page, "model", 1, "f".repeat(64), document, 1, 1, bindings);
+  }
+
+  private static FormFieldDefinition approvalField(String id) {
+    return new FormFieldDefinition(id, id, id, id, FormFieldType.STRING, FormStorageMode.STORED,
+        true, true, 120, null, null, null, List.of());
+  }
+
+  private static void authenticateApprovalClient(String clientId) {
+    var identity = new org.springframework.security.oauth2.core.DefaultOAuth2AuthenticatedPrincipal(
+        clientId, Map.of("client_id", clientId, "grant_type", "client_credentials"), List.of());
+    org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+        new org.springframework.security.authentication.TestingAuthenticationToken(
+            identity, null, "SCOPE_service-router.invoke"));
+  }
+
+  private record ApprovalFixture(AcceptedFormSubmission submission, ApplicationFormRecordView snapshot,
+      PublishedApplicationForm target, org.simplepoint.core.AuthorizationContext policy,
+      DnaInvocationContextFactory contexts, FormApprovalWorker worker) {}
+
+  @Test
+  void workflowLoadsOnlyTheCommittedProjectionAndReevaluatesStartPermissions() {
+    journal.accept(id, "fingerprint", accepted);
+    new FormSubmissionProcessor(journal, records, new FormWorkflowGateway(workflow)).advance(id);
+    var authorization = mock(org.simplepoint.security.context.AuthorizationContextService.class);
+    var contexts = mock(DnaInvocationContextFactory.class);
+    var history = mock(FormSubmissionHistory.class);
+    var policy = new org.simplepoint.core.AuthorizationContext();
+    policy.setUserId("actor");
+    policy.setScopeType(org.simplepoint.core.AuthorizationScopeType.TENANT);
+    policy.setAttributes(Map.of("X-Tenant-Id", "tenant"));
+    policy.setResources(Set.of("app.page", "app.page.process.start", "workflow.instances.start"));
+    when(authorization.checkedCalculate(eq("tenant"), eq("actor"), any(), any())).thenReturn(policy);
+    when(contexts.forForm(accepted.form())).thenReturn(accepted.dataAuthority());
+    when(history.read(any())).thenReturn(journal.snapshot(id, "tenant").record());
+    var properties =
+        new org.simplepoint.plugin.app.form.configuration.ApplicationFormWorkflowRemoteProperties();
+    properties.setAllowedCallers(Set.of("workflow"));
+    var provider = new ApplicationFormWorkflowPortImpl(manager,
+        new FormDocumentCodec(new ObjectMapper()), codec, properties, journal,
+        authorization, contexts, history);
+
+    assertThatThrownBy(() -> provider.startInput("tenant", id, 1))
+        .isInstanceOf(ApplicationFormException.class);
+    var identity = new org.springframework.security.oauth2.core.DefaultOAuth2AuthenticatedPrincipal(
+        "workflow", Map.of("client_id", "workflow", "grant_type", "client_credentials"), List.of());
+    org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+        new org.springframework.security.authentication.TestingAuthenticationToken(
+            identity, null, "SCOPE_service-router.invoke"));
+    assertThatThrownBy(() -> provider.startInput("tenant", id, 2))
+        .isInstanceOf(ApplicationFormException.class);
+    var input = provider.startInput("tenant", id, 1);
+    assertThat(input.actorId()).isEqualTo("actor");
+    assertThat(input.variables()).containsExactlyEntriesOf(Map.of("name", "提交快照"));
+    assertThat(AuthorizationContextHolder.getContext()).isNull();
+    var revoked = new org.simplepoint.core.AuthorizationContext();
+    revoked.setUserId("actor");
+    revoked.setScopeType(org.simplepoint.core.AuthorizationScopeType.TENANT);
+    revoked.setAttributes(Map.of("X-Tenant-Id", "tenant"));
+    revoked.setResources(Set.of("app.page", "workflow.instances.start"));
+    when(authorization.checkedCalculate(eq("tenant"), eq("actor"), any(), any())).thenReturn(revoked);
+    assertThatThrownBy(() -> provider.startInput("tenant", id, 1))
+        .isInstanceOfSatisfying(ApplicationFormException.class, error -> assertThat(error.errorCode())
+            .isEqualTo(org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED));
+    verify(history).read(any());
   }
 
   @Test
@@ -563,7 +1273,8 @@ class FormSubmissionRecoveryTest {
     properties.setAllowedCallers(Set.of("workflow"));
     var provider =
         new ApplicationFormWorkflowPortImpl(
-            manager, new FormDocumentCodec(new ObjectMapper()), codec, properties);
+            manager, new FormDocumentCodec(new ObjectMapper()), codec, properties, journal,
+            null, null, null);
     var principal =
         new org.springframework.security.oauth2.core.DefaultOAuth2AuthenticatedPrincipal(
             "workflow",
@@ -892,6 +1603,7 @@ class FormSubmissionRecoveryTest {
     var first = journal.claim(id);
     assertThat(journal.claim(id)).isNull();
     clock.advance(91);
+    clock.advance(121);
     var next = journal.claim(id);
     journal.captured(
         id,

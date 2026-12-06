@@ -1,6 +1,10 @@
 package org.simplepoint.plugin.app.form.service;
 
 import java.util.HashMap;
+import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
+import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
+import org.simplepoint.security.context.AuthorizationContextRejection;
+import org.simplepoint.security.context.AuthorizationContextService;
 import java.util.Map;
 import java.util.Set;
 import org.simplepoint.core.AuthorizationContext;
@@ -19,6 +23,11 @@ import org.simplepoint.plugin.workflow.api.model.WorkflowInvocationContext;
 final class FormSubmissionAuthorization implements AutoCloseable {
   private final AuthorizationContext previous = AuthorizationContextHolder.getContext();
   private final String resource = ResourcePolicyContext.get();
+
+  FormSubmissionAuthorization(AuthorizationContext current, String resourceCode) {
+    RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, current);
+    ResourcePolicyContext.set(resourceCode);
+  }
 
   FormSubmissionAuthorization(AcceptedFormSubmission submission) {
     DnaInvocationContext data = submission.dataAuthority();
@@ -60,6 +69,31 @@ final class FormSubmissionAuthorization implements AutoCloseable {
     context.setResourceDataScopes(scopes);
     RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
     ResourcePolicyContext.set(data.resourceCode());
+  }
+
+  static AuthorizationContext current(AuthorizationContextService authorization, AcceptedFormSubmission accepted) {
+    return current(authorization, accepted.form().tenantId(), accepted.dataAuthority().actorId(), accepted.roleId());
+  }
+
+  static AuthorizationContext current(AuthorizationContextService authorization, String tenant, String actor, String role) {
+    var attributes = new HashMap<>(Map.of("X-Tenant-Id", tenant, "X-User-Id", actor));
+    if (role != null) attributes.put("X-Role-Id", role);
+    final AuthorizationContext current;
+    try {
+      current = authorization.checkedCalculate(tenant, actor, null, attributes);
+    } catch (AuthorizationContextRejection denied) {
+      throw accessDenied();
+    }
+    if (current == null || current.getScopeType() != AuthorizationScopeType.TENANT
+        || !tenant.equals(current.getAttribute("X-Tenant-Id")) || !actor.equals(current.getUserId())) {
+      throw accessDenied();
+    }
+    return current;
+  }
+
+  private static ApplicationFormException accessDenied() {
+    return new ApplicationFormException(ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED,
+        "Current authorization is unavailable for the submission actor");
   }
 
   static WorkflowInvocationContext workflowContext() {

@@ -17,7 +17,10 @@ public record ApplicationFormDraftView(
         List<String> convertibleRelationIds,
     @com.fasterxml.jackson.annotation.JsonInclude(
             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
-        List<FormRelationDefinition> publishedCollections) {
+        List<FormRelationDefinition> publishedCollections,
+    List<PublishedSerialRule> publishedSerialRules) {
+  public record PublishedSerialRule(String detailId, String fieldId, org.simplepoint.api.numbering.SerialNumberRule rule) {}
+
   public ApplicationFormDraftView(
       String formId,
       long revision,
@@ -25,10 +28,11 @@ public record ApplicationFormDraftView(
       String checksum,
       String updatedBy,
       Instant updatedAt) {
-    this(formId, revision, document, checksum, updatedBy, updatedAt, List.of(), List.of());
+    this(formId, revision, document, checksum, updatedBy, updatedAt, List.of(), List.of(), List.of());
   }
 
   public ApplicationFormDraftView {
+    publishedSerialRules = List.copyOf(publishedSerialRules);
     convertibleRelationIds =
         convertibleRelationIds == null ? List.of() : List.copyOf(convertibleRelationIds);
     publishedCollections = publishedCollections == null ? List.of() : List.copyOf(publishedCollections);

@@ -31,8 +31,11 @@ class FlowableNativeMigrationPostgresTest {
         var vendor = new MigrationPostgresDatabase()) {
       engine(vendor, true).close();
       var plan = plan();
+      int workflowVersions = plan.schemas().stream()
+          .filter(schema -> schema.module().equals("workflow")).findFirst().orElseThrow()
+          .scripts().get("postgresql").size();
       assertEquals(
-          Map.of("workflow", 3, "flowable-process", 1, "platform-events", 1),
+          Map.of("workflow", workflowVersions, "flowable-process", 1, "platform-events", 1),
           migrations.migrate(plan, Map.of("default", managed.source())).stream()
               .collect(
                   java.util.stream.Collectors.toMap(

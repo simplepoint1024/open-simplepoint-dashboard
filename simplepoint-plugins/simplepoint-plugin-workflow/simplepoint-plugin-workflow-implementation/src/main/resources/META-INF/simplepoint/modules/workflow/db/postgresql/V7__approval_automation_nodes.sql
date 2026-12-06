@@ -1,0 +1,1 @@
+ALTER TABLE simpoint_workflow_submission_requests ADD COLUMN automation_nodes text;

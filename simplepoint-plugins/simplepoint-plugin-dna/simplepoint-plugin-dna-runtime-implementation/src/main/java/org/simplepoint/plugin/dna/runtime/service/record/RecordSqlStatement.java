@@ -14,7 +14,8 @@ record RecordSqlStatement(
     String recordId,
     long resultVersion,
     Instant updatedAt,
-    Subject subject) {
+    Subject subject,
+    RecordSerialNumbers.Write serialNumbers) {
 
   /** Infrastructure statements have no business subject. Only trusted compilers attach one. */
   RecordSqlStatement(
@@ -24,7 +25,12 @@ record RecordSqlStatement(
       String recordId,
       long resultVersion,
       Instant updatedAt) {
-    this(sql, parameters, mutationType, recordId, resultVersion, updatedAt, null);
+    this(sql, parameters, mutationType, recordId, resultVersion, updatedAt, null, null);
+  }
+
+  RecordSqlStatement(String sql, List<Object> parameters, RecordMutationType mutationType,
+      String recordId, long resultVersion, Instant updatedAt, Subject subject) {
+    this(sql, parameters, mutationType, recordId, resultVersion, updatedAt, subject, null);
   }
 
   RecordSqlStatement {

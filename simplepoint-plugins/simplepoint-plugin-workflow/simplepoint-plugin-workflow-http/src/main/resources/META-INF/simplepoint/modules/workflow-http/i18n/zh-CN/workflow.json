@@ -404,5 +404,6 @@
   "workflow.definition.offlineSuccess": "流程已下线",
   "workflow.definition.offlineConfirmation": "下线「{name}」后将停止发起新流程。",
   "workflow.definition.offlineFailed": "流程下线失败",
-  "workflow.status.offline": "已下线"
+  "workflow.status.offline": "已下线",
+  "workflow.designer.receiptWait": "等待业务回执"
 }

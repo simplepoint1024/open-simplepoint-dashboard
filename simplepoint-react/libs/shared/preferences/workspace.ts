@@ -1,3 +1,6 @@
+import {appearanceCaches} from './appearance.ts';
+import {cachedPreferenceUser} from './cache.ts';
+
 /** Non-authoritative, account-isolated workspace choices. Never persist authorization context here. */
 const KEY = 'sp.preference.workspace.v1';
 const identifier = (value: unknown): value is string => typeof value === 'string' && value.length > 0
@@ -37,7 +40,12 @@ export function selectInitialWorkspace(saved: string | undefined, active: string
 export function clearStorageKeepingWorkspaceChoices() {
   try {
     const saved = choices();
+    const accounts = new Set(Object.keys(saved));
+    const currentUser = cachedPreferenceUser();
+    if (currentUser) accounts.add(currentUser);
+    const appearances = appearanceCaches(accounts);
     localStorage.clear();
     if (Object.keys(saved).length) localStorage.setItem(KEY, JSON.stringify(saved));
+    for (const [key, value] of appearances) localStorage.setItem(key, value);
   } catch { /* Storage may be disabled. */ }
 }

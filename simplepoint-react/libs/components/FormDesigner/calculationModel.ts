@@ -25,6 +25,6 @@ export function remapCalculation(field: DesignField, identities: ReadonlyMap<str
 
 /** Designer metadata stays in the draft. Preview only adds the same capability marker as the server runtime. */
 export function calculationPreviewDocument(document: DesignDocument) {
-  const project = (field: DesignField) => field.calculation ? {...field, calculated: true} : field;
+  const project = (field: DesignField) => field.serialNumber ? {...field, generatedSerialNumber: true} : field.calculation ? {...field, calculated: true} : field;
   return {...document, fields: document.fields.map(project), details: document.details?.map(detail => ({...detail, fields: detail.fields.map(project)}))};
 }

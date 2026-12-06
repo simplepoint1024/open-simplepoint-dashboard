@@ -119,21 +119,14 @@ class PlatformDeploymentPlanTest {
   void actualDomainsHaveEquivalentCapabilitySetsAcrossThreeTopologies() {
     var distributed =
         catalog.deploy(
-            Map.of(
-                "common",
-                COMMON,
-                "ai",
-                AI,
-                "auditing",
-                AUDIT,
-                "dna",
-                List.of("dna-http"),
-                "app",
-                List.of("app-http"),
-                "workflow",
-                List.of("workflow-http"),
-                "mcp-gateway",
-                List.of("mcp-gateway")));
+            Map.ofEntries(
+                Map.entry("common", COMMON),
+                Map.entry("ai", AI),
+                Map.entry("auditing", AUDIT),
+                Map.entry("dna", List.of("dna-http")),
+                Map.entry("app", List.of("app-http")),
+                Map.entry("workflow", List.of("workflow-http")),
+                Map.entry("mcp-gateway", List.of("mcp-gateway"))));
     var all = catalog.modules().stream().map(ModuleDescriptor::id).toList();
     var standalone = catalog.deploy(Map.of("standalone", all));
     final var mixed =

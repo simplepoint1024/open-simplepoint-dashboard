@@ -40,7 +40,8 @@ final class ManagedNavigationPlan {
       if (page.managedKey() == null
           || !pages.add(page.managedKey())
           || directories.containsKey(page.managedKey())
-          || !directories.containsKey(page.parentKey())) throw invalid();
+          || !directories.containsKey(page.parentKey())
+          || page.sort() != null && (page.sort() < 0 || page.sort() >= 600)) throw invalid();
       label(page.name(), page.nameLocalization());
     }
     try {

@@ -76,7 +76,7 @@ class BuiltInTenantProvisionerImplTest {
   void applicationWorkbenchResourcesBelongToTheirOwnApplication() {
     provisioner.provisionApplicationResources(
         "app",
-        Set.of("app.workbench.view", "app.templates.view", "app.marketplace.view"),
+        Set.of("app.workbench.view", "app.workbench.forms.publish"),
         Set.of());
 
     @SuppressWarnings("unchecked")
@@ -91,7 +91,7 @@ class BuiltInTenantProvisionerImplTest {
     assertThat(saved)
         .extracting(ApplicationResourceRelevance::getResourceCode)
         .containsExactlyInAnyOrder(
-            "app.workbench.view", "app.templates.view", "app.marketplace.view");
+            "app.workbench.view", "app.workbench.forms.publish");
   }
 
   @Test

@@ -396,27 +396,6 @@
       ]
     },
     {
-      "file": "modules/simplepoint-host/src/layouts/settings/index.tsx",
-      "expression": "`settings.${themeMode}`",
-      "expectedOccurrences": 1,
-      "mode": "finite",
-      "resolvedKeys": [
-        "settings.dark",
-        "settings.light",
-        "settings.system"
-      ]
-    },
-    {
-      "file": "modules/simplepoint-host/src/layouts/settings/index.tsx",
-      "expression": "`settings.${resolvedTheme}`",
-      "expectedOccurrences": 1,
-      "mode": "finite",
-      "resolvedKeys": [
-        "settings.dark",
-        "settings.light"
-      ]
-    },
-    {
       "file": "modules/simplepoint-ai/src/views/workbench/workbenchErrorCodes.ts",
       "expression": "descriptor.key",
       "expectedOccurrences": 1,
@@ -760,6 +739,79 @@
       "expectedOccurrences": 1,
       "mode": "runtime",
       "reason": "Authorized tenant picker resolves inherited platform names while preserving tenant translation literals."
+    },
+    {
+      "file": "libs/components/ApplicationWorkflow/SubmissionHistory.tsx",
+      "expression": "`app.submission.status.${value}`",
+      "expectedOccurrences": 1,
+      "mode": "runtime",
+      "reason": "Versioned status and diagnostic codes come from the APP history resource, with a display fallback for unknown values."
+    },
+    {
+      "file": "libs/components/ApplicationWorkflow/SubmissionHistory.tsx",
+      "expression": "`app.error.${value}`",
+      "expectedOccurrences": 1,
+      "mode": "runtime",
+      "reason": "The APP history resource supplies namespaced error codes with a raw diagnostic fallback."
+    },
+    {
+      "file": "libs/components/ApplicationWorkflow/SubmissionHistory.tsx",
+      "expression": "value === 'WAITING_RESULT' ? 'app.submission.externalWaiting' : `app.submission.status.${value}`",
+      "expectedOccurrences": 1,
+      "mode": "runtime",
+      "reason": "External execution statuses come from the APP history resource with a translated waiting label and a display fallback."
+    },
+    {
+      "file": "modules/simplepoint-app/src/views/Workbench/forms/EventSubscriptionDrawer.tsx",
+      "expression": "`app.integration.event.${event}`",
+      "expectedOccurrences": 1,
+      "mode": "finite",
+      "resolvedKeys": [
+        "app.integration.event.SUBMITTED",
+        "app.integration.event.APPROVED",
+        "app.integration.event.REJECTED",
+        "app.integration.event.WITHDRAWN"
+      ]
+    },
+    {
+      "file": "libs/components/FormRuntime/import/RecordImportDrawer.tsx",
+      "expression": "'app.import.file.' + cause.reason",
+      "expectedOccurrences": 1,
+      "mode": "finite",
+      "resolvedKeys": [
+        "app.import.file.format",
+        "app.import.file.scope",
+        "app.import.file.size"
+      ]
+    },
+    {
+      "file": "libs/components/FormRuntime/import/RecordImportDrawer.tsx",
+      "expression": "'app.import.status.' + entry.status",
+      "expectedOccurrences": 1,
+      "mode": "finite",
+      "resolvedKeys": [
+        "app.import.status.INVALID",
+        "app.import.status.READY",
+        "app.import.status.SAVED"
+      ]
+    },
+    {
+      "file": "libs/components/FormRuntime/import/RecordImportDrawer.tsx",
+      "expression": "issue.messageKey",
+      "expectedOccurrences": 1,
+      "mode": "finite",
+      "resolvedKeys": [
+        "app.import.duplicateKey",
+        "app.import.missingKey",
+        "app.import.duplicateValue",
+        "app.import.columnUnavailable",
+        "app.import.invalidValue",
+        "app.import.missingValue",
+        "app.error.RECORD_CONFLICT",
+        "app.error.RECORD_INVALID",
+        "app.error.RECORD_OPERATION_REJECTED",
+        "app.error.RECORD_REFERENCE_CONFLICT"
+      ]
     }
   ]
 }

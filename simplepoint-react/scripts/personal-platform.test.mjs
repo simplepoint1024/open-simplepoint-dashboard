@@ -47,17 +47,18 @@ test('my workspace is ordered immediately after home across all declared root me
   const home = common.resources.find(route => route.code === 'dashboard.view');
   const mine = common.resources.find(route => route.code === 'personal.view');
   assert.equal(home.sort, 0);
-  assert.equal(mine.sort, 1);
-  assert.deepEqual(mine.children.map(route => route.path), ['/my/items', '/my/todos', '/my/messages']);
+  assert.equal(mine.sort, 10);
+  assert.deepEqual(mine.children.map(route => route.path), ['/my/items', '/my/todos', '/my/messages', '/tenant/packages']);
   const resourceModules = [
     ['simplepoint-plugin-common-ui', 'common-ui'],
     ['simplepoint-plugin-dna/simplepoint-plugin-dna-http', 'dna-http'],
     ['simplepoint-plugin-ai/simplepoint-plugin-ai-http', 'ai-http'],
+    ['simplepoint-plugin-app/simplepoint-plugin-app-http', 'app-http'],
     ['simplepoint-plugins-auditing/simplepoint-plugin-auditing-http', 'auditing-http'],
   ];
   for (const [project, module] of resourceModules) {
     const declaration = JSON.parse(read(`../../simplepoint-plugins/${project}/src/main/resources/META-INF/simplepoint/modules/${module}/resources.json`));
-    for (const route of declaration.resources.filter(route => !['dashboard.view', 'personal.view'].includes(route.code))) {
+    for (const route of declaration.resources.filter(route => !route.parentReference && !['dashboard.view', 'personal.view'].includes(route.code))) {
       assert.ok(route.sort > mine.sort, route.code);
     }
   }
@@ -71,7 +72,7 @@ test('all personal schema buttons are registered action resources with unique co
   common.resources.forEach(visit);
   assert.equal(new Set(codes).size, codes.length);
   const pages = common.resources.find(resource => resource.code === 'personal.view').children;
-  const actions = pages.flatMap(page => page.children);
+  const actions = pages.flatMap(page => page.children ?? []);
   for (const [, authority] of declarations.matchAll(/authority = "([^"]+)"/g)) {
     const action = actions.find(resource => resource.code === authority);
     assert.equal(action?.type, 'ACTION', authority);

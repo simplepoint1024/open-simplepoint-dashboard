@@ -544,6 +544,7 @@ class ManagedTenantResourceServiceImplTest {
     assertThat(changed.id()).isEqualTo(page.id()); assertThat(changed.path()).isEqualTo(page.path());
     assertThat(changed.enabled()).isFalse(); assertThat(resource.isFormallyOffline()).isTrue();
     assertThat(resource.getLifecycleGeneration()).isEqualTo(4);
+    assertThat(resource.getSort()).isEqualTo(12);
     assertThat(changed.parentId()).isEqualTo(service.get(tenant.getId(), "application:app:directory:child").id());
     assertThatThrownBy(() -> service.prepare(page("Old publication"))).isInstanceOf(ManagedTenantResourceException.class);
     assertThatThrownBy(() -> service.applyNavigation(navigation(1, "Changed payload"))).isInstanceOf(ManagedTenantResourceException.class);
@@ -582,7 +583,7 @@ class ManagedTenantResourceServiceImplTest {
     return new org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand(tenant.getId(), "application:app", revision, parent.getCode(), List.of(
         new org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand.Directory("application:app", "app.runtime.group.app", null, label, name, "FolderOutlined", 0),
         new org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand.Directory("application:app:directory:child", "app.runtime.group.child", "application:app", label, name, "FolderOutlined", 0)),
-        List.of(new org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand.Page("page:page-1", "application:app:directory:child", label, name)));
+        List.of(new org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand.Page("page:page-1", "application:app:directory:child", label, name, 12)));
   }
 
   private ManagedTenantResourceCommand page(final String name) {

@@ -132,7 +132,9 @@ public class ApplicationFormSubmissionService {
               validated,
               previousInstance,
               FormSubmissionMapping.captureRequirements(form, validated),
-              relatedScope));
+              relatedScope,
+              org.simplepoint.core.AuthorizationContextHolder.getContext().getAttribute("X-Role-Id"),
+              null));
     }
     processor.advance(id);
     return journal.getOwned(id, actor.tenantId(), actor.actorId());
@@ -190,8 +192,6 @@ public class ApplicationFormSubmissionService {
   /** Resumes the original owned intent without accepting replacement business values. */
   public ApplicationFormSubmissionView retry(String applicationId, String pageId, String id) {
     var current = get(applicationId, pageId, id);
-    var form = resolver.resolve(applicationId, pageId);
-    resolver.requireAction(form, "process.start");
     var actor = actors.requireActor();
     journal.retry(current.id(), actor.tenantId(), actor.actorId());
     processor.advance(id);

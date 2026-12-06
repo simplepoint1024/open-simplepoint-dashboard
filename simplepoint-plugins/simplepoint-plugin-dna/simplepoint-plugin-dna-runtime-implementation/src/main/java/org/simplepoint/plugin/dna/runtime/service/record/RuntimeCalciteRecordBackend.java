@@ -1361,7 +1361,8 @@ public class RuntimeCalciteRecordBackend {
               }
               receipts.addAll(statements.subList(0, prepared.receiptCount()));
               for (int index = 0; index < statements.size(); index++) {
-                RecordSqlStatement statement = statements.get(index);
+                RecordSqlStatement statement = RecordSerialNumbers.resolve(
+                    statements.get(index), physical, handle, deadline);
                 var result = updateInTransaction(statement, catalog, handle, deadline);
                 if (result.affectedRows() != 1) {
                   // Prepared aggregate callers diagnose child/parent races inside their domain

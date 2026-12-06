@@ -404,5 +404,6 @@
   "workflow.definition.offlineSuccess": "Process taken offline",
   "workflow.definition.offlineConfirmation": "Taking “{name}” offline stops new starts.",
   "workflow.definition.offlineFailed": "Failed to take the process offline",
-  "workflow.status.offline": "Offline"
+  "workflow.status.offline": "Offline",
+  "workflow.designer.receiptWait": "Wait for business receipt"
 }

@@ -31,7 +31,6 @@ dependencies {
     implementation(project(":simplepoint-events:simplepoint-events-rabbit"))
     implementation(project(":simplepoint-boot:simplepoint-boot-starter"))
     implementation(project(":simplepoint-boot:simplepoint-boot-config-consul-starter"))
-    implementation(project(":simplepoint-plugin:simplepoint-plugin-webmvc"))
     implementation(project(":simplepoint-data:simplepoint-data-cp"))
     implementation(project(":simplepoint-data:simplepoint-data-jpa"))
     implementation(project(":simplepoint-security:simplepoint-security-core"))

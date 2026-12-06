@@ -5,9 +5,9 @@ export function displayOnlyProjection(source: any, sourceUi: any = {}): {schema:
     if (source['x-localized']?.version === 1 && source['x-field-access'] !== 'MASKED') return {
       schema: {...source, readOnly: true}, uiSchema: {...sourceUi, 'ui:field': 'LocalizedText', 'ui:readonly': true},
     };
-    // Attachment references retain their authenticated download interaction in snapshots.
+    // Server-owned string widgets retain their display contract (download or pending allocation).
     // This is a trusted widget registration, not an executable renderer from form metadata.
-    if (sourceUi?.['ui:widget'] === 'FormAttachments') {
+    if (sourceUi?.['ui:widget'] === 'FormAttachments' || sourceUi?.['ui:widget'] === 'SerialNumber') {
       return {schema: {type: ['string', 'null'], title: source.title, readOnly: true},
         uiSchema: {...sourceUi, 'ui:readonly': true}};
     }

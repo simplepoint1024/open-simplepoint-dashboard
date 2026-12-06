@@ -6,7 +6,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
 import javax.sql.DataSource;
+import org.simplepoint.events.api.EventDispatchPolicy;
 import org.simplepoint.events.api.EventHandler;
+import org.simplepoint.events.api.EventIngressProvider;
 import org.simplepoint.events.api.EventMessage;
 import org.simplepoint.events.api.EventPublisher;
 import org.simplepoint.events.api.LegacyEventOwner;
@@ -32,6 +34,9 @@ final class LegacyEventChannels implements DisposableBean {
       EventInfrastructureProperties properties) {
     this.codec = codec;
     this.properties = properties;
+    if (properties.getService().startsWith("ext-")) {
+      throw new IllegalStateException("The external identity namespace is reserved");
+    }
     if (properties.isDeclareTopology() && !properties.getExtraOwners().isEmpty()) {
       throw new IllegalStateException("Additional event owners require provisioned topology");
     }
@@ -39,7 +44,7 @@ final class LegacyEventChannels implements DisposableBean {
       properties.getExtraOwners().forEach((name, binding) -> {
         String owner = EventMessage.token(name, "event owner");
         String secret = binding.getPassword();
-        if (owner.equals(properties.getService()) || secret == null || secret.isBlank()) {
+        if (owner.startsWith("ext-") || owner.equals(properties.getService()) || secret == null || secret.isBlank()) {
           throw new IllegalStateException("Invalid additional event owner configuration: " + owner);
         }
         var store = new JdbcEventStore(source, manager, codec, owner, Clock.systemUTC(),
@@ -59,11 +64,12 @@ final class LegacyEventChannels implements DisposableBean {
     return owner == null ? defaults : require(owner.value()).store();
   }
 
-  static boolean usesDefaultOwner(EventHandler handler) {
-    return !AopUtils.getTargetClass(handler).isAnnotationPresent(LegacyEventOwner.class);
+  static boolean usesDefaultOwner(Object component) {
+    return !AopUtils.getTargetClass(component).isAnnotationPresent(LegacyEventOwner.class);
   }
 
-  SmartLifecycle runtime(List<EventHandler> handlers) {
+  SmartLifecycle runtime(List<EventHandler> handlers, List<EventIngressProvider> ingress,
+      List<EventDispatchPolicy> policies) {
     Map<String, List<EventHandler>> owned = new LinkedHashMap<>();
     for (EventHandler handler : handlers) {
       var annotation = AopUtils.getTargetClass(handler).getAnnotation(LegacyEventOwner.class);
@@ -71,15 +77,31 @@ final class LegacyEventChannels implements DisposableBean {
       require(annotation.value());
       owned.computeIfAbsent(annotation.value(), ignored -> new java.util.ArrayList<>()).add(handler);
     }
+    for (var provider : ingress) {
+      var annotation = AopUtils.getTargetClass(provider).getAnnotation(LegacyEventOwner.class);
+      if (annotation == null) continue;
+      require(annotation.value());
+      owned.computeIfAbsent(annotation.value(), ignored -> new java.util.ArrayList<>())
+          .addAll(EventIngressProvider.verified(provider));
+    }
     if (!owned.keySet().equals(channels.keySet())) {
       throw new IllegalStateException("Additional event owners must match the hosted subscribers");
+    }
+    Map<String, List<EventDispatchPolicy>> dispatchPolicies = new LinkedHashMap<>();
+    for (EventDispatchPolicy policy : policies) {
+      var annotation = AopUtils.getTargetClass(policy).getAnnotation(LegacyEventOwner.class);
+      if (annotation != null) {
+        require(annotation.value());
+        dispatchPolicies.computeIfAbsent(annotation.value(), ignored -> new java.util.ArrayList<>()).add(policy);
+      }
     }
     var listeners = new java.util.ArrayList<EventListenerGroup>();
     var workers = new java.util.ArrayList<EventWorkers>();
     channels.forEach((owner, channel) -> {
       var subscriptions = owned.get(owner);
       var transport = new RabbitEventTransport(new RabbitTemplate(channel.connection()), codec, properties.getConfirmTimeout());
-      workers.add(new EventWorkers(new EventDispatcher(channel.store(), transport, subscriptions), properties));
+      workers.add(new EventWorkers(new EventDispatcher(channel.store(), transport, subscriptions,
+          dispatchPolicies.getOrDefault(owner, List.of())), properties));
       listeners.add(EventInfrastructureConfiguration.listeners(
           channel.connection(), channel.store(), codec, subscriptions, owner, false));
     });

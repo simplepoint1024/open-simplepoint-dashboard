@@ -11,14 +11,15 @@
 
 | 服务 | 入口类 | 技术栈 | 主要职责 | 关键依赖特征 |
 | --- | --- | --- | --- | --- |
-| `simplepoint-service-host` | `org.simplepoint.gateway.server.Host` | WebFlux + Spring Cloud Gateway + OAuth2 Client + Redis WebSession | 统一入口、登录跳转、会话承载、前端壳应用静态资源出口 | `spring-cloud-gateway-server-webflux`、`spring-session-data-redis`、`simplepoint-data-amqp-rpc` |
-| `simplepoint-service-common` | `org.simplepoint.common.server.Common` | Servlet MVC + JPA + Resource Server | 默认业务聚合服务，承载 RBAC、菜单路由、OIDC 客户端管理、租户、字典、i18n、对象存储等平台能力 | `simplepoint-plugin-webmvc`、`simplepoint-security-oauth2-resource`、RBAC/OIDC/i18n/tenant/storage 插件模块 |
+| `simplepoint-service-host` | `org.simplepoint.gateway.server.Host` | WebFlux + Spring Cloud Gateway + OAuth2 Client + Redis WebSession | 统一入口、登录跳转、会话承载、前端壳应用静态资源出口 | `spring-cloud-gateway-server-webflux`、`spring-session-data-redis` |
+| `simplepoint-service-common` | `org.simplepoint.common.server.Common` | Servlet MVC + JPA + Resource Server | 默认业务聚合服务，承载 RBAC、菜单路由、OIDC 客户端管理、租户、字典、i18n、对象存储等平台能力 | `simplepoint-security-oauth2-resource`、RBAC/OIDC/i18n/tenant/storage/personal 领域模块 |
 | `simplepoint-service-authorization` | `org.simplepoint.authorization.server.Authorization` | Servlet MVC + Spring Authorization Server + Thymeleaf | OAuth2/OIDC 授权服务器、登录与 Token/OIDC 端点 | `simplepoint-security-oauth2-server`、Redis、Thymeleaf |
-| `simplepoint-service-auditing` | `org.simplepoint.auditing.server.Auditing` | Servlet MVC + JPA + Resource Server | 审计日志、限流规则、Redis 监控等运维/审计能力 | auditing logging/rate-limit/redis 插件模块 |
-| `simplepoint-service-dna` | `org.simplepoint.dna.server.DnaApplication` | Servlet MVC + JPA + Resource Server | JDBC 驱动、方言、数据源等 DNA 能力 | `simplepoint-plugin-dna` 系列模块 |
+| `simplepoint-service-auditing` | `org.simplepoint.auditing.server.Auditing` | Servlet MVC + JPA + Resource Server | 审计日志、限流规则、Redis 监控等运维/审计能力 | auditing logging/rate-limit/redis 领域模块 |
+| `simplepoint-service-dna` | `org.simplepoint.dna.server.DnaApplication` | Servlet MVC + JPA + Resource Server | JDBC 驱动、方言、数据源、联邦 SQL 与动态结构存储 | `simplepoint-plugin-dna` 系列模块 |
 | `simplepoint-service-ai` | `org.simplepoint.ai.server.AiApplication` | Servlet MVC + JPA + Resource Server | 模型接入、独立知识库、pgvector 混合检索与 AI 工作台 remote | `simplepoint-plugin-ai-core-*`、`simplepoint-plugin-ai-knowledge-*`、service-router、RBAC resource API、i18n API |
-| `simplepoint-service-app` | `org.simplepoint.app.server.ApplicationWorkbenchApplication` | Servlet MVC + JPA + Resource Server | 应用工作台、模板和市场页面；预留表单与工作流服务边界 | service-router、RBAC resource API、i18n API |
+| `simplepoint-service-app` | `org.simplepoint.app.server.ApplicationWorkbenchApplication` | Servlet MVC + JPA + Resource Server | 应用工作台、表单设计器与运行时、审批执行规则及外部服务订阅 | `simplepoint-plugin-app-*`、service-router、事件 Outbox/Inbox、RBAC resource API、i18n API |
 | `simplepoint-service-workflow` | `org.simplepoint.workflow.server.WorkflowApplication` | Servlet MVC + JPA + Resource Server + Flowable | 流程定义与不可变版本、任务、事项、抄送、状态图和消息 outbox | `simplepoint-plugin-workflow-*`、Flowable 8、service-router、RBAC resource API、i18n API |
+| `simplepoint-service-standalone` | `org.simplepoint.standalone.server.StandaloneApplication` | Servlet MVC + `@EnablePlatformModules` | 单体组合宿主，复用各领域模块与全部微前端资产 | `simplepoint-platform-composition` 与所选领域模块 |
 
 ### 共同点
 
@@ -142,5 +143,4 @@ P0/P1 合并后，AI 各领域的 repository/service 归入 `-implementation`，
 - 项目结构：`doc/architecture/project_structure_diagram.md`
 - DNA 联邦查询平台设计：`doc/design/dna_federated_query_platform.md`
 - 前端微前端：`doc/architecture/frontend_microfrontend.md`
-- 插件运行时：`doc/architecture/plugin_architecture.md`
 - Schema 驱动 UI：`doc/architecture/schema_driven_ui.md`

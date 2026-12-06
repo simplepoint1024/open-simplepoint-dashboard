@@ -165,7 +165,10 @@ function SubmissionEditor({preparation, url, endpoint, onLock, onDirty, initialR
       title={accepted.status === 'FAILED' ? t('app.submission.status.FAILED', '提交失败')
         : accepted.processInstanceId ? t('app.submission.started', '审批已发起') : t('app.submission.accepted', '提交已受理，可在提交记录中查看进度')}
       description={accepted.status === 'FAILED'
-        ? t('app.error.RECORD_OPERATION_REJECTED', '数据不符合约束，本次提交已终止。请检查重复编号或必填内容后重新提交。') : accepted.id}/>}
+        ? accepted.errorCode?.startsWith('WORKFLOW_')
+          ? t('app.submission.startRejected', '业务记录已保存，审批未能发起。请检查流程版本和发起权限，然后从业务记录重新提交。')
+          : t('app.error.RECORD_OPERATION_REJECTED', '数据不符合约束，本次提交已终止。请检查重复编号或必填内容后重新提交。')
+        : accepted.id}/>}
     </div>}
     <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
       ...(accepted ? [{key: 'close', sort: 0, icon: 'CheckOutlined', text: t('app.submission.done', '完成')}] : [

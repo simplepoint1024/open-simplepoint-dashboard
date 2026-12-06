@@ -6,10 +6,13 @@ import type {ComponentType} from 'react';
 import type {FormComponentDefinition, FormFieldWritePolicy} from '../../FormRuntime/contracts';
 import type {ComponentDescriptor, DesignDocument} from '../contracts';
 import MatrixProperties from '../../FormComponents/Matrix/Properties';
-import {DetailFieldsProperties, DetailIndexesProperties} from '../../FormComponents/Detail/Properties';
+import {DetailDisplayProperties, DetailFieldsProperties, DetailIndexesProperties} from '../../FormComponents/Detail/Properties';
 import FieldCalculationProperties from '../FieldCalculationProperties';
 import FieldDependencyProperties from '../FieldDependencyProperties';
 import ReferenceProperties from '../../FormComponents/Reference/Properties';
+import SerialNumberProperties from '../../FormComponents/SerialNumber/Properties';
+import SerialNumberPreview from '../../FormComponents/SerialNumber/Preview';
+import {SERIAL_NUMBER} from '../../FormComponents/SerialNumber/model';
 
 export type DesignerPropertyEditorProps = {
   node: FormComponentDefinition; document: DesignDocument; components: readonly ComponentDescriptor[];
@@ -37,16 +40,19 @@ export class DesignerPropertyRegistry {
   get(type: string) {return this.entries.get(type) ?? [];}
 }
 export const designerPropertyEditors = new DesignerPropertyRegistry([
+  [SERIAL_NUMBER + '@1', [{key: 'numbering', labelKey: 'numbering.rule', label: '流水号规则', icon: 'NumberOutlined', component: SerialNumberProperties}]],
   ['field.reference@1', [{key: 'relation', labelKey: 'app.relation.settings', label: '关联配置', icon: 'LinkOutlined', component: ReferenceProperties}]],
   ...standardComponentTypes.filter(type => type !== 'display.divider').map(type => [type + '@1', [{key: 'content', labelKey: 'app.designer.componentSettings', label: '组件配置', icon: 'SettingOutlined', component: StandardProperties}]] as const),
   ['layout.matrix@1', [{key: 'layout', labelKey: 'app.designer.groupLayout', label: '布局与展示', icon: 'LayoutOutlined', component: MatrixProperties}]],
   ['data.detail@1', [
     {key: 'fields', labelKey: 'app.designer.fields', label: '字段', icon: 'UnorderedListOutlined', component: DetailFieldsProperties},
     {key: 'indexes', labelKey: 'app.designer.indexes', label: '索引', icon: 'DatabaseOutlined', component: DetailIndexesProperties},
+    {key: 'display', labelKey: 'app.designer.detailDisplay', label: '显示', icon: 'EyeOutlined', component: DetailDisplayProperties},
   ]],
 ]);
 
 export const designerPreviews = new Map<string, ComponentType<Pick<DesignerPropertyEditorProps, 'node' | 'document'>>>([
+  [SERIAL_NUMBER + '@1', SerialNumberPreview],
   ['data.detail@1', DetailPreview],
   ...[...standardComponentTypes, 'field.switch'].map(type => [type + '@1', StandardPreview] as const),
 ]);

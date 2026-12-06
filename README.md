@@ -28,11 +28,12 @@
 | `simplepoint-boot/` | Boot 注解、starter 与运行时启动支撑 |
 | `simplepoint-core/` | 基础实体、控制器、服务、响应封装、通用工具 |
 | `simplepoint-data/` | JPA、JDBC、JSON Schema 等数据层能力 |
-| `simplepoint-plugin/` | 插件运行时与 Spring 集成 |
-| `simplepoint-plugins/` | RBAC、OIDC、i18n、tenant、DNA 等业务能力模块 |
+| `simplepoint-events/` | 平台可靠事件 API、JDBC Outbox/Inbox 与 RabbitMQ 适配 |
+| `simplepoint-platform/` | 组合模块发现、安装器与边界校验基础设施 |
+| `simplepoint-plugins/` | RBAC、OIDC、i18n、tenant、DNA、AI、APP、Workflow 等业务能力模块 |
 | `simplepoint-security/` | OAuth2 Server / Resource Server、安全域模型与鉴权基础设施 |
-| `simplepoint-services/` | 可运行服务：`host`、`authorization`、`common`、`auditing`、`dna`、`ai` |
-| `simplepoint-react/` | 前端 Nx 工作区，包含 host shell 与多个 remote |
+| `simplepoint-services/` | 可运行服务：`host`、`authorization`、`common`、`auditing`、`dna`、`ai`、`app`、`workflow`、`standalone` |
+| `simplepoint-react/` | 前端 pnpm 工作区（Rsbuild / Rslib / Module Federation），包含 host shell 与多个 remote（`modules/*`、`libs/*`） |
 | `doc/` | 架构、部署、权限、设计、排障文档 |
 | `docker/` | Docker Compose、镜像与运行时资产 |
 | `scripts/` | 本地开发、配置初始化与镜像构建脚本 |
@@ -261,13 +262,15 @@ pnpm dev:dna
 pnpm dev:ai
 ```
 
-### 构建并回填到后端静态资源
+### 构建服务发行包（含前端资产）
 
 ```bash
-./scripts/shell/builder.sh
+./gradlew :simplepoint-services:simplepoint-service-standalone:installDist
+# 或按需构建单个微服务发行包，例如：
+./gradlew :simplepoint-services:simplepoint-service-common:installDist
 ```
 
-这个脚本会构建 `host`、`common`、`audit`、`dna` 四个前端应用，并把产物复制到对应服务的 `src/main/resources/static/` 目录下。
+Gradle 发行任务会自动触发对应前端构建并执行 `verifyFrontendDistribution` 校验，无需单独手工回填静态资源。
 
 ## 文档入口
 
@@ -278,7 +281,6 @@ pnpm dev:ai
 | `doc/architecture/service_topology.md` | 服务边界、职责与前后端映射 |
 | `doc/architecture/project_structure_diagram.md` | 当前仓库目录与模块分层 |
 | `doc/architecture/module_consolidation.md` | P0/P1 模块合并映射、Gradle 新路径与服务装配边界 |
-| `doc/architecture/plugin_architecture.md` | 插件运行时与装配模型 |
 | `doc/architecture/multi_tenant_model.md` | 多租户约定与上下文传递 |
 | `doc/architecture/schema_driven_ui.md` | Schema 驱动 UI 的后端与前端约定 |
 | `doc/architecture/frontend_microfrontend.md` | 微前端与模块联邦约定 |

@@ -274,6 +274,25 @@ test('readonly snapshots exclude detail aggregates from write projection while r
   assert.deepEqual(model.editableFieldIds, []);
   assert.equal(model.uiSchema.lines['ui:options'].readOnly, true);
   assert.equal(model.uiSchema.lines['ui:readonly'], true);
+  assert.equal(model.uiSchema.lines['ui:options'].showRowIdentifier, false);
+  doc.scenes[0].root.children.at(-1).properties.showRowIdentifier = value('BOOLEAN', 'true');
+  const identified = runtimeFormModel(doc, 'main', snapshot, {readOnly: true, recordState: 'SUBMITTED'});
+  assert.equal(identified.uiSchema.lines['ui:options'].showRowIdentifier, true);
   assert(model.layout.some(item => item.kind === 'field' && item.fieldId === 'lines'));
   assert(runtimeFormModel(doc, 'main', snapshot).editableFieldIds.includes('lines'));
+});
+
+test('generated numbers retain their widget after SForm projection and never enter the editable payload', async () => {
+  const {displayOnlyProjection} = await import('../SForm/displayOnly.ts');
+  const doc = document();
+  doc.fields[0].generatedSerialNumber = true;
+  doc.scenes[0].root.children[0].componentType = 'field.serial-number';
+  for (const options of [{}, {recordState: 'DRAFT'}, {readOnly: true}]) {
+    const model = runtimeFormModel(doc, 'main', {}, options);
+    const final = displayOnlyProjection(model.schema, model.uiSchema).uiSchema.kind;
+    assert.equal(final['ui:widget'], 'SerialNumber');
+    assert.equal(final['ui:field'], undefined);
+    assert.equal(final['ui:options'].awaiting, !options.recordState && !options.readOnly);
+    assert.ok(!model.editableFieldIds.includes('kind'));
+  }
 });

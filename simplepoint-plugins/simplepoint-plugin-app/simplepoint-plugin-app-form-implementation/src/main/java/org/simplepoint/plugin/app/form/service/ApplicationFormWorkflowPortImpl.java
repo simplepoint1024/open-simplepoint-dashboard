@@ -16,20 +16,24 @@ import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormWorkflowBindingCheck;
 import org.simplepoint.plugin.app.form.api.model.FormWorkflowSubmissionCheck;
+import org.simplepoint.plugin.app.form.api.model.FormWorkflowStartInput;
 import org.simplepoint.plugin.app.form.api.service.ApplicationFormWorkflowPort;
 import org.simplepoint.plugin.app.form.configuration.ApplicationFormWorkflowRemoteProperties;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormSubmissionEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormVersionEntity;
 import org.simplepoint.plugin.workflow.api.model.WorkflowFormContract;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.RuntimeForm;
+import org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes;
 import org.simplepoint.remoting.RemoteProvider;
+import org.simplepoint.security.context.AuthorizationContextService;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 
 /**
- * Verifies trusted engine calls against APP facts; no business payload is returned by this port.
+ * Provides the workflow module with the authorized inputs of an exact captured submission.
  */
 @Service
 @RemoteProvider
@@ -40,17 +44,72 @@ public class ApplicationFormWorkflowPortImpl implements ApplicationFormWorkflowP
   private final FormDocumentCodec documents;
   private final FormSubmissionCodec submissions;
   private final Set<String> callers;
+  private final FormSubmissionJournal journal;
+  private final AuthorizationContextService authorization;
+  private final DnaInvocationContextFactory contexts;
+  private final FormSubmissionHistory history;
 
   /** Creates the coordinator with explicit persistence, policy and service dependencies. */
   public ApplicationFormWorkflowPortImpl(
       EntityManager entityManager,
       FormDocumentCodec documents,
       FormSubmissionCodec submissions,
-      ApplicationFormWorkflowRemoteProperties properties) {
+      ApplicationFormWorkflowRemoteProperties properties,
+      FormSubmissionJournal journal,
+      AuthorizationContextService authorization,
+      DnaInvocationContextFactory contexts,
+      FormSubmissionHistory history) {
     this.entityManager = entityManager;
     this.documents = documents;
     this.submissions = submissions;
+    this.journal = journal;
+    this.authorization = authorization;
+    this.contexts = contexts;
+    this.history = history;
     callers = Set.copyOf(properties.getAllowedCallers());
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  public FormWorkflowStartInput startInput(String tenantId, String submissionId, int definitionVersion) {
+    requireCaller();
+    var snapshot = journal.snapshot(submissionId, tenantId);
+    if (snapshot.view().definitionVersion() != definitionVersion
+        || !"DATA_COMMITTED".equals(snapshot.view().step())) {
+      throw invalid("The submission is not awaiting workflow start");
+    }
+    var accepted = snapshot.accepted();
+    var form = accepted.form();
+    String actor = accepted.workflowAuthority().actorId();
+    var current = FormSubmissionAuthorization.current(authorization, accepted);
+    try (var ignored = new FormSubmissionAuthorization(current, form.resourceCode())) {
+      var authority = FormSubmissionAuthorization.workflowContext();
+      if (!authority.administrator() && (!authority.resources().contains(form.resourceCode())
+          || !authority.resources().contains(form.resourceCode() + ".process.start")
+          || !authority.resources().contains(WorkflowResourceCodes.INSTANCES_START))) {
+        throw deniedStart();
+      }
+      FormSubmissionMapping.requireBinding(form, accepted.workflow(), contexts.forForm(form));
+      var command = accepted.command();
+      var values = new LinkedHashMap<>(accepted.workflow().values());
+      values.putAll(FormSubmissionMapping.variables(form, accepted.workflow(),
+          history.read(snapshot).values(), command.variables()));
+      return new FormWorkflowStartInput(command.definitionId(), accepted.previousInstanceId(), actor,
+          command.title(), values, command.ccUserIds(), authority.administrator(),
+          authority.resources(), authority.roles(), accepted.executionPlan() == null ? List.of()
+              : accepted.executionPlan().steps().stream()
+                  .filter(step -> step.trigger().kind()
+                      == org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.TriggerKind.APPROVAL_NODE)
+                  .map(step -> step.trigger().reference()).distinct().toList(),
+          accepted.executionPlan() == null ? List.of() : accepted.executionPlan().steps().stream()
+              .map(org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Step::resumeNode)
+              .filter(Objects::nonNull).toList());
+    }
+  }
+
+  private static ApplicationFormException deniedStart() {
+    return new ApplicationFormException(ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED,
+        "The submission actor can no longer start this workflow");
   }
 
   @Override

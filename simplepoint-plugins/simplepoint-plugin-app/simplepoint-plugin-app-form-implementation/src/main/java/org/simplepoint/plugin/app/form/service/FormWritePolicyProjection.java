@@ -48,7 +48,7 @@ final class FormWritePolicyProjection {
                         null,
                         RETIRED,
                         null,
-                        field.labelLocalization());
+                        field.labelLocalization(), field.serialNumber());
                   }
                   FormFieldDefinition policy = policies.get(field.fieldId());
                   if (policy == null || !persistent(field)) {
@@ -91,7 +91,7 @@ final class FormWritePolicyProjection {
                       field.validation(),
                       access,
                       calculation,
-                      field.labelLocalization());
+                      field.labelLocalization(), field.serialNumber());
                 })
             .toList(),
         page.indexes(),

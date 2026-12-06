@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-export async function smokeFormStandardComponents({action, clickReady, clickText, fill, poll, evaluate, send, save, draft}) {
-  const root = '.nb-tab-panel-active', drawer = '.sp-form-properties-drawer.ant-drawer-open', preview = '.sp-form-designer-preview .ant-modal';
+export async function smokeFormStandardComponents({root, action, clickReady, clickText, fill, poll, evaluate, send, save, draft}) {
+  const drawer = '.sp-form-properties-drawer.ant-drawer-open', preview = '.sp-form-designer-preview .ant-modal';
   await save();
   const before = structuredClone(draft().document);
   let commands = 0;

@@ -55,7 +55,7 @@ class WorkflowModuleMigrationPostgresTest {
   void realModuleBaselineSupportsNativeWorkflowExecutionAndRestart() {
     var installed = migrations.migrate(plan, Map.of("default", source));
     assertEquals(
-        3,
+        workflowSchema().scripts().get("postgresql").size(),
         installed.stream()
             .filter(result -> result.module().equals("workflow"))
             .findFirst()
@@ -174,7 +174,7 @@ class WorkflowModuleMigrationPostgresTest {
     var before =
         jdbc.queryForMap("select * from simpoint_workflow_definitions where id='existing'");
     assertEquals(
-        3 - version,
+        workflowSchema().scripts().get("postgresql").size() - version,
         migrations.migrate(plan, Map.of("default", source)).stream()
             .filter(result -> result.module().equals("workflow"))
             .findFirst()
@@ -204,7 +204,8 @@ class WorkflowModuleMigrationPostgresTest {
     migrations.migrate(plan, Map.of("default", source));
     var extended =
         append(
-            "V4__transaction_probe.sql",
+            "V" + (workflowSchema().scripts().get("postgresql").size() + 1)
+                + "__transaction_probe.sql",
             "CREATE TABLE migration_probe (id BIGINT PRIMARY KEY); INSERT INTO migration_external"
                 + " VALUES (1);");
     assertEquals(
@@ -238,7 +239,8 @@ class WorkflowModuleMigrationPostgresTest {
                   second.get(40, TimeUnit.SECONDS).stream())
               .mapToInt(ModuleMigrationEngine.Outcome::applied)
               .sum();
-      assertEquals(5, applied);
+      assertEquals(plan.schemas().stream().mapToInt(
+          owner -> owner.scripts().get("postgresql").size()).sum(), applied);
       migrations.verify(plan, Map.of("default", source));
     }
   }
@@ -258,12 +260,11 @@ class WorkflowModuleMigrationPostgresTest {
                 () -> migrations.migrate(plan, Map.of("default", source)))
             .code());
     assertEquals(
-        10,
-        new JdbcTemplate(source)
-            .queryForObject(
-                "select count(*) from information_schema.tables where table_schema=? and table_name"
-                    + " like 'simpoint_workflow_%'",
-                Integer.class, schema));
+        new java.util.TreeSet<>(workflowSchema().tables()),
+        new java.util.TreeSet<>(new JdbcTemplate(source).queryForList(
+            "select table_name from information_schema.tables where table_schema=? and table_name"
+                + " like 'simpoint_workflow_%'",
+            String.class, schema)));
   }
 
   @org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
@@ -287,12 +288,13 @@ class WorkflowModuleMigrationPostgresTest {
             .code());
   }
 
+  private ModuleMigrationPlan.ModuleSchema workflowSchema() {
+    return plan.schemas().stream()
+        .filter(owner -> owner.module().equals("workflow")).findFirst().orElseThrow();
+  }
+
   private ModuleMigrationPlan append(String name, String sql) {
-    var original =
-        plan.schemas().stream()
-            .filter(owner -> owner.module().equals("workflow"))
-            .findFirst()
-            .orElseThrow();
+    var original = workflowSchema();
     var scripts = new ArrayList<>(original.scripts().get("postgresql"));
     scripts.add(new ModuleMigrationPlan.Script(name, sql));
     return new ModuleMigrationPlan(

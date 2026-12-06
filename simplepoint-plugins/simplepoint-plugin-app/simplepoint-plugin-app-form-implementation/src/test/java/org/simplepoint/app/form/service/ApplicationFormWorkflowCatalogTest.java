@@ -68,6 +68,7 @@ class ApplicationFormWorkflowCatalogTest {
             .addAnnotatedClass(ApplicationFormPublicationEntity.class)
             .addAnnotatedClass(
                 org.simplepoint.plugin.app.form.entity.ApplicationFormSubmissionEntity.class)
+            .addAnnotatedClass(org.simplepoint.plugin.app.form.entity.FormApprovalExecution.class)
             .addAnnotatedClass(
                 org.simplepoint.app.form.entity.ApplicationFormSubmissionReadModel.class)
             .buildMetadata()
@@ -112,7 +113,7 @@ class ApplicationFormWorkflowCatalogTest {
                 false, false, false, true));
     var submissions =
         new ApplicationFormSubmissionCatalog(session, resolver, new FormRequestContext(),
-            mock(org.simplepoint.plugin.app.form.api.service.ApplicationFormRecordService.class));
+            mock(org.simplepoint.plugin.app.form.service.FormRecordAccessCheck.class));
     var page =
         submissions.page(
             "app-visible",
@@ -147,24 +148,62 @@ class ApplicationFormWorkflowCatalogTest {
     seedSubmission("d", "tenant", "actor", "another-page");
     session.flush(); session.clear();
     var resolver = mock(org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.class);
-    when(resolver.capabilities(null)).thenReturn(
+    var form = mock(org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.PublishedApplicationForm.class);
+    when(resolver.resolve("app-visible", "page-visible")).thenReturn(form);
+    when(resolver.capabilities(form)).thenReturn(
         new org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeCapabilities(false, false, false, true));
-    var records = mock(org.simplepoint.plugin.app.form.api.service.ApplicationFormRecordService.class);
+    var records = mock(org.simplepoint.plugin.app.form.service.FormRecordAccessCheck.class);
     var submissions = new ApplicationFormSubmissionCatalog(session, resolver, new FormRequestContext(), records);
     var result = submissions.page("app-visible", "page-visible", "record", Map.of(),
         org.springframework.data.domain.PageRequest.of(0, 1));
-    org.mockito.Mockito.verify(records).get("app-visible", "page-visible", "record");
+    org.mockito.Mockito.verify(records).requireReadable(form, "record");
     assertThat(result.getTotalElements()).isEqualTo(2);
     var all = submissions.page("app-visible", "page-visible", "record", Map.of(),
         org.springframework.data.domain.PageRequest.of(0, 10));
     assertThat(all).filteredOn(row -> row.id().equals("b".repeat(64))).allMatch(row -> !row.canRetry() && !row.canResubmit() && !row.canProgress());
-    when(records.get("app-visible", "page-visible", "denied")).thenThrow(new SecurityException("denied"));
+    org.mockito.Mockito.doThrow(new SecurityException("denied")).when(records).requireReadable(form, "denied");
     statements.clear();
     assertThatThrownBy(() -> submissions.page("app-visible", "page-visible", "denied", Map.of(),
         org.springframework.data.domain.PageRequest.of(0, 1))).isInstanceOf(SecurityException.class);
     assertThat(statements).isEmpty();
     assertThat(submissions.page("app-visible", "page-visible", "another-record", Map.of(),
         org.springframework.data.domain.PageRequest.of(0, 1)).getTotalElements()).isZero();
+  }
+
+  @Test
+  void historyShowsOnlyRetryableExternalWorkAndSelectsAnExactPreviewBinding() {
+    seedSubmission("a", "tenant", "actor", "page-visible");
+    seedSubmission("b", "tenant", "actor", "page-visible");
+    for (String key : List.of("a", "b")) {
+      var id = key.repeat(64);
+      var submission = session.find(org.simplepoint.plugin.app.form.entity.ApplicationFormSubmissionEntity.class, id);
+      submission.setStatus("SUCCEEDED");
+      submission.setProcessStatus("COMPLETED");
+      var execution = new org.simplepoint.plugin.app.form.entity.FormApprovalExecution();
+      execution.setId(key.equals("a") ? "1".repeat(64) : "2".repeat(64));
+      execution.setTenantId("tenant");
+      execution.setSubmissionId(id);
+      execution.setKind("REQUEST_EXTERNAL_RESULT");
+      execution.setState("ATTENTION");
+      execution.setErrorCode(key.equals("a") ? "RECORD_INVALID" : "ACTION_RESULT_UNCONFIRMED");
+      if (key.equals("b")) execution.setCommandJson("{}");
+      session.persist(execution);
+    }
+    session.flush();
+    session.clear();
+    var resolver = mock(org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.class);
+    when(resolver.capabilities(null)).thenReturn(
+        new org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeCapabilities(false, false, false, true));
+    var history = new ApplicationFormSubmissionCatalog(session, resolver, new FormRequestContext(),
+        mock(org.simplepoint.plugin.app.form.service.FormRecordAccessCheck.class));
+    var binding = Map.of("definitionId", "equals:workflow", "definitionVersion", "equals:1", "formVersion", "equals:2");
+    var rows = history.page("app-visible", "page-visible", null, binding,
+        org.springframework.data.domain.PageRequest.of(0, 50));
+    assertThat(rows.getContent()).hasSize(2);
+    assertThat(rows.getContent()).filteredOn(ApplicationFormSubmissionCatalog.SubmissionRow::canRetry)
+        .extracting(ApplicationFormSubmissionCatalog.SubmissionRow::externalReason).containsExactly("RECORD_INVALID");
+    assertThat(history.page("app-visible", "page-visible", null, Map.of("definitionVersion", "equals:2"),
+        org.springframework.data.domain.PageRequest.of(0, 50))).isEmpty();
   }
 
   @Test

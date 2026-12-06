@@ -44,6 +44,11 @@ import org.simplepoint.plugin.dna.runtime.api.schema.PhysicalTableSnapshot;
 
 /** Shared strict planner and JDBC metadata normalizer for supported Runtime dialects. */
 abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
+  @Override
+  public final String recordSerialNumberCounterTable(JdbcDatabaseDialect core,
+      JdbcDatabaseDialect.SupportContext context, PhysicalSchemaTarget model) {
+    return qualifiedTable(core, context, RuntimeInfrastructureTable.SERIAL_COUNTERS.target(model));
+  }
 
   // A reserved logical key outside the public business-index naming grammar.
   private static final String TENANT_IDENTITY_INDEX = "__tenant_record_identity__";
@@ -208,6 +213,7 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
           "Tenant-qualified record identity cannot be removed by ordinary schema evolution");
     }
     SchemaReferenceSupport.validateEvolution(currentSchema, targetSchema);
+    RecordSerialNumberSchema.validateEvolution(currentSchema, targetSchema);
     validateSchema(targetSchema);
     validateIdentifierLimits(connection.getMetaData(), target, targetSchema);
     String qualifiedTable = qualifiedTable(coreDialect, context, target);

@@ -36,7 +36,8 @@ public class WorkflowOverviewQueries {
             ? inbox.query(
                 "pending",
                 Map.of(),
-                PageRequest.of(0, 5, Sort.by(Sort.Direction.DESC, "createdAt")))
+                PageRequest.of(0, 5, Sort.by(Sort.Order.asc("dueAt"), Sort.Order.desc("priority"),
+                    Sort.Order.desc("createdAt"))))
             : null;
     var started =
         canViewMatters

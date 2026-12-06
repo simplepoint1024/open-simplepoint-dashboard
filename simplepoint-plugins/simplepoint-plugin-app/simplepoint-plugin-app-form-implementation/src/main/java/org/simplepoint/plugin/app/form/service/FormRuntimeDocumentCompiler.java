@@ -197,7 +197,8 @@ public class FormRuntimeDocumentCompiler {
         field.calculation() != null ? Boolean.TRUE : null,
         field.labelLocalization(),
         reference(form, detailId, field.fieldId(), access, permissions),
-        FormReferenceMappingProjection.mode(form, detailId, field.fieldId()));
+        FormReferenceMappingProjection.mode(form, detailId, field.fieldId()),
+        field.serialNumber() == null ? null : Boolean.TRUE);
   }
 
   private static org.simplepoint.plugin.app.form.api.model.relation.FormRuntimeReference reference(

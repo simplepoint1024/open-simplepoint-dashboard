@@ -124,6 +124,48 @@ class ApplicationFormReferenceServiceTest {
   }
 
   @Test
+  void approvalProjectsPublishedReferenceWithTheCurrentFieldPolicy() {
+    var customer = new FormFieldDefinition("customer", "col_customer", "customer", "customer",
+        FormFieldType.UUID, FormStorageMode.REFERENCE, false, false, null, null, null, null, List.of());
+    var published = form("trades", new ApplicationFormDocument(
+        "1", List.of(customer), List.of(), List.of(), List.of(), List.of(), List.of(), null, List.of(relation)));
+    String id = UUID.randomUUID().toString();
+    var record = new ApplicationFormRecordView("trade", 1, FormRecordState.SUBMITTED, Map.of("customer", id));
+    FormExecutionRuleService.requireReadableReference(published, "customer", Map.of());
+    assertThat(FormApprovalMapping.readReference(published, record, "customer", Map.of())).isEqualTo(id);
+
+    var key = RecordPermissionModel.key(published.physicalModelId()) + "#" + RecordPermissionModel.field("customer");
+    for (String policy : List.of("HIDDEN", "MASKED")) {
+      var restricted = Map.of(key, policy);
+      denied(() -> FormExecutionRuleService.requireReadableReference(published, "customer", restricted));
+      denied(() -> FormApprovalMapping.readReference(published, record, "customer", restricted));
+    }
+    assertThatThrownBy(() -> FormApprovalMapping.field(published.document().fields(), "customer"))
+        .isInstanceOf(ApplicationFormException.class);
+    assertThatThrownBy(() -> FormApprovalMapping.referenceField(source, "customer"))
+        .isInstanceOf(ApplicationFormException.class);
+  }
+
+  @Test
+  void subscriptionFieldCatalogIncludesMaskedReadOnlyFieldsWhileRuleCatalogExcludesThem() {
+    var document = new ApplicationFormDocument("1", List.of(field("name", FormFieldType.STRING),
+        field("masked", FormFieldType.STRING), field("hidden", FormFieldType.STRING)), List.of(), List.of(), List.of());
+    var form = form("approval", document);
+    var prefix = RecordPermissionModel.key(form.physicalModelId()) + "#";
+    var policy = Map.of(prefix + RecordPermissionModel.field("masked"), "MASKED",
+        prefix + RecordPermissionModel.field("hidden"), "HIDDEN");
+    var capabilities = new org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeCapabilities(true, false, false, false);
+    var rules = FormExecutionFields.project(form, policy, capabilities, false);
+    var subscription = FormExecutionFields.project(form, policy, capabilities, true);
+    assertThat(rules.fields()).extracting(field -> field.id()).containsExactly("name");
+    assertThat(subscription.fields()).extracting(field -> field.id()).containsExactly("name", "masked");
+    assertThat(subscription.fields().getLast().masked()).isTrue();
+    assertThat(subscription.fields().getLast().writable()).isFalse();
+    assertThat(subscription.canCreate()).isTrue();
+    assertThat(subscription.canStartProcess()).isFalse();
+  }
+
+  @Test
   void delegatedSourcePolicyCannotAuthorizeTargetLookupOrDrillThrough() {
     when(contexts.forRelatedRead(source, target)).thenReturn(null);
     String id = UUID.randomUUID().toString();

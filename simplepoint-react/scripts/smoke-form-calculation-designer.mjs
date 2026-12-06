@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 
 /** Browser integration only; fixed HTTP outputs test rendering, never claim to evaluate a backend formula. */
-export async function smokeFormCalculationDesigner({clickReady, clickText, fill, poll, evaluate, save, draft, fixture, textField}) {
-  const root = '.nb-tab-panel-active', area = root + ' .sp-form-data-editor';
+export async function smokeFormCalculationDesigner({root, clickReady, clickText, fill, poll, evaluate, save, draft, fixture, textField}) {
+  const area = root + ' .sp-form-data-editor';
   let dialog = '.sp-form-field-calculation-modal:not([style*="display: none"]) .ant-modal';
   const control = name => `${dialog} #data_field_${name}`;
   const select = async (selector, text) => {

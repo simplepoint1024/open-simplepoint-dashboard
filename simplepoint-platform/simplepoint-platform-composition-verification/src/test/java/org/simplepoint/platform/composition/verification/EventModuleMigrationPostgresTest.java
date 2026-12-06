@@ -87,10 +87,13 @@ class EventModuleMigrationPostgresTest {
               .distinct()
               .count());
       var migrations = new ModuleMigrationEngine();
-      assertTrue(
-          migrations.migrate(plan, sources).stream()
-              .allMatch(
-                  result -> result.applied() == (result.module().equals("identity") ? 5 : 1)));
+      var installed = migrations.migrate(plan, sources);
+      assertEquals(plan.schemas().size(), installed.size());
+      for (var schema : plan.schemas()) {
+        assertTrue(installed.stream().anyMatch(result -> result.module().equals(schema.module())
+            && result.store().equals(schema.store())
+            && result.applied() == schema.scripts().get("postgresql").size()));
+      }
       context.registerBean(ModulePlan.class, () -> modules);
       context.register(Persistence.class);
       context.refresh();

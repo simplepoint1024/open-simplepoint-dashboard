@@ -49,8 +49,18 @@ import org.springframework.context.annotation.Configuration;
     })
 @Configuration
 @org.springframework.scheduling.annotation.EnableScheduling
-@EnableConfigurationProperties(ApplicationFormPublicationProperties.class)
+@EnableConfigurationProperties({ApplicationFormPublicationProperties.class, FormIntegrationChannels.class})
 public class ApplicationFormConfiguration {
+
+  /** Isolates downstream business writes from submission and publication recovery. */
+  @Bean(defaultCandidate = false)
+  @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+      prefix = "simplepoint.events", name = "enabled", havingValue = "true")
+  public org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler formApprovalScheduler() {
+    var scheduler = new org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler();
+    scheduler.setThreadNamePrefix("form-approval-");
+    return scheduler;
+  }
 
   /** Isolates publication RPC latency from other scheduled platform work. */
   @Bean(name = "formPublicationRecoveryScheduler")

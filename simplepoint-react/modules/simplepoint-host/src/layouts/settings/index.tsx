@@ -1,54 +1,35 @@
-import {useEffect, useMemo, useState} from 'react';
-import {App, Descriptions, Divider, Space, Tag, Typography, version as antdVersion} from 'antd';
+import {useEffect, useMemo} from 'react';
+import {Alert, App, Descriptions, Divider, Typography, version as antdVersion} from 'antd';
 import SForm from '@simplepoint/components/SForm/Lazy';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {usePageRetention} from '@simplepoint/shared/page/hooks';
 import {useI18n} from '@/layouts/i18n/useI18n';
+import {useAppearance} from '@/appearance/useAppearance';
+import AppearancePresetWidget from './AppearancePresetWidget';
 import hostPackage from '../../../package.json';
 import './index.css';
 
-type ThemeMode = 'light' | 'dark' | 'system';
-type SizeMode = 'small' | 'middle' | 'large';
-const themeModes: ThemeMode[] = ['light', 'dark', 'system'];
-const sizeModes: SizeMode[] = ['small', 'middle', 'large'];
-const THEME_KEY = 'sp.theme', SIZE_KEY = 'sp.globalSize';
-const stored = <T extends string,>(key: string, values: readonly T[], fallback: T): T => {
-  try {const value = localStorage.getItem(key) as T; return values.includes(value) ? value : fallback;}
-  catch {return fallback;}
-};
-function apply(key: string, value: string, event: string) {
-  localStorage.setItem(key, value);
-  window.dispatchEvent(new CustomEvent(event, {detail: value}));
-}
+const optionRow = {'ui:classNames': 'settings-option'};
+const appearanceUi = {preset: {'ui:widget': AppearancePresetWidget, 'ui:label': false}, mode: optionRow, size: optionRow};
+const languageUi = {language: optionRow};
+const settingsFormContext = {rowGutter: 0};
 
 export function Settings() {
   const {t, languages = [], locale, setLocale, ensure} = useI18n();
   const {message} = App.useApp();
-  const [themeMode, setThemeMode] = useState(() => stored(THEME_KEY, themeModes, 'light'));
-  const [sizeMode, setSizeMode] = useState(() => stored(SIZE_KEY, sizeModes, 'middle'));
-  const [systemTheme, setSystemTheme] = useState<'light' | 'dark'>(() =>
-    window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-  const resolvedTheme = themeMode === 'system' ? systemTheme : themeMode;
+  const {appearance, updateAppearance, resetAppearance, failed, retry} = useAppearance();
   usePageRetention(true, false);
   useEffect(() => {void ensure(['settings', 'table']);}, [ensure, locale]);
-  useEffect(() => {
-    const theme = (event: Event) => {const value = (event as CustomEvent<ThemeMode>).detail;
-      if (themeModes.includes(value)) setThemeMode(value);};
-    const size = (event: Event) => {const value = (event as CustomEvent<SizeMode>).detail;
-      if (sizeModes.includes(value)) setSizeMode(value);};
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const system = () => setSystemTheme(media.matches ? 'dark' : 'light');
-    window.addEventListener('sp-set-theme', theme); window.addEventListener('sp-set-size', size);
-    media.addEventListener('change', system);
-    return () => {window.removeEventListener('sp-set-theme', theme); window.removeEventListener('sp-set-size', size);
-      media.removeEventListener('change', system);};
-  }, []);
   const appearanceSchema = useMemo(() => ({type: 'object' as const, properties: {
-    theme: {type: 'string' as const, title: t('settings.theme'), oneOf: [
+    preset: {type: 'string' as const, title: t('settings.preset', '界面风格'), oneOf: [
+      {const: 'classic', title: t('settings.classic', '经典')},
+      {const: 'google', title: t('settings.google', 'Google 风格')},
+    ]},
+    mode: {type: 'string' as const, title: t('settings.theme', '明暗模式'), default: 'light', oneOf: [
       {const: 'light', title: t('settings.light')}, {const: 'dark', title: t('settings.dark')},
       {const: 'system', title: t('settings.system')},
     ]},
-    size: {type: 'string' as const, title: t('settings.size'), oneOf: [
+    size: {type: 'string' as const, title: t('settings.size', '界面尺寸'), default: 'middle', oneOf: [
       {const: 'small', title: t('size.small')}, {const: 'middle', title: t('size.middle')}, {const: 'large', title: t('size.large')},
     ]},
   }}), [t]);
@@ -56,34 +37,23 @@ export function Settings() {
     language: {type: 'string' as const, title: t('settings.language'),
       oneOf: languages.map(language => ({const: language.code, title: language.name}))},
   }}), [languages, t]);
-  const updateAppearance = (next: {theme?: ThemeMode; size?: SizeMode}) => {
-    try {
-      if (next.theme && themeModes.includes(next.theme) && next.theme !== themeMode) {
-        apply(THEME_KEY, next.theme, 'sp-set-theme'); setThemeMode(next.theme); message.success(t('settings.themeUpdated'));
-      }
-      if (next.size && sizeModes.includes(next.size) && next.size !== sizeMode) {
-        apply(SIZE_KEY, next.size, 'sp-set-size'); setSizeMode(next.size); message.success(t('settings.sizeUpdated'));
-      }
-    } catch {message.error(t('error.operationFailed', '操作失败，请重试'));}
-  };
-  return <div className="settings-page">
+  return <div className="settings-page"><div className="settings-content">
     <section className="settings-form"><Typography.Title level={5}>{t('settings.appearance')}</Typography.Title>
-      <SForm hideSubmit schema={appearanceSchema} formData={{theme: themeMode, size: sizeMode}}
-        onChange={event => updateAppearance(event.formData ?? {})}/>
-      <Space wrap>
-        <Tag color="blue">{t('settings.theme')}: {t(`settings.${themeMode}`)}</Tag>
-        <Tag>{t('settings.preview')}: {t(`settings.${resolvedTheme}`)}</Tag>
-      </Space>
-      <TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'resetAppearance', sort: 0,
-        icon: 'ReloadOutlined', text: t('action.reset'), onClick: () => {
-          try {apply(THEME_KEY, 'light', 'sp-set-theme'); apply(SIZE_KEY, 'middle', 'sp-set-size');
-            setThemeMode('light'); setSizeMode('middle'); message.success(t('settings.resetApplied'));}
-          catch {message.error(t('error.operationFailed', '操作失败，请重试'));}
-        }}]}/>
+      <SForm hideSubmit schema={appearanceSchema} uiSchema={appearanceUi} formContext={settingsFormContext} formData={appearance}
+        onChange={({formData}) => {
+          if (formData.preset !== appearance.preset) updateAppearance({preset: formData.preset});
+          else if (formData.mode !== appearance.mode) updateAppearance({mode: formData.mode});
+          else if (formData.size !== appearance.size) updateAppearance({size: formData.size});
+        }}/>
+      {failed && <Alert type="warning" showIcon role="alert" title={t('settings.appearanceSyncFailed', '外观设置暂未同步到账号')}
+        action={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'retry', sort: 0, icon: 'ReloadOutlined',
+          text: t('action.retry', '重试'), onClick: retry}]}/>}/>}
+      <TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'resetAppearance', sort: 0, icon: 'ReloadOutlined',
+        text: t('action.reset'), onClick: resetAppearance}]}/>
     </section>
     <Divider/>
     <section className="settings-form"><Typography.Title level={5}>{t('settings.i18n')}</Typography.Title>
-      <SForm hideSubmit schema={languageSchema} formData={{language: locale}} onChange={event => {
+      <SForm hideSubmit schema={languageSchema} uiSchema={languageUi} formContext={settingsFormContext} formData={{language: locale}} onChange={event => {
         const next = event.formData?.language;
         if (next && next !== locale && languages.some(language => language.code === next)) {
           setLocale(next); message.success(t('settings.langUpdated'));
@@ -100,5 +70,5 @@ export function Settings() {
         <Descriptions.Item label={t('about.ui')}>Ant Design {antdVersion}</Descriptions.Item>
       </Descriptions>
     </section>
-  </div>;
+  </div></div>;
 }

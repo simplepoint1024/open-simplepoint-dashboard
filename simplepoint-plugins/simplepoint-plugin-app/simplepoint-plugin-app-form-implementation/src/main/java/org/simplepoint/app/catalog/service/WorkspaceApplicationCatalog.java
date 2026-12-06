@@ -109,8 +109,9 @@ public class WorkspaceApplicationCatalog {
       String status,
       int sortOrder,
       boolean resourceRegistered,
+      boolean canOpen,
       String runtimePath,
-      String formId, org.simplepoint.api.locale.LocalizedText nameLocalization, Instant updatedAt) {}
+      String formId, Integer formVersion, org.simplepoint.api.locale.LocalizedText nameLocalization, Instant updatedAt) {}
 
   /** Application metadata and its page directory. */
   public record ApplicationDetail(ApplicationSummary application, List<PageSummary> pages) {}
@@ -482,6 +483,9 @@ public class WorkspaceApplicationCatalog {
 
   private PageSummary pageSummary(WorkspaceApplicationPage page) {
     boolean registered = page.getResourceId() != null && !page.getResourceId().isBlank();
+    var context = AuthorizationContextHolder.getContext();
+    boolean canOpen = registered && "PUBLISHED".equals(page.getStatus()) && page.getResourceCode() != null
+        && context != null && context.hasResource(page.getResourceCode());
     return new PageSummary(
         page.getId(),
         page.getName(),
@@ -490,8 +494,9 @@ public class WorkspaceApplicationCatalog {
         page.getStatus(),
         page.getSortOrder(),
         registered,
+        canOpen,
         registered ? "/app/runtime/" + page.getApplicationId() + "/" + page.getId() : null,
-        page.getFormId(), page.getNameLocalization(), page.getUpdatedAt());
+        page.getFormId(), page.getFormVersion(), page.getNameLocalization(), page.getUpdatedAt());
   }
 
   private static String tenantId() {

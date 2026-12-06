@@ -58,6 +58,30 @@ test('replacement menu offers configured platform node types without executable 
   assert.deepEqual(Object.keys(instance.getPopupMenuEntries()(Object.fromEntries(keys.map(key => [key, {}])))), keys.slice(0, 3));
 });
 
+test('a receipt wait is an ordinary BPMN message catch linked to one shared message definition', () => {
+  const registry = {registerProvider() {}};
+  const created = [];
+  const define = { $type: 'bpmn:Definitions', rootElements: [] };
+  const task = {type: 'bpmn:UserTask', businessObject: {$type: 'bpmn:UserTask', $parent: define}};
+  const instance = new PlatformModelingProvider(registry, registry, registry,
+    {start(...args) {created.push(args);}}, {createShape: attributes => attributes}, {get: () => undefined},
+    {userTask: 'User task', receiptWait: 'Wait'}, {on() {}}, {getAll: () => []},
+    {create: ($type, values) => ({$type, ...values})}, {
+      updateModdleProperties: (_source, object, values) => Object.assign(object, values),
+    });
+  const entry = instance.getContextPadEntries(task)({})['append.form-receipt-wait'];
+  entry.action.click('first');
+  entry.action.dragstart('second');
+  assert.equal(define.rootElements.length, 1);
+  assert.equal(define.rootElements[0].name, 'simplepoint.form-action-completed');
+  for (const [, shape, source] of created) {
+    assert.equal(shape.type, 'bpmn:IntermediateCatchEvent');
+    assert.equal(shape.businessObject.eventDefinitions[0].messageRef, define.rootElements[0]);
+    assert.equal(source.source, task);
+  }
+  assert.equal(instance.getContextPadEntries({type: 'bpmn:StartEvent'})({})['append.form-receipt-wait'], undefined);
+});
+
 test('installed replacement catalog and legacy aliases retain safe ordinary event/subprocess repair', async () => {
   const require = createRequire(import.meta.url);
   const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64');

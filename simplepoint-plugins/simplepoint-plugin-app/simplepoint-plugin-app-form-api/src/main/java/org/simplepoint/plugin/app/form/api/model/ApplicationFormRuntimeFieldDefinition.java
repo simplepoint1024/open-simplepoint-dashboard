@@ -26,7 +26,18 @@ public record ApplicationFormRuntimeFieldDefinition(
         org.simplepoint.plugin.app.form.api.model.relation.FormRuntimeReference reference,
     @JsonInclude(JsonInclude.Include.NON_NULL)
         org.simplepoint.plugin.app.form.api.model.relation.FormReferenceMapping.Mode
-            referenceValueMode) {
+            referenceValueMode,
+    @JsonInclude(JsonInclude.Include.NON_NULL) Boolean generatedSerialNumber) {
+
+  public ApplicationFormRuntimeFieldDefinition(String fieldId, String label, FormFieldType type,
+      boolean submitRequired, Integer length, Integer precision, Integer scale, FormValue defaultValue,
+      List<FormChoiceOption> choices, FormFieldWritePolicy writePolicy, FormFieldValidation validation,
+      FormFieldAccess access, Boolean calculated, org.simplepoint.api.locale.LocalizedText labelLocalization,
+      org.simplepoint.plugin.app.form.api.model.relation.FormRuntimeReference reference,
+      org.simplepoint.plugin.app.form.api.model.relation.FormReferenceMapping.Mode referenceValueMode) {
+    this(fieldId, label, type, submitRequired, length, precision, scale, defaultValue, choices, writePolicy,
+        validation, access, calculated, labelLocalization, reference, referenceValueMode, null);
+  }
 
   /** Keeps ordinary runtime field metadata unchanged when no relation provides its value. */
   public ApplicationFormRuntimeFieldDefinition(
@@ -197,6 +208,7 @@ public record ApplicationFormRuntimeFieldDefinition(
             ? null
             : org.simplepoint.api.locale.LocalizedTexts.validate(labelLocalization, 120, 32);
     calculated = Boolean.TRUE.equals(calculated) ? Boolean.TRUE : null;
+    generatedSerialNumber = Boolean.TRUE.equals(generatedSerialNumber) ? Boolean.TRUE : null;
     choices = choices == null ? List.of() : List.copyOf(choices);
     writePolicy = writePolicy == FormFieldWritePolicy.EDITABLE ? null : writePolicy;
   }

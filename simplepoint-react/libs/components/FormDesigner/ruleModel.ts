@@ -22,7 +22,9 @@ const javaTypes: Record<FormFieldType, string> = {STRING: 'String', TEXT: 'Strin
   INT32: 'Integer', INT64: 'Long', DECIMAL: 'BigDecimal', DATE: 'LocalDate', TIME: 'LocalTime', DATETIME: 'Instant', UUID: 'String', JSON: 'String'};
 
 /** Bridge the platform condition tree to the form AST; no expression language or SQL is involved. */
-export function ruleQueryContract(document: DesignDocument): QueryContract {
+type RuleFieldCatalog = {fields: readonly Pick<DesignDocument['fields'][number], 'fieldId' | 'type'>[]};
+
+export function ruleQueryContract(document: RuleFieldCatalog): QueryContract {
   return {version: 1, maxSort: 0, maxDepth: 3, maxNodes: 32, fields: Object.fromEntries(document.fields.map(field => [field.fieldId,
     {javaType: javaTypes[field.type], sortable: false, operators: Object.keys(operators)
       .filter(op => !['and', 'or', 'not'].includes(op) && (!op.startsWith('than:') || ordered.has(field.type)))}]))};
@@ -36,7 +38,7 @@ export function ruleCondition(condition: FormCondition): QueryNode {
     ...(!values.length ? {} : {value: ['IN', 'NOT_IN'].includes(condition.operator) ? values : values[0]})};
 }
 
-export function compileCondition(node: QueryNode, document: DesignDocument): FormCondition {
+export function compileCondition(node: QueryNode, document: RuleFieldCatalog): FormCondition {
   let count = 0;
   const contract = ruleQueryContract(document), fields = new Map(document.fields.map(field => [field.fieldId, field]));
   const visit = (item: QueryNode, depth: number): FormCondition => {

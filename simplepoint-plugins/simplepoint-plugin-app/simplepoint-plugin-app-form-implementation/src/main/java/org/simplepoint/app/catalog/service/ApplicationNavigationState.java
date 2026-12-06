@@ -51,21 +51,27 @@ public class ApplicationNavigationState {
     return context.getAttribute("X-Tenant-Id");
   }
 
-  private static void requireEditor() {
+  private static boolean canEdit() {
     var context = AuthorizationContextHolder.getContext();
-    if (context == null
-        || !Boolean.TRUE.equals(context.getIsAdministrator())
-            && (context.getResources() == null
-                || !context.getResources().contains("app.workbench.forms.edit")))
+    return context != null && (Boolean.TRUE.equals(context.getIsAdministrator())
+        || context.hasResource("app.workbench.view") && context.hasResource("app.workbench.forms.edit"));
+  }
+
+  private static void requireEditor() {
+    if (!canEdit())
       throw new AccessDeniedException("Application navigation edit permission required");
   }
 
   public View view(String applicationId) {
-    requireEditor();
-    var app = application(tenant(), applicationId, false);
+    String tenantId = tenant();
+    boolean editor = canEdit();
+    if (!editor && !AuthorizationContextHolder.getContext().hasResource("app.workbench.view"))
+      throw new AccessDeniedException("Application navigation view permission required");
+    var app = application(tenantId, applicationId, false);
     var pages = pages(app);
+    boolean pending = editor && app.getNavigationPending() != null;
     ApplicationNavigation config =
-        app.getNavigationPending() != null
+        pending
             ? decode(app.getNavigationPending())
             : app.getNavigationDefinition() != null
                 ? decode(app.getNavigationDefinition())
@@ -87,7 +93,7 @@ public class ApplicationNavigationState {
         app.getNavigationRevision(),
         app.getNavigationPending() != null,
         new ApplicationNavigation(
-            config.tenantParentCode(), config.name(), config.directories(), pageViews));
+            config.tenantParentCode(), config.name(), config.directories(), pageViews, config.description()));
   }
 
   @Transactional
@@ -123,6 +129,9 @@ public class ApplicationNavigationState {
     var config = decode(work.json());
     app.setName(config.name().defaultValue());
     app.setNameLocalization(config.name());
+    if (config.description() != null) {
+      app.setDescription(config.description().isEmpty() ? null : config.description());
+    }
     var pageNames = new HashMap<String, LocalizedText>();
     config.pages().forEach(page -> pageNames.put(page.id(), page.name()));
     for (var page : pages(app)) {
@@ -163,7 +172,7 @@ public class ApplicationNavigationState {
       directories.put(
           node.id(),
           new ApplicationNavigation.Directory(
-              node.id(), node.parentId(), validatedName(node.name()), node.icon()));
+              node.id(), node.parentId(), validatedName(node.name()), node.icon(), validatedSort(node.sort())));
     }
     for (var node : directories.values()) {
       var seen = new HashSet<String>();
@@ -188,16 +197,19 @@ public class ApplicationNavigationState {
         throw invalid();
       pageValues.add(
           new ApplicationNavigation.Page(
-              page.id(), page.directoryId(), validatedName(page.name())));
+              page.id(), page.directoryId(), validatedName(page.name()), validatedSort(page.sort())));
     }
     if (!seen.equals(available)) throw conflict();
     if (config.tenantParentCode() != null
         && !config.tenantParentCode().matches("[A-Za-z0-9][A-Za-z0-9._:-]{0,119}")) throw invalid();
+    String description = config.description() == null ? null : config.description().strip();
+    if (description != null && description.codePointCount(0, description.length()) > 500) throw invalid();
     return new ApplicationNavigation(
         config.tenantParentCode(),
         validatedName(config.name()),
         List.copyOf(directories.values()),
-        pageValues);
+        pageValues,
+        description);
   }
 
   public static ManagedNavigationCommand command(
@@ -214,7 +226,7 @@ public class ApplicationNavigationState {
             "AppstoreOutlined",
             100));
     int sort = 0;
-    for (var directory : config.directories())
+    for (var directory : config.directories()) {
       directories.add(
           new ManagedNavigationCommand.Directory(
               key(app, directory.id()),
@@ -223,7 +235,9 @@ public class ApplicationNavigationState {
               directory.name().defaultValue(),
               directory.name(),
               directory.icon(),
-              sort++));
+              directory.sort() == null ? sort : directory.sort()));
+      sort++;
+    }
     return new ManagedNavigationCommand(
         tenant,
         root,
@@ -237,7 +251,8 @@ public class ApplicationNavigationState {
                         "page:" + page.id(),
                         key(app, page.directoryId()),
                         page.name().defaultValue(),
-                        page.name()))
+                        page.name(),
+                        page.sort()))
             .toList());
   }
 
@@ -265,6 +280,11 @@ public class ApplicationNavigationState {
     } catch (IllegalArgumentException failure) {
       throw invalid();
     }
+  }
+
+  private static Integer validatedSort(Integer sort) {
+    if (sort != null && (sort < 0 || sort >= 600)) throw invalid();
+    return sort;
   }
 
   private WorkspaceApplication application(String tenant, String id, boolean lock) {

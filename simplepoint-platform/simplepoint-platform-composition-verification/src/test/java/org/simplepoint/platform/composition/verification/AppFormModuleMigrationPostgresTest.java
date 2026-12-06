@@ -48,10 +48,81 @@ class AppFormModuleMigrationPostgresTest {
   void packagedSchemaValidatesAllFormAndCatalogueEntitiesAndRetainsDataOnRestart() {
     var selection = modules.plan(List.of("app-form"));
     var plan = plan(selection);
-    assertEquals(11, plan.schemas().getFirst().tables().size());
+    assertTrue(plan.schemas().getFirst().tables().contains("simpoint_app_form_approval_executions"));
+    assertTrue(plan.schemas().getFirst().tables().contains("simpoint_app_external_form_inputs"));
     assertEquals(
-        4, migrations.migrate(plan, Map.of("default", database.source())).getFirst().applied());
+        plan.schemas().getFirst().scripts().get("postgresql").size(),
+        migrations.migrate(plan, Map.of("default", database.source())).getFirst().applied());
     seed(database.jdbc());
+    var jdbc = database.jdbc();
+    jdbc.update("""
+        insert into simpoint_app_form_submissions
+          (id, tenant_id, application_id, page_id, form_id, form_version, actor_id, request_fingerprint,
+           intent_json, title, definition_id, definition_version, status, step, process_status,
+           next_attempt_at, created_at, updated_at)
+        values ('submission', 'tenant-a', 'app', 'page', 'form', 1, 'actor', 'fingerprint',
+                '{}', '采购申请', 'definition', 1, 'SUCCEEDED', 'TERMINAL', 'COMPLETED', now(), now(), now())
+        """);
+    String effect = """
+        insert into simpoint_app_form_approval_executions (id, tenant_id, submission_id, kind, state, attempts)
+        values (?, ?, 'submission', 'CREATE_RECEIPT', 'PENDING', 0)
+        """;
+    assertThrows(DataIntegrityViolationException.class,
+        () -> jdbc.update(effect, "foreign-delivery", "tenant-b"));
+    jdbc.update(effect, "receipt", "tenant-a");
+    assertThrows(DataIntegrityViolationException.class,
+        () -> jdbc.update(effect, "duplicate", "tenant-a"));
+    assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+        update simpoint_app_form_approval_executions set state='WAITING_RESULT' where id='receipt'
+        """));
+    jdbc.update("""
+        insert into simpoint_app_form_approval_executions (id, tenant_id, submission_id, kind, state, attempts)
+        values ('external', 'tenant-a', 'submission', 'REQUEST_EXTERNAL_RESULT', 'WAITING_RESULT', 0)
+        """);
+    assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+        update simpoint_app_form_approval_executions set state='QUEUED' where id='external'
+        """));
+    jdbc.update("""
+        insert into simpoint_app_external_form_inputs
+          (id,tenant_id,producer,client_id,request_id,grant_id,grant_revision,page_id,fingerprint,state,
+           attempts,write_started,received_at)
+        values ('action','tenant-a','ext-client','client','request','grant',1,'page','digest','ACCEPTED',1,true,now())
+        """);
+    jdbc.update("update simpoint_app_form_approval_executions set state='SKIPPED' where id='receipt'");
+    jdbc.update("update simpoint_app_form_approval_executions set state='PENDING' where id='receipt'");
+    jdbc.update("""
+        insert into simpoint_app_form_versions
+          (id,tenant_id,form_id,version_number,document_json,checksum,
+           storage_schema_json,storage_checksum,renderer_version,created_at)
+        values ('version','tenant-a','form',1,'{}','checksum','{}','storage','1',now())
+        """);
+    String freeze = "insert into simpoint_app_form_freezes"
+        + " (tenant_id, form_id, draft_revision, version_number) values (?, 'form', ?, 1)";
+    assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(freeze, "tenant-b", 3));
+    jdbc.update(freeze, "tenant-a", 3);
+    jdbc.update(freeze, "tenant-a", 4);
+    assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(freeze, "tenant-a", 3));
+    String subscription = """
+        insert into simpoint_app_form_event_subscriptions
+          (id,tenant_id,client_id,application_id,page_id,form_id,form_version,revision,grant_json,changed_at)
+        values ('subscription',?,'client','app','page','form',1,1,'{}',now())
+        """;
+    assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(subscription, "tenant-b"));
+    jdbc.update(subscription, "tenant-a");
+    String delivery = """
+        insert into simpoint_app_form_event_deliveries
+          (id,tenant_id,subscription_id,subscription_revision,submission_id,fact,audience,state)
+        values (?,?,'subscription',1,'submission','SUBMITTED','client','QUEUED')
+        """;
+    assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(delivery, "foreign", "tenant-b"));
+    jdbc.update(delivery, "delivery", "tenant-a");
+    assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(delivery, "duplicate", "tenant-a"));
+    jdbc.update("""
+        insert into simpoint_app_form_execution_rules
+          (id,binding_id,tenant_id,application_id,page_id,form_id,version_number,draft_revision,
+           spec_json,modified_at,modified_by)
+        values ('rule','binding','tenant-a','app','page','form',1,1,'{}',now(),'author')
+        """);
     try (var context = new AnnotationConfigApplicationContext()) {
       context.registerBean(ModulePlan.class, () -> selection);
       context.registerBean("dataSource", javax.sql.DataSource.class, database::source);
@@ -59,7 +130,12 @@ class AppFormModuleMigrationPostgresTest {
       context.refresh();
       var binding = context.getBean(ModuleStorageBindings.class).require("app-form");
       var manager = context.getBean(binding.entityManager(), EntityManager.class);
-      assertEquals(14, manager.getMetamodel().getEntities().size());
+      assertEquals("PENDING", manager.createQuery(
+          "select a.receiptStatus from ApplicationFormSubmissionReadModel a", String.class)
+          .getSingleResult());
+      assertEquals("WAITING_RESULT", manager.createQuery(
+          "select a.externalStatus from ApplicationFormSubmissionReadModel a", String.class)
+          .getSingleResult());
       assertEquals(
           "客户资料",
           manager
@@ -98,7 +174,8 @@ class AppFormModuleMigrationPostgresTest {
         values ('old-version', 'tenant-a', 'form', 1, '{"legacy":true}', 'old-checksum',
                 '{"storage":true}', 'old-storage-checksum', '1', now())
         """);
-    assertEquals(1, migrations.migrate(current, Map.of("default", database.source())).getFirst().applied());
+    assertEquals(current.schemas().getFirst().scripts().get("postgresql").size() - 3,
+        migrations.migrate(current, Map.of("default", database.source())).getFirst().applied());
     var row = database.jdbc().queryForMap("select document_json, checksum, storage_schema_json, storage_checksum, relation_bindings_json, collection_bindings_json from simpoint_app_form_versions where id='old-version'");
     assertEquals("{\"legacy\":true}", row.get("document_json"));
     assertEquals("old-checksum", row.get("checksum"));
@@ -223,11 +300,9 @@ class AppFormModuleMigrationPostgresTest {
     assertTrue(
         outcomes.stream()
             .allMatch(
-                outcome -> outcome.applied() == (switch (outcome.module()) {
-                  case "app-form" -> 4;
-                  case "workflow" -> 3;
-                  default -> 1;
-                })));
+                outcome -> outcome.applied() == plan.schemas().stream()
+                    .filter(schema -> schema.module().equals(outcome.module())).findFirst()
+                    .orElseThrow().scripts().get("postgresql").size()));
     seed(database.jdbc());
     assertTrue(
         migrations.migrate(plan, Map.of("default", database.source())).stream()

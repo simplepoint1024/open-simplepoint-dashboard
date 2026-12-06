@@ -13,7 +13,8 @@ public enum RuntimeInfrastructureTable {
   CALCULATIONS(RecordCalculationSchema.TABLE, "DNA immutable record calculation definitions v1"),
   PUBLICATIONS(RecordPublicationSchema.TABLE, "DNA durable record publication journal v1"),
   PUBLICATION_STAGES(RecordPublicationStageSchema.TABLE, "DNA publication aggregate stages v1"),
-  PUBLICATION_CHUNKS(RecordPublicationStageSchema.CHUNKS, "DNA publication aggregate chunks v1");
+  PUBLICATION_CHUNKS(RecordPublicationStageSchema.CHUNKS, "DNA publication aggregate chunks v1"),
+  SERIAL_COUNTERS(RecordSerialNumberSchema.TABLE, "DNA transactional serial number counters v1");
 
   private final String table;
   private final String description;
@@ -30,7 +31,7 @@ public enum RuntimeInfrastructureTable {
 
   /** Fence rows are accessed by their JDBC lock adapter; other ledgers use borrowed Calcite SQL. */
   public boolean calciteVisible() {
-    return this != WRITE_FENCES;
+    return this != WRITE_FENCES && this != SERIAL_COUNTERS;
   }
 
   String description() {
@@ -62,6 +63,7 @@ public enum RuntimeInfrastructureTable {
       case PUBLICATIONS -> RecordPublicationSchema.definition();
       case PUBLICATION_STAGES -> RecordPublicationStageSchema.definition();
       case PUBLICATION_CHUNKS -> RecordPublicationStageSchema.chunksDefinition();
+      case SERIAL_COUNTERS -> RecordSerialNumberSchema.definition();
     };
   }
 }

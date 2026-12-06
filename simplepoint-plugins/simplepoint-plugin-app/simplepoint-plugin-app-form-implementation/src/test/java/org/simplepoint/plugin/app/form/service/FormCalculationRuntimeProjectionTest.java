@@ -73,20 +73,25 @@ class FormCalculationRuntimeProjectionTest {
     when(resolver.resolve("app", "page")).thenReturn(form);
     when(resolver.capabilities(form))
         .thenReturn(new ApplicationFormRuntimeCapabilities(true, true, true, true));
+    var payloads = new FormRecordPayloadCompiler();
+    var details = new FormDetailRecordCoordinator(owned, payloads, mock(FormAttachmentReferenceValidator.class));
+    var authority = new FormRecordReadAuthority(owned, contexts, mock(FormRelationTargetResolver.class));
+    var labels = new FormRecordIdentityLabels(mock(AuditIdentityDirectory.class));
+    var queries = new FormRecordQueries(resolver, dna, contexts, details, labels, authority);
+    var invariants = mock(FormRecordInvariantValidator.class);
+    var mappings = mock(FormReferenceMappingAuthority.class);
     records =
         new ApplicationFormRecordServiceImpl(
             resolver,
-            new FormRecordPayloadCompiler(),
+            payloads,
             dna,
             contexts,
-            mock(FormRecordInvariantValidator.class),
-            new FormDetailRecordCoordinator(
-                owned,
-                new FormRecordPayloadCompiler(),
-                mock(FormAttachmentReferenceValidator.class)),
-            new FormRecordIdentityLabels(mock(AuditIdentityDirectory.class)),
-            new FormRecordReadAuthority(owned, contexts, mock(FormRelationTargetResolver.class)),
-            mock(FormReferenceMappingAuthority.class));
+            invariants,
+            details,
+            queries,
+            new FormRecordPreview(resolver, payloads, contexts, invariants, details, queries, mappings),
+            authority,
+            mappings);
   }
 
   @AfterEach

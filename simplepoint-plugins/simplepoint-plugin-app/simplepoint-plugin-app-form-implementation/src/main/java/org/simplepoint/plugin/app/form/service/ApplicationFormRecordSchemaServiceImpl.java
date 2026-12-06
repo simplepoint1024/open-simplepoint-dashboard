@@ -85,7 +85,7 @@ public class ApplicationFormRecordSchemaServiceImpl implements ApplicationFormRe
   public Map<String, Object> schema(final String applicationId, final String pageId) {
     PublishedApplicationForm form = resolver.resolve(applicationId, pageId);
     return schema(form, resolver.capabilities(form), false,
-        org.simplepoint.plugin.dna.runtime.api.record.RecordTransactionCommand.MAX_MUTATIONS);
+        org.simplepoint.plugin.dna.runtime.api.record.RecordTransactionCommand.MAX_MUTATIONS, true);
   }
 
   /** Projects the exact resolved entry with server-derived operation ceilings. */
@@ -99,11 +99,11 @@ public class ApplicationFormRecordSchemaServiceImpl implements ApplicationFormRe
       PublishedApplicationForm form,
       ApplicationFormRuntimeCapabilities capabilities,
       boolean canUnlink) {
-    return schema(form, capabilities, canUnlink, 1);
+    return schema(form, capabilities, canUnlink, 1, false);
   }
 
   private Map<String, Object> schema(PublishedApplicationForm form, ApplicationFormRuntimeCapabilities capabilities,
-      boolean canUnlink, int deleteLimit) {
+      boolean canUnlink, int deleteLimit, boolean rootPage) {
     final ApplicationFormRuntimeDocument document = documents.compile(form);
     final DnaInvocationContext context = contexts.forForm(form);
     final Map<String, FormFieldDefinition> storedFields =
@@ -210,7 +210,8 @@ public class ApplicationFormRecordSchemaServiceImpl implements ApplicationFormRe
             "maxPageSize", TablePagination.MAX_PAGE_SIZE));
     return Map.of(
         "schema", immutable(schema),
-        "buttons", buttons(capabilities, canUnlink, deleteLimit));
+        "buttons", buttons(capabilities, canUnlink, deleteLimit, rootPage && capabilities.canCreate()
+            && !FormImportColumns.from(form, document).isEmpty()));
   }
 
   private static Map<String, Object> fieldProperty(
@@ -345,12 +346,15 @@ public class ApplicationFormRecordSchemaServiceImpl implements ApplicationFormRe
   }
 
   private static List<Map<String, Object>> buttons(
-      final ApplicationFormRuntimeCapabilities capabilities, boolean canUnlink, int deleteLimit) {
+      final ApplicationFormRuntimeCapabilities capabilities, boolean canUnlink, int deleteLimit, boolean canImport) {
     List<Map<String, Object>> buttons = new ArrayList<>();
     // Resolving the published page already enforces its read permission and data scope.
     buttons.add(button("view", "i18n:app.runtime.record.detail", "EyeOutlined", 1, 1, 25, false));
     if (capabilities.canCreate()) {
       buttons.add(button("add", "i18n:table.button.add", "PlusOutlined", 0, 0, 0, false));
+    }
+    if (canImport) {
+      buttons.add(button("importRecords", "i18n:app.import.title", "UploadOutlined", 0, 0, 5, false));
     }
     if (capabilities.canEdit()) {
       buttons.add(button("edit", "i18n:table.button.edit", "EditOutlined", 1, 1, 10, false));
@@ -450,7 +454,7 @@ public class ApplicationFormRecordSchemaServiceImpl implements ApplicationFormRe
     };
   }
 
-  private static Set<String> editableFields(final ApplicationFormRuntimeDocument document) {
+  static Set<String> editableFields(final ApplicationFormRuntimeDocument document) {
     Set<String> result = new java.util.LinkedHashSet<>();
     document.scenes().forEach(scene -> collectEditableFields(scene.root(), result));
     return Set.copyOf(result);

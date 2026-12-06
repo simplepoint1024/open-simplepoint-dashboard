@@ -1,0 +1,61 @@
+import type {RJSFSchema} from '@rjsf/utils';
+import type {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import {resolveLocalizedText} from '@simplepoint/shared/i18n/localizedText';
+import type {ApplicationPage} from '../model';
+import {choice, mappingSchema, receiptIdentityTarget, type RuleField, type RuleInputs, type RulePage} from './executionRuleModel';
+
+type Translation = Pick<ReturnType<typeof useI18n>, 't' | 'locale'>;
+
+/** Describes SForm fields for the selected action and published form context. */
+export function executionRuleSchema({source, inputs, targets, target, t, locale, step = false}: Translation & {
+  source: RulePage; inputs: RuleInputs; targets: ApplicationPage[]; target?: RulePage; step?: boolean;
+}): RJSFSchema {
+  const label = (field: RuleField) => resolveLocalizedText(field.labelLocalization, locale, undefined, 'TENANT', field.label).text;
+  const fieldChoices = (fields: RuleField[]) => fields.map(field => ({value: field.id, label: label(field)}));
+  const actionLabels = {NONE: t('app.execution.none', '停用规则'), CREATE_RECEIPT: t('app.execution.createDownstreamDraft', '生成下游单据草稿'),
+    REQUEST_EXTERNAL_RESULT: t('app.execution.external', '请求外部服务并等待结果')};
+  const actionOptions = source.actions.filter(action => !step || action !== 'NONE').map(value => ({value, label: actionLabels[value]}));
+  const properties: Record<string, RJSFSchema> = {action: choice(t('app.execution.action', '审批通过后执行'), actionOptions)};
+  const required = ['action'];
+  if (inputs.action !== 'NONE') {
+    properties.conditional = {type: 'boolean', title: t('app.execution.conditional', '仅在满足以下条件时执行')};
+  }
+  if (inputs.action === 'REQUEST_EXTERNAL_RESULT') {
+    properties.clientId = choice(t('app.integration.client', '外部服务'),
+      (source.externalClients ?? []).map(client => ({value: client, label: client})));
+    required.push('clientId');
+  }
+  if (inputs.action === 'CREATE_RECEIPT') {
+    properties.targetPageId = choice(t('app.execution.targetPage', '目标表单页面'), targets.map(page => ({value: page.id,
+      label: resolveLocalizedText(page.nameLocalization, locale, undefined, 'TENANT', page.name).text})));
+    required.push('targetPageId');
+    if (target) {
+      const unmapped = t('app.execution.unmapped', '不映射');
+      const left = source.details.find(detail => detail.id === inputs.sourceDetailId);
+      const right = target.details.find(detail => detail.id === inputs.targetDetailId);
+      const details = (page: RulePage) => page.details.map(detail => ({value: detail.id,
+        label: resolveLocalizedText(detail.labelLocalization, locale, undefined, 'TENANT', detail.label).text}));
+      properties.sourceRecordField = choice(t('app.execution.sourceRecord', '目标主表的来源记录字段'),
+        fieldChoices(target.fields.filter(receiptIdentityTarget)));
+      properties.fields = mappingSchema(t('app.execution.fields', '主表字段映射'), source.fields,
+        target.fields, inputs.sourceRecordField, label, unmapped, inputs.fields);
+      required.push('sourceRecordField');
+      if (inputs.copyDetails || source.details.length && target.details.length) {
+        properties.copyDetails = {type: 'boolean', title: t('app.execution.copyDetails', '复制来源明细行')};
+      }
+      if (inputs.copyDetails) {
+        properties.sourceDetailId = choice(t('app.execution.sourceDetail', '来源明细'), details(source));
+        properties.targetDetailId = choice(t('app.execution.targetDetail', '目标明细'), details(target));
+        required.push('sourceDetailId', 'targetDetailId');
+      }
+      if (inputs.copyDetails && left && right) {
+        properties.sourceRowField = choice(t('app.execution.sourceRow', '目标明细的来源行字段'),
+          fieldChoices(right.fields.filter(receiptIdentityTarget)));
+        properties.detailFields = mappingSchema(t('app.execution.detailFields', '明细字段映射'),
+          left.fields, right.fields, inputs.sourceRowField, label, unmapped, inputs.detailFields);
+        required.push('sourceRowField');
+      }
+    }
+  }
+  return {type: 'object', properties, required};
+}

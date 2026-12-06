@@ -588,7 +588,7 @@ public class RecordSqlCompiler {
             ? create.values()
             : ((RecordUpdateMutation) mutation).values();
     var definitions = fields(model);
-    validateWriteFields(access, definitions, values.keySet());
+    validateWriteFields(model, access, definitions, values.keySet());
     for (var entry : values.entrySet()) {
       if (controlledFieldIds.contains(definitions.get(entry.getKey()).fieldId())) {
         throw denied("The record field is server controlled");
@@ -599,6 +599,7 @@ public class RecordSqlCompiler {
       for (var field : definitions.values()) {
         if (!field.nullable()
             && field.defaultValue() == null
+            && model.activeField(field.code()).serialNumber() == null
             && !values.containsKey(field.code())
             && !controlledFieldIds.contains(field.fieldId())
             && !confirmedDefaultFieldIds.contains(field.fieldId())) {
@@ -620,9 +621,10 @@ public class RecordSqlCompiler {
       final Instant now,
       final String requestedRecordId) {
     Map<String, LogicalFieldDefinition> definitions = fields(model);
-    validateWriteFields(access, definitions, input.keySet());
+    validateWriteFields(model, access, definitions, input.keySet());
     for (LogicalFieldDefinition field : definitions.values()) {
-      if (!field.nullable() && field.defaultValue() == null && !input.containsKey(field.code())) {
+      if (!field.nullable() && field.defaultValue() == null && !input.containsKey(field.code())
+          && model.activeField(field.code()).serialNumber() == null) {
         throw invalid("Required record field is missing: " + field.code());
       }
     }
@@ -635,8 +637,12 @@ public class RecordSqlCompiler {
     }
     // Calcite JDBC metadata does not expose database defaults to its INSERT validator. Bind
     // trusted active defaults explicitly, including columns added after the requested schema.
+    boolean generated = false;
     for (var field : model.activeSchema().fields()) {
-      if (!values.containsKey(field.code()) && field.defaultValue() != null) {
+      if (field.serialNumber() != null) {
+        values.put(field.code(), new RecordSerialNumbers.Field(field.fieldId(), field.serialNumber()));
+        generated = true;
+      } else if (!values.containsKey(field.code()) && field.defaultValue() != null) {
         values.put(
             field.code(),
             logical(
@@ -654,9 +660,9 @@ public class RecordSqlCompiler {
     values.put("updated_by", access.actor().actorId());
     values.put("updated_at", Timestamp.from(now));
     values.put("deleted_at", null);
-    if (!scopeAllowsWrite(access.rowScope(), field -> values.get(model.permissionCode(field)))) {
-      throw denied("The created record is outside the active data scope");
-    }
+    RecordSerialNumbers.Write serialNumbers = generated ? new RecordSerialNumbers.Write(
+        model.target(), values, resolved -> requireCreateScope(model, access, resolved)) : null;
+    if (!generated) requireCreateScope(model, access, values);
     RecordSqlParameters parameters = new RecordSqlParameters();
     String columns =
         values.keySet().stream().map(RecordSqlCompiler::quote).collect(Collectors.joining(", "));
@@ -670,7 +676,15 @@ public class RecordSqlCompiler {
         0L,
         now,
         new RecordSqlStatement.Subject(
-            model.physicalModelId(), access.actor().tenantId(), access.actor().actorId()));
+            model.physicalModelId(), access.actor().tenantId(), access.actor().actorId()),
+        serialNumbers);
+  }
+
+  private static void requireCreateScope(RuntimeRecordModel model, RecordAccessContext access,
+      Map<String, Object> values) {
+    if (!scopeAllowsWrite(access.rowScope(), field -> values.get(model.permissionCode(field)))) {
+      throw denied("The created record is outside the active data scope");
+    }
   }
 
   private RecordSqlStatement update(
@@ -680,7 +694,7 @@ public class RecordSqlCompiler {
       final Map<String, Object> input,
       final Instant now) {
     Map<String, LogicalFieldDefinition> definitions = fields(model);
-    validateWriteFields(access, definitions, input.keySet());
+    validateWriteFields(model, access, definitions, input.keySet());
     rejectScopeFieldMutation(
         model,
         access.rowScope(),
@@ -1232,6 +1246,7 @@ public class RecordSqlCompiler {
   }
 
   private static void validateWriteFields(
+      final RuntimeRecordModel model,
       final RecordAccessContext access,
       final Map<String, LogicalFieldDefinition> definitions,
       final Set<String> fields) {
@@ -1239,7 +1254,8 @@ public class RecordSqlCompiler {
       if (!definitions.containsKey(field)) {
         throw invalid("Unknown or server-owned record field: " + field);
       }
-      if (!access.writableFields().contains(field)) {
+      if (!access.writableFields().contains(field) || definitions.get(field).serialNumber() != null
+          || model.activeField(field).serialNumber() != null) {
         throw denied("Record field is not writable: " + field);
       }
     }

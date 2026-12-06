@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 
-export async function smokeFormExtensions({action, clickReady, clickText, fill, poll, evaluate}) {
-  const root = '.nb-tab-panel-active';
+export async function smokeFormExtensions({root, action, clickReady, clickText, fill, poll, evaluate}) {
   const initial = await evaluate(`document.querySelectorAll('${root} [data-design-node]').length`);
   await clickReady(root + ' .sp-form-canvas-node.is-root > .sp-form-canvas-title');
   await clickText(root + ' [data-palette-type="layout.matrix"] button', '网格布局');

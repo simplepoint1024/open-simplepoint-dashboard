@@ -4,10 +4,12 @@ import {DesignerCalculationContext, type DesignerCalculations} from './Calculati
 import {DesignerRelationContext} from './relations/Context';
 import type {DesignerRelationDirectory} from './relations/catalog';
 import {detailDesignDocument} from './relations/model';
+import {NumberingContext, type NumberingSettings} from '../SerialNumberDesigner/context';
 import FormProperties from './FormProperties';
 import FormPreview from './Preview';
 import type {DesignerPropertyRegistry} from './extensions';
 import {platformComponentBehaviors} from '../FormComponents/modelRegistry';
+import {SERIAL_NUMBER} from '../FormComponents/SerialNumber/model';
 import {useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode} from 'react';
 import {Alert, App, Collapse, Tabs} from 'antd';
 import {DndContext, KeyboardSensor, PointerSensor, closestCenter, pointerWithin, useSensor, useSensors, type DragEndEvent} from '@dnd-kit/core';
@@ -43,6 +45,7 @@ export type FormDesignerActions = {
 };
 
 export type FormDesignerProps = {document: DesignDocument; components: readonly ComponentDescriptor[];
+  numbering?: NumberingSettings;
   writePolicies?: readonly FormFieldWritePolicy[];
   calculations?: DesignerCalculations;
   relations?: DesignerRelationDirectory;
@@ -56,7 +59,7 @@ export type FormDesignerProps = {document: DesignDocument; components: readonly 
 
 /** Shared controlled editor: no networking, SQL, permissions or publication state live in the canvas. */
 export default function FormDesigner({document, components, registry = platformFormComponents, labels: customLabels,
-  disabled = false, onChange, writePolicies = [], toolbar, propertyRegistry, calculations, relations, calculationPreview, calculationTrial}: FormDesignerProps) {
+  disabled = false, numbering, onChange, writePolicies = [], toolbar, propertyRegistry, calculations, relations, calculationPreview, calculationTrial}: FormDesignerProps) {
   const {t} = useI18n(), {message} = App.useApp();
   const selected = usePageSelected();
   const [sceneId, setSceneId] = useState(() => document.scenes.find(scene => scene.type === 'MAIN')!.sceneId);
@@ -137,19 +140,31 @@ export default function FormDesigner({document, components, registry = platformF
     return supported.find(item => item.type === target.node.componentType && item.version === target.node.componentVersion)?.container
       ? target.node.componentId : target.parent?.componentId ?? target.scene.root.componentId;
   };
+  const notifyCopy = (next: DesignDocument) => {
+    const count = (doc: DesignDocument) => designFields(doc).filter(item => item.field.serialNumber).length;
+    if (count(next) > count(document)) message.info(t('numbering.copyEffect', '副本使用独立的流水号字段。'));
+  };
+  const removeLayout = (next: DesignDocument) => {
+    const detached = designFields(document).filter(item => item.field.serialNumber
+      && fieldUsages(document, item).length && !fieldUsages(next, item).length);
+    commit(next);
+    if (detached.length) message.info(t('numbering.removedEffect', '已移除最后一个显示位置。字段仍会取号：{fields}', {
+      fields: detached.map(item => item.label).join('、'),
+    }));
+  };
   const clone = (id = selection.node.componentId) => attempt(() => {
     const result = pasteComponent(document, destinationFor(id), copyComponent(document, id), supported);
-    commit(result.document); setSelectedId(result.componentId);
+    commit(result.document); notifyCopy(result.document); setSelectedId(result.componentId);
   });
   const paste = (id = selection.node.componentId) => attempt(() => {
     if (!clipboard) return;
     const result = pasteComponent(document, destinationFor(id), clipboard, supported);
-    commit(result.document); setSelectedId(result.componentId);
+    commit(result.document); notifyCopy(result.document); setSelectedId(result.componentId);
   });
   const remove = (id = selection.node.componentId) => attempt(() => {
     const target = locate(document, id)!;
     if (!target.parent) return;
-    commit(removeComponent(document, id, supported)); setSelectedId(target.parent.componentId);
+    removeLayout(removeComponent(document, id, supported)); setSelectedId(target.parent.componentId);
   });
   const move = (delta: number, id = selection.node.componentId) => attempt(() => {
     const target = locate(document, id)!;
@@ -162,7 +177,7 @@ export default function FormDesigner({document, components, registry = platformF
     return {buttons: [
       {key: 'copy', sort: 0, icon: 'CopyOutlined', text: t('app.designer.copy', '复制'), disabled: locked || structural || !target.parent},
       {key: 'paste', sort: 1, icon: 'SnippetsOutlined', text: t('app.designer.paste', '粘贴'), disabled: locked || !clipboard},
-      {key: 'duplicate', sort: 2, icon: 'CopyOutlined', text: t('app.designer.duplicate', '创建副本'), disabled: locked || structural || !target.parent},
+      {key: 'duplicate', sort: 2, icon: 'CopyOutlined', text: target.node.componentType === SERIAL_NUMBER ? t('numbering.duplicate', '创建独立取号副本') : t('app.designer.duplicate', '创建副本'), disabled: locked || structural || !target.parent},
       {key: 'up', sort: 3, icon: 'ArrowUpOutlined', text: t('app.designer.up', '上移'), disabled: locked || structural || !target.parent || target.index === 0},
       {key: 'down', sort: 4, icon: 'ArrowDownOutlined', text: t('app.designer.down', '下移'), disabled: locked || structural || !target.parent || target.index === target.parent.children.length - 1},
       {key: 'remove', sort: 5, icon: 'DeleteOutlined', text: t('app.designer.removeControl', '移除控件'), danger: true, disabled: locked || structural || !target.parent},
@@ -183,7 +198,8 @@ export default function FormDesigner({document, components, registry = platformF
         node.children.forEach(visit);
       }; visit(candidate.root);
     }
-    item ??= supported.find(item => item.fieldRequired && item.supportedFieldTypes.includes(field.type));
+    item ??= supported.find(item => field.serialNumber ? item.type === SERIAL_NUMBER
+      : item.fieldRequired && item.type !== SERIAL_NUMBER && item.supportedFieldTypes.includes(field.type));
     if (item) add(item, parentId, parent.children.length, field.fieldId);
   };
   const drop = (event: DragEndEvent) => attempt(() => {
@@ -215,7 +231,7 @@ export default function FormDesigner({document, components, registry = platformF
     {key: 'removeScene', sort: 2, icon: 'DeleteOutlined', text: t('app.designer.removeScene', '移除场景'), danger: true,
       disabled: locked || document.scenes.find(item => item.sceneId === id)?.type === 'MAIN'},
   ], onButtonEvents: {dialog: () => createScene('DIALOG'), drawer: () => createScene('DRAWER'), removeScene: () => attempt(() => {
-    commit(removeScene(document, id, supported)); if (id === scene.sceneId) {setSceneId(previewMain.sceneId); setSelectedId('');}
+    removeLayout(removeScene(document, id, supported)); if (id === scene.sceneId) {setSceneId(previewMain.sceneId); setSelectedId('');}
   })}});
   const historyActions: FormDesignerActions = {
     active: selected && !preview,
@@ -225,7 +241,7 @@ export default function FormDesigner({document, components, registry = platformF
     ],
     onButtonEvents: {undo: () => commitHistory(undo(historyRef.current)), redo: () => commitHistory(redo(historyRef.current))},
   };
-  return <DesignerRelationContext.Provider value={relations}><DesignerCalculationContext.Provider value={{document, catalog: calculations, trial: calculationTrial, onLocate: locateField}}><div className="sp-form-designer" onKeyDown={keyboard}>
+  const designer = <DesignerRelationContext.Provider value={relations}><DesignerCalculationContext.Provider value={{document, catalog: calculations, trial: calculationTrial, onLocate: locateField}}><div className="sp-form-designer" onKeyDown={keyboard}>
     {(failure || structuralError) && <Alert type="error" showIcon title={failure || structuralError}
       action={structuralIssue?.componentId && <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
         {key: 'locate', sort: 0, icon: 'AimOutlined', text: t('app.designer.locate', '定位')},
@@ -314,5 +330,6 @@ export default function FormDesigner({document, components, registry = platformF
         onAction={(_, values) => {setPreviewValues(values); setPreviewNotice(true); message.success(t('app.designer.previewValid', '预览校验通过，未保存业务数据。')); return true;}}/>
     </FormPreview>
   </div></DesignerCalculationContext.Provider></DesignerRelationContext.Provider>;
+  return numbering ? <NumberingContext.Provider value={numbering}>{designer}</NumberingContext.Provider> : designer;
 }
 export type {DesignDocument, DesignerContract, FormDraft, FormSummary} from './contracts.ts';

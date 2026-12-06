@@ -16,7 +16,6 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-web")
 
-    implementation(project(":simplepoint-plugin:simplepoint-plugin-webmvc"))
     implementation(project(":simplepoint-service-router:simplepoint-service-router-core"))
     implementation(project(":simplepoint-service-router:simplepoint-service-router-consul"))
     implementation(project(":simplepoint-data:simplepoint-data-cp"))

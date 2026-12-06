@@ -76,21 +76,26 @@ class ApplicationFormRecordServiceImplTest {
             org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
         .thenReturn(context);
     when(contexts.forResourceValidation("app.runtime.page.a")).thenReturn(validationContext);
+    var payloads = new FormRecordPayloadCompiler();
+    var details = new FormDetailRecordCoordinator(owned, payloads, mock(FormAttachmentReferenceValidator.class));
+    var authority = new FormRecordReadAuthority(owned, contexts, mock(FormRelationTargetResolver.class));
+    var labels = new FormRecordIdentityLabels(
+        mock(org.simplepoint.plugin.rbac.tenant.api.service.AuditIdentityDirectory.class));
+    var queries = new FormRecordQueries(resolver, dna, contexts, details, labels, authority);
+    var invariants = mock(FormRecordInvariantValidator.class);
+    var mappings = mock(FormReferenceMappingAuthority.class);
     service =
         new ApplicationFormRecordServiceImpl(
             resolver,
-            new FormRecordPayloadCompiler(),
+            payloads,
             dna,
             contexts,
-            mock(FormRecordInvariantValidator.class),
-            new FormDetailRecordCoordinator(
-                owned,
-                new FormRecordPayloadCompiler(),
-                mock(FormAttachmentReferenceValidator.class)),
-            new FormRecordIdentityLabels(
-                mock(org.simplepoint.plugin.rbac.tenant.api.service.AuditIdentityDirectory.class)),
-            new FormRecordReadAuthority(owned, contexts, mock(FormRelationTargetResolver.class)),
-            mock(FormReferenceMappingAuthority.class));
+            invariants,
+            details,
+            queries,
+            new FormRecordPreview(resolver, payloads, contexts, invariants, details, queries, mappings),
+            authority,
+            mappings);
   }
 
   @Test

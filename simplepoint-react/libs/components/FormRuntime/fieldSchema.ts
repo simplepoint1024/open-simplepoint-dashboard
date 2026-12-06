@@ -2,32 +2,35 @@ import type {FormFieldDefinition, FormComponentDefinition, FormValue} from './co
 import {choiceValue} from './choiceValues.ts';
 import {selectionOptions} from '../FormComponents/Standard/model.ts';
 
+type ScalarField = Pick<FormFieldDefinition, 'type' | 'length' | 'precision' | 'scale'>;
+export function scalarFieldSchema(field: ScalarField): Record<string, any> {
+  switch (field.type) {
+    case 'BOOLEAN': return {type: 'boolean'};
+    case 'INT32': return {type: 'integer', minimum: -2147483648, maximum: 2147483647};
+    case 'INT64':
+      return {type: ['string', 'null'], pattern: '^[+-]?[0-9]+$', maxLength: 2000,
+        'x-decimal': {scale: 0, minimum: '-9223372036854775808', maximum: '9223372036854775807'},
+        'x-ui': {widget: 'Decimal'}};
+    case 'DECIMAL':
+      return {type: ['string', 'null'], maxLength: 2000,
+        'x-decimal': decimalConstraints(field), 'x-ui': {widget: 'Decimal'}};
+    case 'DATE': return {type: 'string', format: 'date'};
+    case 'DATETIME': return {type: 'string', format: 'date-time'};
+    case 'TIME': return {type: 'string', format: 'time'};
+    case 'UUID': return {type: 'string', format: 'uuid'};
+    case 'JSON': return {type: 'string', 'x-json-value': true, 'x-ui': {widget: 'textarea', format: 'json'}};
+    case 'TEXT': return {type: 'string'};
+    default: return {type: 'string', ...(field.length ? {maxLength: field.length} : {})};
+  }
+}
+
 export function fieldSchema(field: FormFieldDefinition, component: FormComponentDefinition) {
   const base: Record<string, any> = {
     title: component.label || field.label,
     ...(field.reference ? {'x-form-reference': field.reference, 'x-ui': {widget: 'FormReference'}} : {}),
     ...(component.description ? {description: component.description} : {}),
+    ...scalarFieldSchema(field),
   };
-  switch (field.type) {
-    case 'BOOLEAN': Object.assign(base, {type: 'boolean'}); break;
-    case 'INT32': Object.assign(base, {type: 'integer', minimum: -2147483648, maximum: 2147483647}); break;
-    case 'INT64':
-      Object.assign(base, {type: ['string', 'null'], pattern: '^[+-]?[0-9]+$', maxLength: 2000,
-        'x-decimal': {scale: 0, minimum: '-9223372036854775808', maximum: '9223372036854775807'},
-        'x-ui': {widget: 'Decimal'}});
-      break;
-    case 'DECIMAL':
-      Object.assign(base, {type: ['string', 'null'], maxLength: 2000,
-        'x-decimal': decimalConstraints(field), 'x-ui': {widget: 'Decimal'}});
-      break;
-    case 'DATE': Object.assign(base, {type: 'string', format: 'date'}); break;
-    case 'DATETIME': Object.assign(base, {type: 'string', format: 'date-time'}); break;
-    case 'TIME': Object.assign(base, {type: 'string', format: 'time'}); break;
-    case 'UUID': Object.assign(base, {type: 'string', format: 'uuid'}); break;
-    case 'JSON': Object.assign(base, {type: 'string', 'x-json-value': true, 'x-ui': {widget: 'textarea', format: 'json'}}); break;
-    case 'TEXT': Object.assign(base, {type: 'string'}); break;
-    default: Object.assign(base, {type: 'string', ...(field.length ? {maxLength: field.length} : {})});
-  }
   if (component.componentType === 'field.rating') Object.assign(base, {minimum: 0, maximum: Number(component.properties.count?.value ?? 5)});
   if (component.componentType === 'field.cascader' || component.componentType === 'field.transfer') {
     base['x-display-selection'] = {kind: component.componentType === 'field.cascader' ? 'path' : 'multiple',
@@ -54,7 +57,7 @@ export function fieldSchema(field: FormFieldDefinition, component: FormComponent
   return base;
 }
 
-function decimalConstraints(field: FormFieldDefinition) {
+function decimalConstraints(field: ScalarField) {
   const precision = field.precision ?? 18, scale = field.scale ?? 2;
   const maximum = ('9'.repeat(precision - scale) || '0') + (scale ? '.' + '9'.repeat(scale) : '');
   return {precision, scale, minimum: '-' + maximum, maximum};

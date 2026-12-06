@@ -46,6 +46,7 @@ public class WorkspaceApplicationPageAccessPort implements ApplicationPageAccess
     if (application.getNavigationPending() != null) throw new ApplicationFormException(
         ApplicationFormErrorCode.PAGE_BINDING_CONFLICT, "Navigation update must complete before publication");
     String root = null, parent = null; Long revision = null;
+    int sort = page.getSortOrder();
     if (application.getNavigationDefinition() != null) {
       try {
         var navigation = new com.fasterxml.jackson.databind.ObjectMapper().readValue(application.getNavigationDefinition(),
@@ -54,13 +55,14 @@ public class WorkspaceApplicationPageAccessPort implements ApplicationPageAccess
         revision = application.getNavigationRevision();
         var placement = navigation.pages().stream().filter(item -> item.id().equals(pageId)).findFirst().orElse(null);
         parent = org.simplepoint.app.catalog.service.ApplicationNavigationState.key(applicationId, placement == null ? null : placement.directoryId());
+        if (placement != null && placement.sort() != null) sort = placement.sort();
       } catch (com.fasterxml.jackson.core.JsonProcessingException failure) {throw new IllegalStateException("Invalid application navigation", failure);}
     }
     return new ApplicationPageTarget(
         page.getId(),
         page.getName(),
         page.getDescription(),
-        page.getSortOrder(),
+        sort,
         application.isNavigationGroup() ? application.getName() : null,
         new org.simplepoint.plugin.app.form.api.model.PageResourcePresentation(page.getNameLocalization(), application.getNameLocalization(), root, revision, parent),
         page.getPublicationGeneration());

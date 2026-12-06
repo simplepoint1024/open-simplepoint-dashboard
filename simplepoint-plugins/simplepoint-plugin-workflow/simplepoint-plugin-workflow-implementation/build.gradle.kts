@@ -14,6 +14,8 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation(project(":simplepoint-data:simplepoint-data-migrations"))
     testImplementation(project(":simplepoint-events:simplepoint-events-migrations"))
+    testImplementation(project(":simplepoint-events:simplepoint-events-rabbit"))
+    testImplementation("org.springframework.boot:spring-boot-starter-amqp")
     testRuntimeOnly("com.h2database:h2")
     testRuntimeOnly("org.postgresql:postgresql")
 }

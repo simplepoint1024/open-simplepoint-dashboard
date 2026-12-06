@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import {DEFAULT_TABLE_PAGE_SIZE} from '../libs/shared/types/pagination.ts';
 
 /** Exercise actual built tables with real wheel events; fixtures supply data, never layout. */
-export async function smokeWorkflowScroll({poll, evaluate, send, clickText, fixture}) {
+export async function smokeWorkflowScroll({poll, evaluate, send, clickReady, clickText, fixture}) {
   const page = '.nb-tab-panel-active .workflow-personal-page';
   const root = `${page} .sp-data-table-root`;
   const body = `${root} .ant-table-body`;
-  for (let index = 0; index < 55; index++) {
+  for (let index = 0; index < DEFAULT_TABLE_PAGE_SIZE * 2 + 5; index++) {
     fixture.personal.matters.push({...fixture.personal.matters[0], id: `scroll-matter-${index}`,
       title: `滚动验收事项 ${index}：较长的业务说明用于验证自动换行后仍可到达最后一行`,
       canWithdraw: false, canCancel: false});
@@ -27,7 +28,7 @@ export async function smokeWorkflowScroll({poll, evaluate, send, clickText, fixt
     await evaluate(`location.hash=${JSON.stringify(path)}`);
     const label = path === '/my/todos' ? '待办' : path === '/my/items' ? '我发起的' : '全部事项';
     await poll(() => evaluate(`document.querySelector('${page} .ant-segmented-item-selected')?.textContent===${JSON.stringify(label)}`), 'target workflow page activated');
-    await poll(() => evaluate(`document.querySelectorAll('${page} tr[data-row-key]').length===20`), '20 actual workflow rows');
+    await poll(() => evaluate(`document.querySelectorAll('${page} tr[data-row-key]').length===${DEFAULT_TABLE_PAGE_SIZE}`), 'one full page of actual workflow rows');
     const state = await geometry();
     assert.ok(state.body && state.height > 0 && state.content > state.height,
       `workflow table needs a bounded vertical scroll body: ${JSON.stringify(state)}`);
@@ -60,16 +61,29 @@ export async function smokeWorkflowScroll({poll, evaluate, send, clickText, fixt
     return action && action.right<=body.right+1 && action.left>=body.left;})()`), 'fixed row actions remain reachable');
   const headerBackground = () => evaluate(`getComputedStyle(document.querySelector('${root} th.ant-table-cell-fix-end')).backgroundColor`);
   assert.match(await headerBackground(), /^rgb\(/, 'light fixed header needs an opaque base, not only a translucent gradient');
-  await evaluate(`document.querySelector('button[aria-label="toggle-theme"]').click()`);
+  await evaluate(`document.querySelector('button[data-action="toggle-theme"]').click()`);
   await poll(() => evaluate(`!!document.querySelector('.nb-root.theme-dark')`), 'actual dark theme enabled');
   await poll(async () => (await headerBackground()) === 'rgb(20, 20, 20)', 'dark fixed header uses an opaque themed base');
-  await evaluate(`document.querySelector('button[aria-label="toggle-theme"]').click()`);
-  await poll(() => evaluate(`localStorage.getItem('sp.theme')==='system'`), 'theme cycles through system');
-  await evaluate(`document.querySelector('button[aria-label="toggle-theme"]').click()`);
-  await poll(() => evaluate(`localStorage.getItem('sp.theme')==='light' && !!document.querySelector('.nb-root.theme-light')`), 'light theme restored');
+  await evaluate(`document.querySelector('button[data-action="toggle-theme"]').click()`);
+  await poll(() => evaluate(`JSON.parse(localStorage.getItem('sp.preference.v1.smoke.appearance.v1'))?.value.mode==='system'`), 'theme cycles through system');
+  await evaluate(`document.querySelector('button[data-action="toggle-theme"]').click()`);
+  await poll(() => evaluate(`JSON.parse(localStorage.getItem('sp.preference.v1.smoke.appearance.v1'))?.value.mode==='light' && !!document.querySelector('.nb-root.theme-light')`), 'light theme restored');
+  const oldRowHeight = await evaluate(`document.querySelector('${body} tr[data-row-key]').getBoundingClientRect().height`);
+  await evaluate("location.hash='#/settings'");
+  await clickReady('.nb-tab-panel-active .settings-page label:has(input[value="google"])');
+  await poll(() => evaluate("document.documentElement.dataset.preset==='google'"), 'switch the federated shell preset');
+  await route('/smoke/workflow-management');
+  const rowHeight = await evaluate(`document.querySelector('${body} tr[data-row-key]').getBoundingClientRect().height`);
+  assert.ok(Math.abs(rowHeight - oldRowHeight) <= 1, 'the selected preset preserves business row density');
+  await evaluate(`document.querySelector('button[data-action="toggle-theme"]').click()`);
+  await poll(() => evaluate("document.documentElement.dataset.theme==='dark'"), 'dark Material scheme');
+  await poll(async () => {
+    const tableSurface = await evaluate(`getComputedStyle(document.querySelector('${root} .ant-table')).backgroundColor`);
+    return /^rgb\(/.test(tableSurface) && await headerBackground() === tableSurface;
+  }, 'the fixed column shares the opaque Workspace list surface');
   await clickText(`${root} .ant-pagination-item-2`, '2');
   await poll(() => fixture.requests.some(r => r.path === '/workflow/matters/all' && r.params.page === '1'), 'server page 2 requested');
-  await poll(() => evaluate(`document.querySelector('${body} tr[data-row-key]')?.getAttribute('data-row-key')==='scroll-matter-15'`), 'page 2 data loaded');
+  await poll(() => evaluate(`document.querySelector('${body} tr[data-row-key]')?.getAttribute('data-row-key')===${JSON.stringify(fixture.personal.matters[DEFAULT_TABLE_PAGE_SIZE].id)}`), 'page 2 data loaded');
   await poll(() => evaluate(`document.querySelector('${body}').scrollTop===0`), 'pagination scroll-to-first-row animation completed');
   await scroll();
   const saved = (await geometry()).top;
@@ -81,7 +95,14 @@ export async function smokeWorkflowScroll({poll, evaluate, send, clickText, fixt
   assert.ok((await geometry()).top >= saved - 1, 'cached tab retains its scroll position');
   assert.ok((await geometry()).paginationBottom <= (await geometry()).panelBottom + 1, 'resize while hidden keeps pagination reachable');
   await scroll();
-  await send('Runtime.evaluate', {expression: `document.querySelector('${root} button[aria-label="全屏"]').click()`, userGesture: true});
+  const fullscreen = await evaluate(`(() => {
+    const button = document.querySelector('${root} button[aria-label="全屏"]');
+    if (!button) throw new Error('Fullscreen control missing: ' + [...document.querySelectorAll('${root} button')].map(b => b.getAttribute('aria-label')));
+    const rect = button.getBoundingClientRect();
+    return {x: rect.x + rect.width / 2, y: rect.y + rect.height / 2};
+  })()`);
+  await send('Input.dispatchMouseEvent', {type: 'mousePressed', button: 'left', clickCount: 1, ...fullscreen});
+  await send('Input.dispatchMouseEvent', {type: 'mouseReleased', button: 'left', clickCount: 1, ...fullscreen});
   await poll(() => evaluate(`document.fullscreenElement===document.querySelector('${root}')`), 'table enters real fullscreen');
   await poll(() => evaluate(`document.querySelector('${root} .ant-pagination').getBoundingClientRect().bottom<=innerHeight`), 'fullscreen pagination stays visible');
   await scroll();
@@ -103,7 +124,7 @@ export async function smokeWorkflowScroll({poll, evaluate, send, clickText, fixt
   assert.ok((await geometry()).paginationBottom <= (await geometry()).panelBottom + 1, 'error banner reserves height above the table');
   fixture.personal.delayLists(0);
   await clickText(`${page} > .ant-alert-error button`, '重试');
-  await poll(() => evaluate(`document.querySelectorAll('${body} tr[data-row-key]').length===20`), 'retry restores scrollable results');
+  await poll(() => evaluate(`document.querySelectorAll('${body} tr[data-row-key]').length===${DEFAULT_TABLE_PAGE_SIZE}`), 'retry restores scrollable results');
   await scroll();
   await clickText(`${page} .ant-segmented-item`, '已办');
   await poll(() => evaluate(`!!document.querySelector('${root} .sp-table-empty') && !document.querySelector('${root} .ant-spin[aria-busy="true"]')`), 'empty completed view');
@@ -111,7 +132,7 @@ export async function smokeWorkflowScroll({poll, evaluate, send, clickText, fixt
   assert.ok(empty.paginationBottom == null || empty.paginationBottom <= empty.panelBottom + 1,
     'empty list may omit pagination, but must never render it outside the page');
   await clickText(`${page} .ant-segmented-item`, '待办');
-  await poll(() => evaluate(`document.querySelectorAll('${body} tr[data-row-key]').length===20`), 'switch back from empty list');
+  await poll(() => evaluate(`document.querySelectorAll('${body} tr[data-row-key]').length===${DEFAULT_TABLE_PAGE_SIZE}`), 'switch back from empty list');
   await scroll();
   assert.equal(fixture.writes.length, 0, 'scrolling and navigation never mutate workflows');
   console.log('PASS: management/matters/inbox wheel scrolling, last row, fixed headers/actions, server pagination, cached resize, fullscreen, loading, error/retry and empty view');

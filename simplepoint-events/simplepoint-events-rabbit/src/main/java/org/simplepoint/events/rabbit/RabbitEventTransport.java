@@ -43,6 +43,10 @@ public final class RabbitEventTransport implements EventTransport {
     properties.setCorrelationId(event.correlationId());
     // RabbitMQ rejects user_id that differs from the authenticated connection username.
     properties.setUserId(event.producer());
+    if (event.audience() != null) {
+      properties.setHeader("sp-event-audience", event.audience());
+      properties.setHeader("sp-event-tenant", event.tenantId());
+    }
     CorrelationData correlation = new CorrelationData();
     template.send(exchange(event.producer()), routing(event.eventType(), event.schemaVersion()),
         new Message(codec.encode(event).getBytes(StandardCharsets.UTF_8), properties), correlation);

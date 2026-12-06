@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import java.time.Instant;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -28,7 +30,12 @@ class WorkflowOverviewQueriesTest extends WorkflowDirectoryFixture {
               service.start(
                   definition, new StartProcessCommand(1, null, "Matter", Map.of(), List.of())));
     }
+    var oldest = engine.getTaskService().createTaskQuery().orderByTaskCreateTime().asc().list().getFirst();
+    var deadline = Instant.parse("2020-01-01T12:00:00Z");
+    engine.getTaskService().setDueDate(oldest.getId(), Date.from(deadline));
     var before = transaction.execute(status -> overview.overview());
+    assertThat(before.todos().getFirst().taskId()).isEqualTo(oldest.getId());
+    assertThat(before.todos().getFirst().dueAt()).isEqualTo(deadline);
     assertThat(before.pendingTodos()).isEqualTo(7);
     assertThat(before.activeMatters()).isEqualTo(7);
     assertThat(before.todos()).hasSize(5);

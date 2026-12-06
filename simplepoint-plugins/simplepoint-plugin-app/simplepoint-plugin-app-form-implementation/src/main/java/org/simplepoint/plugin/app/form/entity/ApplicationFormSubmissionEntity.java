@@ -42,6 +42,8 @@ public class ApplicationFormSubmissionEntity {
 
   @Column(name = "actor_id", nullable = false, length = 64, updatable = false)
   private String actorId;
+  @Column(name = "execution_plan", nullable = false, updatable = false)
+  private boolean executionPlan;
 
   @Column(name = "request_fingerprint", nullable = false, length = 64, updatable = false)
   private String requestFingerprint;

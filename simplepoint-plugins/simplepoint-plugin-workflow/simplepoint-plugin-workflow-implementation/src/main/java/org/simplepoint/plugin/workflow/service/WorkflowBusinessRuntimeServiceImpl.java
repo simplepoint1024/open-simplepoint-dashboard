@@ -1,8 +1,15 @@
 package org.simplepoint.plugin.workflow.service;
 
+import java.util.List;
+import org.simplepoint.plugin.workflow.api.model.WorkflowModels.BoundVersion;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import org.simplepoint.plugin.app.form.api.model.FormWorkflowStartInput;
+import org.simplepoint.plugin.workflow.api.event.WorkflowSubmissionEvents;
+import org.simplepoint.plugin.workflow.api.event.WorkflowSubmissionEvents.Outcome;
+import org.jspecify.annotations.Nullable;
+import org.springframework.transaction.annotation.Transactional;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.AuthorizationScopeType;
@@ -28,11 +35,14 @@ import org.springframework.stereotype.Service;
 public class WorkflowBusinessRuntimeServiceImpl implements WorkflowBusinessRuntimeService {
   private final WorkflowCenterService workflow;
   private final Set<String> allowedCallers;
+  private final WorkflowSubmissionJournal submissions;
 
   /** Creates the coordinator with explicit persistence, policy and service dependencies. */
   public WorkflowBusinessRuntimeServiceImpl(
-      WorkflowCenterService workflow, WorkflowBusinessRemoteProperties properties) {
+      WorkflowCenterService workflow, WorkflowBusinessRemoteProperties properties,
+      @Nullable WorkflowSubmissionJournal submissions) {
     this.workflow = workflow;
+    this.submissions = submissions;
     this.allowedCallers = Set.copyOf(properties.getAllowedCallers());
   }
 
@@ -53,6 +63,12 @@ public class WorkflowBusinessRuntimeServiceImpl implements WorkflowBusinessRunti
   }
 
   @Override
+  public List<BoundVersion> activeFormBindings(
+      WorkflowInvocationContext context, String provider, String formId, int formVersion) {
+    return invoke(context, () -> workflow.activeFormBindings(provider, formId, formVersion));
+  }
+
+  @Override
   public RuntimeForm taskForm(WorkflowInvocationContext context, String taskId) {
     return invoke(context, () -> workflow.taskForm(taskId));
   }
@@ -61,6 +77,12 @@ public class WorkflowBusinessRuntimeServiceImpl implements WorkflowBusinessRunti
   public RuntimeForm startForm(
       WorkflowInvocationContext context, String definitionId, Integer version) {
     return invoke(context, () -> workflow.startForm(definitionId, version));
+  }
+
+  @Override
+  public org.simplepoint.plugin.workflow.api.model.WorkflowAutomationTopology automationTopology(
+      WorkflowInvocationContext context, String definitionId, int version) {
+    return invoke(context, () -> workflow.automationTopology(definitionId, version));
   }
 
   @Override
@@ -75,23 +97,20 @@ public class WorkflowBusinessRuntimeServiceImpl implements WorkflowBusinessRunti
   }
 
   @Override
-  public ProcessInstanceSummary start(
-      WorkflowInvocationContext context, String definitionId, StartProcessCommand command) {
-    return invoke(
-        context,
-        () ->
-            WorkflowBusinessSubmissionScope.call(
-                () -> workflow.start(definitionId, reliable(command))));
+  @Transactional(readOnly = true)
+  public Outcome submissionOutcome(String tenantId, String submissionId, int definitionVersion) {
+    requireCaller();
+    return submissions == null ? null : submissions.outcome(tenantId, submissionId, definitionVersion);
   }
 
-  @Override
-  public ProcessInstanceSummary resubmit(
-      WorkflowInvocationContext context, String previousInstanceId, StartProcessCommand command) {
-    return invoke(
-        context,
-        () ->
-            WorkflowBusinessSubmissionScope.call(
-                () -> workflow.resubmit(previousInstanceId, reliable(command))));
+  ProcessInstanceSummary startAccepted(WorkflowSubmissionJournal.Start start, FormWorkflowStartInput input) {
+    var context = new WorkflowInvocationContext(start.tenant(), input.actorId(), input.administrator(),
+        input.resources(), input.roles());
+    var command = new StartProcessCommand(start.version(), "app-form:" + start.id(), input.title(),
+        input.variables(), input.ccUserIds(), WorkflowSubmissionEvents.operation(start.id()));
+    return asActor(context, () -> WorkflowBusinessSubmissionScope.call(input.completionWaits(), () ->
+        input.previousInstanceId() == null ? workflow.start(input.definitionId(), command)
+            : workflow.resubmit(input.previousInstanceId(), command)));
   }
 
   @Override
@@ -106,23 +125,12 @@ public class WorkflowBusinessRuntimeServiceImpl implements WorkflowBusinessRunti
     return invoke(context, () -> workflow.progress(processInstanceId).diagram().instance());
   }
 
-  private static StartProcessCommand reliable(StartProcessCommand command) {
-    if (command == null
-        || command.version() == null
-        || command.version() < 1
-        || command.businessKey() == null
-        || command.businessKey().isBlank()
-        || command.idempotencyKey() == null
-        || command.idempotencyKey().isBlank()) {
-      throw new WorkflowException(
-          WorkflowException.Code.VALIDATION,
-          "Business submissions require a pinned version, business reference and operation key");
-    }
-    return command;
-  }
-
   private <T> T invoke(WorkflowInvocationContext invocation, Supplier<T> action) {
     requireCaller();
+    return asActor(invocation, action);
+  }
+
+  private <T> T asActor(WorkflowInvocationContext invocation, Supplier<T> action) {
     java.util.Objects.requireNonNull(invocation, "invocation");
     AuthorizationContext previous = AuthorizationContextHolder.getContext();
     String resource = ResourcePolicyContext.get();

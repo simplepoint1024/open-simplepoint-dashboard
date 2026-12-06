@@ -4,12 +4,11 @@ import {get, put} from '../api/methods';
 import {getQueryScopeSnapshot} from '../api/queryScope';
 import {useQueryScope} from '../hooks/useQueryScope';
 import {createPreferenceSession} from './session';
+import {cachedPreference, cachedPreferenceUser, preferenceCacheKey} from './cache';
+import {isSessionExiting} from '../api/sessionLifecycle';
 
 export function preferenceUser() {
-  try {
-    const user = JSON.parse(sessionStorage.getItem('sp.userinfo') ?? '{}');
-    return String(user.sub ?? user.id ?? user.username ?? user.preferred_username ?? 'anonymous');
-  } catch {return 'anonymous';}
+  return cachedPreferenceUser() ?? 'anonymous';
 }
 export {tablePreferenceIdentity} from './identity';
 
@@ -20,11 +19,14 @@ const subscribeUser = (notify: () => void) => {
 
 /** Shared account-synced storage; legacy keys remain readable, defaults are never saved on mount. */
 export function usePreference<T>(key: string | undefined, initial: T, normalize: (value: unknown) => T,
-  legacyLocalKey?: string) {
-  const scope = JSON.stringify(useQueryScope());
-  const user = useSyncExternalStore(subscribeUser, preferenceUser, () => 'anonymous');
+  legacyLocalKey?: string, verifiedAccount?: string) {
+  const queryScope = useQueryScope();
+  // Account-wide preferences keep the same in-flight write queue across workspace switches.
+  const scope = verifiedAccount ? undefined : JSON.stringify(queryScope);
+  const cachedUser = useSyncExternalStore(subscribeUser, cachedPreferenceUser, () => undefined);
+  const user = verifiedAccount ?? cachedUser ?? 'anonymous';
   const owner = JSON.stringify([user, scope, key]);
-  const localKey = key ? `sp.preference.v1.${user}.${key}` : undefined;
+  const localKey = key ? preferenceCacheKey(user, key) : undefined;
   const [state, setState] = useState<{owner: string; value: T}>({owner, value: initial});
   const [failed, setFailed] = useState(false);
   const session = useRef<ReturnType<typeof createPreferenceSession<T>> | undefined>(undefined);
@@ -32,15 +34,16 @@ export function usePreference<T>(key: string | undefined, initial: T, normalize:
   const valueRef = useRef(initial);
   useEffect(() => {
     const abort = new AbortController();
-    const current = () => !abort.signal.aborted && latest.current.owner === owner
-      && getQueryScopeSnapshot() === scope && preferenceUser() === user;
-    let value = latest.current.initial, dirty = false;
+    const current = () => {
+      if (abort.signal.aborted || latest.current.owner !== owner || isSessionExiting()) return false;
+      const account = cachedPreferenceUser();
+      return verifiedAccount ? !account || account === verifiedAccount
+        : getQueryScopeSnapshot() === scope && (account ?? 'anonymous') === user;
+    };
+    const stored = localKey ? cachedPreference(localKey, latest.current.normalize) : undefined;
+    let value = stored?.value ?? latest.current.initial;
     try {
-      const stored = localKey ? localStorage.getItem(localKey) : null;
-      if (stored) {
-        const cache = JSON.parse(stored);
-        if (cache.version === 1) {value = latest.current.normalize(cache.value); dirty = cache.dirty === true;}
-      } else if (legacyLocalKey) {
+      if (!stored && legacyLocalKey) {
         const legacy = localStorage.getItem(legacyLocalKey);
         if (legacy) value = latest.current.normalize(JSON.parse(legacy));
       }
@@ -55,7 +58,7 @@ export function usePreference<T>(key: string | undefined, initial: T, normalize:
       if (!current()) throw new Error('Preference owner changed');
       return `/common/users/preferences?key=${encodeURIComponent(serverKey)}`;
     };
-    const next = createPreferenceSession<T>({initial: value, dirty, current,
+    const next = createPreferenceSession<T>({initial: value, dirty: stored?.dirty, seedIfMissing: stored?.seedIfMissing, current,
       load: async () => {
         if (!key) return undefined;
         // The preference endpoint returns the stored JSON as a raw String response. Read its

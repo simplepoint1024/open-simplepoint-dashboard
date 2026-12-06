@@ -31,6 +31,15 @@ public final class EventCodec {
     }
   }
 
+  boolean fits(EventMessage event) {
+    try {
+      byte[] bytes = mapper.writeValueAsBytes(event);
+      return bytes.length > 0 && bytes.length <= MAX_BYTES;
+    } catch (JsonProcessingException failure) {
+      throw new IllegalArgumentException("Invalid event JSON", failure);
+    }
+  }
+
   /** Reads only the known envelope type, never a class name supplied by the sender. */
   public EventMessage decode(byte[] json) {
     checkSize(json);

@@ -82,7 +82,8 @@ export function runtimeFormModel(
       properties[detail.detailId] = {...detailSchema(detail, options.recordState, options.enforceRequired !== false), title: component.label || detail.label};
       state.disabled ||= Boolean(options.readOnly);
       uiSchema[detail.detailId] = {'ui:field': 'DetailRows', 'ui:disabled': state.disabled,
-        'ui:readonly': state.disabled, 'ui:options': {detail, recordState: options.recordState, readOnly: state.disabled}};
+        'ui:readonly': state.disabled, 'ui:options': {detail, recordState: options.recordState, readOnly: state.disabled,
+          showRowIdentifier: component.properties.showRowIdentifier?.value === 'true'}};
       uiSchema['ui:order'].push(detail.detailId);
       if (!state.disabled) editableFieldIds.push(detail.detailId);
       return {...base, kind: 'field', fieldId: detail.detailId};
@@ -90,9 +91,10 @@ export function runtimeFormModel(
     if (renderer.kind === 'field') {
       const field = component.fieldId && fields.get(component.fieldId);
       if (!field || Object.prototype.hasOwnProperty.call(properties, field.fieldId)) throw new Error('Missing or repeated scene field');
+      const serial = field.generatedSerialNumber || renderer.widget === 'SerialNumber';
       state.hidden ||= !options.readOnly && fieldOperationHidden(field, options.recordState);
       base.hidden = state.hidden;
-      state.disabled ||= Boolean(options.readOnly) || !fieldWriteAllowed(field, options.recordState);
+      state.disabled ||= Boolean(options.readOnly) || Boolean(serial) || !fieldWriteAllowed(field, options.recordState);
       state.disabled ||= Boolean(document.constraints?.some(rule => rule.kind === 'DETAIL_SUM' && rule.fieldId === field.fieldId));
       properties[field.fieldId] = fieldSchema(field, component);
       if (state.disabled) Object.assign(properties[field.fieldId], {readOnly: true, 'x-display-only': true});
@@ -103,9 +105,10 @@ export function runtimeFormModel(
       properties[field.fieldId] = fieldNullability(properties[field.fieldId], !fieldRequired);
       if (fieldRequired) required.push(field.fieldId);
       uiSchema['ui:order'].push(field.fieldId);
-      const widget = field.reference ? 'FormReference'
+      const widget = serial ? 'SerialNumber' : field.reference ? 'FormReference'
         : (typeof renderer.widget === 'function' ? renderer.widget(field) : renderer.widget) ?? (field.choices.length ? 'select' : undefined);
-      uiSchema[field.fieldId] = {...fieldUi(component, state, widget), 'ui:options': {componentProperties: component.properties}};
+      uiSchema[field.fieldId] = {...fieldUi(component, state, widget), 'ui:options': {componentProperties: component.properties,
+        ...(serial ? {awaiting: !options.readOnly && options.recordState === undefined} : {})}};
       if (!state.disabled) editableFieldIds.push(field.fieldId);
       return {...base, kind: 'field', fieldId: field.fieldId};
     }

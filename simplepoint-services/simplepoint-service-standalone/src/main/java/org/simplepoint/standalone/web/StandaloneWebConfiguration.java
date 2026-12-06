@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import org.simplepoint.cloud.oauth.server.browser.BrowserSessionIdentityFilter;
 import org.simplepoint.plugin.rbac.core.api.service.UserManagementService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -46,6 +47,7 @@ public class StandaloneWebConfiguration {
   /** The shell uses the same completed and revalidated identity as business requests. */
   @Bean
   @Order(31)
+  @ConditionalOnProperty(name = "simplepoint.security.browser.enabled", havingValue = "true", matchIfMissing = true)
   public SecurityFilterChain standaloneDocument(HttpSecurity http, UserManagementService users) throws Exception {
     var entry = new org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint("/login");
     return http.securityMatcher("/", "/index.html")

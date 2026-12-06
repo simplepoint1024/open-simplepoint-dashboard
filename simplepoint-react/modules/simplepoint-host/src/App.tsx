@@ -6,7 +6,7 @@ import 'antd/dist/reset.css';
 
 import React, {useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import {HashRouter, Routes} from 'react-router';
-import {App as AntApp, ConfigProvider, Modal, Result, theme} from 'antd';
+import {App as AntApp, ConfigProvider, Modal, Result} from 'antd';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {asyncComponent} from '@simplepoint/components/AsyncComponent';
 import {QuestionCircleOutlined} from '@simplepoint/shared/types/icon';
@@ -33,8 +33,8 @@ import {useRegisterRemotes} from '@/hooks/useRegisterRemotes';
 import {useLeafRoutes} from '@/hooks/useLeafRoutes';
 import {useRefreshKeyMap} from '@/hooks/useRefreshKeyMap';
 import {useGlobalLoading} from '@/hooks/useGlobalLoading';
-import {useGlobalSize} from '@/hooks/useGlobalSize';
-import {useThemeMode} from '@/hooks/useThemeMode';
+import {AppearanceContext, useAccountAppearance} from '@/appearance/useAppearance';
+import {createAppearanceTheme} from '@/appearance/theme';
 
 import {GlobalLoading} from '@/components/GlobalLoading';
 import {TitleSync} from '@/components/TitleSync';
@@ -59,8 +59,6 @@ const FeedbackBridgeRegistrar: React.FC = () => {
 };
 
 const App: React.FC = () => {
-    const {globalSize} = useGlobalSize();
-    const {resolvedTheme} = useThemeMode();
     const {t, locale, ready: i18nReady, loading: i18nLoading} = useI18n();
     const currentLocale = useLocaleLoader(locale);
 
@@ -97,6 +95,10 @@ const App: React.FC = () => {
     const workspaceUserQuery = useUserInfo();
     const workspaceOwner = !sessionExiting && workspaceUserQuery.isFetchedAfterMount
         ? workspaceUserId(workspaceUserQuery.data) : undefined;
+    const appearance = useAccountAppearance(workspaceUserQuery.isSuccess ? workspaceOwner : undefined);
+    const {preset, size} = appearance.appearance;
+    const {resolvedMode} = appearance;
+    const platformTheme = useMemo(() => createAppearanceTheme(preset, resolvedMode), [preset, resolvedMode]);
     const [restoredWorkspaceOwner, setRestoredWorkspaceOwner] = useState<string>();
     const [tenantId, setTenantIdState] = useState<string | undefined>(() => getTenantId());
     const [roleId, setRoleIdState] = useState<string | undefined>(() => getRoleId(getTenantId()));
@@ -257,31 +259,10 @@ const App: React.FC = () => {
 
     return (
         <div className="content" style={{position: 'relative'}}>
-            <GlobalLoading visible={showLoading} text={t('loading.resources', '正在加载资源...')}/>
-            <ConfigProvider
-                locale={currentLocale}
-                componentSize={globalSize}
-                theme={{
-                    algorithm: resolvedTheme === 'dark' ? theme.darkAlgorithm : theme.defaultAlgorithm,
-                    token: {
-                        colorPrimary: '#1677FF',
-                        borderRadius: 4,
-                        colorLink: '#1677FF',
-                        colorLinkHover: '#4096ff',
-                        fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
-                    },
-                    components: {
-                        Table: {
-                            cellFontSize: 13,
-                            cellPaddingBlock: 10,
-                            cellPaddingInline: 12,
-                            cellPaddingBlockSM: 6,
-                            cellPaddingInlineSM: 8,
-                            headerBorderRadius: 0,
-                        },
-                    }
-                }}>
+            <AppearanceContext.Provider value={appearance}>
+            <ConfigProvider locale={currentLocale} componentSize={size} theme={platformTheme}>
                 <AntApp>
+                    <GlobalLoading visible={showLoading} text={t('loading.resources', '正在加载资源...')}/>
                     <FeedbackBridgeRegistrar/>
                     <HashRouter>
                         <TitleSync leafRoutes={leafRoutes} t={t}/>
@@ -333,6 +314,7 @@ const App: React.FC = () => {
                     </Modal>
                 </AntApp>
             </ConfigProvider>
+            </AppearanceContext.Provider>
         </div>
     );
 };

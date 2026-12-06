@@ -1,2 +1,5 @@
-// Initialize the shared scope before consuming React and other shared libraries.
+import {applyInitialHtmlAttributes} from './utils/initHtmlAttributes';
+
+applyInitialHtmlAttributes();
+// Consume React and federated libraries only after the shared scope initializes.
 void import('./bootstrap');

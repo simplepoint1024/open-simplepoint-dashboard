@@ -22,6 +22,8 @@ type Props = {
   minHeight?: number;
   /** Preserve established full-height editors that own their internal padding. */
   bodyPadding?: number;
+  /** Whether a nested drawer can shift this surface while it is open. */
+  push?: boolean;
   /** A bounded overlay stack owns the active PageSection and retains hidden read-only scene state. */
   preserveContents?: boolean;
 };
@@ -29,7 +31,7 @@ const viewportSize = (right: boolean) => typeof window === 'undefined' ? 900 : r
 
 /** Shared configuration drawer: retained-page ownership, bounded resize and optional inspector collapse. */
 export default function ResourceDrawer({open, title, children, rootClassName, locked = false, onClose,
-  defaultHeight = 480, minHeight = 240, placement = 'bottom', defaultWidth = 880, minWidth = 320, collapsible = false, bodyPadding, preserveContents = false}: Props) {
+  defaultHeight = 480, minHeight = 240, placement = 'bottom', defaultWidth = 880, minWidth = 320, collapsible = false, bodyPadding, push, preserveContents = false}: Props) {
   const selected = usePageSelected();
   const right = placement === 'right';
   const initialSize = right ? defaultWidth : defaultHeight, minimumSize = right ? minWidth : minHeight;
@@ -77,7 +79,7 @@ export default function ResourceDrawer({open, title, children, rootClassName, lo
       style={{position: 'absolute', pointerEvents: locked ? 'none' : 'auto', top: 0, left: 0, ...(right ? {bottom: 0, width: 8, cursor: 'ew-resize'} : {right: 0, height: 8, cursor: 'ns-resize'}), zIndex: 10}}
       onMouseDown={startResize} onKeyDown={resizeWithKeyboard}/>
   );
-  return <Drawer rootClassName={rootClassName} title={title} placement={placement} size={size}
+  return <Drawer rootClassName={rootClassName} title={title} placement={placement} size={size} push={push}
     open={open && selected} destroyOnHidden={!preserveContents && !collapsible && !open} closable={!locked} keyboard={!locked} mask={{closable: false}}
     closeIcon={collapsible ? <Tooltip title={t('table.collapseConfiguration', '收起面板')}>{createIcon(right ? 'RightOutlined' : 'DownOutlined')}</Tooltip> : undefined}
     onClose={() => {if (selected && !locked) onClose();}}

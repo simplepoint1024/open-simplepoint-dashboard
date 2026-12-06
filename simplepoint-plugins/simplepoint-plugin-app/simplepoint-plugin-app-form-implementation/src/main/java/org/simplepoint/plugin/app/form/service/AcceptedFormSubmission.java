@@ -1,6 +1,10 @@
 package org.simplepoint.plugin.app.form.service;
 
 import org.simplepoint.plugin.app.form.api.model.SubmitApplicationFormCommand;
+import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan;
+import org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Binding;
+import org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Spec;
+import org.simplepoint.plugin.app.form.service.FormExecutionRules.ReceiptPlan;
 import org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.PublishedApplicationForm;
 import org.simplepoint.plugin.dna.runtime.api.context.DnaInvocationContext;
 import org.simplepoint.plugin.workflow.api.model.WorkflowInvocationContext;
@@ -20,7 +24,56 @@ record AcceptedFormSubmission(
             snapshotRequirements,
     @com.fasterxml.jackson.annotation.JsonInclude(
             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-        org.simplepoint.plugin.dna.runtime.api.record.RelatedRecordScope relatedScope) {
+        org.simplepoint.plugin.dna.runtime.api.record.RelatedRecordScope relatedScope,
+    @com.fasterxml.jackson.annotation.JsonInclude(
+            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        String roleId,
+    @com.fasterxml.jackson.annotation.JsonInclude(
+            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        ReceiptPlan approvalPlan,
+    @com.fasterxml.jackson.annotation.JsonInclude(
+            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        org.simplepoint.plugin.app.form.api.model.FormCondition executionCondition,
+    @com.fasterxml.jackson.annotation.JsonInclude(
+            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        Integer publishedExecutionVersion,
+    @com.fasterxml.jackson.annotation.JsonInclude(
+            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        String externalClient,
+    @com.fasterxml.jackson.annotation.JsonInclude(
+            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        FormExecutionPlan executionPlan) {
+
+  AcceptedFormSubmission withPublishedRule(FormExecutionRules.PublishedRule rule) {
+    return new AcceptedFormSubmission(form, command, dataAuthority, workflowAuthority, workflow,
+        previousInstanceId, snapshotRequirements, relatedScope, roleId, rule.receipt(),
+        rule.condition(), rule.version(), rule.externalClient(), rule.executionPlan());
+  }
+
+  AcceptedFormSubmission forStep(Spec action) {
+    var binding = new Binding(form.formVersion(), command.definitionId(), command.definitionVersion());
+    return withPublishedRule(FormExecutionRules.compile(
+        new FormExecutionRuleStore.Scope(form, binding), action, publishedExecutionVersion));
+  }
+
+  AcceptedFormSubmission(PublishedApplicationForm form, SubmitApplicationFormCommand command,
+      DnaInvocationContext dataAuthority, WorkflowInvocationContext workflowAuthority,
+      RuntimeForm workflow, String previousInstanceId,
+      java.util.List<org.simplepoint.plugin.dna.runtime.api.record.RecordSnapshotFieldRequirement> requirements,
+      org.simplepoint.plugin.dna.runtime.api.record.RelatedRecordScope relatedScope,
+      String roleId, ReceiptPlan approvalPlan) {
+    this(form, command, dataAuthority, workflowAuthority, workflow, previousInstanceId,
+        requirements, relatedScope, roleId, approvalPlan, null, null, null, null);
+  }
+
+  AcceptedFormSubmission(PublishedApplicationForm form, SubmitApplicationFormCommand command,
+      DnaInvocationContext dataAuthority, WorkflowInvocationContext workflowAuthority,
+      RuntimeForm workflow, String previousInstanceId,
+      java.util.List<org.simplepoint.plugin.dna.runtime.api.record.RecordSnapshotFieldRequirement> requirements,
+      org.simplepoint.plugin.dna.runtime.api.record.RelatedRecordScope relatedScope) {
+    this(form, command, dataAuthority, workflowAuthority, workflow, previousInstanceId,
+        requirements, relatedScope, null, null);
+  }
 
   /** Legacy accepted operations retain the exact snapshot request and durable receipt identity. */
   AcceptedFormSubmission(

@@ -3,6 +3,7 @@ import {Alert, Badge, Empty, Spin} from 'antd';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {useNavigate} from 'react-router';
 import {get, useData} from '@simplepoint/shared/api/methods';
+import {formatDateTime} from '@simplepoint/shared/format/temporal';
 import {personalApi, type PersonalOverview as Overview} from '@simplepoint/shared/personal/models';
 import type {WorkflowOverview} from '@simplepoint/shared/workflow/api';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
@@ -33,7 +34,7 @@ export function PersonalOverview({availablePaths}: {availablePaths: ReadonlySet<
       rows: workflow.data?.matters.map(row => ({id: row.id, title: row.title, path: `/my/items?instance=${encodeURIComponent(row.id)}`})),
       unavailable: unavailable(workflow.data?.canViewMatters), query: workflow},
     {key: 'todos', title: t('personal.todos', '我的待办'), count: workflow.data?.pendingTodos,
-      rows: workflow.data?.todos.map(row => ({id: row.id, title: row.title,
+      rows: workflow.data?.todos.map(row => ({id: row.id, title: row.title, dueAt: row.dueAt,
         path: `/my/todos?task=${encodeURIComponent(row.taskId ?? row.id)}&instance=${encodeURIComponent(row.processInstanceId)}`})),
       unavailable: unavailable(workflow.data?.canViewTodos), query: workflow},
     {key: 'messages', title: t('personal.messages', '我的消息'), count: messages.data?.unreadMessages,
@@ -43,7 +44,7 @@ export function PersonalOverview({availablePaths}: {availablePaths: ReadonlySet<
   if (!cards.length) return null;
   return <div className="sp-home-personal">
     {cards.map(card => <section className="sp-home-panel" key={card.key} aria-label={card.title}>
-      <div className="sp-home-section-heading"><h2>{card.title} {!card.unavailable && !card.query.isError && card.count !== undefined && <Badge count={card.count} showZero />}</h2>
+      <div className="sp-home-section-heading"><h2>{card.title} {!card.unavailable && !card.query.isError && card.count !== undefined && <Badge className={card.count === 0 ? 'sp-home-count-empty' : undefined} count={card.count} showZero />}</h2>
         <TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'all', sort: 0, type: 'link', size: 'small',
           text: t('home.viewAll', '查看全部'), onClick: () => navigate(`/my/${card.key}`)}]}/></div>
       {card.unavailable ? <Alert type="info" showIcon title={card.unavailable}/> : card.query.isError ?
@@ -53,7 +54,10 @@ export function PersonalOverview({availablePaths}: {availablePaths: ReadonlySet<
       <Spin spinning={card.query.isLoading} delay={200}>
         {!card.query.isLoading && !card.rows?.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('personal.nothingPending', '暂无待处理内容')} />}
         <ul className="sp-home-personal-list">{card.rows?.map(row => <li key={row.id}><a href={`#${row.path}`}
-          onClick={event => {if (!event.ctrlKey && !event.metaKey && !event.shiftKey && event.button === 0) {event.preventDefault(); navigate(row.path);}}}>{row.title}</a></li>)}</ul>
+          onClick={event => {if (!event.ctrlKey && !event.metaKey && !event.shiftKey && event.button === 0) {event.preventDefault(); navigate(row.path);}}}>{row.title}</a>
+          {'dueAt' in row && typeof row.dueAt === 'string' && <time dateTime={row.dueAt} className="sp-home-task-due">
+            {t('workflow.inbox.dueAt', '截止时间')} {formatDateTime(row.dueAt, locale)}
+          </time>}</li>)}</ul>
       </Spin>
       }
     </section>)}

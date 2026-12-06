@@ -1,5 +1,6 @@
 package org.simplepoint.plugin.workflow.api.service;
 
+import org.simplepoint.plugin.workflow.api.model.WorkflowModels.BoundVersion;
 import java.util.List;
 import org.simplepoint.plugin.workflow.api.model.WorkflowAuditTrail;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.CompleteTaskCommand;
@@ -86,8 +87,15 @@ public interface WorkflowCenterService {
       boundDefinitions(
           String provider, String formId, int formVersion, String keyword, int page, int size);
 
+  /** Internal identity lookup, mounted only on the trusted business runtime contract. */
+  List<BoundVersion> activeFormBindings(
+      String provider, String formId, int formVersion);
+
   /** Reads the explicit published version used to prepare a start form. */
   RuntimeForm startForm(String definitionId, Integer version);
+
+  org.simplepoint.plugin.workflow.api.model.WorkflowAutomationTopology automationTopology(
+      String definitionId, int version);
 
   /** Preflights business values and directory identities without creating engine state. */
   RuntimeForm validateStartForm(

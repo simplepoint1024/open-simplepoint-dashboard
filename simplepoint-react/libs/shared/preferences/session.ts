@@ -1,6 +1,6 @@
 /** One preference owner. Loads cannot overwrite edits; writes are serialized and coalesced. */
 export function createPreferenceSession<T>(options: {
-  initial: T; dirty?: boolean; load: () => Promise<T | undefined>; save: (value: T) => Promise<void>;
+  initial: T; dirty?: boolean; seedIfMissing?: boolean; load: () => Promise<T | undefined>; save: (value: T) => Promise<void>;
   current: () => boolean; change: (value: T, dirty: boolean) => void;
   failure: (failed: boolean) => void;
 }) {
@@ -31,7 +31,10 @@ export function createPreferenceSession<T>(options: {
         const loaded = await options.load();
         if (!current()) return;
         options.failure(false);
-        if (!dirty && captured === revision && loaded !== undefined) {value = loaded; options.change(value, false);}
+        if (!dirty && captured === revision) {
+          if (loaded !== undefined) {value = loaded; options.change(value, false);}
+          else if (options.seedIfMissing && revision === 0) {revision++; dirty = true; options.change(value, true);}
+        }
         if (dirty) void flush();
       } catch {if (current()) options.failure(true);}
     },

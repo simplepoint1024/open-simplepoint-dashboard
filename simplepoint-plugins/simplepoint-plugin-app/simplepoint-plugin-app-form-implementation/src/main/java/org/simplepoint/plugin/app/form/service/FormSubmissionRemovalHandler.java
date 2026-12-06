@@ -76,6 +76,12 @@ public class FormSubmissionRemovalHandler implements EventHandler {
         .setParameter("tenant", message.tenantId()).setParameter("id", id)
         .setMaxResults(1).getResultList();
     if (!successor.isEmpty()) throw conflict();
+    var pendingEffects = entities.createQuery("select e.id from FormApprovalExecution e"
+            + " where e.tenantId = :tenant and e.submissionId = :id"
+            + " and e.state in ('PENDING', 'PROCESSING', 'WAITING_RESULT')", String.class)
+        .setParameter("tenant", message.tenantId()).setParameter("id", id)
+        .setMaxResults(1).getResultList();
+    if (!pendingEffects.isEmpty()) throw conflict();
     var receipt = new ApplicationRemovedSubmissionEntity();
     receipt.setId(id);
     receipt.setTenantId(message.tenantId());

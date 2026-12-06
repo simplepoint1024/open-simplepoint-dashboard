@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
-export async function smokeFormRuleDesigner({action, clickText, clickReady, fill, poll, evaluate, save, draft, textField, addressField, countField}) {
-  const root = '.nb-tab-panel-active', area = root + ' .sp-form-rule-editor';
+export async function smokeFormRuleDesigner({root, action, clickText, clickReady, fill, poll, evaluate, save, draft, textField, addressField, countField}) {
+  const area = root + ' .sp-form-rule-editor';
   const modal = '.sp-form-rule-modal:not([style*="display: none"]) .ant-modal';
   const tree = modal + ' .sp-form-rule-condition';
   const select = async (selector, text) => {

@@ -30,7 +30,7 @@ test('table height propagates through both current and legacy loading wrappers',
   assert.doesNotMatch(css, /^\.sp-table-fill > \.ant-spin[,\s{]/m, 'existing pixel-measured and natural-flow tables retain their own loading-wrapper layout');
 });
 
-test('light and dark header gradients have an opaque base beneath sticky cells', () => {
-  assert.match(css, /background: linear-gradient\(180deg, #fafcff[^;]+\) var\(--ant-color-bg-container, #fff\) !important;/);
-  assert.match(css, /background: linear-gradient\(180deg, rgba\(255, 255, 255, 0\.065\)[^;]+\) var\(--ant-color-bg-container, #141414\) !important;/);
+test('sticky headers use the preset surface with opaque classic light and dark fallbacks', () => {
+  assert.match(css, /background: var\(--sp-table-header, linear-gradient\(180deg, #fafcff[^;]+\) var\(--ant-color-bg-container, #fff\)\) !important;/);
+  assert.match(css, /background: var\(--sp-table-header, linear-gradient\(180deg, rgba\(255, 255, 255, 0\.065\)[^;]+\) var\(--ant-color-bg-container, #141414\)\) !important;/);
 });

@@ -8,7 +8,7 @@
       "title": "menu.home",
       "type": "PAGE",
       "path": "/dashboard",
-      "component": "common/Dashboard",
+      "component": "host/Home",
       "icon": "HomeOutlined",
       "routeKind": "item",
       "description": "menu.home",
@@ -352,7 +352,7 @@
               "icon": "DeleteOutlined",
               "sort": 150,
               "publicAccess": true,
-              "grantable": true,
+              "grantable": false,
               "disabled": false,
               "requireOrgTenant": true,
               "scopeTypes": [
@@ -501,7 +501,7 @@
               "icon": "DeleteOutlined",
               "sort": 160,
               "publicAccess": true,
-              "grantable": true,
+              "grantable": false,
               "disabled": false,
               "requireOrgTenant": false,
               "scopeTypes": [
@@ -520,7 +520,7 @@
               "icon": "RollbackOutlined",
               "sort": 170,
               "publicAccess": true,
-              "grantable": true,
+              "grantable": false,
               "disabled": false,
               "requireOrgTenant": false,
               "scopeTypes": [

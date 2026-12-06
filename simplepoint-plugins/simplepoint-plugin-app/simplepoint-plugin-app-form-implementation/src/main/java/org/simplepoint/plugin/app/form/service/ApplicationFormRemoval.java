@@ -20,7 +20,6 @@ import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormPageBindingStatus;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormDraftRevision;
-import org.simplepoint.plugin.app.form.api.model.ApplicationFormPublicationStatus;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormStatus;
 import org.simplepoint.plugin.app.form.api.service.ApplicationAccessPort;
 import org.simplepoint.plugin.app.form.api.service.ApplicationFormService;
@@ -191,10 +190,8 @@ public class ApplicationFormRemoval implements EventHandler {
     boolean binding = exists("select b.id from ApplicationFormPageBindingEntity b where b.tenantId = :tenant"
         + " and b.formId = :form and b.status not in :closed", tenant, formId, Map.of("closed",
         Set.of(ApplicationFormPageBindingStatus.RETIRED, ApplicationFormPageBindingStatus.CANCELLED)));
-    boolean publication = exists("select p.id from ApplicationFormPublicationEntity p where p.tenantId = :tenant"
-        + " and p.formId = :form and p.status not in :closed", tenant, formId, Map.of("closed",
-        Set.of(ApplicationFormPublicationStatus.ACTIVE, ApplicationFormPublicationStatus.RETIRED,
-            ApplicationFormPublicationStatus.FAILED)));
+    boolean publication =
+        ApplicationFormPublicationStateService.hasOpenStoragePublication(entities, tenant, formId, null);
     boolean policy = exists("select p.id from ApplicationFormWritePolicyPublicationEntity p where p.tenantId = :tenant"
         + " and p.formId = :form and p.status not in :closed", tenant, formId, Map.of("closed",
         Set.of(FormWritePolicyPublicationStatus.ACTIVE, FormWritePolicyPublicationStatus.CANCELLED)));

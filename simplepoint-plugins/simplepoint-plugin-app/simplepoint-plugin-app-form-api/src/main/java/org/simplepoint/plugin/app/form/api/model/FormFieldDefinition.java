@@ -25,7 +25,19 @@ public record FormFieldDefinition(
     @com.fasterxml.jackson.annotation.JsonInclude(
             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
         @org.simplepoint.api.schema.LocalizedField(maxLength = 120)
-        org.simplepoint.api.locale.LocalizedText labelLocalization) {
+        org.simplepoint.api.locale.LocalizedText labelLocalization,
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    org.simplepoint.api.numbering.SerialNumberRule serialNumber) {
+  public FormFieldDefinition(String fieldId, String storageCode, String label, String storageLabel,
+      FormFieldType type, FormStorageMode storageMode, boolean submitRequired, boolean storageRequired,
+      Integer length, Integer precision, Integer scale, FormValue defaultValue, List<FormChoiceOption> choices,
+      FormFieldWritePolicy writePolicy, FormFieldValidation validation, FormFieldAccess access,
+      FormCalculation calculation, org.simplepoint.api.locale.LocalizedText labelLocalization) {
+    this(fieldId, storageCode, label, storageLabel, type, storageMode, submitRequired, storageRequired,
+        length, precision, scale, defaultValue, choices, writePolicy, validation, access, calculation,
+        labelLocalization, null);
+  }
+
   /** Retains source and snapshot compatibility when translated labels are absent. */
   public FormFieldDefinition(
       String fieldId,
@@ -218,7 +230,7 @@ public record FormFieldDefinition(
 
   /** The single write gate shared by mutations and publication readiness checks. */
   public boolean allowsWrite(FormRecordState state) {
-    return storageMode != FormStorageMode.COMPUTED
+    return serialNumber == null && storageMode != FormStorageMode.COMPUTED
         && effectiveWritePolicy().allows(state)
         && (access == null || access.allows(state));
   }

@@ -5,6 +5,7 @@ const icons: Record<string, string> = {
   'field.rating': 'StarOutlined', 'field.cascader': 'BranchesOutlined', 'field.transfer': 'SwapOutlined',
   'data.detail': 'ProfileOutlined',
   'field.reference': 'LinkOutlined',
+  'field.serial-number': 'NumberOutlined',
   'layout.matrix': 'AppstoreOutlined', 'layout.cell': 'BorderOutlined',
   'layout.form': 'FormOutlined', 'layout.grid': 'TableOutlined', 'layout.group': 'GroupOutlined', 'layout.tabs': 'FolderOutlined',
   'display.text': 'FontSizeOutlined', 'field.text': 'FontSizeOutlined', 'field.textarea': 'AlignLeftOutlined',

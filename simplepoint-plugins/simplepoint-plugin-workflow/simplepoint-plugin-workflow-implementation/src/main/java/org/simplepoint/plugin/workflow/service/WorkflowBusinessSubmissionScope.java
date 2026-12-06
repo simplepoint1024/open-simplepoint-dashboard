@@ -4,17 +4,22 @@ import java.util.function.Supplier;
 
 /** A verified business-service invocation owns process creation for a durable business intent. */
 final class WorkflowBusinessSubmissionScope {
-  private static final ThreadLocal<Boolean> ACTIVE = new ThreadLocal<>();
+  private static final ThreadLocal<java.util.Set<String>> ACTIVE = new ThreadLocal<>();
 
   private WorkflowBusinessSubmissionScope() {}
 
   static boolean active() {
-    return Boolean.TRUE.equals(ACTIVE.get());
+    return ACTIVE.get() != null;
   }
 
-  static <T> T call(Supplier<T> operation) {
-    Boolean previous = ACTIVE.get();
-    ACTIVE.set(true);
+  static java.util.Set<String> completionWaits() {
+    var waits = ACTIVE.get();
+    return waits == null ? java.util.Set.of() : waits;
+  }
+
+  static <T> T call(java.util.Collection<String> waits, Supplier<T> operation) {
+    var previous = ACTIVE.get();
+    ACTIVE.set(java.util.Set.copyOf(waits));
     try {
       return operation.get();
     } finally {

@@ -10,7 +10,7 @@ final class FormLogicalFields {
   private FormLogicalFields() {}
 
   static LogicalFieldDefinition define(FormFieldDefinition field, LogicalValue defaultValue) {
-    return describe(field, field.storageCode(), field.storageLabel(), defaultValue);
+    return describe(field, field.storageCode(), field.storageLabel(), defaultValue, field.serialNumber());
   }
 
   /**
@@ -18,11 +18,11 @@ final class FormLogicalFields {
    * have no physical names; normalization uses only their declared type, modifiers and nullability.
    */
   static LogicalFieldDefinition valueType(FormFieldDefinition field) {
-    return describe(field, "value", field.label(), null);
+    return describe(field, "value", field.label(), null, null);
   }
 
   private static LogicalFieldDefinition describe(
-      FormFieldDefinition field, String code, String label, LogicalValue defaultValue) {
+      FormFieldDefinition field, String code, String label, LogicalValue defaultValue, org.simplepoint.api.numbering.SerialNumberRule serial) {
     return new LogicalFieldDefinition(
         field.fieldId(),
         code,
@@ -32,6 +32,6 @@ final class FormLogicalFields {
         field.length(),
         field.precision(),
         field.scale(),
-        defaultValue);
+        defaultValue, serial);
   }
 }

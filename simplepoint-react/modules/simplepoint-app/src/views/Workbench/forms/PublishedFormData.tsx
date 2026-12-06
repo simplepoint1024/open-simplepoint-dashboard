@@ -5,7 +5,7 @@ import {usePageSelected} from '@simplepoint/shared/page/hooks';
 import PageSection from '@simplepoint/shared/page/Section';
 import type {ApplicationFormRuntimeView} from '@simplepoint/components/FormRuntime';
 import TableActions from '@simplepoint/components/Table/Actions';
-import RecordTable from '../../FormRuntime/RecordTable';
+import RecordTable from '@simplepoint/components/FormRuntime/RecordTable';
 import {useState} from 'react';
 
 export default function PublishedFormData({applicationId, formId, pageId, onClose}: {

@@ -304,7 +304,10 @@ const WorkflowDesigner = forwardRef<WorkflowDesignerHandle, WorkflowDesignerProp
     const translations = {translate: ['value', (text: string, values?: Record<string, unknown>) =>
       translateBpmn(validationContextRef.current.t, text, values)]};
     options.additionalModules = readOnly ? [translations] : [platformModeling, translations, {
-      workflowDesignLabels: ['value', {get userTask() {return validationContextRef.current.t('workflow.designer.createUserTask', '创建用户任务');}}],
+      workflowDesignLabels: ['value', {
+        get userTask() {return validationContextRef.current.t('workflow.designer.createUserTask', '创建用户任务');},
+        get receiptWait() {return validationContextRef.current.t('workflow.designer.receiptWait', '等待业务回执');},
+      }],
     }];
     const modeler = new Viewer(options);
     modelerRef.current = modeler;

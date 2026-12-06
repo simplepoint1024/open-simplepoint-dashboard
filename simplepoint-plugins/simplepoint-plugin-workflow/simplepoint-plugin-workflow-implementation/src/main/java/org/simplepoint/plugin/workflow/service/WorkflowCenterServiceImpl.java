@@ -1,5 +1,7 @@
 package org.simplepoint.plugin.workflow.service;
 
+import org.simplepoint.plugin.workflow.api.model.WorkflowModels.BoundVersion;
+import static org.simplepoint.plugin.workflow.api.model.WorkflowModels.MAX_BOUND_VERSIONS;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -101,6 +103,7 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
   private final AuditIdentityDirectory auditIdentities;
   private final WorkflowFormContracts formContracts;
   private final WorkflowOperationJournal operations;
+  private final WorkflowSubmissionJournal submissions;
   private final Map<String, WorkflowFormProvider> formProviders;
 
   /** Creates the workflow domain service. */
@@ -114,7 +117,8 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
       final ObjectMapper objectMapper,
       final TenantDirectory tenantService,
       final AuditIdentityDirectory auditIdentities,
-      final List<WorkflowFormProvider> formProviders) {
+      final List<WorkflowFormProvider> formProviders,
+      @org.jspecify.annotations.Nullable WorkflowSubmissionJournal submissions) {
     this.entityManager = entityManager;
     this.repositoryService = repositoryService;
     this.runtimeService = runtimeService;
@@ -126,6 +130,7 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
     this.auditIdentities = auditIdentities;
     this.formContracts = new WorkflowFormContracts(objectMapper);
     this.operations = new WorkflowOperationJournal(entityManager, objectMapper);
+    this.submissions = submissions;
     this.formProviders =
         formProviders.stream()
             .collect(
@@ -561,6 +566,15 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
             : command.version();
     WorkflowDefinitionVersionEntity version = requireVersion(definition, requestedVersion);
     requireExecutableVersion(version);
+    if (version.getBpmnXml().contains(org.simplepoint.plugin.workflow.api.model.WorkflowAutomationTopology.RECEIPT_MESSAGE)) {
+      var topology = BpmnApprovalActions.topology(BpmnDefinitionValidator.parse(version.getBpmnXml()));
+      var waits = topology.waits().stream()
+          .map(org.simplepoint.plugin.workflow.api.model.WorkflowAutomationTopology.Wait::id)
+          .collect(java.util.stream.Collectors.toSet());
+      if (!waits.equals(WorkflowBusinessSubmissionScope.completionWaits())) {
+        throw invalid("业务回执等待节点需要已发布且完整绑定的执行规则");
+      }
+    }
     final String businessKey =
         command == null ? null : optional(command.businessKey(), 160, "业务标识");
     String versionName =
@@ -768,6 +782,30 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
     return version;
   }
 
+  private static final String ACTIVE_FORM_BINDINGS =
+        " from WorkflowDefinitionEntity definition, WorkflowFormBindingEntity binding,"
+            + " WorkflowDefinitionVersionEntity version where definition.tenantId = :tenant and"
+            + " binding.tenantId = :tenant and binding.definitionId = definition.id and"
+            + " binding.definitionVersion = definition.latestVersion and binding.id = version.id"
+            + " and definition.status = 'PUBLISHED' and binding.provider = :provider and"
+            + " binding.formId = :form and binding.formVersion = :version";
+
+  @Override
+  public List<BoundVersion> activeFormBindings(
+      String provider, String formId, int formVersion) {
+    if (formVersion < 1) throw invalid("表单版本无效");
+    var rows = entityManager.createQuery("select definition.id, definition.latestVersion" + ACTIVE_FORM_BINDINGS,
+            Object[].class)
+        .setParameter("tenant", tenantId())
+        .setParameter("provider", required(provider, "表单提供方不能为空", 80))
+        .setParameter("form", required(formId, "表单标识不能为空", 160))
+        .setParameter("version", formVersion)
+        .setMaxResults(MAX_BOUND_VERSIONS + 1)
+        .getResultList();
+    return rows.stream().map(row -> new BoundVersion(
+        (String) row[0], (Integer) row[1])).toList();
+  }
+
   @Override
   public PageResult<org.simplepoint.plugin.workflow.api.model.WorkflowModels.BoundDefinition>
       boundDefinitions(
@@ -782,14 +820,7 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
     var bounds = PageBounds.of(page, size);
     String search =
         hasText(keyword) ? "%" + escapeLike(required(keyword.trim(), "搜索条件无效", 160)) + "%" : "%";
-    String from =
-        " from WorkflowDefinitionEntity definition, WorkflowFormBindingEntity binding,"
-            + " WorkflowDefinitionVersionEntity version where definition.tenantId = :tenant and"
-            + " binding.tenantId = :tenant and binding.definitionId = definition.id and"
-            + " binding.definitionVersion = definition.latestVersion and binding.id = version.id"
-            + " and definition.status = 'PUBLISHED' and binding.provider = :provider and"
-            + " binding.formId = :form and binding.formVersion = :version and"
-            + " version.definitionName like :search escape '!'";
+    String from = ACTIVE_FORM_BINDINGS + " and version.definitionName like :search escape '!'";
     var query =
         entityManager.createQuery(
             "select version" + from + " order by version.publishedAt desc, version.id",
@@ -849,6 +880,15 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
         new StartProcessCommand(version, null, null, Map.of(), ccUserIds), tenantId(), userId());
     return new RuntimeForm(
         form.definitionVersion(), form.formContract(), form.binding(), validated);
+  }
+
+  @Override
+  public org.simplepoint.plugin.workflow.api.model.WorkflowAutomationTopology automationTopology(
+      String definitionId, int definitionVersion) {
+    requireAuthority(WorkflowResourceCodes.INSTANCES_START);
+    var version = requireVersion(requireDefinition(definitionId, false), definitionVersion);
+    requireExecutableVersion(version);
+    return BpmnApprovalActions.topology(BpmnDefinitionValidator.parse(version.getBpmnXml()));
   }
 
   @Override
@@ -1038,8 +1078,11 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
               instance.getProcessInstanceId(),
               instance.getBusinessKey(),
               formAuthority()));
+      var approval = submissions == null ? null
+          : submissions.beforeApproval(runtimeService, instance, task, version.getBpmnXml());
       taskService.complete(taskId, user, formContracts.engineVariables(contract, variables));
       recordAction(instance, task, "APPROVED", comment);
+      if (submissions != null) submissions.nodeApproved(runtimeService, instance, approval);
     } catch (FlowableException exception) {
       throw new WorkflowException(Code.ENGINE_FAILURE, "任务提交失败", exception);
     }
@@ -1051,6 +1094,7 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
     if (running == null) {
       instance.setStatus("COMPLETED");
       instance.setEndedAt(Instant.now());
+      publishTerminal(instance);
       enqueueInstanceCompleted(instance);
     } else {
       enqueueTaskNotifications(instance);
@@ -1376,6 +1420,7 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
     }
     runtimeService.deleteProcessInstance(instance.getProcessInstanceId(), "simplepoint:" + outcome);
     instance.setStatus(outcome);
+    publishTerminal(instance);
     instance.setCancelReason(reason);
     instance.setEndedAt(Instant.now());
     recordAction(instance, decisionTask, outcome, reason);
@@ -2242,12 +2287,17 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
     if (history.getEndTime() != null) {
       instance.setStatus(history.getDeleteReason() == null ? "COMPLETED" : "CANCELED");
       instance.setEndedAt(history.getEndTime().toInstant());
+      publishTerminal(instance);
       if ("COMPLETED".equals(instance.getStatus())) {
         enqueueInstanceCompleted(instance);
       }
     } else {
       enqueueTaskNotifications(instance);
     }
+  }
+
+  private void publishTerminal(WorkflowInstanceEntity instance) {
+    if (submissions != null) submissions.terminal(instance);
   }
 
   private void enqueueInstanceCompleted(final WorkflowInstanceEntity instance) {

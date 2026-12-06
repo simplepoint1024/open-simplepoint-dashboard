@@ -12,4 +12,9 @@ public interface EventDeclarations {
 
   /** Returns the durable local effects, including their explicitly trusted producers. */
   List<EventSubscription> subscriptions();
+
+  /** Versions accepted from individually provisioned external broker identities. */
+  default List<EventPublication> ingress() {
+    return List.of();
+  }
 }

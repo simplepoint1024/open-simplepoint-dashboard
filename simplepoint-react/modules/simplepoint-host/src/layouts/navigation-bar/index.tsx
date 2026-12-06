@@ -1,3 +1,4 @@
+import {useAppearance} from '@/appearance/useAppearance';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {
@@ -11,7 +12,7 @@ import {
   VerticalLeftOutlined,
   VerticalRightOutlined
 } from '@simplepoint/shared/types/icon';
-import {Alert, App as AntApp, Breadcrumb, Button, Dropdown, Layout, Menu, Skeleton, Tabs} from 'antd';
+import {Alert, App as AntApp, Breadcrumb, Button, Drawer, Dropdown, Layout, Menu, Skeleton, Tabs} from 'antd';
 import type {MenuProps, TabsProps} from 'antd';
 import {DndContext, PointerSensor, useSensor, closestCenter} from '@dnd-kit/core';
 import type {DragEndEvent} from '@dnd-kit/core';
@@ -22,7 +23,7 @@ import {useSideNavigation} from "@/hooks/routes";
 import {useLocation, useNavigate} from "react-router";
 import {findRouteChainByPath, flattenRoutes, getRouteKey, RouteInfo} from "@/store/routes";
 import {menuSyncIdentity} from '@/store/routes/identity';
-import {aboutMeItem, HeaderLogo, HeaderSearchBar, RoleSwitcherTop, TenantSwitcherTop, toolsSwitcherGroupItem} from "@/layouts/navigation-bar/top-bar.tsx";
+import {aboutMeItem, HeaderLogo, HeaderSearchBar, RoleSwitcherTop, TenantSwitcherTop, WorkspaceTools, toolsSwitcherGroupItem} from "@/layouts/navigation-bar/top-bar.tsx";
 import {useI18n} from "@/layouts/i18n/useI18n.ts";
 import MenuSearchModal from "@/layouts/navigation-bar/menu-search-modal.tsx";
 import {TabPanels} from './TabPanels';
@@ -75,7 +76,7 @@ const NavigateBar: React.FC<{
   data?: Array<RouteInfo>;
   remoteRegistryKey?: string;
 }> = ({children, data, remoteRegistryKey}) => {
-  const [collapsed, setCollapsed] = useResponsiveSider();
+  const [collapsed, setCollapsed, narrow] = useResponsiveSider();
   const navigate = useNavigate();
   const location = useLocation();
   const {t} = useI18n();
@@ -173,13 +174,9 @@ const NavigateBar: React.FC<{
     document.body.style.userSelect = 'none';
   }, [siderWidth]);
 
-  // 监听全局主题模式，驱动侧边菜单明暗样式
-  const [themeMode, setThemeMode] = useState<'light' | 'dark'>(() => (localStorage.getItem('sp.theme') as 'light' | 'dark') || 'light');
-  useEffect(() => {
-    const handler = (e: Event) => setThemeMode(((e as CustomEvent<string>).detail as 'light' | 'dark') || 'light');
-    window.addEventListener('sp-set-theme', handler);
-    return () => window.removeEventListener('sp-set-theme', handler);
-  }, []);
+  const {appearance, resolvedMode} = useAppearance();
+  const workspaceStyle = appearance.preset === 'google';
+  const drawerNavigation = workspaceStyle && narrow;
 
   // Ctrl+K 菜单搜索
   const [searchOpen, setSearchOpen] = useState(false);
@@ -397,7 +394,8 @@ const NavigateBar: React.FC<{
   useEffect(() => {
     const handleWorkspaceChange = (event: Event) => {
       const nextTenantId = (event as CustomEvent<string | undefined>).detail ?? getTenantId();
-      if ((tabWorkspaceRef.current ?? '') === (nextTenantId ?? '')) return;
+      const previousTenantId = tabWorkspaceRef.current;
+      if ((previousTenantId ?? '') === (nextTenantId ?? '')) return;
       tabWorkspaceRef.current = nextTenantId;
       clearTimeout(persistTimerRef.current);
       try {
@@ -409,7 +407,8 @@ const NavigateBar: React.FC<{
       setTabs(onlyDashboard);
       persistTabs(onlyDashboard);
       setSearchOpen(false);
-      window.setTimeout(() => navigate(DASHBOARD_PATH, {replace: true}), 0);
+      // On first sign-in keep the requested URL for the authorized route check below.
+      if (previousTenantId) window.setTimeout(() => navigate(DASHBOARD_PATH, {replace: true}), 0);
     };
     window.addEventListener('sp-set-tenant', handleWorkspaceChange as EventListener);
     return () => window.removeEventListener('sp-set-tenant', handleWorkspaceChange as EventListener);
@@ -429,12 +428,13 @@ const NavigateBar: React.FC<{
     }
     const exists = tabs.some(t => t.key === current);
     const menuEntry = leafNodes.some(route => route.path === normalizeRoutePath(current) && !route.disabled);
-    if (!exists && !menuEntry && !isWorkflowEntryLocation(getCurrentLocation(), workflowTargets)) {
+    const shellEntry = extraTabs.some(tab => tab.path === requested);
+    if (!exists && !shellEntry && !menuEntry && !isWorkflowEntryLocation(getCurrentLocation(), workflowTargets)) {
       const target = tabs[0]?.key || DASHBOARD_PATH;
       if (target && target !== current) navigate(target, {replace: true});
     }
     initialSynced.current = true;
-  }, [tabs, getCurrentPath, getCurrentLocation, workflowTargets, leafNodes, location.pathname, navigate, routesReady]);
+  }, [tabs, getCurrentPath, getCurrentLocation, workflowTargets, leafNodes, extraTabs, location.pathname, navigate, routesReady]);
 
   // 菜单变化时，用最新映射更新已有标签文字，并保持 dashboard 固定首位
   useEffect(() => {
@@ -729,61 +729,61 @@ const NavigateBar: React.FC<{
 
   // 顶部菜单 items 缓存（右：工具+头像）
   const topRightItems = useMemo(() => [
-    toolsSwitcherGroupItem(),
+    ...(workspaceStyle ? [] : [toolsSwitcherGroupItem()]),
     aboutMeItem(navigate, {
       enabled: tenantMenuEnabled,
       editable: currentTenantProfile?.profileEditable === true,
       resourceManageable: currentTenantProfile?.resourceManageable === true,
       packageManageable: currentTenantProfile?.packageManageable === true,
     }),
-  ], [currentTenantProfile?.profileEditable, currentTenantProfile?.resourceManageable, currentTenantProfile?.packageManageable, navigate, tenantMenuEnabled]);
+  ], [currentTenantProfile?.profileEditable, currentTenantProfile?.resourceManageable, currentTenantProfile?.packageManageable, navigate, tenantMenuEnabled, workspaceStyle]);
+
+  const search = <div className="nb-header-search"><HeaderSearchBar onOpen={() => setSearchOpen(true)}/></div>;
+  const navigationLabel = t('menu.search.hint.navigate', '导航');
+  const sideMenu = sideMenuItems?.length ? (
+    <Menu mode="inline" theme={resolvedMode} className="nb-sider-menu"
+      items={sideMenuItems} selectedKeys={selectedMenuKeys}
+      openKeys={collapsed && !drawerNavigation ? undefined : openMenuKeys}
+      onOpenChange={keys => onMenuOpenChange(keys as string[])}
+      onClick={drawerNavigation ? () => setCollapsed(true) : undefined}/>
+  ) : <div style={{padding: collapsed && !drawerNavigation ? 8 : 16}}>
+    <Skeleton active paragraph={{rows: 6}} title={false}/>
+  </div>;
 
   return (
     <NavigationGuardContext.Provider value={confirmWorkspaceChange}>
-    <Layout className={`nb-root ${themeMode === 'dark' ? 'theme-dark' : 'theme-light'}`} style={{ minHeight: '100vh' }}>
+    <Layout className={`nb-root ${resolvedMode === 'dark' ? 'theme-dark' : 'theme-light'}`} style={{ minHeight: '100vh' }}>
       <Header className="nb-header">
-        {/* 左：Logo（独立组件，不受 AntD Menu overflow 检测影响）*/}
-        <HeaderLogo navigate={navigate} />
-        {/* 全局工作空间上下文紧邻品牌区，与搜索和个人工具保持分离 */}
+        <div className="nb-brand-tools" style={workspaceStyle && !narrow ? {width: collapsed ? undefined : siderWidth} : undefined}>
+          {workspaceStyle && <Button type="text" className="nb-menu-toggle" aria-label={navigationLabel}
+            title={navigationLabel} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}
+            icon={createIcon('MenuOutlined')}/>}
+          <HeaderLogo navigate={navigate}/>
+        </div>
+        {workspaceStyle && search}
         <div className="nb-header-context">
-          <TenantSwitcherTop />
-          <RoleSwitcherTop />
+          <TenantSwitcherTop/>
+          <RoleSwitcherTop/>
         </div>
-        {/* Logo 后面的面包屑，显示当前菜单路径 */}
-        {breadcrumbItems.length > 0 && (
-          <div className="nb-header-breadcrumb">
-            <Breadcrumb items={breadcrumbItems} />
-          </div>
-        )}
-        {/* 中：搜索条，flex: 1 自动撑开 */}
-        <div className="nb-header-search">
-          <HeaderSearchBar onOpen={() => setSearchOpen(true)} />
-        </div>
-        {/* 右：工具组 + 头像 */}
+        {!workspaceStyle && breadcrumbItems.length > 0 && <div className="nb-header-breadcrumb">
+          <Breadcrumb items={breadcrumbItems}/>
+        </div>}
+        {!workspaceStyle && search}
+        {workspaceStyle && <WorkspaceTools/>}
         <Menu
           mode="horizontal"
+          disabledOverflow={workspaceStyle}
           items={topRightItems}
           className="nb-top-menu nb-top-menu-right"
         />
       </Header>
       <Layout style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-        <Sider width={collapsed ? 80 : siderWidth} trigger={null} collapsible collapsed={collapsed} style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
-          {(!sideMenuItems || sideMenuItems.length === 0) ? (
-            <div style={{ padding: collapsed ? 8 : 16 }}>
-              <Skeleton active paragraph={{ rows: 6 }} title={false} />
-            </div>
-          ) : (
-            <Menu
-              mode="inline"
-              theme={themeMode}
-              className="nb-sider-menu"
-              items={sideMenuItems}
-              selectedKeys={selectedMenuKeys}
-              openKeys={collapsed ? undefined : openMenuKeys}
-              onOpenChange={(keys) => onMenuOpenChange(keys as string[])}
-            />
-          )}
-          <Button
+        {drawerNavigation ? <Drawer placement="left" title={navigationLabel} open={!collapsed}
+          onClose={() => setCollapsed(true)} size="min(284px, 86vw)" rootClassName="nb-navigation-drawer">
+          {sideMenu}
+        </Drawer> : <Sider width={collapsed ? 80 : siderWidth} trigger={null} collapsible collapsed={collapsed} style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
+          {sideMenu}
+          {!workspaceStyle && <Button
             type="text"
             icon={collapsed ? <MenuUnfoldOutlined/> : <MenuFoldOutlined/>}
             onClick={() => setCollapsed(!collapsed)}
@@ -791,11 +791,11 @@ const NavigateBar: React.FC<{
             style={collapsed ? {justifyContent: 'center', padding: '0'} : undefined}
           >
             {!collapsed && <span>{t('nav.collapse', '收起')}</span>}
-          </Button>
+          </Button>}
           {!collapsed && (
             <div className="nb-sider-resize-handle" onMouseDown={onResizeHandleMouseDown} />
           )}
-        </Sider>
+        </Sider>}
         <Layout className="nb-inner-layout">
           <Content className="nb-content-wrapper">
             <Dropdown trigger={["contextMenu"]} menu={contextMenu as any}>

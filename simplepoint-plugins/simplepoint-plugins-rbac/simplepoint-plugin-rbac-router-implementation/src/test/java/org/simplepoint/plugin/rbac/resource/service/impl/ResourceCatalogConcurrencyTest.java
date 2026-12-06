@@ -2,10 +2,8 @@ package org.simplepoint.plugin.rbac.resource.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -14,16 +12,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.simplepoint.data.jpa.base.repository.BaseRepositoryImpl;
-import org.simplepoint.plugin.api.Plugin;
-import org.simplepoint.plugin.api.manifest.PluginManifest;
-import org.simplepoint.plugin.rbac.resource.api.repository.RemoteModuleRepository;
-import org.simplepoint.plugin.rbac.resource.base.repository.JpaResourceRepository;
-import org.simplepoint.plugin.rbac.resource.service.plugin.PluginResourceContributionHandler;
 import org.simplepoint.security.entity.Resource;
 import org.simplepoint.security.resource.ResourceRegistrationException;
 import org.simplepoint.security.resource.ResourceRegistrationException.Code;
-import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -219,47 +210,6 @@ class ResourceCatalogConcurrencyTest extends ResourceCatalogTestSupport {
     assertThatThrownBy(() -> service.removeByOwner("owner"))
         .isInstanceOf(ResourceRegistrationException.class);
     assertThat(codes()).containsExactlyInAnyOrder("root", "foreign");
-  }
-
-  @Test
-  void pluginInstallAndUninstallSerializeWithRegistrationAndRetainOuterRollback() throws Exception {
-    var repositories = new JpaRepositoryFactory(em);
-    repositories.setRepositoryBaseClass(BaseRepositoryImpl.class);
-    final var handler =
-        new PluginResourceContributionHandler(
-            mock(RemoteModuleRepository.class),
-            repositories.getRepository(JpaResourceRepository.class),
-            service,
-            boundary);
-    var manifest = new PluginManifest();
-    manifest.setId("plugin");
-    var root = new PluginManifest.ResourceContribution();
-    root.setCode("plugin.root");
-    root.setName("Plugin");
-    root.setType("MODULE");
-    manifest.setResources(List.of(root));
-    var plugin = new Plugin(java.net.URI.create("file:/test/plugin.jar"), manifest, Map.of());
-
-    compete(
-        () -> service.sync("plugin", Set.of(declaration("old", "/old", "Old"))),
-        () -> transaction.executeWithoutResult(status -> handler.installed(plugin)),
-        false);
-    assertThat(codes()).containsExactly("plugin.root");
-    assertThat(revision()).isEqualTo(2);
-    transaction.executeWithoutResult(
-        status -> {
-          handler.uninstalling(plugin);
-          assertThat(codes()).isEmpty();
-          status.setRollbackOnly();
-        });
-    assertThat(codes()).containsExactly("plugin.root");
-    assertThat(revision()).isEqualTo(2);
-    compete(
-        () -> transaction.executeWithoutResult(status -> handler.installed(plugin)),
-        () -> transaction.executeWithoutResult(status -> handler.uninstalling(plugin)),
-        false);
-    assertThat(codes()).isEmpty();
-    assertThat(revision()).isEqualTo(4);
   }
 
   private List<String> codes() {

@@ -129,3 +129,21 @@ test('copying a group remaps formulas to copied sibling fields and leaves extern
   assert.equal(parseFormula(copiedTarget.calculation.expression).children[1].text, `[${sourceId}]`);
   assert.deepEqual(original.fields.find(field => field.fieldId === targetId).calculation, target.calculation);
 });
+
+test('a serial field can be shared between scenes, copied with an independent identity, and retained without a layout', () => {
+  const serial = component('field.serial-number', false, ['STRING']);
+  const components = [...registry, serial];
+  const initial = insertComponent(empty(), 'root', 0, serial, 'Order number', components);
+  const field = initial.document.fields[0];
+  const second = addScene(initial.document, 'DRAWER', 'Approval', components);
+  const rootId = second.document.scenes[1].root.componentId;
+  const shared = insertComponent(second.document, rootId, 0, serial, field.label, components, field.fieldId);
+  const copy = pasteComponent(shared.document, rootId, copyComponent(shared.document, initial.componentId), components);
+  const copiedId = locate(copy.document, copy.componentId).node.fieldId;
+  assert.notEqual(copiedId, field.fieldId);
+  assert.deepEqual(copy.document.fields.find(f => f.fieldId === copiedId).serialNumber, field.serialNumber);
+  const firstRemoved = removeComponent(copy.document, initial.componentId, components);
+  assert.equal(locate(firstRemoved, shared.componentId).node.fieldId, field.fieldId);
+  const lastRemoved = removeComponent(firstRemoved, shared.componentId, components);
+  assert.deepEqual(lastRemoved.fields.find(f => f.fieldId === field.fieldId), field);
+});

@@ -69,7 +69,6 @@ flowchart LR
 ## 8. 相关文档
 - 服务拓扑：`doc/architecture/service_topology.md`
 - 项目结构：`doc/architecture/project_structure_diagram.md`
-- 插件运行时：`doc/architecture/plugin_architecture.md`
 - 多租户模型：`doc/architecture/multi_tenant_model.md`
 - Schema 驱动 UI：`doc/architecture/schema_driven_ui.md`
 - 前端微前端：`doc/architecture/frontend_microfrontend.md`

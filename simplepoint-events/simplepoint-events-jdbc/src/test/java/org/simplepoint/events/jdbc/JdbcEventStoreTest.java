@@ -21,7 +21,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.simplepoint.events.api.EventDispatchPolicy;
 import org.simplepoint.events.api.EventHandler;
+import org.simplepoint.events.api.EventPublication;
 import org.simplepoint.events.api.EventMessage;
 import org.simplepoint.events.api.EventSubscription;
 import org.springframework.core.io.ClassPathResource;
@@ -74,6 +76,27 @@ class JdbcEventStoreTest {
     assertEquals(0, jdbc.queryForObject("select count(*) from business", Integer.class));
     transaction.executeWithoutResult(status -> store.publish(event));
     assertEquals(event, store.claim("OUTBOX").event());
+  }
+
+  @Test
+  void wakesEachCommittedDirectionOnceAndNeverWakesForRollbackOrRedelivery() {
+    var signals = new java.util.ArrayList<String>();
+    store.readySignals(signals::add);
+    transaction.executeWithoutResult(status -> {
+      store.publish(event());
+      assertEquals(List.of(), signals);
+      status.setRollbackOnly();
+    });
+    assertEquals(List.of(), signals);
+    transaction.executeWithoutResult(status -> {
+      store.publish(event());
+      store.publish(event());
+      assertEquals(List.of(), signals);
+    });
+    var inbound = event();
+    store.receive(subscription, inbound);
+    store.receive(subscription, inbound);
+    assertEquals(List.of("OUTBOX", "INBOX"), signals);
   }
 
   @Test
@@ -176,6 +199,45 @@ class JdbcEventStoreTest {
     assertFalse(store.replay(id, "operator", "duplicate replay"));
     assertEquals(1, jdbc.queryForObject("select count(*) from sp_event_replays_v1", Integer.class));
     new EventDispatcher(store, event -> {}, List.of()).dispatch("OUTBOX", 10);
+    assertEquals(1, store.count("OUTBOX", "DONE"));
+  }
+
+  @Test
+  void targetedReplayRequiresACurrentPolicyAndTheWireBudgetIsExact() {
+    var original = event();
+    var targeted = new EventMessage(original.eventId(), original.eventType(), original.schemaVersion(),
+        original.producer(), original.tenantId(), original.resourceId(), original.generation(),
+        original.operationId(), original.correlationId(), original.occurredAt(), original.payload(),
+        "tenant-client");
+    transaction.executeWithoutResult(status -> store.publish(targeted));
+    var withoutPolicy = new EventDispatcher(store, sent -> fail("Targeted event was not authorized"), List.of());
+    for (int attempt = 0; attempt < 3; attempt++) {
+      assertEquals(1, withoutPolicy.dispatch("OUTBOX", 10));
+      clock.advance(2000);
+    }
+    assertEquals(1, store.count("OUTBOX", "DEAD"));
+    String job = jdbc.queryForObject("select id from sp_event_jobs_v1", String.class);
+    assertTrue(store.replay(job, "operator", "recheck the grant"));
+
+    var prepared = new java.util.concurrent.atomic.AtomicBoolean();
+    var revoked = new EventDispatchPolicy() {
+      @Override public EventPublication publication() {
+        return new EventPublication(targeted.eventType(), targeted.schemaVersion());
+      }
+      @Override public EventMessage prepare(EventMessage candidate, java.util.function.Predicate<EventMessage> fits) {
+        assertEquals(targeted, candidate);
+        var inline = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode()
+            .put("field", "数据".repeat(EventCodec.MAX_BYTES));
+        assertFalse(fits.test(candidate.withPayload(inline)));
+        assertTrue(fits.test(candidate));
+        prepared.set(true);
+        return null;
+      }
+    };
+    var dispatcher = new EventDispatcher(store, sent -> fail("Revoked event reached the broker"),
+        List.of(), List.of(revoked));
+    assertEquals(1, dispatcher.dispatch("OUTBOX", 10));
+    assertTrue(prepared.get());
     assertEquals(1, store.count("OUTBOX", "DONE"));
   }
 

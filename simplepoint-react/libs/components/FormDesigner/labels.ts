@@ -24,6 +24,7 @@ export function componentLabels(t: Translate): Record<string, string> {
     'layout.tabs': t('app.designer.component.tabs', '标签页'),
     'display.text': t('app.designer.component.display', '说明文本'),
     'field.text': t('app.designer.component.text', '单行文本'),
+    'field.serial-number': t('numbering.label', '流水号'),
     'field.json': t('app.designer.component.json', 'JSON 数据'),
     'field.textarea': t('app.designer.component.textarea', '多行文本'),
     'field.number': t('app.designer.component.number', '数字'),

@@ -11,10 +11,11 @@ import {sameDesignValue} from './draftState.ts';
 import {validateStructure} from './model.ts';
 import {persistentField, calculableField} from './fieldCapabilities.ts';
 import {businessReferenceField} from './relations/model.ts';
+import {previewSerialNumber} from '../../shared/numbering/serialNumber.ts';
 export {persistentField, calculableField} from './fieldCapabilities.ts';
 
 export type DesignIndex = DesignDocument['indexes'][number];
-export type FieldEdit = Pick<DesignField, 'validation' | 'labelLocalization' | 'label' | 'type' | 'length' | 'precision' | 'scale' | 'submitRequired' | 'storageRequired' | 'choices'> & {
+export type FieldEdit = Pick<DesignField, 'validation' | 'labelLocalization' | 'label' | 'type' | 'length' | 'precision' | 'scale' | 'submitRequired' | 'storageRequired' | 'choices' | 'serialNumber'> & {
   writePolicy: FormFieldWritePolicy;
   calculationMode?: 'stored' | 'calculated';
   expression?: string;
@@ -28,7 +29,8 @@ export class DataEditError extends Error {
 export const fieldTypes: readonly FormFieldType[] = ['STRING', 'TEXT', 'BOOLEAN', 'INT32', 'INT64', 'DECIMAL', 'DATE', 'TIME', 'DATETIME', 'UUID', 'JSON'];
 
 /** A shared field must remain compatible with every scene and existing typed rule. */
-export function allowedFieldTypes(document: DesignDocument, field: DesignField, components: readonly ComponentDescriptor[]) {
+export function allowedFieldTypes(document: DesignDocument, field: DesignField, components: readonly ComponentDescriptor[]): FormFieldType[] {
+  if (field.serialNumber) return ['STRING'];
   let allowed = fieldTypes.filter(type => field.storageMode !== 'REFERENCE' || type === 'STRING' || type === 'UUID')
     .filter(type => !businessReferenceField(document, field) || type === 'UUID')
     .filter(type => field.storageMode !== 'ATTACHMENT' || type === 'JSON');
@@ -48,7 +50,7 @@ export function allowedFieldTypes(document: DesignDocument, field: DesignField, 
 }
 
 export function fieldEdit(field: DesignField): FieldEdit {
-  return {calculationMode: field.calculation ? 'calculated' : 'stored', expression: field.calculation?.expression ?? '', validation: field.validation, labelLocalization: field.labelLocalization, label: field.label, type: field.type, length: field.length, precision: field.precision, scale: field.scale,
+  return {...(field.serialNumber ? {serialNumber: field.serialNumber} : {}), calculationMode: field.calculation ? 'calculated' : 'stored', expression: field.calculation?.expression ?? '', validation: field.validation, labelLocalization: field.labelLocalization, label: field.label, type: field.type, length: field.length, precision: field.precision, scale: field.scale,
     submitRequired: field.submitRequired, storageRequired: field.storageRequired, choices: structuredClone(field.choices),
     writePolicy: field.writePolicy ?? 'EDITABLE', defaultMode: field.defaultValue == null ? 'NONE'
       : field.defaultValue.kind === 'NULL' ? 'NULL' : 'VALUE', defaultText: field.defaultValue?.value ?? ''};
@@ -97,6 +99,9 @@ export function validateDesignField(field: DesignField, businessReference = fals
 }
 
 function validateField(field: DesignField, businessReference = false) {
+  if (field.serialNumber && (field.storageMode !== 'STORED' || field.type !== 'STRING' || field.submitRequired
+    || field.storageRequired || field.calculation || field.validation || field.writePolicy || field.choices.length || field.defaultValue
+    || !previewSerialNumber(field.serialNumber, undefined, field.length ?? 0))) throw new DataEditError('constraints');
   if (businessReference && (field.calculation || field.choices.length
     || field.defaultValue != null && field.defaultValue.kind !== 'NULL')) throw new DataEditError('constraints');
   const integer = (value: unknown, min: number, max: number) => typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
@@ -162,6 +167,7 @@ export function applyFieldEdit(document: DesignDocument, base: DesignField, edit
     }
   }
   if (creating && persistentField(field)) field.storageLabel = edit.label;
+  if (base.serialNumber && edit.serialNumber) field.serialNumber = edit.serialNumber;
   if (field.calculation || edit.writePolicy === 'EDITABLE') delete field.writePolicy;
   else field.writePolicy = edit.writePolicy;
   validateField(field, businessReferenceField(document, base));

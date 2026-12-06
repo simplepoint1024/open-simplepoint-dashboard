@@ -15,6 +15,7 @@ import type {FormFieldWritePolicy} from '../FormRuntime/contracts.ts';
 import {newDataField, newTransientField} from './model.ts';
 import {sameDesignValue} from './draftState.ts';
 import FieldDefinitionDialog from './FieldDefinitionDialog';
+import {initializeSerialField, SERIAL_NUMBER} from '../FormComponents/SerialNumber/model';
 import {applyIndexEdit, DataEditError, fieldEdit, newIndex, persistentField, removeIndex,
   type DesignIndex, type FieldEdit} from './dataModel.ts';
 
@@ -71,6 +72,8 @@ export default function DataSchemaEditor({document, components, writePolicies, d
     open({kind: 'field', base, value: fieldEdit(base), creating: true});};
   const newTemporaryField = () => {const base = newTransientField(document, 'STRING', t('app.designer.newFieldName', '新字段'));
     open({kind: 'field', base, value: fieldEdit(base), creating: true});};
+  const newSerialField = () => {const base = initializeSerialField(newDataField(document, 'STRING', t('numbering.label', '流水号')));
+    open({kind: 'field', base, value: fieldEdit(base), creating: true});};
   const editIndex = (base: DesignIndex, creating = false) => open({kind: 'index', base, creating,
     value: {unique: base.unique, fields: base.fieldIds.map(fieldId => ({fieldId}))}});
   const buttons = (creating: boolean) => [
@@ -88,11 +91,15 @@ export default function DataSchemaEditor({document, components, writePolicies, d
       toolbarExtra={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[
         {key: 'addField', icon: 'PlusOutlined', sort: 0, text: t('app.designer.addField', '新增字段'), disabled: locked || document.fields.length >= maxFields},
         {key: 'addTransientField', icon: 'EyeOutlined', sort: 1, text: t('app.designer.addTransientField', '新增临时字段'), disabled: locked || document.fields.length >= maxFields},
-      ]} onButtonEvents={{addField: newField, addTransientField: newTemporaryField}}/>}
+        ...(components.some(item => item.type === SERIAL_NUMBER && item.version === '1') ? [
+          {key: 'addSerialField', icon: 'NumberOutlined', sort: 2, text: t('numbering.addField', '新增流水号'), disabled: locked || document.fields.length >= maxFields},
+        ] : []),
+      ]} onButtonEvents={{addField: newField, addTransientField: newTemporaryField, addSerialField: newSerialField}}/>}
       columns={[
         {key: 'label', dataIndex: 'label', width: compact ? 140 : undefined, title: t('app.designer.fieldLabel', '字段名称')},
         {key: 'storageCode', dataIndex: 'storageCode', title: t('app.designer.storageCode', '字段编码')},
-        {key: 'type', dataIndex: 'type', width: compact ? 80 : undefined, title: t('app.designer.fieldType', '数据类型')},
+        {key: 'type', dataIndex: 'type', width: compact ? 80 : undefined, title: t('app.designer.fieldType', '数据类型'),
+          render: (type: string, field: DesignField) => field.serialNumber ? t('numbering.label', '流水号') : type},
         {key: 'default', title: t('app.designer.defaultMode', '默认值'), render: (_: unknown, field: DesignField) => field.defaultValue == null ? '—'
           : field.defaultValue.kind === 'NULL' ? 'NULL' : <span title={field.defaultValue.value ?? ''}>{(field.defaultValue.value ?? '').slice(0, 80)}</span>},
         {key: 'actions', width: compact ? canConfigureRelations ? 180 : 80 : undefined, fixed: compact ? 'right' as const : undefined, title: t('app.designer.actions', '操作'), render: (_: unknown, field: DesignField) => <TableActions selectedKeys={[]} selectedRows={[]} buttons={[

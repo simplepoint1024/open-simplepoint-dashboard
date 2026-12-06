@@ -1,5 +1,6 @@
 package org.simplepoint.plugin.rbac.tenant.api.model;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import org.simplepoint.api.locale.LocalizedText;
 
@@ -26,5 +27,10 @@ public record ManagedNavigationCommand(
       int sort) {}
 
   public record Page(
-      String managedKey, String parentKey, String name, LocalizedText nameLocalization) {}
+      String managedKey, String parentKey, String name, LocalizedText nameLocalization,
+      @JsonInclude(JsonInclude.Include.NON_NULL) Integer sort) {
+    public Page(String managedKey, String parentKey, String name, LocalizedText nameLocalization) {
+      this(managedKey, parentKey, name, nameLocalization, null);
+    }
+  }
 }

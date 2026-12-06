@@ -81,7 +81,6 @@ sequenceDiagram
 - 系统概览：`doc/architecture/system_overview.md`
 - 服务拓扑：`doc/architecture/service_topology.md`
 - 部署视图：`doc/architecture/deployment_diagram.md`
-- 插件运行时：`doc/architecture/plugin_architecture.md`
 - 多租户模型：`doc/architecture/multi_tenant_model.md`
 - Schema 驱动 UI：`doc/architecture/schema_driven_ui.md`
 - 授权流程：`doc/design/authorization_flow.md`

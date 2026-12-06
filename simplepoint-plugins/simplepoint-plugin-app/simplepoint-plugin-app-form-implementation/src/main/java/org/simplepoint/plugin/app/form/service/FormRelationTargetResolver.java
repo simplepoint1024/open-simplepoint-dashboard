@@ -2,6 +2,7 @@ package org.simplepoint.plugin.app.form.service;
 
 import jakarta.persistence.EntityManager;
 import java.util.List;
+import java.util.Map;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormDocument;
@@ -290,6 +291,23 @@ public class FormRelationTargetResolver {
       if (!selected.readable(permissions)
           || view.allowUnlink() && selected.field().storageRequired()) {
         throw unavailable();
+      }
+    }
+  }
+
+  void validateRelatedCalculations(ApplicationFormDocument document) {
+    var authorization = org.simplepoint.core.AuthorizationContextHolder.getContext();
+    for (var formula : FormRelatedCalculationRules.definitions(document)) {
+      for (var input : formula.inputs()) {
+        var target = describeTarget(FormRelatedCalculationRules.target(document, input));
+        forms.requireRead(target);
+        if (input.targetFieldId() == null) continue;
+        FormRelatedCalculationRules.targetField(target.document(), input);
+        var fields = DnaInvocationContextFactory.resourceFields(authorization, target.resourceCode());
+        var permissions = FormCalculationPermissions.restrict(target, fields == null ? Map.of() : fields);
+        if (!FormRelationSourceField.resolve(target,
+            new org.simplepoint.plugin.app.form.api.model.relation.FormRelationField(null, input.targetFieldId()))
+            .readable(permissions)) throw unavailable();
       }
     }
   }

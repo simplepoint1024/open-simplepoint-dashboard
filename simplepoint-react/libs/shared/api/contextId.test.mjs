@@ -12,6 +12,14 @@ test('authenticated account and workspace discovery have no tenant bootstrap dep
   }
 });
 
+test('account preferences load and save before a fresh browser has a workspace', () => {
+  const path = '/common/users/preferences?key=appearance.v1';
+  assert.equal(resolveApiScope(path), 'global');
+  assert.equal(shouldUseTenantContext(path), false);
+  assert.equal(shouldAutoEnsureContextId(path), false);
+  assert.equal(shouldUseTenantContext('/common/users/preferences-export'), true);
+});
+
 test('account discovery exemption does not extend to other endpoints or business requests', () => {
   for (const path of ['/userinfo/records', '/userinfo-forged', '/userinfos',
     '/common/tenants/current-profile', '/common/resources/service-routes',

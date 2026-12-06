@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
+import org.simplepoint.plugin.app.form.api.model.FormWorkflowStartInput;
 import org.junit.jupiter.api.Test;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
@@ -68,25 +69,45 @@ class WorkflowBusinessRuntimeServiceTest {
   }
 
   @Test
-  void requiresStableIdentityBeforeStartingAnAcceptedBusinessOperation() {
-    authenticate("simplepoint-app");
-    assertThatThrownBy(() -> service().start(context, "definition",
-        new StartProcessCommand(null, "reference", "title", Map.of(), List.of(), "key")))
+  void formDraftLookupRequiresTheTrustedServiceAndPreservesTheActualTenantWithoutProcessStartRights() {
+    var drafter = new WorkflowInvocationContext("tenant-a", "drafter", false, Set.of("form.records.create"), Set.of());
+    authenticate("other-service");
+    assertThatThrownBy(() -> service().activeFormBindings(drafter, "simplepoint-app", "form", 2))
         .isInstanceOf(WorkflowException.class);
-    verify(workflow, never()).start(any(), any());
-    assertThat(AuthorizationContextHolder.getContext()).isNull();
+    verifyNoInteractions(workflow);
+    authenticate("simplepoint-app");
+    var key = new org.simplepoint.plugin.workflow.api.model.WorkflowModels.BoundVersion("definition", 3);
+    when(workflow.activeFormBindings("simplepoint-app", "form", 2)).thenAnswer(ignored -> {
+      var actor = AuthorizationContextHolder.getContext();
+      assertThat(actor.getAttribute("X-Tenant-Id")).isEqualTo("tenant-a");
+      assertThat(actor.getResources()).containsExactly("form.records.create");
+      return List.of(key);
+    });
+    assertThat(service().activeFormBindings(drafter, "simplepoint-app", "form", 2)).containsExactly(key);
+  }
+
+  @Test
+  void checksServiceIdentityBeforeReconcilingASubmission() {
+    authenticate("other-service");
+    assertThatThrownBy(() -> service().submissionOutcome("tenant-a", "a".repeat(64), 1))
+        .isInstanceOf(WorkflowException.class);
+    verifyNoInteractions(workflow);
   }
 
   @Test
   void trustedSubmissionScopeExistsOnlyDuringVerifiedBusinessStartAndIsClearedOnFailure() {
-    authenticate("simplepoint-app");
-    var command = new StartProcessCommand(1, "app-form:accepted", "title", Map.of(), List.of(), "stable");
+    String submission = "a".repeat(64);
+    var command = new StartProcessCommand(1, "app-form:" + submission, "title", Map.of(),
+        List.of(), "submission:" + submission);
     when(workflow.start("definition", command)).thenAnswer(ignored -> {
       assertThat(WorkflowBusinessSubmissionScope.active()).isTrue();
       throw new WorkflowException(WorkflowException.Code.CONFLICT, "expected");
     });
+    var start = new WorkflowSubmissionJournal.Start(submission, "tenant-a", 1);
+    var input = new FormWorkflowStartInput("definition", null, "member-a", "title",
+        Map.of(), List.of(), false, context.resources(), context.roles());
     assertThat(WorkflowBusinessSubmissionScope.active()).isFalse();
-    assertThatThrownBy(() -> service().start(context, "definition", command)).isInstanceOf(WorkflowException.class);
+    assertThatThrownBy(() -> service().startAccepted(start, input)).isInstanceOf(WorkflowException.class);
     assertThat(WorkflowBusinessSubmissionScope.active()).isFalse();
     assertThat(AuthorizationContextHolder.getContext()).isNull();
   }
@@ -94,7 +115,7 @@ class WorkflowBusinessRuntimeServiceTest {
   private WorkflowBusinessRuntimeServiceImpl service() {
     var properties = new WorkflowBusinessRemoteProperties();
     properties.setAllowedCallers(Set.of("simplepoint-app"));
-    return new WorkflowBusinessRuntimeServiceImpl(workflow, properties);
+    return new WorkflowBusinessRuntimeServiceImpl(workflow, properties, null);
   }
 
   private void authenticate(String client) {

@@ -1,0 +1,40 @@
+{
+  "vhosts": [
+    {
+      "name": "/simplepoint"
+    }
+  ],
+  "exchanges": [
+    {
+      "vhost": "/simplepoint",
+      "name": "sp.events.ext-erp-warehouse",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "vhost": "/simplepoint",
+      "name": "sp.events.app.form-integration.ext-erp-warehouse",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-delivery-limit": -1
+      }
+    }
+  ],
+  "bindings": [
+    {
+      "source": "sp.events.ext-erp-warehouse",
+      "vhost": "/simplepoint",
+      "destination": "sp.events.app.form-integration.ext-erp-warehouse",
+      "destination_type": "queue",
+      "routing_key": "form.external.action.v1",
+      "arguments": {}
+    }
+  ]
+}

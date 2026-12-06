@@ -1,6 +1,7 @@
 package org.simplepoint.plugin.app.form.service;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceException;
 import java.time.Instant;
@@ -15,6 +16,7 @@ import org.simplepoint.plugin.app.form.api.model.ApplicationFormDraftView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormDraftRevision;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormStatus;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormVersionView;
+import org.simplepoint.plugin.app.form.api.model.FrozenFormRevision;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormView;
 import org.simplepoint.plugin.app.form.api.model.CreateApplicationFormCommand;
 import org.simplepoint.plugin.app.form.api.model.FormComponentDefinition;
@@ -26,6 +28,7 @@ import org.simplepoint.plugin.app.form.api.service.ApplicationFormService;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormDraftEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormVersionEntity;
+import org.simplepoint.plugin.app.form.entity.FormFreezeReceipt;
 import org.simplepoint.plugin.app.form.service.FormDocumentCodec.EncodedDocument;
 import org.simplepoint.plugin.app.form.service.FormRequestContext.FormActor;
 import org.simplepoint.plugin.app.form.service.FormStorageProjectionCompiler.CompiledStorageProjection;
@@ -221,6 +224,8 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
       throw revisionConflict();
     }
     validator.validate(command.document());
+    var installed = publishedDocument(form);
+    FormSerialNumberPolicy.validate(installed, command.document());
     EncodedDocument encoded = codec.encode(command.document());
     long nextRevision = command.expectedRevision() + 1;
     Instant now = Instant.now();
@@ -232,7 +237,7 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
     form.setDraftRevision(nextRevision);
     form.setUpdatedAt(now);
     entityManager.flush();
-    return draftView(form, draft);
+    return draftView(draft, installed);
   }
 
   @Override
@@ -256,6 +261,7 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
     validator.validatePublication(document);
     var published = publishedVersion(form);
     var current = published == null ? null : codec.decode(published.getDocumentJson());
+    FormSerialNumberPolicy.validate(current, document);
     FormCollectionRebinding.validateVersion(document, current);
     var retired =
         FormRelationConversion.freezeRetired(
@@ -265,7 +271,8 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
                 ? List.of()
                 : codec.decodeRelationBindings(current, published.getRelationBindingsJson()));
     relations.validateInverseViews(applicationId, formId, form.getPhysicalModelId(), document);
-    ApplicationFormVersionEntity latest = latestVersion(actor.tenantId(), form);
+    relations.validateRelatedCalculations(document);
+    ApplicationFormVersionEntity latest = latestVersion(form);
     if (latest != null) {
       FormDetailEvolutionPolicy.validate(
           codec.decode(latest.getDocumentJson()), document, storageCompiler);
@@ -274,6 +281,10 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
         && latest.getChecksum().equals(draft.getChecksum())
         && Boolean.TRUE.equals(
             storageCompiler.decode(latest.getStorageSchemaJson()).tenantRecordIdentity())) {
+      var key = new FormFreezeReceipt.Key(actor.tenantId(), form.getId(), expectedRevision);
+      if (entityManager.find(FormFreezeReceipt.class, key) == null) {
+        entityManager.persist(new FormFreezeReceipt(key, latest.getVersionNumber()));
+      }
       return versionView(latest);
     }
 
@@ -299,6 +310,8 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
     form.setUpdatedAt(version.getCreatedAt());
     entityManager.persist(version);
     entityManager.flush();
+    entityManager.persist(new FormFreezeReceipt(
+        new FormFreezeReceipt.Key(actor.tenantId(), form.getId(), expectedRevision), version.getVersionNumber()));
     return versionView(version);
   }
 
@@ -306,6 +319,11 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
     if (form.getPublishedVersion() == null) {
       return null;
     }
+    return versionQuery(form, form.getPublishedVersion()).getSingleResult();
+  }
+
+  private TypedQuery<ApplicationFormVersionEntity> versionQuery(
+      ApplicationFormEntity form, int number) {
     return entityManager
         .createQuery(
             "from ApplicationFormVersionEntity v where v.tenantId = :tenant and v.formId = :form"
@@ -313,8 +331,34 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
             ApplicationFormVersionEntity.class)
         .setParameter("tenant", form.getTenantId())
         .setParameter("form", form.getId())
-        .setParameter("version", form.getPublishedVersion())
-        .getSingleResult();
+        .setParameter("version", number);
+  }
+
+  @Override
+  public ApplicationFormVersionView version(String applicationId, String formId, int number) {
+    var form = requireForm(requestContext.requireActor(), applicationId, formId, false);
+    return versionQuery(form, number).getResultList().stream().findFirst()
+        .map(this::versionView)
+        .orElseThrow(() -> new ApplicationFormException(
+            ApplicationFormErrorCode.VERSION_NOT_FOUND, "Form version not found"));
+  }
+
+  @Override
+  public FrozenFormRevision frozenRevision(String applicationId, String formId, long revision) {
+    var form = requireForm(requestContext.requireActor(), applicationId, formId, false);
+    var receipt = entityManager.createQuery("""
+        select v.formId, v.versionNumber, v.checksum from ApplicationFormVersionEntity v
+        where v.tenantId = :tenant and v.formId = :form and v.versionNumber = (
+          select r.versionNumber from FormFreezeReceipt r where r.id.tenantId = :tenant
+            and r.id.formId = :form and r.id.revision = :revision)
+        """, FrozenFormRevision.class)
+        .setParameter("tenant", form.getTenantId()).setParameter("form", form.getId())
+        .setParameter("revision", revision).getSingleResultOrNull();
+    if (receipt == null) {
+      throw new ApplicationFormException(
+          ApplicationFormErrorCode.VERSION_NOT_FOUND, "Draft revision has no freeze receipt");
+    }
+    return receipt;
   }
 
   @Override
@@ -368,19 +412,11 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
     return draft;
   }
 
-  private ApplicationFormVersionEntity latestVersion(
-      final String tenantId, final ApplicationFormEntity form) {
+  private ApplicationFormVersionEntity latestVersion(final ApplicationFormEntity form) {
     if (form.getLatestVersion() < 1) {
       return null;
     }
-    return entityManager
-        .createQuery(
-            "from ApplicationFormVersionEntity version where version.tenantId = :tenant "
-                + "and version.formId = :form and version.versionNumber = :version",
-            ApplicationFormVersionEntity.class)
-        .setParameter("tenant", tenantId)
-        .setParameter("form", form.getId())
-        .setParameter("version", form.getLatestVersion())
+    return versionQuery(form, form.getLatestVersion())
         .getResultStream()
         .findFirst()
         .orElseThrow(
@@ -417,8 +453,15 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
 
   private ApplicationFormDraftView draftView(
       ApplicationFormEntity form, ApplicationFormDraftEntity draft) {
+    return draftView(draft, publishedDocument(form));
+  }
+
+  private ApplicationFormDocument publishedDocument(ApplicationFormEntity form) {
     var published = publishedVersion(form);
-    var installed = published == null ? null : codec.decode(published.getDocumentJson());
+    return published == null ? null : codec.decode(published.getDocumentJson());
+  }
+
+  private ApplicationFormDraftView draftView(ApplicationFormDraftEntity draft, ApplicationFormDocument installed) {
     return new ApplicationFormDraftView(
         draft.getFormId(),
         draft.getRevision(),
@@ -427,7 +470,8 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
         draft.getUpdatedBy(),
         draft.getUpdatedAt(),
         installed == null ? List.of() : FormRelationConversion.convertibleSources(installed),
-        installed == null ? List.of() : FormCollectionRebinding.publishedCollections(installed));
+        installed == null ? List.of() : FormCollectionRebinding.publishedCollections(installed),
+        FormSerialNumberPolicy.publishedRules(installed));
   }
 
   private ApplicationFormVersionView versionView(final ApplicationFormVersionEntity version) {

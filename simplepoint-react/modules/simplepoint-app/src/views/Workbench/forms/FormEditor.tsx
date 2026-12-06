@@ -7,6 +7,7 @@ import FormDesigner, {type FormDraft, type FormSummary, type DesignerContract} f
 import TableActions from '@simplepoint/components/Table/Actions';
 import {get, useData} from '@simplepoint/shared/api/methods';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import {useOwnedData} from '@simplepoint/shared/hooks/useOwnedData';
 import {usePageSelected} from '@simplepoint/shared/page/hooks';
 import useFormDraft from './useFormDraft';
 import FormPublication from './FormPublication';
@@ -15,13 +16,13 @@ import ReleaseHistory from './ReleaseHistory';
 import type {DesignPage} from './designPage';
 import {designFields} from '@simplepoint/components/FormDesigner/fieldAnalysis';
 
-type Props = {applicationId: string; form: FormSummary; contract: DesignerContract; page?: DesignPage; backToPages?: boolean; onClose: () => void};
+type Props = {applicationId: string; form: FormSummary; contract: DesignerContract; page?: DesignPage; onClose: () => void};
 export default function FormEditor(props: Props) {
   const {t} = useI18n();
   const endpoint = `/app/applications/${encodeURIComponent(props.applicationId)}/forms/${encodeURIComponent(props.form.id)}/draft`;
   const [loaded, setLoaded] = useState<FormDraft>();
-  const query = useData(['app', 'form-draft', props.applicationId, props.form.id],
-    ({signal}) => get<FormDraft>(endpoint, undefined, {signal}), {retry: false, refetchOnWindowFocus: false, refetchOnMount: 'always'});
+  const query = useOwnedData(['app', 'form-draft', props.applicationId, props.form.id],
+    ({signal}) => get<FormDraft>(endpoint, undefined, {signal}), {enabled: !loaded, retry: false, refetchOnWindowFocus: false, refetchOnMount: 'always'});
   useEffect(() => {
     if (!loaded && query.data && !query.isFetching && !query.error) setLoaded(query.data);
   }, [loaded, query.data, query.isFetching, query.error]);
@@ -56,7 +57,8 @@ function EditorSession({form, contract, page, onClose, endpoint, initial}: Props
     {editor.error && <Alert type="error" showIcon title={editor.error}
       action={editor.retry && <TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'retry', icon: 'ReloadOutlined', sort: 0,
         text: t('app.retry', '重试'), disabled: editor.busy || !selected}]} onButtonEvents={{retry: () => void editor.save()}}/>}/>}
-    <FormDesigner relations={relations && {...relations, convertibleRelationIds: editor.convertibleRelationIds,
+    <FormDesigner numbering={{timeZones: contract.numberingTimeZones, businessZone: contract.numberingBusinessZone,
+      published: editor.serialRules, publicationUnknown: editor.publicationUnknown}} relations={relations && {...relations, convertibleRelationIds: editor.convertibleRelationIds,
       publishedCollections: editor.publishedCollections}} calculationTrial={calculationTrial} calculationPreview={calculationPreview} calculations={catalog.data?.languageVersion === '1' ? catalog.data : undefined} key={editor.reset} document={editor.document} components={contract.components}
       toolbar={{
         title: <div className="app-form-editor-identity">
@@ -88,7 +90,7 @@ function EditorSession({form, contract, page, onClose, endpoint, initial}: Props
     <FormPublication applicationId={form.applicationId} formId={form.id} revision={editor.revision} checksum={editor.checksum}
       document={editor.document} fields={designFields(editor.document)} initialPage={page}
       open={publishOpen} enabled={contract.canEdit && contract.canPublish && form.status !== 'ARCHIVED'}
-      onClose={() => {setPublishOpen(false); void editor.refreshRelationSources();}} onViewData={setDataPageId} onBusyChange={setPublishing}/>
+      onClose={() => {setPublishOpen(false); void editor.refreshPublication();}} onViewData={setDataPageId} onBusyChange={setPublishing}/>
     {historyOpen && <ReleaseHistory applicationId={form.applicationId} formId={form.id} onClose={() => setHistoryOpen(false)} onViewData={setDataPageId}/>}
     {dataPageId && <PublishedFormData applicationId={form.applicationId} formId={form.id} pageId={dataPageId} onClose={() => setDataPageId(undefined)}/>}
     <Modal open={Boolean(confirm) && selected} title={t('app.draft.discardTitle', '放弃未保存的修改？')}

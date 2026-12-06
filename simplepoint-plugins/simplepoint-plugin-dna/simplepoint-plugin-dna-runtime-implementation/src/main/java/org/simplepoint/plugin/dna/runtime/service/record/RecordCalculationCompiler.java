@@ -115,12 +115,13 @@ final class RecordCalculationCompiler {
       throw invalid("Calculation target is absent or server managed");
     }
     for (String field : formulas.keySet()) {
-      if (fields.get(field).defaultValue() != null) {
-        throw invalid("Calculated fields cannot have a storage default");
+      if (fields.get(field).defaultValue() != null || fields.get(field).serialNumber() != null) {
+        throw invalid("Calculated fields cannot have a storage default or a serial number rule");
       }
     }
     var inputs = new LinkedHashSet<>(fields.keySet());
     inputs.removeAll(formulas.keySet());
+    inputs.removeIf(field -> fields.get(field).serialNumber() != null);
     scopes.put(name, Map.copyOf(fields));
     return new FormulaAggregatePlan.Scope(inputs, formulas);
   }

@@ -8,12 +8,20 @@
 package org.simplepoint.events.api;
 
 /** Stable logical subscription, independent of running service instances. */
-public record EventSubscription(String id, String producer, String eventType, int schemaVersion) {
+public record EventSubscription(String id, String producer, String eventType, int schemaVersion,
+    String tenantId) {
+  public EventSubscription(String id, String producer, String eventType, int schemaVersion) {
+    this(id, producer, eventType, schemaVersion, null);
+  }
   /** Validates the stable routing contract. */
   public EventSubscription {
     EventMessage.token(id, "subscription id");
     EventMessage.token(producer, "producer");
     EventMessage.token(eventType, "eventType");
+    if (producer.startsWith("ext-") != (tenantId != null)
+        || tenantId != null && (tenantId.isBlank() || tenantId.codePointCount(0, tenantId.length()) > 255)) {
+      throw new IllegalArgumentException("Invalid tenant-bound external event subscription");
+    }
     if (schemaVersion < 1) {
       throw new IllegalArgumentException("schemaVersion must be positive");
     }
@@ -22,7 +30,8 @@ public record EventSubscription(String id, String producer, String eventType, in
   /** Checks the explicitly trusted publisher and schema before business dispatch. */
   public void validate(EventMessage event) {
     if (!producer.equals(event.producer()) || !eventType.equals(event.eventType())
-        || schemaVersion != event.schemaVersion()) {
+        || schemaVersion != event.schemaVersion()
+        || tenantId != null && (!tenantId.equals(event.tenantId()) || event.audience() != null)) {
       throw new IllegalArgumentException("Event does not match subscription contract");
     }
   }

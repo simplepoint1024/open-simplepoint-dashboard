@@ -14,23 +14,20 @@ export type PublicationProgress = {contractVersion: 1; phase: 'STAGING' | 'APPLY
   sequence: string; completedRecords: string; totalRecords: string};
 type Transport = {
   freeze: (revision: number) => Promise<FormVersion>;
-  versions: () => Promise<FormVersion[]>;
+  frozenRevision: (revision: number) => Promise<FormVersion>;
   publish: (version: number, request: {pageId: string; idempotencyKey: string}) => Promise<FormRelease>;
   mayReconcile: (error: unknown) => boolean;
   current: () => boolean;
 };
 
-/** A lost freeze response is resolved by its exact checksum, never by the latest version. */
+/** Only a committed freeze of the captured revision can resume this publication. */
 export async function publishIntent(intent: PublicationIntent, transport: Transport): Promise<FormRelease> {
   if (intent.version === undefined) {
     let version: FormVersion;
     try {version = await transport.freeze(intent.revision);} catch (cause) {
       if (!transport.current() || !transport.mayReconcile(cause)) throw cause;
-      let recovered: FormVersion | undefined;
-      try {recovered = (await transport.versions()).find(item => item.formId === intent.formId && item.checksum === intent.checksum);}
+      try {version = await transport.frozenRevision(intent.revision);}
       catch {throw cause;}
-      if (!recovered) throw cause;
-      version = recovered;
     }
     if (!transport.current()) throw new DOMException('The editing session has changed', 'AbortError');
     if (version.formId !== intent.formId || version.checksum !== intent.checksum || !Number.isSafeInteger(version.version) || version.version < 1)

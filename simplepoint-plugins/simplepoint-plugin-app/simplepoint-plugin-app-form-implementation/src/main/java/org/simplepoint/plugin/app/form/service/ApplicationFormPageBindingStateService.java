@@ -797,7 +797,7 @@ public class ApplicationFormPageBindingStateService {
     return value.trim();
   }
 
-  private static String managedKey(final String pageId) {
+  static String managedKey(final String pageId) {
     return "page:" + pageId;
   }
 
