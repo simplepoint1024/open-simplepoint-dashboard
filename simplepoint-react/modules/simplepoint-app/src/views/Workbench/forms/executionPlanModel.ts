@@ -1,13 +1,49 @@
 import type {DesignField} from '@simplepoint/components/FormDesigner/contracts';
 import type {FormCondition, FormValue} from '@simplepoint/components/FormRuntime/contracts';
 import type {LocalizedText} from '@simplepoint/shared/i18n/localizedText';
-import type {RuleField, RuleSpec} from './executionRuleModel';
+import type {RuleBinding, RuleField, RuleSpec} from './executionRuleModel';
 
-export const triggerKinds = ['APPROVED', 'REJECTED', 'WITHDRAWN', 'APPROVAL_NODE', 'STEP_SUCCEEDED', 'STEP_FAILED'] as const;
+export const RECORD_LIFECYCLE_DEFINITION_ID = 'sp.record.lifecycle';
+export const RECORD_LIFECYCLE_DEFINITION_VERSION = 1;
+
+export const isRecordLifecycleBinding = (binding?: RuleBinding) =>
+  binding?.definitionId === RECORD_LIFECYCLE_DEFINITION_ID
+  && binding.definitionVersion === RECORD_LIFECYCLE_DEFINITION_VERSION;
+
+export const workflowTriggerKinds = [
+  'APPROVED', 'REJECTED', 'WITHDRAWN', 'APPROVAL_NODE', 'STEP_SUCCEEDED', 'STEP_FAILED',
+] as const;
+export const recordTriggerKinds = [
+  'RECORD_CREATED', 'RECORD_UPDATED', 'RECORD_SUBMITTED', 'STEP_SUCCEEDED', 'STEP_FAILED',
+] as const;
+export const triggerKinds = [
+  'APPROVED', 'REJECTED', 'WITHDRAWN', 'APPROVAL_NODE',
+  'RECORD_CREATED', 'RECORD_UPDATED', 'RECORD_SUBMITTED',
+  'STEP_SUCCEEDED', 'STEP_FAILED',
+] as const;
 export type TriggerKind = typeof triggerKinds[number];
 export type PlanTrigger = {kind: TriggerKind; reference?: string};
 
 export type WritebackTarget = {detailId?: string; fieldId: string};
+export const writeModes = ['SET', 'ADD', 'SUBTRACT'] as const;
+export type WriteMode = typeof writeModes[number];
+
+export type RelatedTarget = {
+  relationId: string;
+  sourceFieldId: string;
+  targetApplicationId: string;
+  targetPageId: string;
+  targetFormId: string;
+  targetFormVersion: number;
+};
+
+export type RelatedWritebackTarget = RelatedTarget & {
+  sourceFieldLabel: string;
+  sourceFieldLabelLocalization?: LocalizedText;
+  targetPageName: string;
+  writeback: WritebackCatalog;
+};
+
 export const valueSources = ['CONSTANT', 'SNAPSHOT', 'DECISION', 'DECIDED_AT', 'CALCULATION', 'RECEIPT'] as const;
 export type ValueSource = typeof valueSources[number];
 export const receiptFields = ['OPERATION_ID', 'RECORD_ID', 'RESULT', 'REASON', 'COMPLETED_AT', 'OUTPUT'] as const;
@@ -19,24 +55,51 @@ export type WritebackValue =
   | {source: 'CALCULATION'; calculation: {languageVersion: '1'; expression: string}}
   | {source: 'RECEIPT'; receipt: ReceiptField; output?: string};
 
-export type Assignment = {target: WritebackTarget; value: WritebackValue};
+export type Assignment = {target: WritebackTarget; value: WritebackValue; mode?: WriteMode};
 export type Writeback = {
   condition?: FormCondition;
   conflict: 'PROTECT_FIELDS' | 'REQUIRE_VERSION';
   assignments: Assignment[];
+  relatedTarget?: RelatedTarget;
 };
+
+export type NotificationRecipientMode = 'SUBMITTER' | 'USER_FIELD' | 'STATIC_USERS';
+export type NotificationPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+export type NotificationSpec = {
+  condition?: FormCondition;
+  recipientMode: NotificationRecipientMode;
+  userFieldId?: string;
+  userIds?: string[];
+  titleTemplate: string;
+  contentTemplate: string;
+  priority?: NotificationPriority;
+};
+
 export type ExecutionStep = {key: string; label: string; trigger: PlanTrigger; resumeNode?: string}
-  & ({action: RuleSpec; writeback?: never} | {writeback: Writeback; action?: never});
+  & (
+    | {action: RuleSpec; writeback?: never; notification?: never}
+    | {writeback: Writeback; action?: never; notification?: never}
+    | {notification: NotificationSpec; action?: never; writeback?: never}
+  );
 export type ExecutionPlan = {steps: ExecutionStep[]};
 
-type FieldOption = {field: RuleField; storageMode: DesignField['storageMode']; choices: {value: string; label: string; labelLocalization?: LocalizedText}[]};
-export type WritebackCatalog = {fields: FieldOption[];
-  details: {id: string; label: string; labelLocalization?: LocalizedText; fields: FieldOption[]}[]};
-export type WorkflowNodes = {approvals: {id: string; label: string}[];
-  waits: {id: string; label: string; approvalNode: string}[]};
+type FieldOption = {
+  field: RuleField;
+  storageMode: DesignField['storageMode'];
+  choices: {value: string; label: string; labelLocalization?: LocalizedText}[];
+};
+export type WritebackCatalog = {
+  fields: FieldOption[];
+  details: {id: string; label: string; labelLocalization?: LocalizedText; fields: FieldOption[]}[];
+};
+export type WorkflowNodes = {
+  approvals: {id: string; label: string}[];
+  waits: {id: string; label: string; approvalNode: string}[];
+};
 
 export const receiptTrigger = (trigger: TriggerKind) => trigger === 'STEP_SUCCEEDED' || trigger === 'STEP_FAILED';
 export const fieldKey = (target: WritebackTarget) => JSON.stringify([target.detailId ?? null, target.fieldId]);
+export const numericFieldType = (type?: string) => type === 'INT32' || type === 'INT64' || type === 'DECIMAL';
 
 /** Follow the dependency chain while excluding a step being edited as its own ancestor. */
 export function executionPath(trigger: PlanTrigger, steps: ExecutionStep[], excluded: string, conditional = false) {
@@ -48,7 +111,8 @@ export function executionPath(trigger: PlanTrigger, steps: ExecutionStep[], excl
     seen.add(current.reference);
     const parent = steps.find(step => step.key === current.reference);
     if (!parent) return undefined;
-    unconditional &&= current.kind === 'STEP_SUCCEEDED' && !parent.action?.condition && !parent.writeback?.condition;
+    unconditional &&= current.kind === 'STEP_SUCCEEDED'
+      && !parent.action?.condition && !parent.writeback?.condition && !parent.notification?.condition;
     current = parent.trigger;
   }
   return {root: current, canResume: unconditional && current.kind === 'APPROVAL_NODE'};

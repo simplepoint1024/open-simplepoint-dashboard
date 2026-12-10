@@ -20,17 +20,39 @@ import ExecutionCondition, {compileExecutionCondition} from './ExecutionConditio
 import ExecutionPlanEditor from './ExecutionPlanEditor';
 import ExecutionPlanPreview from './ExecutionPlanPreview';
 import ExecutionSampleFields, {type ExecutionSample} from './ExecutionSampleFields';
-import type {ExecutionStep} from './executionPlanModel';
-import {buildRule, choice, executionFormDefaults, formWorkflowsSource, ruleInputs, updateRuleInputs,
-  type RuleBinding, type RuleInputs, type RulePage, type RulePreview, type RuleVersion,
-  type RuleSpec, type RuleWorkspace} from './executionRuleModel';
+import {
+  RECORD_LIFECYCLE_DEFINITION_ID,
+  RECORD_LIFECYCLE_DEFINITION_VERSION,
+  isRecordLifecycleBinding,
+  type ExecutionStep,
+} from './executionPlanModel';
+import {
+  buildRule,
+  choice,
+  executionFormDefaults,
+  formWorkflowsSource,
+  ruleInputs,
+  updateRuleInputs,
+  type RuleBinding,
+  type RuleInputs,
+  type RulePage,
+  type RulePreview,
+  type RuleSpec,
+  type RuleVersion,
+  type RuleWorkspace,
+} from './executionRuleModel';
 import {executionRuleSchema} from './executionRuleSchema';
 
 const submissions = (binding: RuleBinding): EntitySelectSource => ({
   key: `app.execution-rule.submissions:${binding.definitionId}:${binding.definitionVersion}:${binding.formVersion}`,
-  searchParams: (keyword, page, size) => ({page, size, definitionId: `equals:${binding.definitionId}`,
-    definitionVersion: `equals:${binding.definitionVersion}`, formVersion: `equals:${binding.formVersion}`,
-    ...(keyword.trim() ? {title: `like:${keyword.trim()}`} : {})}),
+  searchParams: (keyword, page, size) => ({
+    page,
+    size,
+    definitionId: `equals:${binding.definitionId}`,
+    definitionVersion: `equals:${binding.definitionVersion}`,
+    formVersion: `equals:${binding.formVersion}`,
+    ...(keyword.trim() ? {title: `like:${keyword.trim()}`} : {}),
+  }),
   option: row => typeof row.id === 'string' && typeof row.title === 'string'
     ? {value: row.id, label: row.title} : undefined,
 });
@@ -41,18 +63,35 @@ const submissionsUrl = (app: string, page: string) =>
   `/app/runtime/applications/${encodeURIComponent(app)}/pages/${encodeURIComponent(page)}/submissions`;
 
 export default function ExecutionRuleDrawer({applicationId, sources, targets, onClose}: {
-  applicationId: string; sources: ApplicationPage[]; targets: ApplicationPage[]; onClose: () => void;
+  applicationId: string;
+  sources: ApplicationPage[];
+  targets: ApplicationPage[];
+  onClose: () => void;
 }) {
   const {t, locale} = useI18n(), selected = usePageSelected();
   const [sourceId, setSourceId] = useState(sources.length === 1 ? sources[0].id : '');
+  const [triggerScope, setTriggerScope] = useState<'WORKFLOW' | 'RECORD'>('WORKFLOW');
   const [workflow, setWorkflow] = useState<{id: string; definitionId: string; definitionVersion: number}>();
   const url = sourceId ? ruleUrl(applicationId, sourceId) : '';
   const pageUrl = sourceId ? submissionsUrl(applicationId, sourceId) : '';
   const metadata = useOwnedData<RulePage>(['execution-rule-metadata', url],
     ({signal}) => get(url + '/metadata', undefined, {signal, notifyOnError: false}),
     {enabled: selected && !!sourceId, retry: false});
-  const binding = workflow && metadata.data ? {formVersion: metadata.data.formVersion,
-    definitionId: workflow.definitionId, definitionVersion: workflow.definitionVersion} : undefined;
+  const binding: RuleBinding | undefined = metadata.data
+    ? triggerScope === 'RECORD'
+      ? {
+        formVersion: metadata.data.formVersion,
+        definitionId: RECORD_LIFECYCLE_DEFINITION_ID,
+        definitionVersion: RECORD_LIFECYCLE_DEFINITION_VERSION,
+      }
+      : workflow
+        ? {
+          formVersion: metadata.data.formVersion,
+          definitionId: workflow.definitionId,
+          definitionVersion: workflow.definitionVersion,
+        }
+        : undefined
+    : undefined;
   const workspace = useOwnedData<RuleWorkspace>(['execution-rule-workspace', url, binding],
     ({signal}) => get(url, binding, {signal, notifyOnError: false}),
     {enabled: selected && !!binding, retry: false, staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: false});
@@ -61,17 +100,34 @@ export default function ExecutionRuleDrawer({applicationId, sources, targets, on
   const busy = operation.busy;
   const error = metadata.error ?? workspace.error;
   return <ResourceDrawer open rootClassName="app-execution-rule-drawer" placement="right" defaultWidth={870} locked={busy} onClose={onClose}
-    title={t('app.execution.title', '审批执行规则')}>
-    <SForm hideSubmit disabled={busy} schema={{type: 'object', properties: {
-      sourceId: choice(t('app.execution.sourcePage', '触发表单页面'), sources.map(page => ({value: page.id,
-        label: resolveLocalizedText(page.nameLocalization, locale, undefined, 'TENANT', page.name).text}))),
-    }}} formData={{sourceId}} onChange={({formData}, changed) => {
-      if (changed && !busy && formData?.sourceId !== sourceId) {
+    title={t('app.execution.title', '执行与自动化规则')}>
+    <SForm hideSubmit disabled={busy} schema={{
+      type: 'object',
+      properties: {
+        sourceId: choice(t('app.execution.sourcePage', '触发表单页面'), sources.map(page => ({
+          value: page.id,
+          label: resolveLocalizedText(page.nameLocalization, locale, undefined, 'TENANT', page.name).text,
+        }))),
+        ...(metadata.data && !metadata.error ? {
+          triggerScope: choice(t('app.execution.triggerScope', '触发方式'), [
+            {value: 'WORKFLOW', label: t('app.execution.scopeWorkflow', '审批流程触发')},
+            {value: 'RECORD', label: t('app.execution.scopeRecord', '记录变更触发（无需审批）')},
+          ]),
+        } : {}),
+      },
+    }} formData={{sourceId, triggerScope}} onChange={({formData}, changed) => {
+      if (!changed || busy) return;
+      if (formData?.sourceId !== sourceId) {
         setSourceId(formData?.sourceId ?? '');
         setWorkflow(undefined);
       }
+      if ((formData?.triggerScope === 'WORKFLOW' || formData?.triggerScope === 'RECORD')
+        && formData.triggerScope !== triggerScope) {
+        setTriggerScope(formData.triggerScope);
+      }
     }}/>
-    {metadata.data && !metadata.error && <EntitySelect endpoint={pageUrl + '/definitions'} source={formWorkflowsSource}
+    {metadata.data && !metadata.error && triggerScope === 'WORKFLOW' && <EntitySelect
+      endpoint={pageUrl + '/definitions'} source={formWorkflowsSource}
       disabled={busy} value={workflow?.id} ariaLabel={t('app.execution.process', '绑定流程版本')}
       placeholder={t('app.execution.process', '选择已发布的流程版本')} onChange={(id, option) => {
         const data = option?.metadata;
@@ -90,18 +146,26 @@ export default function ExecutionRuleDrawer({applicationId, sources, targets, on
 }
 
 function RuleEditor({url, app, pageUrl, binding, source, targets, initial, operation}: {
-  url: string; app: string; pageUrl: string; binding: RuleBinding; source: RulePage;
-  targets: ApplicationPage[]; initial: RuleWorkspace; operation: ReturnType<typeof useOperationScope>;
+  url: string;
+  app: string;
+  pageUrl: string;
+  binding: RuleBinding;
+  source: RulePage;
+  targets: ApplicationPage[];
+  initial: RuleWorkspace;
+  operation: ReturnType<typeof useOperationScope>;
 }) {
   const {t, locale} = useI18n();
   const form = useRef<SFormHandle>(null);
+  const recordMode = isRecordLifecycleBinding(binding);
   const [inputs, setInputs] = useState(() => ruleInputs(initial.draft));
-  const [mode, setMode] = useState<'plan' | 'action'>(() => initial.draft && !initial.draft.plan ? 'action' : 'plan');
+  const [mode, setMode] = useState<'plan' | 'action'>(() =>
+    !recordMode && initial.draft && !initial.draft.plan ? 'action' : 'plan');
   const [steps, setSteps] = useState<ExecutionStep[]>(initial.draft?.plan?.steps ?? []);
   const [revision, setRevision] = useState(initial.draftRevision);
   const [saved, setSaved] = useState(initial.draft);
   const [published, setPublished] = useState<RuleVersion | undefined>(initial.versions[0]);
-  const [sampleSource, setSampleSource] = useState<'snapshot' | 'manual'>('snapshot');
+  const [sampleSource, setSampleSource] = useState<'snapshot' | 'manual'>(recordMode ? 'manual' : 'snapshot');
   const [sample, setSample] = useState<ExecutionSample>({});
   const [submission, setSubmission] = useState<string>();
   const [preview, setPreview] = useState<RulePreview>();
@@ -141,10 +205,17 @@ function RuleEditor({url, app, pageUrl, binding, source, targets, initial, opera
         }
         if (kind === 'save') {
           const next = await put<number>(url, {binding, expectedRevision: revision, spec}, options);
-          if (operation.current(request.signal)) {setRevision(next); setSaved(spec); setFeedback(t('app.execution.saved', '规则草稿已保存'));}
+          if (operation.current(request.signal)) {
+            setRevision(next);
+            setSaved(spec);
+            setFeedback(t('app.execution.saved', '规则草稿已保存'));
+          }
         } else {
-          const result = await post<RulePreview>(url + '/preview', {binding, spec,
-            ...(sampleSource === 'manual' ? {sample} : {submissionId: submission})}, options);
+          const result = await post<RulePreview>(url + '/preview', {
+            binding,
+            spec,
+            ...(recordMode || sampleSource === 'manual' ? {sample} : {submissionId: submission}),
+          }, options);
           if (operation.current(request.signal)) setPreview(result);
         }
       }
@@ -166,16 +237,19 @@ function RuleEditor({url, app, pageUrl, binding, source, targets, initial, opera
       || resolveApiErrorMessage(target.error, t('app.execution.targetFailed', '目标表单加载失败'))}/>}
     {changedTarget && <Alert showIcon type="warning" title={t('app.execution.targetChanged', '目标版本已变更，请重新确认映射并保存草稿')}/>}
     {feedback && <Alert showIcon type="success" title={feedback}/>}
-    <SForm hideSubmit disabled={!canEditInputs} formData={{mode}} schema={{type: 'object', properties: {
-      mode: choice(t('app.execution.plan.mode', '执行方式'), [
-        {value: 'plan', label: t('app.execution.plan.title', '执行计划')},
-        {value: 'action', label: t('app.execution.plan.single', '单个动作')},
-      ]),
-    }}} onChange={({formData}, changed) => {
+    {!recordMode && <SForm hideSubmit disabled={!canEditInputs} formData={{mode}} schema={{
+      type: 'object',
+      properties: {
+        mode: choice(t('app.execution.plan.mode', '执行方式'), [
+          {value: 'plan', label: t('app.execution.plan.title', '执行计划')},
+          {value: 'action', label: t('app.execution.plan.single', '单个动作')},
+        ]),
+      },
+    }} onChange={({formData}, changed) => {
       if (changed && canEditInputs && (formData?.mode === 'plan' || formData?.mode === 'action')) {
         setMode(formData.mode); clearResult();
       }
-    }}/>
+    }}/>}
     {mode === 'plan' ? <ExecutionPlanEditor url={url} binding={binding} app={app}
       source={source} targets={targets} steps={steps} disabled={!canEditInputs}
       onChange={next => {setSteps(next); clearResult();}}/> : <>
@@ -186,27 +260,34 @@ function RuleEditor({url, app, pageUrl, binding, source, targets, initial, opera
         <ExecutionCondition label={t('app.execution.condition', '执行条件')} fields={source.fields}
           disabled={!canEditInputs} value={condition} onChange={next => {setCondition(next); clearResult();}}/>}
     </>}
-    <SForm hideSubmit disabled={!canEditInputs} schema={{type: 'object', properties: {
-      sampleSource: choice(t('app.execution.sampleSource', '试运行数据'), [
-        {value: 'snapshot', label: t('app.execution.ownedSnapshot', '本人的提交快照')},
-        {value: 'manual', label: t('app.execution.manualSample', '手动填写样例')},
-      ]),
-    }}} formData={{sampleSource}} onChange={({formData}, changed) => {
+    {!recordMode && <SForm hideSubmit disabled={!canEditInputs} schema={{
+      type: 'object',
+      properties: {
+        sampleSource: choice(t('app.execution.sampleSource', '试运行数据'), [
+          {value: 'snapshot', label: t('app.execution.ownedSnapshot', '本人的提交快照')},
+          {value: 'manual', label: t('app.execution.manualSample', '手动填写样例')},
+        ]),
+      },
+    }} formData={{sampleSource}} onChange={({formData}, changed) => {
       const next = formData?.sampleSource;
       if (changed && canEditInputs && (next === 'snapshot' || next === 'manual')) {setSampleSource(next); clearResult();}
-    }}/>
-    {sampleSource === 'manual' ? <ExecutionSampleFields source={source} sample={sample} disabled={!canEditInputs}
+    }}/>}
+    {recordMode || sampleSource === 'manual' ? <ExecutionSampleFields source={source} sample={sample} disabled={!canEditInputs}
       onChange={next => {setSample(next); clearResult();}}/> : <EntitySelect endpoint={pageUrl} source={submissions(binding)} disabled={operation.busy} value={submission}
       placeholder={t('app.execution.sample', '选择本人的提交快照进行试运行')}
       onChange={id => {setSubmission(id); clearResult();}}/>}
     <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
-      {key: 'preview', sort: 0, icon: 'ExperimentOutlined', disabled: !formReady || sampleSource === 'snapshot' && !submission || operation.busy,
+      {key: 'preview', sort: 0, icon: 'ExperimentOutlined',
+        disabled: !formReady || (!recordMode && sampleSource === 'snapshot' && !submission) || operation.busy,
         text: t('app.execution.preview', '试运行')},
       {key: 'save', sort: 1, icon: 'SaveOutlined', disabled: !formReady || operation.busy, text: t('app.execution.saveDraft', '保存草稿')},
       {key: 'publish', sort: 2, icon: 'CheckOutlined', type: 'primary', disabled: revision < 1 || operation.busy || changedTarget,
         text: t('app.execution.publish', '发布已保存版本')},
-    ]} onButtonEvents={{preview: () => submit('preview'),
-      save: () => submit('save'), publish: () => void apply('publish')}}/>
+    ]} onButtonEvents={{
+      preview: () => submit('preview'),
+      save: () => submit('save'),
+      publish: () => void apply('publish'),
+    }}/>
     {preview && Array.isArray(preview.input.steps) ? <ExecutionPlanPreview steps={preview.input.steps} source={source} t={t} locale={locale}/>
       : preview && <Alert showIcon type="info" title={preview.matched
       ? t('app.execution.matched', '条件命中，试运行输入') : t('app.execution.notMatched', '本次数据未命中执行条件')}

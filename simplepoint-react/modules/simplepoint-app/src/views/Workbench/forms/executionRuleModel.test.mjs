@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {executionPath} from './executionPlanModel.ts';
+import {
+  executionPath,
+  isRecordLifecycleBinding,
+  numericFieldType,
+  RECORD_LIFECYCLE_DEFINITION_ID,
+  RECORD_LIFECYCLE_DEFINITION_VERSION,
+} from './executionPlanModel.ts';
 import {getDefaultFormState} from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import {buildRule, choice, executionFormDefaults, mappingSchema, receiptIdentityTarget, ruleInputs, updateRuleInputs} from './executionRuleModel.ts';
@@ -89,4 +95,22 @@ test('dynamic rule fields demand an explicit choice and a retired selection is i
   assert.deepEqual(getDefaultFormState(validator, schema, {}, schema, false, executionFormDefaults), {});
   const retired = {...schema, properties: {source: choice('Source', [])}};
   assert.ok(validator.validateFormData({source: 'CONSTANT'}, retired).errors.length);
+});
+
+test('record lifecycle bindings and notification steps preserve path and numeric checks', () => {
+  assert.equal(isRecordLifecycleBinding({
+    formVersion: 2,
+    definitionId: RECORD_LIFECYCLE_DEFINITION_ID,
+    definitionVersion: RECORD_LIFECYCLE_DEFINITION_VERSION,
+  }), true);
+  assert.equal(isRecordLifecycleBinding({formVersion: 2, definitionId: 'wf-1', definitionVersion: 1}), false);
+  assert.equal(numericFieldType('DECIMAL'), true);
+  assert.equal(numericFieldType('INT32'), true);
+  assert.equal(numericFieldType('STRING'), false);
+  const created = {kind: 'RECORD_CREATED'};
+  const notifyStep = {key: 'n1', trigger: created, notification: {condition: {}}};
+  assert.deepEqual(
+    executionPath({kind: 'STEP_SUCCEEDED', reference: 'n1'}, [notifyStep], 'n2'),
+    {root: created, canResume: false},
+  );
 });

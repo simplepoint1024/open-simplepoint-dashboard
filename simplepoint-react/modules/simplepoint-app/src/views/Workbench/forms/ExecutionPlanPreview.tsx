@@ -6,22 +6,32 @@ import {fieldKey, receiptTrigger, type Assignment, type PlanTrigger, type Writeb
 import type {RulePage} from './executionRuleModel';
 
 type Change = {target: WritebackTarget; rowId?: string; before: unknown; after: unknown};
-type Step = {step: string; label: string; trigger: PlanTrigger; matched: boolean; skippedBy?: string; assignments: Assignment[]; changes: Change[]; input?: Record<string, unknown>};
+type Step = {
+  step: string;
+  label: string;
+  trigger: PlanTrigger;
+  matched: boolean;
+  skippedBy?: string;
+  assignments: Assignment[];
+  changes: Change[];
+  input?: Record<string, unknown>;
+};
 type Locale = Pick<ReturnType<typeof useI18n>, 't' | 'locale'>;
 
 export default function ExecutionPlanPreview({steps, source, t, locale}: Locale & {steps: Step[]; source: RulePage}) {
   const names = new Map<string, string>();
   const fieldTypes = new Map<string, string>();
-  const add = (fields: NonNullable<RulePage['writeback']>['fields'], detailId?: string) => {
+  const add = (fields: NonNullable<RulePage['writeback']>['fields'], detailId?: string, prefix?: string) => {
     for (const {field} of fields) {
       const key = fieldKey({fieldId: field.id, detailId});
-      names.set(key,
-        resolveLocalizedText(field.labelLocalization, locale, undefined, 'TENANT', field.label).text);
-      fieldTypes.set(key, field.type);
+      const label = resolveLocalizedText(field.labelLocalization, locale, undefined, 'TENANT', field.label).text;
+      if (!names.has(key)) names.set(key, prefix ? `${prefix} / ${label}` : label);
+      if (!fieldTypes.has(key)) fieldTypes.set(key, field.type);
     }
   };
   add(source.writeback?.fields ?? []);
   source.writeback?.details.forEach(detail => add(detail.fields, detail.id));
+  source.relatedWritebacks?.forEach(related => add(related.writeback.fields, undefined, related.targetPageName));
   const describe = (target: WritebackTarget) => names.get(fieldKey(target)) ?? target.fieldId;
   const value = (target: WritebackTarget, input: unknown) => {
     if (input == null) return '—';
@@ -31,9 +41,17 @@ export default function ExecutionPlanPreview({steps, source, t, locale}: Locale 
     return typeof input === 'object' ? JSON.stringify(input) : String(input);
   };
   const types = {
-    CONSTANT: t('app.execution.plan.constant', '固定值'), SNAPSHOT: t('app.execution.plan.snapshot', '提交快照字段'),
-    DECISION: t('app.execution.plan.decision', '审批决定'), DECIDED_AT: t('app.execution.plan.decisionTime', '审批决定时间'),
-    CALCULATION: t('app.execution.plan.calculation', '公式计算'), RECEIPT: t('app.execution.plan.receipt', '上一步业务回执'),
+    CONSTANT: t('app.execution.plan.constant', '固定值'),
+    SNAPSHOT: t('app.execution.plan.snapshot', '提交快照字段'),
+    DECISION: t('app.execution.plan.decision', '审批决定'),
+    DECIDED_AT: t('app.execution.plan.decisionTime', '审批决定时间'),
+    CALCULATION: t('app.execution.plan.calculation', '公式计算'),
+    RECEIPT: t('app.execution.plan.receipt', '上一步业务回执'),
+  };
+  const modes = {
+    SET: '',
+    ADD: ` (${t('app.execution.plan.modeAdd', '累加')})`,
+    SUBTRACT: ` (${t('app.execution.plan.modeSubtract', '扣减')})`,
   };
   return <div style={{height: 260, minWidth: 0}}>
     <DataTable rowKey="step" storageKey="app.execution.plan.preview" pagination={false}
@@ -49,9 +67,9 @@ export default function ExecutionPlanPreview({steps, source, t, locale}: Locale 
             ? t('app.execution.plan.awaitReceipt', '条件命中，等待前置回执')
             : t('app.execution.plan.conditionMatched', '条件命中');
         }},
-        {key: 'fields', title: t('app.execution.plan.targetField', '原单目标字段'), width: 185,
+        {key: 'fields', title: t('app.execution.plan.targetField', '目标字段'), width: 195,
           render: (_, item) => item.assignments.map(entry => <div key={fieldKey(entry.target)}>
-            {describe(entry.target)} · {types[entry.value.source]}
+            {describe(entry.target)} · {types[entry.value.source]}{modes[entry.mode ?? 'SET']}
           </div>)},
         ...(steps.some(step => step.input) ? [{key: 'input', title: t('app.execution.sampleInput', '拟传入动作的值'), width: 210,
           render: (_: unknown, item: Step) => item.input && <details><summary>{t('app.execution.viewSampleInput', '查看输入')}</summary>

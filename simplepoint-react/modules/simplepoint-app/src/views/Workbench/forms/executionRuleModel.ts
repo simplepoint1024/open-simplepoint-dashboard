@@ -2,7 +2,7 @@ import type {EntitySelectSource} from '@simplepoint/components/EntitySelect';
 import type {RJSFSchema} from '@rjsf/utils';
 import type {FormCondition, FormFieldDefinition} from '@simplepoint/components/FormRuntime/contracts';
 import type {LocalizedText} from '@simplepoint/shared/i18n/localizedText';
-import type {ExecutionPlan, WritebackCatalog} from './executionPlanModel';
+import type {ExecutionPlan, RelatedWritebackTarget, WritebackCatalog} from './executionPlanModel';
 
 export type ExecutionAction = 'NONE' | 'CREATE_RECEIPT' | 'REQUEST_EXTERNAL_RESULT';
 export type RuleField = Pick<FormFieldDefinition, 'type' | 'length' | 'precision' | 'scale'> & {
@@ -11,7 +11,8 @@ export type RuleField = Pick<FormFieldDefinition, 'type' | 'length' | 'precision
 export type RuleDetail = {id: string; label: string; labelLocalization?: LocalizedText; fields: RuleField[]};
 export type RuleFieldCatalog = {fields: RuleField[]; details: RuleDetail[]; canCreate: boolean; canStartProcess: boolean};
 export type RulePage = {formId: string; formVersion: number; fields: RuleField[]; references: RuleField[]; details: RuleDetail[];
-  actions: ExecutionAction[]; externalClients: string[]; writeback?: WritebackCatalog};
+  actions: ExecutionAction[]; externalClients: string[]; writeback?: WritebackCatalog;
+  relatedWritebacks?: RelatedWritebackTarget[]};
 export type RuleBinding = {formVersion: number; definitionId: string; definitionVersion: number};
 type Receipt = {
   targetPageId: string; targetFormId: string; targetFormVersion: number; sourceRecordField: string;
