@@ -361,7 +361,7 @@ class FormRecordAutomationDispatcher {
                 () ->
                     FormApprovalMapping.invalid(
                         "The configured related writeback relation is unavailable"));
-    var field = FormApprovalMapping.field(sourceForm.document().fields(), related.sourceFieldId());
+    var field = FormApprovalMapping.referenceField(sourceForm, related.sourceFieldId());
     if (!FormExecutionFields.readable(
         RecordPermissionModel.access(
             sourcePolicy, sourceForm.physicalModelId(), field.fieldId(), field.storageCode()))) {

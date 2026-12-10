@@ -523,11 +523,7 @@ public class FormExecutionRuleService {
             .findFirst()
             .orElseThrow(
                 () -> invalid("The selected related writeback relation is unavailable"));
-    requireReadable(
-        source.document().fields(),
-        source.physicalModelId(),
-        related.sourceFieldId(),
-        sourcePolicy);
+    requireReadableReference(source, related.sourceFieldId(), sourcePolicy);
     var target = relations.resolve(source, relation.relationId()).target();
     if (!related.targetApplicationId().equals(target.applicationId())
         || !related.targetPageId().equals(target.pageId())

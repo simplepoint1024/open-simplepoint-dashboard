@@ -372,7 +372,11 @@ public class ApplicationBundleRebindService {
             String parentId = dir.parentKey() == null ? null : dirIdByKey.get(dir.parentKey());
             dirs.add(
                 new ApplicationNavigation.Directory(
-                    dirIdByKey.get(dir.key()), parentId, dir.name(), dir.icon(), dir.sort()));
+                    dirIdByKey.get(dir.key()),
+                    parentId,
+                    normalizeLocale(dir.name(), dir.key()),
+                    dir.icon(),
+                    dir.sort()));
           }
           Map<String, ApplicationBundle.PagePlacement> placementByKey = new HashMap<>();
           for (var placement : bundle.navigation().pages()) {
@@ -391,19 +395,30 @@ public class ApplicationBundleRebindService {
                     : dirIdByKey.get(placement.directoryKey());
             LocalizedText label =
                 placement != null && placement.name() != null
-                    ? placement.name()
-                    : actual.getNameLocalization() != null
-                        ? actual.getNameLocalization()
-                        : new LocalizedText(actual.getName(), null, Map.of());
+                    ? normalizeLocale(placement.name(), actual.getName())
+                    : normalizeLocale(actual.getNameLocalization(), actual.getName());
             Integer sort = placement != null ? placement.sort() : actual.getSortOrder();
             navPages.add(new ApplicationNavigation.Page(actual.getId(), dirId, label, sort));
           }
-          LocalizedText appLabel =
-              app.getNameLocalization() != null
-                  ? app.getNameLocalization()
-                  : new LocalizedText(app.getName(), null, Map.of());
+          LocalizedText appLabel = normalizeLocale(app.getNameLocalization(), app.getName());
           return new ApplicationNavigation(null, appLabel, dirs, navPages, app.getDescription());
         });
+  }
+
+  private static LocalizedText normalizeLocale(
+      final LocalizedText candidate, final String fallbackText) {
+    if (candidate == null) {
+      return new LocalizedText(fallbackText, "zh-CN", Map.of());
+    }
+    String locale =
+        candidate.defaultLocale() == null || candidate.defaultLocale().isBlank()
+            ? "zh-CN"
+            : candidate.defaultLocale();
+    String text =
+        candidate.defaultValue() == null || candidate.defaultValue().isBlank()
+            ? fallbackText
+            : candidate.defaultValue();
+    return new LocalizedText(text, locale, candidate.translations());
   }
 
   private static FormRelationCardinality parseCardinality(String summary, String fieldId) {

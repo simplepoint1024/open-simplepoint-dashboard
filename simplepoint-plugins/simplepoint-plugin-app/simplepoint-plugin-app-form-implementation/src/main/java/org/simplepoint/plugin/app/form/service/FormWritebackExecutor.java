@@ -5,6 +5,7 @@ import java.util.Map;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
+import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeIdentity;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.RelatedTarget;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Writeback;
@@ -130,19 +131,22 @@ class FormWritebackExecutor {
     var related = spec.relatedTarget();
     var sourcePolicy = contexts.forForm(sourceForm).fieldPermissions();
     var targetForm = resolveRelatedTarget(sourceForm, related, sourcePolicy);
+    var prepared =
+        work.commandJson() == null ? null : codec.read(work.commandJson(), Prepared.class);
+    ApplicationFormRecordView approved = null;
+    if (prepared == null) {
+      approved = history.read(snapshot);
+      if (!FormExecutionRules.matches(spec.condition(), sourceForm, approved, sourcePolicy)) {
+        executions.skipped(work);
+        return;
+      }
+    }
     try (var ignored = new FormSubmissionAuthorization(authority, targetForm.resourceCode())) {
       forms.requireRead(targetForm);
       forms.requireAction(targetForm, "records.edit");
       var targetPolicy = contexts.forForm(targetForm).fieldPermissions();
       FormWritebackMapping.validateRelated(sourceForm, targetForm, spec, sourcePolicy, targetPolicy);
-      var prepared =
-          work.commandJson() == null ? null : codec.read(work.commandJson(), Prepared.class);
       if (prepared == null) {
-        var approved = history.read(snapshot);
-        if (!FormExecutionRules.matches(spec.condition(), sourceForm, approved, sourcePolicy)) {
-          executions.skipped(work);
-          return;
-        }
         var targetRecordId = extractLinkedRecordId(sourceForm, related, approved.values());
         if (targetRecordId == null) {
           executions.skipped(work);
@@ -216,7 +220,7 @@ class FormWritebackExecutor {
                     FormApprovalMapping.invalid(
                         "The configured related writeback relation is unavailable"));
     var sourceField =
-        FormApprovalMapping.field(sourceForm.document().fields(), related.sourceFieldId());
+        FormApprovalMapping.referenceField(sourceForm, related.sourceFieldId());
     if (!FormExecutionFields.readable(
         RecordPermissionModel.access(
             sourcePolicy,

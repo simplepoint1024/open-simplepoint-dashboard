@@ -277,6 +277,10 @@ class ApplicationBundleRebindServiceTest {
     ApplicationNavigation nav = navCaptor.getValue().configuration();
     assertThat(nav.directories()).hasSize(1);
     assertThat(nav.pages()).hasSize(2);
+    ApplicationNavigation validated =
+        ApplicationNavigationState.validate(nav, List.of(pageOrders, pageContracts));
+    assertThat(validated.name().defaultLocale()).isEqualTo("zh-CN");
+    assertThat(validated.directories().getFirst().name().defaultLocale()).isEqualTo("zh-CN");
   }
 
   private interface PageQuery extends TypedQuery<WorkspaceApplicationPage> {}
