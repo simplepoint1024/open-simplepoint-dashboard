@@ -67,7 +67,7 @@ public final class ApplicationBundle {
       List<Page> pages,
       @JsonInclude(JsonInclude.Include.NON_NULL) Navigation navigation,
       List<Form> forms,
-      @JsonInclude(JsonInclude.Include.NON_EMPTY) List<RebindItem> rebindItems) {
+      List<RebindItem> rebindItems) {
 
     /** Normalizes bundle collections into immutable copies. */
     public Bundle {

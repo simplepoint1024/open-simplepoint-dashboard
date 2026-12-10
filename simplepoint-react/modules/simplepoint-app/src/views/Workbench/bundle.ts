@@ -13,7 +13,7 @@ export type BundleRebindKind =
 export type BundleTargetScope =
   | 'SAME_APPLICATION'
   | 'EXTERNAL_APPLICATION'
-  | 'EXTERNAL_SERVICE';
+  | 'WORKFLOW_OR_EXTERNAL';
 
 export type BundleLocalizedText = {
   defaultValue: string;
@@ -40,8 +40,8 @@ export type BundlePage = {
 };
 
 export type BundleDirectory = {
-  directoryKey: string;
-  parentDirectoryKey?: string;
+  key: string;
+  parentKey?: string;
   name?: BundleLocalizedText;
   icon?: string;
   sort?: number;
@@ -51,12 +51,10 @@ export type BundlePagePlacement = {
   pageKey: string;
   directoryKey?: string;
   name?: BundleLocalizedText;
-  icon?: string;
   sort?: number;
 };
 
 export type BundleNavigation = {
-  name?: BundleLocalizedText;
   directories: BundleDirectory[];
   pages: BundlePagePlacement[];
 };
@@ -65,7 +63,6 @@ export type BundleForm = {
   code: string;
   name: string;
   description?: string;
-  sourceVersion?: number;
   document: Record<string, unknown>;
 };
 
@@ -74,11 +71,11 @@ export type BundleRebindItem = {
   scope: BundleTargetScope;
   formCode?: string;
   pageKey?: string;
-  identifier?: string;
+  itemId?: string;
   fieldId?: string;
   detailId?: string;
   targetFormCode?: string;
-  detail?: string;
+  summary?: string;
 };
 
 export type ApplicationBundle = {
@@ -90,7 +87,7 @@ export type ApplicationBundle = {
   pages: BundlePage[];
   navigation?: BundleNavigation;
   forms: BundleForm[];
-  rebindItems: BundleRebindItem[];
+  rebindItems?: BundleRebindItem[];
 };
 
 export type BundleImportOverrides = {
@@ -110,6 +107,7 @@ export type BundleImportPreview = {
   source: BundleExportSource;
   checksumValid: boolean;
   applicationName: string;
+  applicationNameLocalization?: BundleLocalizedText;
   pageCount: number;
   formCount: number;
   navigationDirectoryCount: number;
@@ -120,6 +118,7 @@ export type BundleImportPreview = {
 export type BundleImportResult = {
   applicationId: string;
   name: string;
+  nameLocalization?: BundleLocalizedText;
   status: string;
   pageCount: number;
   formCount: number;

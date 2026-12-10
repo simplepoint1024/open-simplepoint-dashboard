@@ -217,18 +217,17 @@ export function createAppWorkbenchFixture() {
             {pageKey: 'page-1', name: 'Page1', kind: 'ATTACHED', sortOrder: 10, formCode: 'form_1'},
           ],
           navigation: {
-            name: localize(app.name),
-            directories: [{directoryKey: 'orders', name: localize('Orders'), icon: 'FolderOutlined', sort: 0}],
+            directories: [{key: 'orders', name: localize('Orders'), icon: 'FolderOutlined', sort: 0}],
             pages: [{pageKey: 'main', sort: 1}],
           },
           forms: [
             {code: 'form_0', name: 'Released form A', document: {contractVersion: '1.0'}},
             {code: 'form_1', name: 'Released form B', document: {contractVersion: '1.0'}},
           ],
-          rebindItems: [
-            {kind: 'FORM_RELATION', scope: 'SAME_APPLICATION', formCode: 'form_0', identifier: 'rel_1', fieldId: 'ref_id', targetFormCode: 'form_1', detail: 'MANY_TO_ONE'},
-            {kind: 'NAVIGATION_DIRECTORY', scope: 'SAME_APPLICATION', identifier: 'orders', detail: 'Orders'},
-          ],
+          rebindItems: owner === 'app-0' ? [
+            {kind: 'FORM_RELATION', scope: 'SAME_APPLICATION', formCode: 'form_0', itemId: 'rel_1', fieldId: 'ref_id', targetFormCode: 'form_1', summary: 'MANY_TO_ONE'},
+            {kind: 'NAVIGATION_DIRECTORY', scope: 'SAME_APPLICATION', itemId: 'orders', summary: 'Orders'},
+          ] : undefined,
         }), true;
       }
       if (suffix === '/navigation' && req.method === 'GET') return respond(navigation(owner)), true;

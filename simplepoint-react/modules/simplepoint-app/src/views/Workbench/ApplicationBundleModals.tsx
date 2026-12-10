@@ -118,10 +118,11 @@ export function ExportApplicationModal({application, visible, operation, onClose
       );
       if (!operation.current(controller.signal)) return;
       triggerJsonDownload(bundleFileName(displayName || application.name, source), bundle);
-      if (bundle.rebindItems.length > 0) {
+      const rebindCount = Array.isArray(bundle.rebindItems) ? bundle.rebindItems.length : 0;
+      if (rebindCount > 0) {
         message.success(
           t('app.bundle.exportedWithRebinds', '已导出应用定义包，包含 {count} 项导入后需重新绑定的配置', {
-            count: bundle.rebindItems.length,
+            count: rebindCount,
           }),
         );
       } else {
@@ -376,7 +377,7 @@ export function ImportApplicationModal({
         return t('app.bundle.scope.sameApp', '同应用内');
       case 'EXTERNAL_APPLICATION':
         return t('app.bundle.scope.externalApp', '跨应用');
-      case 'EXTERNAL_SERVICE':
+      case 'WORKFLOW_OR_EXTERNAL':
         return t('app.bundle.scope.externalService', '外部服务');
     }
   }, [t]);
@@ -410,20 +411,20 @@ export function ImportApplicationModal({
       key: 'target',
       width: 160,
       ellipsis: true,
-      render: (_, item) => [item.detailId, item.fieldId || item.identifier].filter(Boolean).join('.') || '—',
+      render: (_, item) => [item.detailId, item.fieldId || item.itemId].filter(Boolean).join('.') || '—',
     },
     {
       title: t('app.bundle.rebindDetail', '说明'),
       key: 'detail',
       ellipsis: true,
-      render: (_, item) => [item.targetFormCode ? `→ ${item.targetFormCode}` : '', item.detail ?? '']
+      render: (_, item) => [item.targetFormCode ? `→ ${item.targetFormCode}` : '', item.summary ?? '']
         .filter(Boolean).join(' · ') || '—',
     },
   ], [rebindKindLabel, scopeLabel, t]);
 
   const rebindRows: RebindRow[] = useMemo(() => (preview?.rebindItems ?? []).map((item, index) => ({
     ...item,
-    rowKey: `${item.kind}:${item.formCode ?? ''}:${item.pageKey ?? ''}:${item.identifier ?? index}:${index}`,
+    rowKey: `${item.kind}:${item.formCode ?? ''}:${item.pageKey ?? ''}:${item.itemId ?? index}:${index}`,
   })), [preview?.rebindItems]);
 
   const overrideSchema = useMemo(() => ({
@@ -561,7 +562,7 @@ export function ImportApplicationModal({
                 })}
               </Descriptions.Item>
               <Descriptions.Item label={t('app.bundle.formCodes', '表单编码')} span={2}>
-                {preview.formCodes.length > 0 ? preview.formCodes.join(', ') : '—'}
+                {(preview.formCodes?.length ?? 0) > 0 ? preview.formCodes.join(', ') : '—'}
               </Descriptions.Item>
             </Descriptions>
 

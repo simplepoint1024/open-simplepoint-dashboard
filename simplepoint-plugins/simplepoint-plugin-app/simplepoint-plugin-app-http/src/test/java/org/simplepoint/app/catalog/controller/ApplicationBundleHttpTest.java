@@ -99,7 +99,8 @@ class ApplicationBundleHttpTest {
     mvc.perform(get("/applications/app-1/bundle").param("source", "PUBLISHED"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.formatVersion").value(ApplicationBundle.FORMAT_VERSION))
-        .andExpect(jsonPath("$.source").value("PUBLISHED"));
+        .andExpect(jsonPath("$.source").value("PUBLISHED"))
+        .andExpect(jsonPath("$.rebindItems").isArray());
     verify(bundles).exportBundle("app-1", ExportSource.PUBLISHED);
 
     mvc.perform(
