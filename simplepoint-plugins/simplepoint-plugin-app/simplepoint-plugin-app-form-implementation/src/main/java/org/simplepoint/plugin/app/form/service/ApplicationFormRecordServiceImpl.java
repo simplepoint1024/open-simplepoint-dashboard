@@ -7,6 +7,7 @@ import static org.simplepoint.plugin.app.form.service.FormRecordProjection.view;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordMutationView;
@@ -17,6 +18,7 @@ import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeIdentity;
 import org.simplepoint.plugin.app.form.api.model.CreateApplicationFormRecordCommand;
 import org.simplepoint.plugin.app.form.api.model.DeleteApplicationFormRecordsCommand;
+import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.TriggerKind;
 import org.simplepoint.plugin.app.form.api.model.FormRecordState;
 import org.simplepoint.plugin.app.form.api.model.PreviewApplicationFormRecordCommand;
 import org.simplepoint.plugin.app.form.api.model.SubmitApplicationFormCommand;
@@ -40,6 +42,7 @@ import org.simplepoint.plugin.dna.runtime.api.record.RecordTransactionCommand;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordUpdateCommand;
 import org.simplepoint.plugin.dna.runtime.api.record.RelatedRecordScope;
 import org.simplepoint.plugin.dna.runtime.api.service.DnaFormRuntimeService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /** Executes page-bound form record operations through the narrow DNA contract. */
@@ -56,6 +59,7 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
   private final FormRecordPreview previews;
   private final FormRecordReadAuthority readAuthority;
   private final FormReferenceMappingAuthority mappingAuthority;
+  private final @Nullable FormRecordAutomationDispatcher automation;
 
   /** Creates the runtime record facade. */
   public ApplicationFormRecordServiceImpl(
@@ -69,6 +73,34 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
       final FormRecordPreview previews,
       final FormRecordReadAuthority readAuthority,
       final FormReferenceMappingAuthority mappingAuthority) {
+    this(
+        resolver,
+        payloads,
+        dna,
+        contexts,
+        invariants,
+        details,
+        queries,
+        previews,
+        readAuthority,
+        mappingAuthority,
+        null);
+  }
+
+  /** Creates the runtime record facade with record-lifecycle automation dispatch. */
+  @Autowired
+  public ApplicationFormRecordServiceImpl(
+      final PublishedApplicationFormResolver resolver,
+      final FormRecordPayloadCompiler payloads,
+      final DnaFormRuntimeService dna,
+      final DnaInvocationContextFactory contexts,
+      final FormRecordInvariantValidator invariants,
+      final FormDetailRecordCoordinator details,
+      final FormRecordQueries queries,
+      final FormRecordPreview previews,
+      final FormRecordReadAuthority readAuthority,
+      final FormReferenceMappingAuthority mappingAuthority,
+      @Nullable final FormRecordAutomationDispatcher automation) {
     this.resolver = resolver;
     this.payloads = payloads;
     this.dna = dna;
@@ -79,6 +111,7 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
     this.previews = previews;
     this.readAuthority = readAuthority;
     this.mappingAuthority = mappingAuthority;
+    this.automation = automation;
   }
 
   @Override
@@ -282,15 +315,23 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
             details.parentValues(form, command.values()),
             command.state(),
             command.referenceMappings());
-        return mutationView(
-            form,
-            mapping,
-            context,
-            execute.get(),
-            command.state(),
-            owned,
-            relatedScope,
-            mappedIntent);
+        var created =
+            mutationView(
+                form,
+                mapping,
+                context,
+                execute.get(),
+                command.state(),
+                owned,
+                relatedScope,
+                mappedIntent);
+        if (mode == CreateMode.STANDARD && automation != null) {
+          automation.dispatch(form, created.currentRecord(), TriggerKind.RECORD_CREATED);
+          if (command.state() == FormRecordState.SUBMITTED) {
+            automation.dispatch(form, created.currentRecord(), TriggerKind.RECORD_SUBMITTED);
+          }
+        }
+        return created;
       } catch (RuntimeException failure) {
         RecordCommandResult recovered = recoverResult(find, failure);
         if (recovered != null) {
@@ -320,6 +361,14 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
       final String recordId,
       final UpdateApplicationFormRecordCommand command) {
     PublishedApplicationForm form = resolver.resolve(applicationId, pageId);
+    return updateRecord(form, recordId, command, false, null, null);
+  }
+
+  /** Internal update preserving record-lifecycle cascade depth for related writebacks. */
+  ApplicationFormRecordMutationView updateInternal(
+      final PublishedApplicationForm form,
+      final String recordId,
+      final UpdateApplicationFormRecordCommand command) {
     return updateRecord(form, recordId, command, false, null, null);
   }
 
@@ -468,15 +517,24 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
             details.parentValues(form, command.values()),
             command.state(),
             command.referenceMappings());
-        return mutationView(
-            form,
-            mapping,
-            context,
-            execute.get(),
-            command.state(),
-            owned,
-            relatedScope,
-            mappedIntent);
+        var updated =
+            mutationView(
+                form,
+                mapping,
+                context,
+                execute.get(),
+                command.state(),
+                owned,
+                relatedScope,
+                mappedIntent);
+        if (!captureSnapshot && automation != null) {
+          automation.dispatch(form, updated.currentRecord(), TriggerKind.RECORD_UPDATED);
+          if (current.state() != FormRecordState.SUBMITTED
+              && command.state() == FormRecordState.SUBMITTED) {
+            automation.dispatch(form, updated.currentRecord(), TriggerKind.RECORD_SUBMITTED);
+          }
+        }
+        return updated;
       } catch (RuntimeException failure) {
         // A concurrent retry may commit between the first probe and validation/read/write.
         // Only the exact committed receipt can turn that failure into a successful acknowledgement.

@@ -1,5 +1,6 @@
 package org.simplepoint.plugin.app.form.service;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -13,6 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import org.simplepoint.calculation.FormulaEngine;
 import org.simplepoint.calculation.FormulaException;
+import org.simplepoint.calculation.FormulaValues;
 import org.simplepoint.calculation.StandardFunctions;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
@@ -20,6 +22,7 @@ import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Assignment;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Source;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Target;
+import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.WriteMode;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Writeback;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionRule;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
@@ -81,34 +84,68 @@ final class FormWritebackMapping {
 
   static void validate(
       PublishedApplicationForm form, Writeback writeback, Map<String, String> policy) {
+    validateInternal(form, form, writeback, policy, policy, false);
+  }
+
+  static void validateRelated(
+      PublishedApplicationForm source,
+      PublishedApplicationForm target,
+      Writeback writeback,
+      Map<String, String> sourcePolicy,
+      Map<String, String> targetPolicy) {
+    validateInternal(source, target, writeback, sourcePolicy, targetPolicy, true);
+  }
+
+  private static void validateInternal(
+      PublishedApplicationForm sourceForm,
+      PublishedApplicationForm targetForm,
+      Writeback writeback,
+      Map<String, String> sourcePolicy,
+      Map<String, String> targetPolicy,
+      boolean crossForm) {
     if (writeback.condition() != null) {
       FormDocumentValidator.validateRelationCondition(
           writeback.condition(),
-          form.document().fields().stream().filter(FormExecutionRules::storedScalar).toList());
+          sourceForm.document().fields().stream().filter(FormExecutionRules::storedScalar).toList());
       for (String field : FormExecutionRules.fieldIds(writeback.condition())) {
-        requireReadable(slot(form, new Target(null, field)), policy);
+        requireReadable(slot(sourceForm, new Target(null, field)), sourcePolicy);
       }
     }
     for (Assignment assignment : writeback.assignments()) {
-      var target = slot(form, assignment.target());
-      requireWritable(target, policy);
+      if (crossForm && assignment.target().detailId() != null) {
+        throw invalid("Cross-form related writeback supports main target fields only");
+      }
+      var target = slot(targetForm, assignment.target());
+      requireWritable(target, targetPolicy);
+      var mode = assignment.effectiveMode();
+      if (mode != WriteMode.SET && !numeric(target.field())) {
+        throw invalid("Additive or subtractive writeback requires a numeric target field");
+      }
       var value = assignment.value();
       if (target.field().storageMode() == FormStorageMode.ATTACHMENT
-          && value.source() != Source.SNAPSHOT) {
+          && (value.source() != Source.SNAPSHOT || mode != WriteMode.SET)) {
         throw invalid("An attachment mapping requires an authorized snapshot field");
       }
       switch (value.source()) {
         case CONSTANT -> constant(assignment, target.field());
         case SNAPSHOT -> {
           var source = value.snapshot();
-          if (source.detailId() != null
+          if (crossForm && source.detailId() != null) {
+            throw invalid("Cross-form snapshot writeback requires a main source field");
+          }
+          if (!crossForm
+              && source.detailId() != null
               && !source.detailId().equals(assignment.target().detailId())) {
             throw invalid("A detail mapping requires the same approved row");
           }
-          var input = slot(form, source);
-          requireReadable(input, policy);
-          if (!FormExecutionFields.assignable(input.field(), target.field())) {
-            throw invalid("Writeback field types, precision or storage differ");
+          var input = slot(sourceForm, source);
+          requireReadable(input, sourcePolicy);
+          if (mode == WriteMode.SET) {
+            if (!FormExecutionFields.assignable(input.field(), target.field())) {
+              throw invalid("Writeback field types, precision or storage differ");
+            }
+          } else if (!numeric(input.field())) {
+            throw invalid("Additive or subtractive snapshot requires a numeric source field");
           }
         }
         case DECISION -> requireText(target.field());
@@ -116,7 +153,7 @@ final class FormWritebackMapping {
         case CALCULATION -> {
           var formula = formula(assignment, Instant.EPOCH);
           for (String reference : formula.references()) {
-            requireReadable(slot(form, reference(assignment.target(), reference)), policy);
+            requireReadable(slot(sourceForm, reference(assignment.target(), reference)), sourcePolicy);
           }
         }
         case RECEIPT -> {
@@ -156,38 +193,155 @@ final class FormWritebackMapping {
               ? formula(assignment, signal.decidedAt())
               : null;
       if (detail == null) {
-        result.add(change(form, approved, null, assignment, target, signal, policy, formula));
+        result.add(
+            change(form, approved, approvedRows, null, assignment, target, signal, policy, formula));
       } else {
         for (DetailRow row : approvedRows.rows(detail)) {
-          result.add(change(form, approved, row, assignment, target, signal, policy, formula));
+          result.add(
+              change(
+                  form, approved, approvedRows, row, assignment, target, signal, policy, formula));
         }
       }
     }
     return List.copyOf(result);
   }
 
+  static List<RelatedAssignment> relatedInputs(
+      PublishedApplicationForm sourceForm,
+      PublishedApplicationForm targetForm,
+      Writeback writeback,
+      ApplicationFormRecordView sourceRecord,
+      Signal signal,
+      Map<String, String> sourcePolicy,
+      Map<String, String> targetPolicy) {
+    var result = new ArrayList<RelatedAssignment>();
+    var sourceRows = new DetailRows(sourceRecord);
+    for (Assignment assignment : writeback.assignments()) {
+      var target = slot(targetForm, assignment.target());
+      requireWritable(target, targetPolicy);
+      var formula =
+          assignment.value().source() == Source.CALCULATION
+              ? formula(assignment, signal.decidedAt())
+              : null;
+      var computed =
+          computeValue(
+              sourceForm, sourceRecord, sourceRows, null, assignment, target, signal, sourcePolicy,
+              formula);
+      result.add(new RelatedAssignment(assignment.target(), assignment.effectiveMode(), computed));
+    }
+    return List.copyOf(result);
+  }
+
+  static List<Change> previewRelatedChanges(
+      PublishedApplicationForm sourceForm,
+      PublishedApplicationForm targetForm,
+      Writeback writeback,
+      ApplicationFormRecordView sourceRecord,
+      Signal signal,
+      Map<String, String> sourcePolicy,
+      Map<String, String> targetPolicy) {
+    return relatedInputs(
+            sourceForm, targetForm, writeback, sourceRecord, signal, sourcePolicy, targetPolicy)
+        .stream()
+        .map(input -> new Change(input.target(), null, null, input.value()))
+        .toList();
+  }
+
+  static Mutation prepareRelated(
+      PublishedApplicationForm targetForm,
+      List<RelatedAssignment> inputs,
+      ApplicationFormRecordView currentTarget,
+      Map<String, String> targetPolicy) {
+    Map<String, Object> values = new LinkedHashMap<>();
+    var applied = new ArrayList<Change>();
+    for (var input : inputs) {
+      var target = slot(targetForm, input.target());
+      requireWritable(target, targetPolicy);
+      Object before = wire(target.field(), read(target, currentTarget.values(), null, targetPolicy));
+      Object after = applyMode(target.field(), before, input.value(), input.mode());
+      if (Objects.equals(before, after)) {
+        continue;
+      }
+      applied.add(new Change(input.target(), null, before, after));
+      values.put(input.target().fieldId(), after);
+    }
+    return new Mutation(Collections.unmodifiableMap(values), List.copyOf(applied));
+  }
+
   private static Change change(
       PublishedApplicationForm form,
       ApplicationFormRecordView approved,
+      DetailRows approvedRows,
       DetailRow row,
       Assignment assignment,
       Slot target,
       Signal signal,
       Map<String, String> policy,
       FormulaEngine.CompiledFormula formula) {
-    var source = assignment.value();
     var before = read(target, approved.values(), row, policy);
-    Object after =
+    var computed =
+        computeValue(form, approved, approvedRows, row, assignment, target, signal, policy, formula);
+    var after = applyMode(target.field(), before, computed, assignment.effectiveMode());
+    return new Change(assignment.target(), row == null ? null : row.id(), before, after);
+  }
+
+  private static Object computeValue(
+      PublishedApplicationForm sourceForm,
+      ApplicationFormRecordView sourceRecord,
+      DetailRows sourceRows,
+      DetailRow row,
+      Assignment assignment,
+      Slot target,
+      Signal signal,
+      Map<String, String> sourcePolicy,
+      FormulaEngine.CompiledFormula formula) {
+    var source = assignment.value();
+    Object raw =
         switch (source.source()) {
           case CONSTANT -> constant(assignment, target.field());
-          case SNAPSHOT -> read(slot(form, source.snapshot()), approved.values(), row, policy);
+          case SNAPSHOT ->
+              read(slot(sourceForm, source.snapshot()), sourceRecord.values(), row, sourcePolicy);
           case DECISION -> signal.decision().name();
           case DECIDED_AT -> instant(signal.decidedAt(), target.field());
-          case CALCULATION -> evaluate(form, approved, row, assignment.target(), formula, policy);
+          case CALCULATION ->
+              evaluate(
+                  sourceForm,
+                  sourceRecord,
+                  sourceRows,
+                  row,
+                  assignment.target(),
+                  formula,
+                  sourcePolicy);
           case RECEIPT -> receipt(assignment, signal, target.field());
         };
-    return new Change(
-        assignment.target(), row == null ? null : row.id(), before, wire(target.field(), after));
+    return raw == null && assignment.effectiveMode() != WriteMode.SET
+        ? null
+        : wire(target.field(), raw);
+  }
+
+  private static Object applyMode(
+      FormFieldDefinition field, Object currentValue, Object computedValue, WriteMode mode) {
+    if (mode == WriteMode.SET) {
+      return wire(field, computedValue);
+    }
+    if (computedValue == null) {
+      return wire(field, currentValue);
+    }
+    try {
+      BigDecimal base =
+          currentValue == null ? BigDecimal.ZERO : FormulaValues.number(currentValue);
+      BigDecimal delta = FormulaValues.number(computedValue);
+      BigDecimal combined = mode == WriteMode.ADD ? base.add(delta) : base.subtract(delta);
+      return wire(field, combined);
+    } catch (FormulaException failure) {
+      throw invalid("The additive or subtractive writeback value violates its field definition");
+    }
+  }
+
+  private static boolean numeric(FormFieldDefinition field) {
+    return field.type() == FormFieldType.INT32
+        || field.type() == FormFieldType.INT64
+        || field.type() == FormFieldType.DECIMAL;
   }
 
   /**
@@ -356,6 +510,12 @@ final class FormWritebackMapping {
     if (name.startsWith("row.") && target.detailId() != null) {
       return new Target(target.detailId(), name.substring("row.".length()));
     }
+    if (target.detailId() == null) {
+      int dot = name.indexOf('.');
+      if (dot > 0 && dot < name.length() - 1 && name.indexOf('.', dot + 1) < 0) {
+        return new Target(name.substring(0, dot), name.substring(dot + 1));
+      }
+    }
     return new Target(target.detailId(), name);
   }
 
@@ -372,6 +532,7 @@ final class FormWritebackMapping {
   private static Object evaluate(
       PublishedApplicationForm form,
       ApplicationFormRecordView approved,
+      DetailRows approvedRows,
       DetailRow row,
       Target target,
       FormulaEngine.CompiledFormula formula,
@@ -380,6 +541,15 @@ final class FormWritebackMapping {
       return formula.evaluate(
           name -> {
             var source = slot(form, reference(target, name));
+            if (target.detailId() == null && source.detail() != null) {
+              var items = new ArrayList<Object>();
+              for (DetailRow detailRow : approvedRows.rows(source.detail())) {
+                items.add(
+                    FormCalculationValues.typed(
+                        source.field(), read(source, approved.values(), detailRow, policy)));
+              }
+              return Collections.unmodifiableList(items);
+            }
             return FormCalculationValues.typed(
                 source.field(), read(source, approved.values(), row, policy));
           });
@@ -513,6 +683,8 @@ final class FormWritebackMapping {
   }
 
   record Change(Target target, String rowId, Object before, Object after) {}
+
+  record RelatedAssignment(Target target, WriteMode mode, Object value) {}
 
   record Mutation(Map<String, Object> values, List<Change> changes) {}
 

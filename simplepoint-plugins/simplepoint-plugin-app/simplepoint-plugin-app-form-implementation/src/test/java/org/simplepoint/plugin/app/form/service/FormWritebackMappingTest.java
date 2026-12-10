@@ -15,10 +15,12 @@ import org.simplepoint.plugin.app.form.api.model.FormCalculation;
 import org.simplepoint.plugin.app.form.api.model.FormDetailDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Assignment;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.ConflictPolicy;
+import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.RelatedTarget;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Source;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Target;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.TriggerKind;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Value;
+import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.WriteMode;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Writeback;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldType;
@@ -236,6 +238,169 @@ class FormWritebackMappingTest {
                 .values())
         .containsOnlyKeys("status")
         .containsEntry("status", "REGISTERED");
+  }
+
+  @Test
+  void aggregatesDetailRowsAndWritesApprovalDateAndAmountToRelatedTargetRecord() {
+    var targetForm = targetForm();
+    var related =
+        new RelatedTarget("rel_contract", "contractId", "app", "contract-page", "contract-form", 1);
+    var writeback =
+        new Writeback(
+            null,
+            ConflictPolicy.PROTECT_FIELDS,
+            List.of(
+                new Assignment(
+                    new Target(null, "approvedDate"),
+                    new Value(Source.DECIDED_AT, null, null, null, null)),
+                new Assignment(
+                    new Target(null, "paidAmount"),
+                    new Value(
+                        Source.CALCULATION,
+                        null,
+                        null,
+                        new FormCalculation("1", "SUM([lines.amount])"),
+                        null),
+                    WriteMode.ADD),
+                new Assignment(
+                    new Target(null, "remainingAmount"),
+                    new Value(
+                        Source.CALCULATION,
+                        null,
+                        null,
+                        new FormCalculation("1", "SUM([lines.amount])"),
+                        null),
+                    WriteMode.SUBTRACT)),
+            related);
+    FormWritebackMapping.validateRelated(FORM, targetForm, writeback, Map.of(), Map.of());
+    var approved = versionWithTwoLines(4, "PENDING", 120, 80);
+    var inputs =
+        FormWritebackMapping.relatedInputs(
+            FORM, targetForm, writeback, approved, SIGNAL, Map.of(), Map.of());
+    var liveTarget =
+        new ApplicationFormRecordView(
+            "contract-1",
+            3L,
+            FormRecordState.DRAFT,
+            Map.of("approvedDate", "2026-11-01", "paidAmount", 50, "remainingAmount", 500));
+    var mutation = FormWritebackMapping.prepareRelated(targetForm, inputs, liveTarget, Map.of());
+    assertThat(mutation.values())
+        .containsEntry("approvedDate", "2026-12-03")
+        .containsEntry("paidAmount", 250)
+        .containsEntry("remainingAmount", 300);
+    assertThat(mutation.changes()).hasSize(3);
+
+    // Null baseline on numeric target is treated as 0 for ADD.
+    var emptyBaseline =
+        new ApplicationFormRecordView(
+            "contract-2",
+            1L,
+            FormRecordState.DRAFT,
+            new java.util.HashMap<>(
+                java.util.Collections.singletonMap("approvedDate", null)) {
+              {
+                put("paidAmount", null);
+                put("remainingAmount", 1000);
+              }
+            });
+    var fromNull = FormWritebackMapping.prepareRelated(targetForm, inputs, emptyBaseline, Map.of());
+    assertThat(fromNull.values())
+        .containsEntry("approvedDate", "2026-12-03")
+        .containsEntry("paidAmount", 200)
+        .containsEntry("remainingAmount", 800);
+  }
+
+  @Test
+  void rejectsAdditiveModeOnNonNumericTargetAndDetailTargetsOnCrossFormWriteback() {
+    var targetForm = targetForm();
+    var related =
+        new RelatedTarget("rel_contract", "contractId", "app", "contract-page", "contract-form", 1);
+    var invalidMode =
+        new Writeback(
+            null,
+            ConflictPolicy.PROTECT_FIELDS,
+            List.of(
+                new Assignment(
+                    new Target(null, "approvedDate"),
+                    new Value(Source.DECIDED_AT, null, null, null, null),
+                    WriteMode.ADD)),
+            related);
+    assertThatThrownBy(
+            () ->
+                FormWritebackMapping.validateRelated(
+                    FORM, targetForm, invalidMode, Map.of(), Map.of()))
+        .isInstanceOf(ApplicationFormException.class);
+
+    assertThatThrownBy(
+            () ->
+                new Writeback(
+                    null,
+                    ConflictPolicy.PROTECT_FIELDS,
+                    List.of(
+                        new Assignment(
+                            new Target("lines", "amount"),
+                            new Value(
+                                Source.CONSTANT,
+                                new FormValue(FormValueKind.INTEGER, "10"),
+                                null,
+                                null,
+                                null))),
+                    related))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  private static ApplicationFormRecordView versionWithTwoLines(
+      long version, String status, int firstAmount, int secondAmount) {
+    var rows =
+        List.of(
+            Map.<String, Object>of(
+                "id", "row-1", "version", 1L, "values", Map.of("quantity", 1, "amount", firstAmount)),
+            Map.<String, Object>of(
+                "id",
+                "row-2",
+                "version",
+                1L,
+                "values",
+                Map.of("quantity", 2, "amount", secondAmount)));
+    return new ApplicationFormRecordView(
+        "record",
+        version,
+        FormRecordState.SUBMITTED,
+        Map.of(
+            "status",
+            status,
+            "decided",
+            "2026-12-03T04:00:00Z",
+            "note",
+            "ok",
+            "lines",
+            rows));
+  }
+
+  private static PublishedApplicationForm targetForm() {
+    var fields =
+        List.of(
+            field("approvedDate", FormFieldType.DATE),
+            field("paidAmount", FormFieldType.INT32),
+            field("remainingAmount", FormFieldType.INT32));
+    var document =
+        new ApplicationFormDocument("1", fields, List.of(), List.of(), List.of(), List.of());
+    return new PublishedApplicationForm(
+        "tenant",
+        "app",
+        "contract-page",
+        "Contracts",
+        "contract-form",
+        "Contract",
+        1,
+        "app.contract",
+        "contract-model",
+        1,
+        CHECKSUM,
+        document,
+        1,
+        1,
+        List.of());
   }
 
   private static ApplicationFormRecordView version(

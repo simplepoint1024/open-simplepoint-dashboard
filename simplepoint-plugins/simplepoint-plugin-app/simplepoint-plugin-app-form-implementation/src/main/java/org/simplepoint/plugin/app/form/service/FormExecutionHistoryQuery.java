@@ -55,25 +55,43 @@ class FormExecutionHistoryQuery {
             .map(
                 row -> {
                   var step = FormExecutionPlanJournal.requireStep(plan, (String) row[1]);
-                  String kind = (String) row[2];
+                  String rawKind = (String) row[2];
+                  String displayKind =
+                      step.notification() != null
+                          ? "SEND_NOTIFICATION"
+                          : step.writeback() != null && step.writeback().relatedTarget() != null
+                              ? "UPDATE_RELATED"
+                              : rawKind;
                   String state = (String) row[3];
                   String reason = (String) row[4];
                   return new FormExecutionHistory.Step(
                       (String) row[0],
                       step.key(),
                       step.label(),
-                      kind,
+                      displayKind,
                       state,
                       reason,
                       (java.time.Instant) row[5],
                       (java.time.Instant) row[6],
                       retry
                           && FormApprovalExecutionJournal.stepRetryable(
-                              kind, state, reason, (Boolean) row[7]),
+                              rawKind, state, reason, (Boolean) row[7]),
                       (Boolean) row[8]);
                 })
             .toList();
     return new FormExecutionHistory.Page(steps, total, number, size);
+  }
+
+  @Transactional(readOnly = true)
+  public String stepKey(String tenant, String submission, String id) {
+    var row = entities.find(FormApprovalExecution.class, id);
+    if (row == null
+        || row.getPlanStep() == null
+        || !tenant.equals(row.getTenantId())
+        || !submission.equals(row.getSubmissionId())) {
+      throw FormApprovalMapping.invalid("Execution evidence is outside the requested submission");
+    }
+    return row.getPlanStep();
   }
 
   @Transactional(readOnly = true)

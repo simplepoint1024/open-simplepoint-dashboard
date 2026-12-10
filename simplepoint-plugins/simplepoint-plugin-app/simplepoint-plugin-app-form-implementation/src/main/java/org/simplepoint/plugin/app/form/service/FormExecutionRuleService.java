@@ -11,9 +11,11 @@ import org.simplepoint.plugin.app.form.api.ApplicationWorkbenchResources;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan;
+import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.RelatedTarget;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionRule;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Action;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Binding;
+import org.simplepoint.plugin.app.form.api.model.FormExecutionRule.RelatedWritebackTarget;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Spec;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
 import org.simplepoint.plugin.app.form.api.service.ApplicationAccessPort;
@@ -32,6 +34,7 @@ public class FormExecutionRuleService {
   private final FormRequestContext actors;
   private final ApplicationAccessPort applications;
   private final PublishedApplicationFormResolver forms;
+  private final FormRelationTargetResolver relations;
   private final DnaInvocationContextFactory contexts;
   private final FormWorkflowGateway workflow;
   private final FormExecutionRuleStore store;
@@ -44,6 +47,7 @@ public class FormExecutionRuleService {
       FormRequestContext actors,
       ApplicationAccessPort applications,
       PublishedApplicationFormResolver forms,
+      FormRelationTargetResolver relations,
       DnaInvocationContextFactory contexts,
       FormWorkflowGateway workflow,
       FormExecutionRuleStore store,
@@ -53,6 +57,7 @@ public class FormExecutionRuleService {
     this.actors = actors;
     this.applications = applications;
     this.forms = forms;
+    this.relations = relations;
     this.contexts = contexts;
     this.workflow = workflow;
     this.store = store;
@@ -96,7 +101,60 @@ public class FormExecutionRuleService {
         fields.details(),
         List.copyOf(actions),
         clients,
-        FormWritebackMapping.catalog(form, policy, capabilities.canEdit()));
+        FormWritebackMapping.catalog(form, policy, capabilities.canEdit()),
+        relatedWritebackTargets(form, policy));
+  }
+
+  private List<RelatedWritebackTarget> relatedWritebackTargets(
+      PublishedApplicationForm form, Map<String, String> sourcePolicy) {
+    var result = new ArrayList<RelatedWritebackTarget>();
+    for (var relation : form.document().relations()) {
+      if (relation.retired()
+          || relation.sourceField() == null
+          || relation.sourceField().detailId() != null) {
+        continue;
+      }
+      var field =
+          form.document().fields().stream()
+              .filter(candidate -> candidate.fieldId().equals(relation.sourceField().fieldId()))
+              .findFirst()
+              .orElse(null);
+      if (field == null
+          || !FormExecutionFields.readable(
+              RecordPermissionModel.access(
+                  sourcePolicy, form.physicalModelId(), field.fieldId(), field.storageCode()))) {
+        continue;
+      }
+      PublishedApplicationForm target;
+      try {
+        target = relations.resolve(form, relation.relationId()).target();
+      } catch (ApplicationFormException | org.springframework.security.access.AccessDeniedException
+          ignored) {
+        continue;
+      }
+      var targetCapabilities = forms.capabilities(target);
+      if (!targetCapabilities.canEdit()) {
+        continue;
+      }
+      var targetPolicy = contexts.forForm(target).fieldPermissions();
+      var catalog = FormWritebackMapping.catalog(target, targetPolicy, true);
+      if (catalog.fields().stream().noneMatch(item -> item.field().writable())) {
+        continue;
+      }
+      result.add(
+          new RelatedWritebackTarget(
+              relation.relationId(),
+              field.fieldId(),
+              field.label(),
+              field.labelLocalization(),
+              target.applicationId(),
+              target.pageId(),
+              target.pageName(),
+              target.formId(),
+              target.formVersion(),
+              new FormExecutionRule.WritebackCatalog(catalog.fields(), List.of())));
+    }
+    return List.copyOf(result);
   }
 
   /** Returns the execution rule draft and published versions for the workflow binding. */
@@ -107,6 +165,9 @@ public class FormExecutionRuleService {
   /** Returns the automation topology nodes for the bound workflow version. */
   public WorkflowAutomationTopology workflowNodes(String app, String page, Binding binding) {
     var scope = scope(app, page, binding, ApplicationWorkbenchResources.PUBLISH_FORM);
+    if (scope.binding().recordLifecycle()) {
+      return new WorkflowAutomationTopology(List.of(), List.of());
+    }
     return workflowNodes(scope, contexts.forForm(scope.form()));
   }
 
@@ -155,6 +216,9 @@ public class FormExecutionRuleService {
     var form = scope.form();
     var policy = contexts.forForm(form).fieldPermissions();
     var sample = command.sample() != null;
+    if (scope.binding().recordLifecycle() && !sample) {
+      throw invalid("Record-triggered rules require manual sample data for simulation");
+    }
     var data =
         sample
             ? new PreviewData(
@@ -219,15 +283,31 @@ public class FormExecutionRuleService {
   private Validation validate(Scope scope, Spec spec) {
     var form = scope.form();
     var policy = contexts.forForm(form);
-    if (spec.plan() != null || spec.action() != Action.NONE) {
-      validateWorkflow(spec.plan(), workflowNodes(scope, policy));
+    if (scope.binding().recordLifecycle()) {
+      validateRecordLifecycleBinding(spec);
+    } else {
+      if (spec.plan() != null && spec.plan().recordLifecyclePlan()) {
+        throw invalid("Record lifecycle triggers require the record-triggered binding");
+      }
+      if (spec.plan() != null || spec.action() != Action.NONE) {
+        validateWorkflow(spec.plan(), workflowNodes(scope, policy));
+      }
     }
     var steps = new HashMap<String, Validation>();
     if (spec.plan() != null) {
       for (var step : spec.plan().steps()) {
         if (step.writeback() != null) {
-          forms.requireAction(form, "records.edit");
-          FormWritebackMapping.validate(form, step.writeback(), policy.fieldPermissions());
+          if (step.writeback().relatedTarget() != null) {
+            var target =
+                validateRelatedWriteback(
+                    form, step.writeback(), policy.fieldPermissions());
+            steps.put(step.key(), new Validation(null, target, Map.of()));
+          } else {
+            forms.requireAction(form, "records.edit");
+            FormWritebackMapping.validate(form, step.writeback(), policy.fieldPermissions());
+          }
+        } else if (step.notification() != null) {
+          FormNotificationExecutor.validate(form, step.notification(), policy.fieldPermissions());
         } else {
           steps.put(step.key(), validateAction(scope, step.action(), policy.fieldPermissions()));
           if (step.action().action() == Action.REQUEST_EXTERNAL_RESULT) {
@@ -238,6 +318,27 @@ public class FormExecutionRuleService {
     }
     var action = validateAction(scope, spec, policy.fieldPermissions());
     return new Validation(action.rule(), action.target(), Map.copyOf(steps));
+  }
+
+  static void validateRecordLifecycleBinding(Spec spec) {
+    if (spec.action() != Action.NONE) {
+      throw invalid("Record-triggered rules must be authored as an execution plan");
+    }
+    if (spec.plan() == null) {
+      return;
+    }
+    if (!spec.plan().recordLifecyclePlan()) {
+      throw invalid(
+          "Record-triggered rules only support record creation, update, and submission triggers");
+    }
+    for (var step : spec.plan().steps()) {
+      if (step.resumeNode() != null) {
+        throw invalid("Record-triggered rules cannot resume workflow wait nodes");
+      }
+      if (step.action() != null && step.action().action() == Action.REQUEST_EXTERNAL_RESULT) {
+        throw invalid("Record-triggered rules do not support external workflow callbacks");
+      }
+    }
   }
 
   static void validateWorkflow(FormExecutionPlan plan, WorkflowAutomationTopology topology) {
@@ -267,8 +368,7 @@ public class FormExecutionRuleService {
   private static String waitApproval(
       FormExecutionPlan.Step step, Map<String, FormExecutionPlan.Step> byKey) {
     while (true) {
-      var condition =
-          step.action() == null ? step.writeback().condition() : step.action().condition();
+      var condition = stepCondition(step);
       if (condition != null || step.trigger().kind() == FormExecutionPlan.TriggerKind.STEP_FAILED) {
         throw invalid("A workflow wait needs an unconditional chain of successful steps");
       }
@@ -277,6 +377,17 @@ public class FormExecutionRuleService {
       }
       step = byKey.get(step.trigger().reference());
     }
+  }
+
+  private static org.simplepoint.plugin.app.form.api.model.FormCondition stepCondition(
+      FormExecutionPlan.Step step) {
+    if (step.writeback() != null) {
+      return step.writeback().condition();
+    }
+    if (step.notification() != null) {
+      return step.notification().condition();
+    }
+    return step.action().condition();
   }
 
   private Validation validateAction(Scope scope, Spec spec, Map<String, String> policy) {
@@ -311,33 +422,44 @@ public class FormExecutionRuleService {
             .collect(
                 Collectors.toMap(
                     FormExecutionPlan.Step::key,
-                    step -> {
-                      var condition =
-                          step.writeback() == null
-                              ? step.action().condition()
-                              : step.writeback().condition();
-                      return FormExecutionRules.matches(condition, form, record, policy);
-                    }));
+                    step ->
+                        FormExecutionRules.matches(stepCondition(step), form, record, policy)));
     var byKey =
         plan.steps().stream().collect(Collectors.toMap(FormExecutionPlan.Step::key, step -> step));
+    var actorId = actors.requireActor().actorId();
     for (var step : plan.steps()) {
       var trigger = step.trigger();
       boolean matched = matches.get(step.key());
       String skippedBy = skippedPredecessor(step, byKey, matches);
       List<FormWritebackMapping.Change> changes = List.of();
+      var decision =
+          trigger.kind() == FormExecutionPlan.TriggerKind.APPROVAL_NODE
+              ? FormExecutionPlan.TriggerKind.APPROVED
+              : trigger.kind();
+      var signal =
+          new FormExecutionPlanJournal.Signal(
+              "preview", decision, data.decidedAt(), null, null);
       if (matched && step.writeback() != null && !trigger.receipt()) {
-        var decision =
-            trigger.kind() == FormExecutionPlan.TriggerKind.APPROVAL_NODE
-                ? FormExecutionPlan.TriggerKind.APPROVED
-                : trigger.kind();
-        changes =
-            FormWritebackMapping.changes(
-                form,
-                step.writeback(),
-                record,
-                new FormExecutionPlanJournal.Signal(
-                    "preview", decision, data.decidedAt(), null, null),
-                policy);
+        if (step.writeback().relatedTarget() != null) {
+          var targetForm = actions.get(step.key()).target();
+          var targetPolicy = contexts.forForm(targetForm).fieldPermissions();
+          changes =
+              FormWritebackMapping.previewRelatedChanges(
+                  form, targetForm, step.writeback(), record, signal, policy, targetPolicy);
+        } else {
+          changes =
+              FormWritebackMapping.changes(form, step.writeback(), record, signal, policy);
+        }
+      }
+      Map<String, Object> input = null;
+      if (matched && !trigger.receipt()) {
+        if (step.notification() != null) {
+          input =
+              FormNotificationExecutor.preview(
+                  form, step.notification(), record, signal, actorId, policy);
+        } else if (sample && step.action() != null) {
+          input = previewInput(form, actions.get(step.key()), record, policy);
+        }
       }
       previews.add(
           new PlanPreview(
@@ -348,9 +470,7 @@ public class FormExecutionRuleService {
               skippedBy,
               step.writeback() == null ? List.of() : step.writeback().assignments(),
               changes,
-              sample && matched && step.action() != null && !trigger.receipt()
-                  ? previewInput(form, actions.get(step.key()), record, policy)
-                  : null));
+              input));
     }
     return List.copyOf(previews);
   }
@@ -385,6 +505,41 @@ public class FormExecutionRuleService {
       @com.fasterxml.jackson.annotation.JsonInclude(
               com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
           Map<String, Object> input) {}
+
+  private PublishedApplicationForm validateRelatedWriteback(
+      PublishedApplicationForm source,
+      FormExecutionPlan.Writeback writeback,
+      Map<String, String> sourcePolicy) {
+    RelatedTarget related = writeback.relatedTarget();
+    var relation =
+        source.document().relations().stream()
+            .filter(
+                candidate ->
+                    !candidate.retired()
+                        && candidate.relationId().equals(related.relationId())
+                        && candidate.sourceField() != null
+                        && candidate.sourceField().detailId() == null
+                        && related.sourceFieldId().equals(candidate.sourceField().fieldId()))
+            .findFirst()
+            .orElseThrow(
+                () -> invalid("The selected related writeback relation is unavailable"));
+    requireReadable(
+        source.document().fields(),
+        source.physicalModelId(),
+        related.sourceFieldId(),
+        sourcePolicy);
+    var target = relations.resolve(source, relation.relationId()).target();
+    if (!related.targetApplicationId().equals(target.applicationId())
+        || !related.targetPageId().equals(target.pageId())
+        || !related.targetFormId().equals(target.formId())
+        || related.targetFormVersion() != target.formVersion()) {
+      throw FormExecutionRuleStore.changed();
+    }
+    forms.requireAction(target, "records.edit");
+    var targetPolicy = contexts.forForm(target).fieldPermissions();
+    FormWritebackMapping.validateRelated(source, target, writeback, sourcePolicy, targetPolicy);
+    return target;
+  }
 
   private PublishedApplicationForm validateReceipt(
       PublishedApplicationForm source, ReceiptPlan plan, Map<String, String> sourcePolicy) {

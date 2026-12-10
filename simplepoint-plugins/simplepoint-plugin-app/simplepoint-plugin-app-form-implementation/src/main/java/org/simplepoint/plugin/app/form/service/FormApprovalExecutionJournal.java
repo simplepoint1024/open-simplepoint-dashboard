@@ -236,7 +236,16 @@ public class FormApprovalExecutionJournal {
         row.getTriggerJson() == null
             ? null
             : codec.read(row.getTriggerJson(), FormExecutionPlanJournal.Signal.class),
-        row.getCommandJson());
+        row.getCommandJson(),
+        row.getAttempts());
+  }
+
+  /** Clears a pinned write command after a deterministic optimistic-lock rejection. */
+  public void clearPin(Work work) {
+    var row = locked(work);
+    if (row != null) {
+      row.setCommandJson(null);
+    }
   }
 
   /** Pins the serialized write command before executing the first remote mutation attempt. */
@@ -368,7 +377,20 @@ public class FormApprovalExecutionJournal {
       String kind,
       String planStep,
       FormExecutionPlanJournal.Signal signal,
-      String commandJson) {}
+      String commandJson,
+      int attempts) {
+    Work(
+        String id,
+        String token,
+        String tenant,
+        String submission,
+        String kind,
+        String planStep,
+        FormExecutionPlanJournal.Signal signal,
+        String commandJson) {
+      this(id, token, tenant, submission, kind, planStep, signal, commandJson, 1);
+    }
+  }
 
   record ExternalExpectation(
       String page,

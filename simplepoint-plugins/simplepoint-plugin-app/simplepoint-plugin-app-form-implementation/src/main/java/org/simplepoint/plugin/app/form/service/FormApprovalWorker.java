@@ -1,11 +1,13 @@
 package org.simplepoint.plugin.app.form.service;
 
+import org.jspecify.annotations.Nullable;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeIdentity;
 import org.simplepoint.plugin.app.form.api.model.CreateApplicationFormRecordCommand;
 import org.simplepoint.plugin.app.form.api.model.FormRecordState;
 import org.simplepoint.security.context.AuthorizationContextService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -26,6 +28,7 @@ public class FormApprovalWorker {
   private final FormSubmissionCodec codec;
   private final FormExternalResultService external;
   private final FormWritebackExecutor writebacks;
+  private final @Nullable FormNotificationExecutor notifications;
 
   /** Creates the approval worker with journal, form, record, external, and writeback services. */
   public FormApprovalWorker(
@@ -39,6 +42,34 @@ public class FormApprovalWorker {
       FormSubmissionCodec codec,
       FormExternalResultService external,
       FormWritebackExecutor writebacks) {
+    this(
+        executions,
+        submissions,
+        authorization,
+        forms,
+        contexts,
+        history,
+        records,
+        codec,
+        external,
+        writebacks,
+        null);
+  }
+
+  /** Creates the approval worker with all step executors including in-app notifications. */
+  @Autowired
+  public FormApprovalWorker(
+      FormApprovalExecutionJournal executions,
+      FormSubmissionJournal submissions,
+      AuthorizationContextService authorization,
+      PublishedApplicationFormResolver forms,
+      DnaInvocationContextFactory contexts,
+      FormSubmissionHistory history,
+      ApplicationFormRecordServiceImpl records,
+      FormSubmissionCodec codec,
+      FormExternalResultService external,
+      FormWritebackExecutor writebacks,
+      @Nullable FormNotificationExecutor notifications) {
     this.executions = executions;
     this.submissions = submissions;
     this.authorization = authorization;
@@ -49,6 +80,7 @@ public class FormApprovalWorker {
     this.codec = codec;
     this.external = external;
     this.writebacks = writebacks;
+    this.notifications = notifications;
   }
 
   /** Expires overdue external waits and dispatches all currently due approval executions. */
@@ -78,13 +110,28 @@ public class FormApprovalWorker {
                   RECORD_NOT_FOUND,
                   PAGE_NOT_PUBLISHED,
                   RECORD_OPERATION_REJECTED,
-                  RECORD_REFERENCE_CONFLICT,
-                  RECORD_CONFLICT ->
+                  RECORD_REFERENCE_CONFLICT ->
                   true;
+              case RECORD_CONFLICT -> !isRelatedWriteback(work);
               default -> false;
             };
         executions.failed(work, code.name(), hold);
       }
+    }
+  }
+
+  private boolean isRelatedWriteback(FormApprovalExecutionJournal.Work work) {
+    if (work.planStep() == null) {
+      return false;
+    }
+    try {
+      var snapshot = submissions.snapshot(work.submission(), work.tenant());
+      var step =
+          FormExecutionPlanJournal.requireStep(
+              snapshot.accepted().executionPlan(), work.planStep());
+      return step.writeback() != null && step.writeback().relatedTarget() != null;
+    } catch (RuntimeException ignored) {
+      return false;
     }
   }
 
@@ -101,6 +148,13 @@ public class FormApprovalWorker {
         FormExecutionPlanJournal.requireStep(snapshot.accepted().executionPlan(), work.planStep());
     if (step.writeback() != null) {
       writebacks.execute(work, snapshot, step.writeback());
+      return;
+    }
+    if (step.notification() != null) {
+      if (notifications == null) {
+        throw unavailable();
+      }
+      notifications.execute(work, snapshot, step.notification());
       return;
     }
     submissions.requireCurrentAttempt(snapshot);

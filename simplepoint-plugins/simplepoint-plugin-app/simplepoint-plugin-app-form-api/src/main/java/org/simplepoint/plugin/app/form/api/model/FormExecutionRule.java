@@ -15,6 +15,12 @@ public final class FormExecutionRule {
     REQUEST_EXTERNAL_RESULT
   }
 
+  /** Reserved workflow definition identifier for non-approval record-triggered execution rules. */
+  public static final String RECORD_LIFECYCLE_DEFINITION_ID = "sp.record.lifecycle";
+
+  /** Reserved workflow definition version for non-approval record-triggered execution rules. */
+  public static final int RECORD_LIFECYCLE_DEFINITION_VERSION = 1;
+
   /** Published form version and workflow definition version bound to an execution rule. */
   public record Binding(int formVersion, String definitionId, int definitionVersion) {
     /** Validates form version, definition identifier, and definition version. */
@@ -25,6 +31,18 @@ public final class FormExecutionRule {
           || !definitionId.matches("[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}")) {
         throw new IllegalArgumentException("Invalid execution rule binding");
       }
+    }
+
+    /** Creates the binding for non-approval record-triggered automation on one form version. */
+    public static Binding recordLifecycle(int formVersion) {
+      return new Binding(
+          formVersion, RECORD_LIFECYCLE_DEFINITION_ID, RECORD_LIFECYCLE_DEFINITION_VERSION);
+    }
+
+    /** Returns whether this binding targets record lifecycle events instead of a workflow. */
+    public boolean recordLifecycle() {
+      return RECORD_LIFECYCLE_DEFINITION_ID.equals(definitionId)
+          && definitionVersion == RECORD_LIFECYCLE_DEFINITION_VERSION;
     }
   }
 
@@ -175,6 +193,19 @@ public final class FormExecutionRule {
   /** Catalog of main and detail fields eligible for writeback configuration. */
   public record WritebackCatalog(List<WritebackField> fields, List<WritebackDetail> details) {}
 
+  /** Authorized related target page and writable catalog reachable through a root reference. */
+  public record RelatedWritebackTarget(
+      String relationId,
+      String sourceFieldId,
+      String sourceFieldLabel,
+      org.simplepoint.api.locale.LocalizedText sourceFieldLabelLocalization,
+      String targetApplicationId,
+      String targetPageId,
+      String targetPageName,
+      String targetFormId,
+      int targetFormVersion,
+      WritebackCatalog writeback) {}
+
   /** Published page metadata and available targets used when authoring execution rules. */
   public record Page(
       String formId,
@@ -184,7 +215,38 @@ public final class FormExecutionRule {
       List<Detail> details,
       List<Action> actions,
       List<String> externalClients,
-      WritebackCatalog writeback) {}
+      WritebackCatalog writeback,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+          List<RelatedWritebackTarget> relatedWritebacks) {
+    /** Creates page metadata without cross-form related writeback targets. */
+    public Page(
+        String formId,
+        int formVersion,
+        List<Field> fields,
+        List<Field> references,
+        List<Detail> details,
+        List<Action> actions,
+        List<String> externalClients,
+        WritebackCatalog writeback) {
+      this(
+          formId,
+          formVersion,
+          fields,
+          references,
+          details,
+          actions,
+          externalClients,
+          writeback,
+          List.of());
+    }
+
+    /** Normalizes optional related writeback targets into an immutable list. */
+    public Page {
+      relatedWritebacks =
+          relatedWritebacks == null ? List.of() : List.copyOf(relatedWritebacks);
+    }
+  }
 
   /** Result of a dry-run rule evaluation showing matched state and projected input. */
   public record Preview(Action action, boolean matched, Map<String, Object> input) {}

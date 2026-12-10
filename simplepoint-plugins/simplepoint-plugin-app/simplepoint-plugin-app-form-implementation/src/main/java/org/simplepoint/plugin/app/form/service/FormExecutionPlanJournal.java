@@ -178,7 +178,7 @@ class FormExecutionPlanJournal {
     row.setTenantId(tenant);
     row.setSubmissionId(submission);
     row.setKind(
-        step.writeback() == null
+        step.action() != null
             ? FormApprovalExecutionJournal.kind(step.action().action())
             : WRITEBACK);
     row.setPlanStep(step.key());
@@ -200,9 +200,15 @@ class FormExecutionPlanJournal {
     throw FormApprovalMapping.invalid("Unknown approved execution step");
   }
 
-  /** Reuses only causal predecessors of this operation as a newer writeback baseline. */
+  /** Reuses only causal predecessors of this operation targeting the same record as a baseline. */
   @Transactional(readOnly = true)
   public PriorWrites priorWrites(FormApprovalExecutionJournal.Work work) {
+    return priorWrites(work, null);
+  }
+
+  /** Reuses only causal predecessors of this operation targeting the given record ID. */
+  @Transactional(readOnly = true)
+  public PriorWrites priorWrites(FormApprovalExecutionJournal.Work work, String targetRecordId) {
     var changes = new ArrayDeque<List<FormWritebackMapping.Change>>();
     var seen = new java.util.HashSet<String>();
     Long version = null;
@@ -223,7 +229,8 @@ class FormExecutionPlanJournal {
       if (!work.signal().occurrence().equals(parentSignal.occurrence())) {
         throw FormApprovalMapping.invalid("An execution predecessor has a different trigger");
       }
-      if (parent.getWritebackJson() != null) {
+      if (parent.getWritebackJson() != null
+          && (targetRecordId == null || targetRecordId.equals(parent.getResultRecordId()))) {
         var written = codec.read(parent.getWritebackJson(), WritebackReceipt.class);
         if (!written.changes().isEmpty()) {
           if (version == null) {

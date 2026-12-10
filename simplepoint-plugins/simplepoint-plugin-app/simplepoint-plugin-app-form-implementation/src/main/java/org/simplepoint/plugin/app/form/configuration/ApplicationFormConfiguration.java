@@ -17,6 +17,7 @@ import org.simplepoint.plugin.app.form.service.FormRequestContext;
 import org.simplepoint.plugin.app.form.service.FormStorageProjectionCompiler;
 import org.simplepoint.plugin.dna.runtime.api.service.DnaFormRuntimeService;
 import org.simplepoint.plugin.dna.runtime.api.service.DnaOwnedRecordService;
+import org.simplepoint.plugin.notification.api.service.NotificationDeliveryService;
 import org.simplepoint.plugin.rbac.tenant.api.service.AuditIdentityDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.service.ManagedTenantResourceService;
 import org.simplepoint.plugin.storage.api.service.ObjectStorageSourceService;
@@ -44,6 +45,7 @@ import org.springframework.context.annotation.Configuration;
       DnaOwnedRecordService.class,
       AuditIdentityDirectory.class,
       ManagedTenantResourceService.class,
+      NotificationDeliveryService.class,
       ObjectStorageSourceService.class,
       WorkflowBusinessRuntimeService.class
     })

@@ -150,6 +150,12 @@ public class FormExecutionRuleStore {
     return accepted;
   }
 
+  /** Loads the latest published record-lifecycle execution rule for the form version, if any. */
+  public Spec publishedRecordLifecycle(PublishedApplicationForm form) {
+    var published = latest(key(new Scope(form, Binding.recordLifecycle(form.formVersion()))));
+    return published == null ? null : spec(published);
+  }
+
   /** Loads the latest published execution rule specifications for the given workflow definitions. */
   public List<Spec> publishedFor(PublishedApplicationForm form, List<BoundVersion> definitions) {
     if (definitions.isEmpty()) {
@@ -256,17 +262,41 @@ public class FormExecutionRuleStore {
         || !owner.getApplicationId().equals(form.applicationId())) {
       throw changed();
     }
-    requireBinding(form, form.pageId(), form.formId(), form.formVersion());
+    requireBinding(
+        form.tenantId(), form.applicationId(), form.pageId(), form.formId(), form.formVersion());
     for (var target : receipts(spec)) {
       requireBinding(
-          form, target.targetPageId(), target.targetFormId(), target.targetFormVersion());
+          form.tenantId(),
+          form.applicationId(),
+          target.targetPageId(),
+          target.targetFormId(),
+          target.targetFormVersion());
+    }
+    for (var related : relatedTargets(spec)) {
+      requireBinding(
+          form.tenantId(),
+          related.targetApplicationId(),
+          related.targetPageId(),
+          related.targetFormId(),
+          related.targetFormVersion());
     }
   }
 
+  private static List<org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.RelatedTarget>
+      relatedTargets(Spec spec) {
+    if (spec.plan() == null) {
+      return List.of();
+    }
+    return spec.plan().steps().stream()
+        .filter(step -> step.writeback() != null && step.writeback().relatedTarget() != null)
+        .map(step -> step.writeback().relatedTarget())
+        .toList();
+  }
+
   private void requireBinding(
-      PublishedApplicationForm scope, String page, String form, int version) {
-    FormResourceLifecycleGuard.requireAvailable(entities, scope.tenantId(), page);
-    var active = pages.requireActiveBinding(scope.tenantId(), scope.applicationId(), page);
+      String tenantId, String applicationId, String page, String form, int version) {
+    FormResourceLifecycleGuard.requireAvailable(entities, tenantId, page);
+    var active = pages.requireActiveBinding(tenantId, applicationId, page);
     if (!form.equals(active.formId()) || version != active.formVersion()) {
       throw changed();
     }

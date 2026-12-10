@@ -62,8 +62,34 @@ public class FormExecutionHistoryService {
   public List<FormExecutionHistory.Change> changes(
       String app, String page, String record, String submission, String operation) {
     var scope = scope(app, page, record, submission);
+    var targetForm = resolveChangeForm(scope, operation);
+    if (targetForm == null) {
+      return List.of();
+    }
     return queries.changes(
-        scope.form().tenantId(), scope.snapshot().view().id(), operation, fields(scope.form()));
+        scope.form().tenantId(), scope.snapshot().view().id(), operation, fields(targetForm));
+  }
+
+  private PublishedApplicationFormResolver.PublishedApplicationForm resolveChangeForm(
+      Scope scope, String operation) {
+    var stepKey = queries.stepKey(scope.form().tenantId(), scope.snapshot().view().id(), operation);
+    if (stepKey == null || scope.snapshot().accepted().executionPlan() == null) {
+      return scope.form();
+    }
+    var step = FormExecutionPlanJournal.requireStep(scope.snapshot().accepted().executionPlan(), stepKey);
+    if (step.writeback() == null || step.writeback().relatedTarget() == null) {
+      return scope.form();
+    }
+    var related = step.writeback().relatedTarget();
+    try {
+      return forms.resolveVersion(
+          related.targetApplicationId(),
+          related.targetPageId(),
+          related.targetFormId(),
+          related.targetFormVersion());
+    } catch (RuntimeException denied) {
+      return null;
+    }
   }
 
   private Scope scope(String app, String page, String record, String submission) {
