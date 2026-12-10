@@ -24,6 +24,16 @@ public final class ApplicationWorkbenchResources {
       CAN_VIEW + " and hasAuthority('" + DELETE_PAGE + "')";
   public static final String CAN_DELETE_FORM =
       CAN_VIEW + " and hasAuthority('" + DELETE_FORM + "')";
+  public static final String CAN_IMPORT_APPLICATION =
+      CAN_VIEW
+          + " and "
+          + CAN_CREATE_APPLICATION
+          + " and "
+          + CAN_CREATE_PAGE
+          + " and "
+          + CAN_CREATE_FORM
+          + " and "
+          + CAN_EDIT_FORM;
 
   private ApplicationWorkbenchResources() {}
 }

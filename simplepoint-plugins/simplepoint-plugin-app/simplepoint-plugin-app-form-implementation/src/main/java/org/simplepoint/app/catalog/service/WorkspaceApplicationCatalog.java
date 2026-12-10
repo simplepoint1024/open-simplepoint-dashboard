@@ -8,6 +8,7 @@ import static org.simplepoint.plugin.app.form.api.ApplicationWorkbenchResources.
 import static org.simplepoint.plugin.app.form.api.ApplicationWorkbenchResources.DELETE_PAGE;
 import static org.simplepoint.plugin.app.form.api.ApplicationWorkbenchResources.EDIT_FORM;
 import static org.simplepoint.plugin.app.form.api.ApplicationWorkbenchResources.PUBLISH_FORM;
+import static org.simplepoint.plugin.app.form.api.ApplicationWorkbenchResources.VIEW;
 import static org.simplepoint.plugin.app.form.service.ApplicationWorkbenchAccess.allowed;
 
 import jakarta.persistence.EntityManager;
@@ -181,28 +182,53 @@ public class WorkspaceApplicationCatalog {
                 row.getSortOrder()));
   }
 
-  /** Current actor's creation capabilities. */
+  /** Current actor's creation and bundle portability capabilities. */
   public record Permissions(
       boolean canCreateApplication,
       boolean canAddPage,
       boolean canDesignForm,
       boolean canDeleteApplication,
       boolean canDeletePage,
-      boolean canManageForms) {}
+      boolean canManageForms,
+      boolean canExportApplication,
+      boolean canImportApplication) {
+    /** Keeps legacy callers without bundle capability flags source-compatible. */
+    public Permissions(
+        boolean canCreateApplication,
+        boolean canAddPage,
+        boolean canDesignForm,
+        boolean canDeleteApplication,
+        boolean canDeletePage,
+        boolean canManageForms) {
+      this(
+          canCreateApplication,
+          canAddPage,
+          canDesignForm,
+          canDeleteApplication,
+          canDeletePage,
+          canManageForms,
+          false,
+          false);
+    }
+  }
 
   /** Resolves workspace-bound application and page creation rights. */
   public Permissions permissions() {
     tenantId();
+    boolean canView = allowed(VIEW);
+    boolean canCreateApp = allowed(CREATE_APPLICATION);
+    boolean canAddPage = allowed(CREATE_PAGE);
+    boolean canCreateForm = allowed(CREATE_FORM);
+    boolean canEditForm = allowed(EDIT_FORM);
     return new Permissions(
-        allowed(CREATE_APPLICATION),
-        allowed(CREATE_PAGE),
-        allowed(EDIT_FORM),
+        canCreateApp,
+        canAddPage,
+        canEditForm,
         allowed(DELETE_APPLICATION),
         allowed(DELETE_PAGE),
-        allowed(CREATE_FORM)
-            || allowed(EDIT_FORM)
-            || allowed(PUBLISH_FORM)
-            || allowed(DELETE_FORM));
+        canCreateForm || canEditForm || allowed(PUBLISH_FORM) || allowed(DELETE_FORM),
+        canView,
+        canView && canCreateApp && canAddPage && canCreateForm && canEditForm);
   }
 
   /** Returns readable scalar fields and allowed query operators. */
