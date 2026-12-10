@@ -51,8 +51,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Verify service module boundaries and run all unit tests
-        run: ./gradlew verifyModuleBoundaries test -Psimplepoint.frontend.skip=true --console=plain
+      - name: Verify service module boundaries, Google Checkstyle and all unit tests
+        run: ./gradlew verifyModuleBoundaries checkstyleMain checkstyleTest test -Psimplepoint.frontend.skip=true --console=plain
 
   postgres-migration-verification:
     name: PostgreSQL Module Migrations & Storage Verification

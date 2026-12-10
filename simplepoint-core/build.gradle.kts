@@ -47,3 +47,6 @@ tasks.jacocoTestReport {
 tasks.generateGrammarSource {
     arguments = arguments + listOf("-visitor", "-no-listener")
 }
+
+// ANTLR owns generated formatting. All authored core sources retain the platform quality gate.
+tasks.named<Checkstyle>("checkstyleMain") { setSource(fileTree("src/main/java")) }

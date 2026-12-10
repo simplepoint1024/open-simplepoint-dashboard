@@ -61,8 +61,8 @@ echo "[verify] Using JAVA_HOME=${JAVA_HOME}"
 
 cd "${ROOT_DIR}"
 
-echo "[verify] 1/4 Backend module boundaries and unit tests"
-./gradlew verifyModuleBoundaries test -Psimplepoint.frontend.skip=true --console=plain
+echo "[verify] 1/4 Backend module boundaries, Google Checkstyle and unit tests"
+./gradlew verifyModuleBoundaries checkstyleMain checkstyleTest test -Psimplepoint.frontend.skip=true --console=plain
 
 echo "[verify] 2/4 Frontend quality gates"
 if [[ "${WITH_ALL_BROWSER}" == "true" ]]; then
