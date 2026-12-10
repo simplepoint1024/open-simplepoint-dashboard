@@ -1,10 +1,13 @@
-// One reproducible, fail-fast quality gate. Requires installed dependencies and Chrome.
+// One reproducible, fail-fast quality gate. Requires installed dependencies;
+// pass --no-browser to skip Chrome checks or --core-browser to run the core verified Chrome suites.
 import {spawn} from 'node:child_process';
-import {readdir} from 'node:fs/promises';
+import {readdir, rm} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+const skipBrowser = process.argv.includes('--no-browser');
+const coreBrowserOnly = process.argv.includes('--core-browser');
 const packageManager = process.env.npm_execpath
   ? [process.execPath, process.env.npm_execpath]
   : ['corepack', 'pnpm'];
@@ -35,16 +38,35 @@ for (const module of ['common', 'audit', 'dna', 'ai', 'app', 'workflow', 'host',
   const directory = module === 'mocks' ? module : `simplepoint-${module}`;
   await pnpm('exec', 'tsc', '-p', `modules/${directory}/tsconfig.json`, '--noEmit');
 }
+await pnpm('--filter', '@simplepoint/calculation', 'run', 'typecheck');
+await pnpm('--filter', '@simplepoint/calculation-editor', 'run', 'typecheck');
+await pnpm('--filter', '@simplepoint/calculation', 'run', 'test');
 const tests = (await Promise.all(['libs', 'modules', 'scripts'].map(testsIn))).flat().sort();
 if (!tests.length) throw new Error('No regression tests discovered');
-await node('--experimental-strip-types', '--test', ...tests);
+try {
+  await node('--experimental-strip-types', '--test', ...tests);
+} finally {
+  await rm(path.join(root, 'libs/calculation/.test-dist'), {recursive: true, force: true});
+}
 await node('scripts/ui-standards/audit.mjs', '--strict');
+await node('scripts/audit-platform-tables.mjs', '--check');
 await node('scripts/sync-i18n-bundles.mjs', '--check');
 await pnpm('--filter', './modules/*', '--if-present', 'run', 'build');
+await node('scripts/check-mf-entry-sizes.mjs');
+if (skipBrowser) {
+  console.log('\n[quality] Static, unit, audit, i18n, build and MF bundle checks passed (--no-browser).');
+  process.exit(0);
+}
+if (coreBrowserOnly) {
+  await node('scripts/smoke-mf.mjs');
+  await run(process.execPath, ['scripts/smoke-mf.mjs'], {MF_SMOKE_APP_WORKBENCH_ONLY: '1'});
+  await run(process.execPath, ['scripts/smoke-mf.mjs'], {MF_SMOKE_APP_EXECUTION_ONLY: '1'});
+  console.log('\n[quality] Core browser smoke checks passed (--core-browser). Browser APIs used isolated fixtures, not real accounts.');
+  process.exit(0);
+}
 await node('scripts/smoke-reference-display.mjs');
 await node('scripts/smoke-relation-authoring.mjs');
 await node('scripts/smoke-reference-navigation.mjs');
-await node('scripts/check-mf-entry-sizes.mjs');
 await node('scripts/smoke-mf.mjs');
 await run(process.execPath, ['scripts/smoke-mf.mjs'], {MF_SMOKE_WORKSPACE_PREFERENCE_ONLY: '1'});
 await run(process.execPath, ['scripts/smoke-mf.mjs'], {MF_SMOKE_DNA_RUNTIME_DETAILS_ONLY: '1'});
@@ -66,6 +88,7 @@ await run(process.execPath, ['scripts/smoke-mf.mjs'], {MF_SMOKE_MCP_LIFECYCLE_ON
 await run(process.execPath, ['scripts/smoke-mf.mjs'], {MF_SMOKE_RUNTIME_MUTATIONS_ONLY: '1'});
 await run(process.execPath, ['scripts/smoke-mf.mjs'], {MF_SMOKE_JDBC_ARTIFACTS_ONLY: '1'});
 await run(process.execPath, ['scripts/smoke-mf.mjs'], {MF_SMOKE_APP_WORKBENCH_ONLY: '1'});
+await run(process.execPath, ['scripts/smoke-mf.mjs'], {MF_SMOKE_APP_EXECUTION_ONLY: '1'});
 await run(process.execPath, ['scripts/smoke-mf.mjs'], {MF_SMOKE_REDIS_MUTATIONS_ONLY: '1'});
 await run(process.execPath, ['scripts/smoke-mf.mjs'], {MF_SMOKE_KNOWLEDGE_ONLY: '1'});
 await run(process.execPath, ['scripts/smoke-mf.mjs'], {MF_SMOKE_API_KEYS_ONLY: '1'});
