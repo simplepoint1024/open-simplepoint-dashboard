@@ -88,6 +88,26 @@ export default function RecordPrintDrawer({
   const createdAt = record.systemValues?.createdAt ? formatDateTime(String(record.systemValues.createdAt), locale) : '—';
   const updatedAt = record.systemValues?.updatedAt ? formatDateTime(String(record.systemValues.updatedAt), locale) : '—';
 
+  const layoutFields = useMemo(() => {
+    const items: Array<{field: FormFieldDefinition; wide: boolean}> = [];
+    let col = 0;
+    for (let index = 0; index < visibleFields.length; index++) {
+      const field = visibleFields[index];
+      const next = visibleFields[index + 1];
+      if (field.type === 'TEXT') {
+        items.push({field, wide: true});
+        col = 0;
+      } else if (col === 0 && (!next || next.type === 'TEXT')) {
+        items.push({field, wide: true});
+        col = 0;
+      } else {
+        items.push({field, wide: false});
+        col = col === 0 ? 1 : 0;
+      }
+    }
+    return items;
+  }, [visibleFields]);
+
   return <ResourceDrawer
     open={open}
     rootClassName="sp-record-print-drawer"
@@ -129,15 +149,14 @@ export default function RecordPrintDrawer({
       </header>
 
       <div className="sp-print-grid">
-        {visibleFields.map(field => {
-          const wide = field.type === 'TEXT';
-          return <div key={field.fieldId} className={`sp-print-cell${wide ? ' is-wide' : ''}`}>
+        {layoutFields.map(({field, wide}) => (
+          <div key={field.fieldId} className={`sp-print-cell${wide ? ' is-wide' : ''}`}>
             <div className="sp-print-cell-label">{field.label}</div>
             <div className="sp-print-cell-value">
               {renderFieldValue(field, record.values?.[field.fieldId], locale, record, yesLabel, noLabel)}
             </div>
-          </div>;
-        })}
+          </div>
+        ))}
       </div>
 
       {details.map(detail => {
