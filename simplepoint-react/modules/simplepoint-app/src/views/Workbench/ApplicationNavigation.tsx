@@ -113,11 +113,11 @@ export function ApplicationInformation({application, navigation, canEdit, form}:
       onChange={({formData}, changed) => {
         if (changed && formData) navigation.update(current => ({...current, name: formData.name,
           description: (formData.description ?? '') === description ? persistedDescription : formData.description ?? ''}));
-      }} onSubmit={() => void navigation.write()}/> : <Descriptions size="small" items={[
+      }} onSubmit={() => void navigation.write()}/> : <Descriptions size="small" column={1} items={[
       {key: 'name', label: t('app.application.name', '应用名称'), children: application.name},
       {key: 'description', label: t('app.application.description', '说明'), children: application.description || '—'},
     ]}/>}
-    <Descriptions size="small" column={1} items={[
+    <Descriptions className="app-application-meta" size="small" column={2} items={[
       {key: 'main', label: t('app.application.mainPage', '主页面'), children: application.mainPageName},
       {key: 'updated', label: t('app.application.updatedAt', '更新时间'),
         children: application.updatedAt ? formatDateTime(application.updatedAt, locale) : '—'},
@@ -201,31 +201,33 @@ export function ApplicationMenu({applicationId, pages, navigation, canEdit, canA
     closeEditor();
   };
   return <div className="app-application-menu">
-    {canEdit && configuration && <div className="app-menu-mount">
-      <label htmlFor="app-menu-parent">{t('app.navigation.mount', '挂载到租户目录')}</label>
-      <EntitySelect id="app-menu-parent" endpoint={navigation.endpoint + '/directories'} value={configuration.tenantParentCode}
-        disabled={disabled} allowClear
-        source={{key: 'navigation:' + applicationId + ':' + locale, minSearchLength: 0, pageSize: 50,
-          searchParams: (keyword, page, size) => ({keyword, page, size}),
-          option: row => ({value: String(row.code), label: resolveLocalizedText(row.nameLocalization as LocalizedText, locale, undefined, 'TENANT', String(row.name)).text}),
-          resolve: async (ids, signal) => (await Promise.all(ids.map(async code => {
-            const result = await get<{content: {code: string; name: string; nameLocalization?: LocalizedText}[]}>(navigation.endpoint + '/directories',
-              {keyword: code, page: 0, size: 1}, {signal});
-            const row = result.content.find(item => item.code === code);
-            return row ? {value: row.code, label: resolveLocalizedText(row.nameLocalization, locale, undefined, 'TENANT', row.name).text} : undefined;
-          }))).filter((item): item is {value: string; label: string} => !!item),
-        }} onChange={value => {if (!disabled) navigation.update(current => ({...current, tenantParentCode: value ?? null}));}}/>
-    </div>}
-    <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
-      ...(canEdit ? [{key: 'directory', sort: 0, icon: 'FolderAddOutlined', text: t('app.navigation.add', '新增目录'),
-        disabled: disabled || !configuration || configuration.directories.length >= 99}] : []),
-      ...(canAddPage ? [{key: 'page', sort: 1, icon: 'PlusOutlined', text: t('app.page.create', '添加页面'),
-        disabled: locked || navigation.dirty || navigation.pending || !!navigation.query.error || pages.length >= 500}] : []),
-    ]} onButtonEvents={{directory: () => {
-      const id = crypto.randomUUID();
-      const name = {defaultValue: '', defaultLocale: locale, translations: {}};
-      openEditor({kind: 'directory', key: 'directory:' + id, id, parent: null, sort: 0, value: {id, name}, name}, true);
-    }, page: onAddPage}}/>
+    <div className="app-menu-controls">
+      {canEdit && configuration && <div className="app-menu-mount">
+        <label htmlFor="app-menu-parent">{t('app.navigation.mount', '挂载到租户目录')}</label>
+        <EntitySelect id="app-menu-parent" endpoint={navigation.endpoint + '/directories'} value={configuration.tenantParentCode}
+          disabled={disabled} allowClear
+          source={{key: 'navigation:' + applicationId + ':' + locale, minSearchLength: 0, pageSize: 50,
+            searchParams: (keyword, page, size) => ({keyword, page, size}),
+            option: row => ({value: String(row.code), label: resolveLocalizedText(row.nameLocalization as LocalizedText, locale, undefined, 'TENANT', String(row.name)).text}),
+            resolve: async (ids, signal) => (await Promise.all(ids.map(async code => {
+              const result = await get<{content: {code: string; name: string; nameLocalization?: LocalizedText}[]}>(navigation.endpoint + '/directories',
+                {keyword: code, page: 0, size: 1}, {signal});
+              const row = result.content.find(item => item.code === code);
+              return row ? {value: row.code, label: resolveLocalizedText(row.nameLocalization, locale, undefined, 'TENANT', row.name).text} : undefined;
+            }))).filter((item): item is {value: string; label: string} => !!item),
+          }} onChange={value => {if (!disabled) navigation.update(current => ({...current, tenantParentCode: value ?? null}));}}/>
+      </div>}
+      <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
+        ...(canEdit ? [{key: 'directory', sort: 0, icon: 'FolderAddOutlined', text: t('app.navigation.add', '新增目录'),
+          disabled: disabled || !configuration || configuration.directories.length >= 99}] : []),
+        ...(canAddPage ? [{key: 'page', sort: 1, icon: 'PlusOutlined', text: t('app.page.create', '添加页面'),
+          disabled: locked || navigation.dirty || navigation.pending || !!navigation.query.error || pages.length >= 500}] : []),
+      ]} onButtonEvents={{directory: () => {
+        const id = crypto.randomUUID();
+        const name = {defaultValue: '', defaultLocale: locale, translations: {}};
+        openEditor({kind: 'directory', key: 'directory:' + id, id, parent: null, sort: 0, value: {id, name}, name}, true);
+      }, page: onAddPage}}/>
+    </div>
     {tooLarge && <Alert type="warning" showIcon title={t('app.navigation.treeLimit', '当前应用超过菜单编辑上限，请先减少页面数量。')}/>}
     {moveFailed && !editing && <Alert type="warning" showIcon title={t('app.navigation.moveInvalid', '该位置超出目录层级限制或会造成循环。')}/>}
     {configuration && <div className="app-application-menu-tree">

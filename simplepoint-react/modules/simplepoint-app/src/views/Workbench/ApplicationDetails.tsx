@@ -1,5 +1,5 @@
 import {lazy, Suspense, useCallback, useMemo, useRef, useState} from 'react';
-import {Alert, Modal, Spin, Tabs} from 'antd';
+import {Alert, Modal, Spin} from 'antd';
 import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import SForm from '@simplepoint/components/SForm/Lazy';
 import type {SFormHandle} from '@simplepoint/components/SForm';
@@ -25,7 +25,6 @@ export default function ApplicationDetails({applicationId, permissions, onClose,
 }) {
   const {t, locale} = useI18n();
   const operation = useOperationScope(applicationId);
-  const [tab, setTab] = useState('information');
   const [menuEditing, setMenuEditing] = useState(false);
   const [formsLocked, setFormsLocked] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -101,22 +100,23 @@ export default function ApplicationDetails({applicationId, permissions, onClose,
     buttons={[{key: 'retry', sort: 0, text: t('app.retry', '重试')}]}
     onButtonEvents={{retry: event}}/>;
 
+  const showForms = permissions?.canManageForms === true;
+
   return <ResourceDrawer open locked={locked} rootClassName="app-application-details"
     title={application?.name ?? t('app.application.detail', '应用详情')}
     placement="right" defaultWidth={1080} push={false} onClose={close}>
     {detail.error && <Alert type="error" showIcon title={t('app.application.detailFailed', '应用详情加载失败')}
       action={retry(() => void detail.refetch())}/>}
     {!application && !detail.error && <Spin/>}
-    {application && <>
-      {tab !== 'forms' && <>
-        {navigation.query.error && <Alert type="error" showIcon title={t('app.navigation.loadFailed', '目录配置加载失败')}
-          action={retry(() => void navigation.query.refetch())}/>}
-        {navigation.error && <Alert type="error" showIcon title={navigation.error}/>}
-        {canEdit && navigation.pending && <Alert type="warning" showIcon title={t('app.navigation.pending', '有待同步的目录配置。可重试同步，或取消尚未生效的操作。')}/>}
-      </>}
-      <Tabs className="app-application-tabs" activeKey={tab} onChange={key => {if (!locked) setTab(key);}}
-        tabBarExtraContent={canEdit && tab !== 'forms' && (navigation.dirty || navigation.pending) && <TableActions
-          selectedKeys={[]} selectedRows={[]} buttons={[
+    {application && <div className={'app-details-content' + (showForms ? '' : ' app-details-no-forms')}>
+      {navigation.query.error && <Alert type="error" showIcon title={t('app.navigation.loadFailed', '目录配置加载失败')}
+        action={retry(() => void navigation.query.refetch())}/>}
+      {navigation.error && <Alert type="error" showIcon title={navigation.error}/>}
+      {canEdit && navigation.pending && <Alert type="warning" showIcon title={t('app.navigation.pending', '有待同步的目录配置。可重试同步，或取消尚未生效的操作。')}/>}
+
+      <section className="app-details-section app-details-overview">
+        {canEdit && (navigation.dirty || navigation.pending) && <div className="app-details-save-bar">
+          <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
             ...(navigation.stale ? [{key: 'reload', sort: 0, icon: 'ReloadOutlined',
               text: t('app.navigation.reload', '重新载入并放弃修改'), disabled: locked}] : [
               {key: 'save', sort: 0, icon: 'SaveOutlined', type: 'primary' as const,
@@ -125,13 +125,24 @@ export default function ApplicationDetails({applicationId, permissions, onClose,
               ...(navigation.pending ? [{key: 'cancel', sort: 1, text: t('app.navigation.cancelPending', '取消待同步操作'),
                 disabled: locked || !!navigation.query.error}] : []),
             ]),
-          ]} onButtonEvents={{save, cancel: () => void navigation.write(true), reload: () => void navigation.reload()}}/>}
-        items={[
-          {key: 'information', label: t('app.application.information', '基础信息'), icon: createIcon('InfoCircleOutlined'),
-            forceRender: true, disabled: locked && tab !== 'information',
-            children: <ApplicationInformation application={application} navigation={navigation} canEdit={canEdit} form={basicForm}/>},
-          {key: 'menu', label: t('app.application.menu', '菜单设置'), icon: createIcon('ApartmentOutlined'),
-            disabled: locked && tab !== 'menu', children: <ApplicationMenu applicationId={applicationId}
+          ]} onButtonEvents={{save, cancel: () => void navigation.write(true), reload: () => void navigation.reload()}}/>
+        </div>}
+
+        <div className="app-details-overview-grid">
+          <div className="app-details-panel">
+            <h4 className="app-details-panel-title">
+              {createIcon('InfoCircleOutlined')}
+              <span>{t('app.application.information', '基础信息')}</span>
+            </h4>
+            <ApplicationInformation application={application} navigation={navigation} canEdit={canEdit} form={basicForm}/>
+          </div>
+
+          <div className="app-details-panel app-details-menu-panel">
+            <h4 className="app-details-panel-title">
+              {createIcon('ApartmentOutlined')}
+              <span>{t('app.application.menu', '菜单设置')}</span>
+            </h4>
+            <ApplicationMenu applicationId={applicationId}
               pages={pages} navigation={navigation} canEdit={canEdit} canAddPage={permissions?.canAddPage === true}
               canDeletePage={permissions?.canDeletePage === true} locked={locked || !!detail.error} onEditingChange={setMenuEditing}
               onAddPage={() => {
@@ -140,15 +151,22 @@ export default function ApplicationDetails({applicationId, permissions, onClose,
               }} onDeletePage={page => {
                 if (locked || !pageMutationAvailable || !operation.isSelected()) return;
                 setError(''); setDeleteTarget(page);
-              }}/>},
-          ...(permissions?.canManageForms || tab === 'forms' ? [{key: 'forms', label: t('app.form.manage', '表单管理'),
-            icon: createIcon('FormOutlined'), disabled: locked && tab !== 'forms',
-            children: <Suspense fallback={<Spin/>}><ApplicationForms applicationId={applicationId} pages={pages}
-              active={tab === 'forms' && permissions?.canManageForms === true} detailFailed={!!detail.error}
-              locked={operation.busy || menuEditing || navigation.busy} onInteractionLockChange={setFormsLocked}
-              onChanged={refresh}/></Suspense>}] : []),
-        ]}/>
-    </>}
+              }}/>
+          </div>
+        </div>
+      </section>
+
+      {showForms && <section className="app-details-section app-details-forms-section">
+        <h4 className="app-details-panel-title">
+          {createIcon('FormOutlined')}
+          <span>{t('app.form.manage', '表单管理')}</span>
+        </h4>
+        <Suspense fallback={<Spin/>}><ApplicationForms applicationId={applicationId} pages={pages}
+          active={showForms} detailFailed={!!detail.error}
+          locked={operation.busy || menuEditing || navigation.busy} onInteractionLockChange={setFormsLocked}
+          onChanged={refresh}/></Suspense>
+      </section>}
+    </div>}
     <Modal wrapClassName="app-page-create" title={t('app.page.create', '添加页面')} open={createOpen && operation.selected}
       destroyOnHidden={!createOpen} confirmLoading={operation.busy} closable={!operation.busy}
       mask={{closable: false}} keyboard={!operation.busy} onOk={() => pageForm.current?.submit()}

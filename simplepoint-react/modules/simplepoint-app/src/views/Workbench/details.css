@@ -2,19 +2,125 @@
   overflow: hidden;
   gap: 8px;
 }
-.app-application-tabs,
-.app-application-tabs > .ant-tabs-content-holder,
-.app-application-tabs > .ant-tabs-content-holder > .ant-tabs-content,
-.app-application-tabs .ant-tabs-tabpane-active {
+.app-details-content {
   display: flex;
   flex: 1;
   flex-direction: column;
+  gap: 16px;
   min-height: 0;
   min-width: 0;
+  overflow-y: auto;
+  padding-inline-end: 2px;
 }
-.app-application-tabs > .ant-tabs-nav { flex: 0 0 auto; }
-.app-application-information { overflow: auto; padding-inline: 4px; max-width: 600px; }
-.app-application-menu, .app-forms-tab {
+.app-details-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 8px;
+  padding: 14px 16px;
+  background: var(--ant-color-bg-container);
+}
+.app-details-save-bar {
+  display: flex;
+  justify-content: flex-end;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ant-color-border-secondary);
+}
+.app-details-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 20px;
+  align-items: start;
+  min-width: 0;
+}
+.app-details-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.app-details-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ant-color-text-heading);
+}
+.app-application-information {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.app-application-meta {
+  padding-top: 8px;
+  border-top: 1px dashed var(--ant-color-border-secondary);
+}
+.app-application-menu {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+.app-menu-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+.app-menu-mount {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 200px;
+  min-width: 180px;
+}
+.app-menu-mount > label {
+  font-size: 12px;
+  color: var(--ant-color-text-secondary);
+}
+.app-application-menu-tree {
+  min-height: 180px;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 6px;
+  padding: 8px;
+}
+.app-details-no-forms .app-details-overview {
+  flex: 1;
+  min-height: 0;
+}
+.app-details-no-forms .app-details-overview-grid,
+.app-details-no-forms .app-details-menu-panel {
+  height: 100%;
+}
+.app-details-no-forms .app-application-menu-tree {
+  flex: 1;
+  max-height: none;
+}
+.app-menu-tree-node {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.app-menu-tree-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.app-details-forms-section {
+  flex: 1 0 auto;
+  min-height: 440px;
+}
+.app-forms-tab {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -22,18 +128,27 @@
   min-width: 0;
   min-height: 0;
 }
-.app-menu-mount { display: flex; flex-direction: column; gap: 6px; max-width: 450px; }
-.app-application-menu-tree {
-  flex: 1;
-  overflow: auto;
-  min-height: 0;
-  border: 1px solid var(--ant-color-border-secondary);
-  border-radius: 6px;
-  padding: 8px;
+.app-forms-table {
+  height: 420px;
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
-.app-menu-tree-node { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.app-menu-tree-label { min-width: 0; overflow-wrap: anywhere; }
-.app-forms-table { flex: 1; overflow: hidden; min-height: 0; }
-.app-form-name { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.app-offline-plan { display: flex; flex-direction: column; gap: 8px; }
-.app-offline-pages { max-height: 240px; overflow: auto; margin-block: 0; padding-inline-start: 22px; }
+.app-form-name {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.app-offline-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.app-offline-pages {
+  max-height: 240px;
+  overflow: auto;
+  margin-block: 0;
+  padding-inline-start: 22px;
+}

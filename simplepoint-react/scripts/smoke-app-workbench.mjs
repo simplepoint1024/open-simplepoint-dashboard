@@ -59,7 +59,6 @@ export async function smokeAppWorkbench({clickMenu, clickReady, clickText, fill,
   const before = await evaluate(`document.querySelector('${detail} .ant-drawer-content-wrapper').getBoundingClientRect().width`);
   await evaluate(`document.querySelector('${detail} [role="separator"]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`);
   await poll(() => evaluate(`document.querySelector('${detail} .ant-drawer-content-wrapper').getBoundingClientRect().width < ${before}`), 'application drawer resizes with keyboard');
-  await clickText(detail + ' [role=tab]', '菜单设置');
   await poll(() => evaluate(`document.querySelector('${menu}')?.textContent.includes('Archive')`), 'application menu tree loaded');
   await evaluate(`[...document.querySelectorAll('${menu} .app-menu-tree-node')].find(node=>node.textContent.includes('Archive')).querySelector('button').click()`);
   await clickText(dropdown, '上移');
@@ -97,7 +96,6 @@ export async function smokeAppWorkbench({clickMenu, clickReady, clickText, fill,
   assert.equal(fixture.writes.length, 3); await clickReady(add + ' .ant-modal-footer .ant-btn-primary');
   await poll(() => evaluate(`!document.querySelector('${add}')`), 'attached page retry');
   assert.equal(fixture.writes.at(-1).path, '/app/applications/app-0/pages'); assert.equal(fixture.pages.get('app-0').at(-1).name, 'Captured Page');
-  await clickText(detail + ' [role=tab]', '表单管理');
   await poll(() => evaluate(`document.querySelectorAll('${forms} .ant-table-tbody [data-row-key]').length===2`), 'form catalog stays inside application drawer');
   await clickReady(forms + ' [data-row-key="form-0"] .ant-checkbox-input');
   await clickReady(forms + ' [data-row-key="form-1"] .ant-checkbox-input');
@@ -112,6 +110,11 @@ export async function smokeAppWorkbench({clickMenu, clickReady, clickText, fill,
   await clickReady(exportModal + ' .ant-modal-footer .ant-btn-primary');
   await poll(() => fixture.bundleExports.length === 1, 'bundle export request sent');
   await poll(() => evaluate(`!document.querySelector('${exportModal}')`), 'export modal closed after download');
+  await clickText(root + ' [data-row-key="app-1"] button', '导出');
+  await poll(() => evaluate(`!!document.querySelector('${exportModal}')`), 'export draft application bundle modal');
+  await clickReady(exportModal + ' .ant-modal-footer .ant-btn-primary');
+  await poll(() => fixture.bundleExports.length === 2, 'draft bundle export without rebindItems succeeded');
+  await poll(() => evaluate(`!document.querySelector('${exportModal}')`), 'draft export modal closed cleanly');
   await clickText(root + ' .sp-data-table-toolbar-extra button', '导入应用');
   await poll(() => evaluate(`!!document.querySelector('${importModal} input.app-bundle-file-input')`), 'import application bundle modal');
   const sampleBundle = JSON.stringify({
@@ -121,9 +124,9 @@ export async function smokeAppWorkbench({clickMenu, clickReady, clickText, fill,
     checksum: 'c'.repeat(64),
     application: {name: 'Portable Source App', nameLocalization: {defaultValue: 'Portable Source App', defaultLocale: 'en-US', translations: {}}, navigationGroup: true},
     pages: [{pageKey: 'main', name: 'Main Home', kind: 'MAIN', sortOrder: 0, formCode: 'form_0'}],
-    navigation: {directories: [{directoryKey: 'orders', sort: 0}], pages: [{pageKey: 'main', sort: 1}]},
+    navigation: {directories: [{key: 'orders', sort: 0}], pages: [{pageKey: 'main', sort: 1}]},
     forms: [{code: 'form_0', name: 'Portable Form', document: {contractVersion: '1.0'}}],
-    rebindItems: [{kind: 'FORM_RELATION', scope: 'EXTERNAL_APPLICATION', formCode: 'form_0', identifier: 'rel_ext', fieldId: 'ext_id', detail: 'MANY_TO_ONE'}],
+    rebindItems: [{kind: 'FORM_RELATION', scope: 'EXTERNAL_APPLICATION', formCode: 'form_0', itemId: 'rel_ext', fieldId: 'ext_id', summary: 'MANY_TO_ONE'}],
   });
   await evaluate(`(() => {
     const input = document.querySelector('${importModal} input.app-bundle-file-input');
@@ -142,12 +145,10 @@ export async function smokeAppWorkbench({clickMenu, clickReady, clickText, fill,
   await context('page'); await clickMenu('应用工作台测试'); await poll(() => evaluate(`!!document.querySelector('${root} [data-row-key="app-0"]')`), 'independent add-page permission');
   assert.equal(await evaluate(`[...document.querySelectorAll('${root} .sp-data-table-toolbar-extra button')].some(b=>b.textContent.includes('新建应用') || b.textContent.includes('导入应用'))`), false);
   await clickText(root + ' [data-row-key="app-0"] button', '查看');
-  await clickText(detail + ' [role=tab]', '菜单设置');
   await poll(() => evaluate(`[...document.querySelectorAll('${detail} button')].some(b=>b.textContent.includes('添加页面'))`), 'add-page does not require application-create');
   await clickReady(detail + ' .ant-drawer-close'); await context('readonly'); await clickMenu('应用工作台测试');
   await poll(() => evaluate(`!!document.querySelector('${root} [data-row-key="app-0"]')`), 'view-only application list');
   await clickText(root + ' [data-row-key="app-0"] button', '查看');
-  await clickText(detail + ' [role=tab]', '菜单设置');
   await poll(() => evaluate(`document.querySelector('${menu}')?.textContent.includes('Archive')`), 'view-only menu tree remains readable');
   assert.equal(await evaluate(`[...document.querySelectorAll('${detail} button')].some(b=>b.textContent.includes('添加页面'))`), false);
   await clickReady(detail + ' .ant-drawer-close'); const count = fixture.writes.length;
@@ -168,7 +169,6 @@ export async function smokeAppExecution({clickMenu, clickReady, clickText, fill,
   const options = '.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option';
   await clickMenu('应用工作台测试');
   await clickText(workbench + ' [data-row-key="app-0"] button', '查看');
-  await clickText(catalog + ' [role=tab]', '表单管理');
   await clickText(row, '审批执行规则');
   const openSelect = async selector => {
     const target = JSON.stringify(selector);
