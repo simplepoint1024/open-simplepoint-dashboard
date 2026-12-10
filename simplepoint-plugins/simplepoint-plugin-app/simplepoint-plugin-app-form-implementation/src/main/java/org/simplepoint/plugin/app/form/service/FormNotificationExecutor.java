@@ -167,7 +167,7 @@ class FormNotificationExecutor {
     String title = render(spec.titleTemplate(), form, record, signal, policy, 200);
     String content = render(spec.contentTemplate(), form, record, signal, policy, 2000);
     NotificationPriority priority = NotificationPriority.valueOf(spec.effectivePriority());
-    String linkUrl = "/app/pages/" + form.applicationId() + "/" + form.pageId();
+    String linkUrl = "/app/runtime/" + form.applicationId() + "/" + form.pageId();
     for (String recipient : recipients) {
       notifications.deliver(
           new NotificationDeliveryCommand(

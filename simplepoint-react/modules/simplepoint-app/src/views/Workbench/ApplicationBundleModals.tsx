@@ -767,19 +767,20 @@ export function RebindApplicationModal({
       title: t('app.bundle.rebindKind', '类型'),
       dataIndex: 'kind',
       key: 'kind',
-      width: 140,
+      width: 120,
       render: (value: BundleRebindKind) => kindLabel(value),
     },
     {
       title: t('app.bundle.rebindStatusCol', '状态'),
       dataIndex: 'status',
       key: 'status',
-      width: 145,
+      width: 130,
       render: (value: BundleRebindStatus) => statusTag(value),
     },
     {
       title: t('app.bundle.rebindTarget', '字段/标识'),
       key: 'target',
+      ellipsis: true,
       render: (_, row) => [row.formCode, row.fieldId, row.targetFormCode ? `→ ${row.targetFormCode}` : undefined]
         .filter(Boolean).join(' · ') || row.itemId || '—',
     },
@@ -787,7 +788,8 @@ export function RebindApplicationModal({
       title: t('app.bundle.rebindDetail', '说明'),
       dataIndex: 'summary',
       key: 'summary',
-      width: 160,
+      width: 150,
+      ellipsis: true,
       render: (value?: string) => value || '—',
     },
   ], [kindLabel, statusTag, t]);
@@ -796,7 +798,7 @@ export function RebindApplicationModal({
     <Modal
       open={!!application && visible}
       title={t('app.bundle.rebindTitle', '自动重绑同应用依赖 · {name}', {name: appName})}
-      width={780}
+      width={860}
       destroyOnHidden
       closable={!busy}
       mask={{closable: !busy}}

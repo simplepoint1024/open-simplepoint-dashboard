@@ -1,8 +1,10 @@
 import './print.css';
-import {useMemo} from 'react';
+import {useMemo, type ReactNode} from 'react';
 import {Tag} from 'antd';
 import ResourceDrawer from '../ResourceDrawer';
 import TableActions from '../Table/Actions';
+import FormReferenceValue from '../FormComponents/Reference/Value';
+import {ReferenceActionsScope} from '../FormComponents/Reference/NavigationContext';
 import {formatDateTime, formatTemporal} from '@simplepoint/shared/format/temporal';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import type {ApplicationFormRuntimeView, FormFieldDefinition} from './contracts';
@@ -10,15 +12,20 @@ import type {FormRecord} from './recordTableModel';
 
 type DetailRowPayload = {id?: string; values?: Record<string, unknown>};
 
-function formatFieldValue(
+function renderFieldValue(
   field: FormFieldDefinition,
   value: unknown,
   locale: string,
   record: FormRecord,
   yesLabel: string,
   noLabel: string,
-): string {
+): ReactNode {
   if (value == null || value === '') return '—';
+  if (field.reference?.relationId) {
+    return <ReferenceActionsScope disabled>
+      <FormReferenceValue value={value} relationId={field.reference.relationId}/>
+    </ReferenceActionsScope>;
+  }
   const refSnap = record.referenceSnapshots?.find(
     snap => !snap.detailId && snap.fieldId === field.fieldId && snap.label,
   );
@@ -127,7 +134,7 @@ export default function RecordPrintDrawer({
           return <div key={field.fieldId} className={`sp-print-cell${wide ? ' is-wide' : ''}`}>
             <div className="sp-print-cell-label">{field.label}</div>
             <div className="sp-print-cell-value">
-              {formatFieldValue(field, record.values?.[field.fieldId], locale, record, yesLabel, noLabel)}
+              {renderFieldValue(field, record.values?.[field.fieldId], locale, record, yesLabel, noLabel)}
             </div>
           </div>;
         })}
@@ -160,7 +167,7 @@ export default function RecordPrintDrawer({
                 <div className="sp-print-detail-col">{index + 1}</div>
                 {cols.map(col => (
                   <div key={col.fieldId} className="sp-print-detail-col">
-                    {formatFieldValue(col, row.values?.[col.fieldId], locale, record, yesLabel, noLabel)}
+                    {renderFieldValue(col, row.values?.[col.fieldId], locale, record, yesLabel, noLabel)}
                   </div>
                 ))}
               </div>
