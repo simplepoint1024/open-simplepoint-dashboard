@@ -1,3 +1,4 @@
+import './runtimeViews.css';
 import type {MappingIntent} from './referenceMapping/model';
 import {localizeFormDocument} from './localization';
 import type {ApplicationFormRuntimeView} from './contracts';
@@ -22,7 +23,8 @@ import {appendQueryParams, isHttpError, request, resolveApiErrorMessage} from '@
 import {useQueryClient} from '@tanstack/react-query';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 import {scopedQueryKey} from '@simplepoint/shared/api/queryScope';
-import {App, Modal} from 'antd';
+import {App, Modal, Segmented} from 'antd';
+import {AppstoreOutlined, TableOutlined} from '@ant-design/icons';
 import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode} from 'react';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
@@ -41,6 +43,8 @@ import {canUnlinkRecord, type InverseUnlink} from './inverseUnlink';
 
 const RecordImportDrawer = asyncComponent(() => import('./import/RecordImportDrawer'));
 const RecordExportModal = asyncComponent(() => import('./RecordExportModal'));
+const RecordSummaryBar = asyncComponent(() => import('./RecordSummaryBar'));
+const RecordKanbanView = asyncComponent(() => import('./RecordKanbanView'));
 const InverseRecords = lazy(() => import('./InverseRecords'));
 const CollectionRecords = lazy(() => import('./CollectionRecords'));
 const PublishedFormRuntime = asyncComponent(() => import('./Published'));
@@ -94,8 +98,21 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
   const ActiveAction = extended && customActions?.[extended.key];
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list');
+  const [summaryRefresh, setSummaryRefresh] = useState(0);
   const [lastQuery, setLastQuery] = useState<Pick<ReturnType<typeof recordPageQuery>, 'filter' | 'sorts'>>();
   const [unlink, setUnlink] = useState<FormRecord>();
+  const isRootList = !endpoint && !recordId;
+  const hasNumericSummary = useMemo(
+    () => isRootList && descriptor.document.fields.some(field =>
+      !(field.choices?.length) && ['INT32', 'INT64', 'DECIMAL'].includes(field.type)),
+    [descriptor.document.fields, isRootList],
+  );
+  const kanbanChoiceFields = useMemo(
+    () => isRootList ? descriptor.document.fields.filter(field => (field.choices?.length ?? 0) >= 2) : [],
+    [descriptor.document.fields, isRootList],
+  );
+  const showTopBar = hasNumericSummary || kanbanChoiceFields.length > 0;
   const [detail, setDetail] = useState<FormRecord>();
   const [recordContent, setRecordContent] = useState<FormRecord>();
   const [inverseLocked, setInverseLocked] = useState(false);
@@ -150,7 +167,30 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
     {extended && ActiveAction && <PageSection selected={available}>
       <ActiveAction record={extended.record} baseUrl={baseUrl} descriptor={descriptor} onClose={() => setExtended(undefined)}/>
     </PageSection>}
-    <ReferenceRuntimeContext.Provider value={available ? references : undefined}><SimpleTable<RecordRow>
+    <ReferenceRuntimeContext.Provider value={available ? references : undefined}><div className="sp-runtime-shell">
+      {showTopBar && <div className="sp-runtime-topbar">
+        {hasNumericSummary ? (
+          <RecordSummaryBar
+            url={baseUrl + '/summary'}
+            filter={lastQuery?.filter}
+            refreshToken={summaryRefresh}
+            enabled={available}
+          />
+        ) : <div/>}
+        {kanbanChoiceFields.length > 0 && (
+          <Segmented
+            size="small"
+            value={viewMode}
+            onChange={next => setViewMode(next === 'kanban' ? 'kanban' : 'list')}
+            options={[
+              {value: 'list', label: t('app.runtime.view.list', '列表'), icon: <TableOutlined/>},
+              {value: 'kanban', label: t('app.runtime.view.kanban', '看板'), icon: <AppstoreOutlined/>},
+            ]}
+          />
+        )}
+      </div>}
+      <div className="sp-runtime-body" style={{display: viewMode === 'list' ? 'flex' : 'none'}}>
+      <SimpleTable<RecordRow>
     name={endpoint?.preferenceKey ?? `app.runtime.records.${descriptor.pageId}`}
     storageKey={endpoint?.preferenceKey ?? `app.runtime.records.${descriptor.pageId}`}
     baseUrl={baseUrl}
@@ -239,6 +279,7 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
       }
     }}
     afterSubmit={({action}) => {
+      setSummaryRefresh(current => current + 1);
       message.success(action === 'add'
         ? t('app.runtime.record.created', '记录已新增')
         : t('app.runtime.record.updated', '记录已更新'));
@@ -261,12 +302,33 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
         await request<void>(url, {method: 'DELETE', signal, notifyOnError: false,
           ...(batch ? {json: {records, runtime, idempotencyKey}} : {})});
         deletes.current.delete(identity);
+        setSummaryRefresh(current => current + 1);
       } catch (error) {
         if (isHttpError(error) && error.status > 0 && error.status < 500) deletes.current.delete(identity);
         throw error;
       }
     }}
   />
+      </div>
+      {viewMode === 'kanban' && kanbanChoiceFields.length > 0 && (
+        <div className="sp-runtime-body">
+          <RecordKanbanView
+            baseUrl={baseUrl}
+            descriptor={descriptor}
+            choiceFields={kanbanChoiceFields}
+            filter={lastQuery?.filter}
+            sorts={lastQuery?.sorts}
+            available={available}
+            canEdit={descriptor.capabilities.canEdit}
+            onOpenDetail={row => void openRecord(row, 'view')}
+            onMutated={() => {
+              setSummaryRefresh(current => current + 1);
+              void queries.invalidateQueries({queryKey: scopedQueryKey(scope, [baseUrl])});
+            }}
+          />
+        </div>
+      )}
+    </div>
     <ResourceDrawer rootClassName="app-record-detail" title={t('app.runtime.record.detail', '详情')}
       placement="right" defaultWidth={1100} open={!!detail && operation.selected} locked={detailLocked}
       onClose={() => {if (!detailLocked) setDetail(undefined);}}>
@@ -283,7 +345,7 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
       {history && <SubmissionHistory key={history} recordId={history} applicationId={descriptor.applicationId} pageId={descriptor.pageId} onInteractionLockChange={setHistoryLocked}/>}
     </ResourceDrawer>
     {importOpen && <RecordImportDrawer url={baseUrl + '/import'} descriptor={descriptor} available={available}
-      onClose={() => {setImportOpen(false); void queries.invalidateQueries({queryKey: scopedQueryKey(scope, [baseUrl])});}} onSaved={() => void queries.invalidateQueries({queryKey: scopedQueryKey(scope, [baseUrl])})}/>}
+      onClose={() => {setImportOpen(false); setSummaryRefresh(current => current + 1); void queries.invalidateQueries({queryKey: scopedQueryKey(scope, [baseUrl])});}} onSaved={() => {setSummaryRefresh(current => current + 1); void queries.invalidateQueries({queryKey: scopedQueryKey(scope, [baseUrl])});}}/>}
     {exportOpen && <RecordExportModal url={baseUrl + '/export'} descriptor={descriptor} query={lastQuery}
       available={available} onClose={() => setExportOpen(false)}/>}
     {unlink && endpoint?.unlink && <RelatedUnlinkDialog descriptor={descriptor} record={unlink} relation={endpoint.unlink}

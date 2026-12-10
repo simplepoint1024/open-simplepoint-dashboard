@@ -1,0 +1,190 @@
+.sp-runtime-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: 8px;
+}
+
+.sp-runtime-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  flex-shrink: 0;
+}
+
+.sp-runtime-summary {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sp-runtime-metric {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 118px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--sp-surface, #ffffff);
+  border: 1px solid var(--sp-border, rgba(15, 23, 42, 0.08));
+}
+
+.sp-runtime-metric-label {
+  font-size: 12px;
+  color: var(--sp-text-secondary, rgba(15, 23, 42, 0.62));
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 180px;
+}
+
+.sp-runtime-metric-value {
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  color: var(--sp-text, rgba(15, 23, 42, 0.92));
+}
+
+.sp-runtime-metric-sub {
+  font-size: 11px;
+  color: var(--sp-text-secondary, rgba(15, 23, 42, 0.54));
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-runtime-body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sp-kanban-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  gap: 10px;
+}
+
+.sp-kanban-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sp-kanban-board {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 6px;
+}
+
+.sp-kanban-column {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 288px;
+  max-height: 100%;
+  border-radius: 10px;
+  background: var(--sp-surface-muted, rgba(15, 23, 42, 0.03));
+  border: 1px solid var(--sp-border, rgba(15, 23, 42, 0.08));
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.sp-kanban-column.is-drag-over {
+  border-color: var(--sp-primary, #1677ff);
+  background: rgba(22, 119, 255, 0.06);
+}
+
+.sp-kanban-column-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--sp-border, rgba(15, 23, 42, 0.06));
+  font-weight: 600;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.sp-kanban-column-cards {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sp-kanban-card {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--sp-surface, #ffffff);
+  border: 1px solid var(--sp-border, rgba(15, 23, 42, 0.08));
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sp-kanban-card:hover {
+  border-color: var(--sp-primary, #1677ff);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+.sp-kanban-card[draggable="true"] {
+  cursor: grab;
+}
+
+.sp-kanban-card-title {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--sp-text, rgba(15, 23, 42, 0.92));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-kanban-card-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--sp-text-secondary, rgba(15, 23, 42, 0.65));
+}
+
+.sp-kanban-card-row-val {
+  color: var(--sp-text, rgba(15, 23, 42, 0.88));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 165px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-kanban-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
+}
