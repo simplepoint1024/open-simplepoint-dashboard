@@ -288,6 +288,10 @@ class ApplicationFormWorkflowCatalogTest {
     assertThat(catalog.options(List.of("visible:1")))
         .extracting(ApplicationFormWorkflowCatalog.Choice::version)
         .containsExactly(1);
+    assertThat(catalog.options(List.of("visible:1", "foreign:1", "missing:9")))
+        .extracting(ApplicationFormWorkflowCatalog.Choice::id)
+        .containsExactly("visible:1");
+    assertThat(catalog.options(List.of("missing:9"))).isEmpty();
     assertThatThrownBy(() -> catalog.detail("foreign:1"))
         .isInstanceOf(org.simplepoint.plugin.app.form.api.error.ApplicationFormException.class);
     assertThatThrownBy(() -> catalog.detail("visible:3"))

@@ -2,6 +2,7 @@ package org.simplepoint.app.form.service;
 
 import jakarta.persistence.EntityManager;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
@@ -92,14 +93,31 @@ public class ApplicationFormWorkflowCatalog {
 
   /** Resolves one previously activated version without reading business values. */
   public Detail detail(String identity) {
+    return findDetail(identity).orElseThrow(ApplicationFormWorkflowCatalog::unavailable);
+  }
+
+  /** Restores a bounded selection by stable form/version identities, omitting missing entries. */
+  public List<Choice> options(List<String> identities) {
+    if (identities == null || identities.size() > 50) {
+      throw unavailable();
+    }
+    return identities.stream()
+        .distinct()
+        .map(this::findDetail)
+        .flatMap(Optional::stream)
+        .map(Detail::choice)
+        .toList();
+  }
+
+  private Optional<Detail> findDetail(String identity) {
     String[] parts = identity == null ? new String[0] : identity.split(":");
     if (parts.length != 2
         || !parts[0].matches("[A-Za-z0-9-]{1,36}")
         || !parts[1].matches("[1-9][0-9]{0,8}")) {
-      throw unavailable();
+      return Optional.empty();
     }
     String tenant = actors.requireActor().tenantId();
-    var row =
+    var matched =
         entityManager
             .createQuery(
                 "select version, form.name, application.name from ApplicationFormVersionEntity"
@@ -124,31 +142,27 @@ public class ApplicationFormWorkflowCatalog {
                     org.simplepoint.plugin.app.form.api.model.ApplicationFormPublicationStatus
                         .RETIRED))
             .getResultStream()
-            .findFirst()
-            .orElseThrow(ApplicationFormWorkflowCatalog::unavailable);
+            .findFirst();
+    if (matched.isEmpty()) {
+      return Optional.empty();
+    }
+    Object[] row = matched.get();
     var version = (ApplicationFormVersionEntity) row[0];
     var document = documents.decode(version.getDocumentJson());
-    return new Detail(
-        new Choice(
-            identity,
-            row[2] + " / " + row[1] + " · v" + version.getVersionNumber(),
-            parts[0],
-            version.getVersionNumber()),
-        document.fields().stream()
-            .filter(FormWorkflowFields::supports)
-            .map(field -> new Field(field.fieldId(), field.label(), field.type().name()))
-            .toList(),
-        document.scenes().stream()
-            .map(scene -> new Scene(scene.sceneId(), scene.name(), scene.type().name()))
-            .toList());
-  }
-
-  /** Restores a bounded selection by stable form/version identities. */
-  public List<Choice> options(List<String> identities) {
-    if (identities == null || identities.size() > 50) {
-      throw unavailable();
-    }
-    return identities.stream().distinct().map(this::detail).map(Detail::choice).toList();
+    return Optional.of(
+        new Detail(
+            new Choice(
+                identity,
+                row[2] + " / " + row[1] + " · v" + version.getVersionNumber(),
+                parts[0],
+                version.getVersionNumber()),
+            document.fields().stream()
+                .filter(FormWorkflowFields::supports)
+                .map(field -> new Field(field.fieldId(), field.label(), field.type().name()))
+                .toList(),
+            document.scenes().stream()
+                .map(scene -> new Scene(scene.sceneId(), scene.name(), scene.type().name()))
+                .toList()));
   }
 
   /** Requires both page visibility and process-start grants for ordinary actors. */
