@@ -1,4 +1,5 @@
 import ApplicationDetails from './ApplicationDetails';
+import {ExportApplicationModal, ImportApplicationModal} from './ApplicationBundleModals';
 import {applicationsUrl as endpoint, type ApplicationDetail, type ApplicationSummary, type Permissions} from './model';
 import {localizedTextSchema, localizedDraft} from '@simplepoint/shared/i18n/localizedSchema';
 import {resolveLocalizedText, type LocalizedText} from '@simplepoint/shared/i18n/localizedText';
@@ -47,8 +48,10 @@ function WorkbenchSession() {
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>();
   const [deleteError, setDeleteError] = useState('');
   const [removals, setRemovals] = useState<Removal[]>([]);
-  const locked = operation.busy || createOpen || !!detailId || !!deleteTarget;
-  usePageRetention(!locked, createOpen || operation.busy || !!deleteTarget);
+  const [exportTarget, setExportTarget] = useState<ApplicationSummary>();
+  const [importOpen, setImportOpen] = useState(false);
+  const locked = operation.busy || createOpen || !!detailId || !!deleteTarget || !!exportTarget || importOpen;
+  usePageRetention(!locked, createOpen || operation.busy || !!deleteTarget || !!exportTarget || importOpen);
 
   useEffect(() => { void ensure(['app-workbench']); }, [ensure, locale]);
 
@@ -162,20 +165,31 @@ function WorkbenchSession() {
     {title: t('app.application.updatedAt', '更新时间'), dataIndex: 'updatedAt',
       key: 'updatedAt', width: 190,
       render: (value: string) => value ? formatDateTime(value, locale) : '—'},
-    {title: t('app.application.actions', '操作'), key: 'actions', width: 158,
+    {title: t('app.application.actions', '操作'), key: 'actions', width: 228,
       render: (_, record) => <TableActions<ApplicationSummary> appearance="row"
         selectedKeys={[record.id]} selectedRows={[record]}
         buttons={[
           {key: 'view', sort: 0, text: t('app.application.view', '查看'),
             argumentMinSize: 1, argumentMaxSize: 1},
+          ...(permissions?.canExportApplication && !permissionsQuery.error ? [{
+            key: 'export', sort: 1, icon: 'DownloadOutlined', text: t('app.bundle.export', '导出'),
+            argumentMinSize: 1, argumentMaxSize: 1,
+            disabled: record.status === 'DELETING',
+          }] : []),
           ...(permissions?.canDeleteApplication && !permissionsQuery.error ? [{
-            key: 'delete', sort: 1, danger: true, argumentMinSize: 1, argumentMaxSize: 1,
+            key: 'delete', sort: 2, danger: true, argumentMinSize: 1, argumentMaxSize: 1,
             disabled: !canRemove(record),
           }] : []),
         ]}
         isButtonDisabled={() => locked || error || !operation.selected}
-        onButtonEvents={{view: () => openDetail(record.id), delete: () => chooseApplications([record])}}/>},
-  ], [locale, openDetail, chooseApplications, canRemove, t, locked, error, operation.selected, permissions?.canDeleteApplication, permissionsQuery.error]);
+        onButtonEvents={{
+          view: () => openDetail(record.id),
+          export: () => {
+            if (!locked && operation.isSelected() && !error && record.status !== 'DELETING') setExportTarget(record);
+          },
+          delete: () => chooseApplications([record]),
+        }}/>},
+  ], [locale, openDetail, chooseApplications, canRemove, t, locked, error, operation.selected, operation.isSelected, permissions?.canDeleteApplication, permissions?.canExportApplication, permissionsQuery.error]);
 
   return (
     <section className="app-workbench" style={{height: '100%', minHeight: 0}}>
@@ -205,9 +219,16 @@ function WorkbenchSession() {
               setApplicationValues({mainPageName: t('app.page.defaultMain', '首页')});
               setCreateOpen(true);
             }}}/>}
+            {permissions?.canImportApplication && !permissionsQuery.error && <TableActions selectedKeys={[]} selectedRows={[]}
+              buttons={[{key: 'import', sort: 1, text: t('app.bundle.import', '导入应用'),
+                icon: 'UploadOutlined', argumentMinSize: 0, argumentMaxSize: 0, disabled: locked || !!error || !operation.selected}]}
+              onButtonEvents={{import: () => {
+                if (locked || error || !operation.isSelected()) return;
+                setImportOpen(true);
+              }}}/>}
             {permissions?.canDeleteApplication && !permissionsQuery.error && <TableActions
               selectedKeys={selectedApplications.map(row => row.id)} selectedRows={selectedApplications}
-              buttons={[{key: 'delete', icon: 'DeleteOutlined', danger: true, sort: 1, argumentMinSize: 1,
+              buttons={[{key: 'delete', icon: 'DeleteOutlined', danger: true, sort: 2, argumentMinSize: 1,
                 argumentMaxSize: hasRemoval ? 100 : 500,
                 disabled: locked || error || !operation.selected || selectedApplications.some(row => !canRemove(row))}]}
               onButtonEvents={{delete: (_, rows) => chooseApplications(rows)}}/>}
@@ -251,6 +272,26 @@ function WorkbenchSession() {
           {key: 'continue', sort: 1, text: t('app.draft.continue', '继续编辑')},
           {key: 'discard', sort: 2, text: t('app.draft.discard', '放弃修改'), danger: true, type: 'primary'},
         ]} onButtonEvents={{continue: () => setDiscard(false), discard: () => closeDraft(true)}}/>}/>
+
+      <ExportApplicationModal
+        application={exportTarget}
+        visible={operation.selected}
+        operation={operation}
+        onClose={() => setExportTarget(undefined)}
+      />
+
+      <ImportApplicationModal
+        open={importOpen}
+        visible={operation.selected}
+        canImport={permissions?.canImportApplication === true && !permissionsQuery.error}
+        operation={operation}
+        onClose={() => setImportOpen(false)}
+        onImported={async created => {
+          setImportOpen(false);
+          setDetailId(created.applicationId);
+          await load();
+        }}
+      />
     </section>
   );
 }

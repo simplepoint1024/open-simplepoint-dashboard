@@ -31,6 +31,7 @@ export type ApplicationDetail = {application: ApplicationSummary; pages: Applica
 export type Permissions = {
   canCreateApplication: boolean; canAddPage: boolean; canDesignForm: boolean;
   canDeleteApplication: boolean; canDeletePage: boolean; canManageForms: boolean;
+  canExportApplication?: boolean; canImportApplication?: boolean;
 };
 
 export const applicationsUrl = '/app/applications';

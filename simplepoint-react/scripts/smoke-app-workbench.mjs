@@ -11,6 +11,8 @@ export async function smokeAppWorkbench({clickMenu, clickReady, clickText, fill,
   const dropdown = '.ant-dropdown:not(.ant-dropdown-hidden) .ant-dropdown-menu-item';
   const add = '.app-page-create:not([style*="display: none"]) .ant-modal';
   const discard = '.app-discard-draft:not([style*="display: none"]) .ant-modal';
+  const exportModal = '.app-bundle-export:not([style*="display: none"]) .ant-modal';
+  const importModal = '.app-bundle-import:not([style*="display: none"]) .ant-modal';
   const context = async mode => {
     fixture.mode(mode); await evaluate(`localStorage.setItem(${JSON.stringify('sp.contextId:' + workspace.tenantId)},${JSON.stringify('app-' + mode)});window.dispatchEvent(new CustomEvent('sp-set-context-id',{detail:{tenantId:${JSON.stringify(workspace.tenantId)},contextId:${JSON.stringify('app-' + mode)}}}));`);
   };
@@ -105,8 +107,40 @@ export async function smokeAppWorkbench({clickMenu, clickReady, clickText, fill,
   await poll(() => fixture.offlineWrites.length === 1, 'one command submitted for the selected forms');
   await poll(() => evaluate(`[...document.querySelectorAll('${forms} .app-form-name')].every(item=>item.textContent.includes('已下线'))`), 'both form rows show completed offline state');
   await clickReady(detail + ' .ant-drawer-close');
+  await clickText(root + ' [data-row-key="app-0"] button', '导出');
+  await poll(() => evaluate(`!!document.querySelector('${exportModal}')`), 'export application bundle modal');
+  await clickReady(exportModal + ' .ant-modal-footer .ant-btn-primary');
+  await poll(() => fixture.bundleExports.length === 1, 'bundle export request sent');
+  await poll(() => evaluate(`!document.querySelector('${exportModal}')`), 'export modal closed after download');
+  await clickText(root + ' .sp-data-table-toolbar-extra button', '导入应用');
+  await poll(() => evaluate(`!!document.querySelector('${importModal} input.app-bundle-file-input')`), 'import application bundle modal');
+  const sampleBundle = JSON.stringify({
+    formatVersion: 'simplepoint.app.bundle/v1',
+    source: 'DRAFT',
+    exportedAt: '2026-12-10T00:00:00Z',
+    checksum: 'c'.repeat(64),
+    application: {name: 'Portable Source App', nameLocalization: {defaultValue: 'Portable Source App', defaultLocale: 'en-US', translations: {}}, navigationGroup: true},
+    pages: [{pageKey: 'main', name: 'Main Home', kind: 'MAIN', sortOrder: 0, formCode: 'form_0'}],
+    navigation: {directories: [{directoryKey: 'orders', sort: 0}], pages: [{pageKey: 'main', sort: 1}]},
+    forms: [{code: 'form_0', name: 'Portable Form', document: {contractVersion: '1.0'}}],
+    rebindItems: [{kind: 'FORM_RELATION', scope: 'EXTERNAL_APPLICATION', formCode: 'form_0', identifier: 'rel_ext', fieldId: 'ext_id', detail: 'MANY_TO_ONE'}],
+  });
+  await evaluate(`(() => {
+    const input = document.querySelector('${importModal} input.app-bundle-file-input');
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([${JSON.stringify(sampleBundle)}], 'portable-app-draft.bundle.json', {type: 'application/json'}));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  })()`);
+  await poll(() => fixture.bundlePreviews.length === 1, 'bundle dry-run preview request');
+  await poll(() => evaluate(`document.querySelector('${importModal}')?.textContent.includes('SHA-256 校验通过') && document.querySelector('${importModal}')?.textContent.includes('表单关联')`), 'bundle preview displays checksum and rebind table');
+  await fill(importModal + ' #root_nameLocalization', 'Imported Bundle App');
+  await clickReady(importModal + ' .ant-modal-footer .ant-btn-primary');
+  await poll(() => fixture.bundleImports.length === 1, 'bundle import request committed');
+  await poll(() => evaluate(`document.querySelector('${detail}')?.textContent.includes('Imported Bundle App') && !document.querySelector('${importModal}')`), 'imported draft application opens in details drawer');
+  await clickReady(detail + ' .ant-drawer-close');
   await context('page'); await clickMenu('应用工作台测试'); await poll(() => evaluate(`!!document.querySelector('${root} [data-row-key="app-0"]')`), 'independent add-page permission');
-  assert.equal(await evaluate(`[...document.querySelectorAll('${root} .sp-data-table-toolbar-extra button')].some(b=>b.textContent.includes('新建应用'))`), false);
+  assert.equal(await evaluate(`[...document.querySelectorAll('${root} .sp-data-table-toolbar-extra button')].some(b=>b.textContent.includes('新建应用') || b.textContent.includes('导入应用'))`), false);
   await clickText(root + ' [data-row-key="app-0"] button', '查看');
   await clickText(detail + ' [role=tab]', '菜单设置');
   await poll(() => evaluate(`[...document.querySelectorAll('${detail} button')].some(b=>b.textContent.includes('添加页面'))`), 'add-page does not require application-create');

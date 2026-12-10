@@ -39,6 +39,7 @@ export function createAppWorkbenchFixture() {
   };
   let active = false, tenant, mode = 'all', fail;
   const requests = [], writes = [], navigationWrites = [], offlineWrites = [], executionWrites = [];
+  const bundleExports = [], bundlePreviews = [], bundleImports = [];
   let ruleRevision = 1, grantsEnabled = true;
   const binding = {formVersion: 1, definitionId: 'process', definitionVersion: 1};
   const draft = {action: 'REQUEST_EXTERNAL_RESULT', external: {clientId: 'ext-service'}};
@@ -50,6 +51,7 @@ export function createAppWorkbenchFixture() {
     return JSON.parse(raw);
   };
   return {requests, writes, applications, pages, navigationWrites, offlineWrites, executionWrites,
+    bundleExports, bundlePreviews, bundleImports,
     enable(id) {active = true; tenant = id;}, mode(value) {mode = value;}, failWrite(path) {fail = path;},
     async handle(req, url, respond, expectedFailure) {
       if (!active) return false;
@@ -66,7 +68,63 @@ export function createAppWorkbenchFixture() {
       if (path === base + '/permissions') {
         if (mode === 'denied') {expectedFailure(503); return respond({message: '应用权限读取失败（测试）'}, 503), true;}
         return respond({canCreateApplication: ['all', 'create'].includes(mode), canAddPage: ['all', 'page'].includes(mode),
-          canDesignForm: mode === 'all', canManageForms: mode === 'all'}), true;
+          canDesignForm: mode === 'all', canManageForms: mode === 'all',
+          canExportApplication: true, canImportApplication: mode === 'all'}), true;
+      }
+      if (path === base + '/bundles/preview' && req.method === 'POST') {
+        assert.equal(mode, 'all');
+        const data = await payload(req);
+        assert.equal(data.bundle?.formatVersion, 'simplepoint.app.bundle/v1');
+        bundlePreviews.push(data);
+        return respond({
+          formatVersion: data.bundle.formatVersion,
+          source: data.bundle.source ?? 'DRAFT',
+          checksumValid: true,
+          applicationName: data.overrides?.name || data.bundle.application.name,
+          pageCount: data.bundle.pages.length,
+          formCount: data.bundle.forms.length,
+          navigationDirectoryCount: data.bundle.navigation?.directories?.length ?? 0,
+          formCodes: data.bundle.forms.map(form => form.code),
+          rebindItems: data.bundle.rebindItems ?? [],
+        }), true;
+      }
+      if (path === base + '/bundles/import' && req.method === 'POST') {
+        assert.equal(mode, 'all');
+        const data = await payload(req);
+        assert.equal(data.bundle?.formatVersion, 'simplepoint.app.bundle/v1');
+        bundleImports.push(data);
+        const importedName = data.overrides?.name || data.bundle.application.name;
+        const importedId = 'app-imported-' + bundleImports.length;
+        const importedApp = {
+          id: importedId,
+          name: importedName,
+          nameLocalization: data.overrides?.nameLocalization ?? data.bundle.application.nameLocalization,
+          description: data.overrides?.description ?? data.bundle.application.description,
+          mainPageName: data.bundle.pages[0]?.name ?? 'Main',
+          attachedPageCount: Math.max(0, data.bundle.pages.length - 1),
+          status: 'DRAFT',
+          updatedAt: '2026-12-10T00:00:00Z',
+        };
+        applications.unshift(importedApp);
+        pages.set(importedId, data.bundle.pages.map((page, index) => ({
+          id: `${importedId}-page-${index}`,
+          name: page.name,
+          nameLocalization: page.nameLocalization,
+          kind: page.kind,
+          status: 'DRAFT',
+          sortOrder: page.sortOrder ?? index * 10,
+          resourceRegistered: false,
+          canOpen: false,
+          updatedAt: importedApp.updatedAt,
+        })));
+        return respond({
+          applicationId: importedId,
+          name: importedName,
+          status: 'DRAFT',
+          pageCount: data.bundle.pages.length,
+          formCount: data.bundle.forms.length,
+          rebindItems: data.bundle.rebindItems ?? [],
+        }), true;
       }
       const [, owner, suffix] = path.match(/^\/app\/applications\/([^/]+)(.*)$/) ?? [];
       const rule = '/pages/app-0-page-2/execution-rule';
@@ -138,6 +196,40 @@ export function createAppWorkbenchFixture() {
         grantsEnabled = false;
         executionWrites.push('revoke');
         return respond(management().grant), true;
+      }
+      if (suffix === '/bundle' && req.method === 'GET') {
+        const app = applications.find(item => item.id === owner);
+        const source = url.searchParams.get('source') || 'DRAFT';
+        bundleExports.push({applicationId: owner, source});
+        return respond({
+          formatVersion: 'simplepoint.app.bundle/v1',
+          source,
+          exportedAt: '2026-12-10T00:00:00Z',
+          checksum: 'b'.repeat(64),
+          application: {
+            name: app.name,
+            nameLocalization: localize(app.name),
+            description: app.description,
+            navigationGroup: true,
+          },
+          pages: [
+            {pageKey: 'main', name: app.mainPageName, kind: 'MAIN', sortOrder: 0, formCode: 'form_0'},
+            {pageKey: 'page-1', name: 'Page1', kind: 'ATTACHED', sortOrder: 10, formCode: 'form_1'},
+          ],
+          navigation: {
+            name: localize(app.name),
+            directories: [{directoryKey: 'orders', name: localize('Orders'), icon: 'FolderOutlined', sort: 0}],
+            pages: [{pageKey: 'main', sort: 1}],
+          },
+          forms: [
+            {code: 'form_0', name: 'Released form A', document: {contractVersion: '1.0'}},
+            {code: 'form_1', name: 'Released form B', document: {contractVersion: '1.0'}},
+          ],
+          rebindItems: [
+            {kind: 'FORM_RELATION', scope: 'SAME_APPLICATION', formCode: 'form_0', identifier: 'rel_1', fieldId: 'ref_id', targetFormCode: 'form_1', detail: 'MANY_TO_ONE'},
+            {kind: 'NAVIGATION_DIRECTORY', scope: 'SAME_APPLICATION', identifier: 'orders', detail: 'Orders'},
+          ],
+        }), true;
       }
       if (suffix === '/navigation' && req.method === 'GET') return respond(navigation(owner)), true;
       if (suffix === '/navigation/directories') return respond({content: [], totalElements: 0}), true;
