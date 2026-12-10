@@ -45,6 +45,7 @@ const RecordImportDrawer = asyncComponent(() => import('./import/RecordImportDra
 const RecordExportModal = asyncComponent(() => import('./RecordExportModal'));
 const RecordSummaryBar = asyncComponent(() => import('./RecordSummaryBar'));
 const RecordKanbanView = asyncComponent(() => import('./RecordKanbanView'));
+const RecordPrintDrawer = asyncComponent(() => import('./RecordPrintDrawer'));
 const InverseRecords = lazy(() => import('./InverseRecords'));
 const CollectionRecords = lazy(() => import('./CollectionRecords'));
 const PublishedFormRuntime = asyncComponent(() => import('./Published'));
@@ -114,19 +115,20 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
   );
   const showTopBar = hasNumericSummary || kanbanChoiceFields.length > 0;
   const [detail, setDetail] = useState<FormRecord>();
+  const [printRecord, setPrintRecord] = useState<FormRecord>();
   const [recordContent, setRecordContent] = useState<FormRecord>();
   const [inverseLocked, setInverseLocked] = useState(false);
   const [collectionLocked, setCollectionLocked] = useState(false);
   const detailLocked = inverseLocked || collectionLocked;
   const [history, setHistory] = useState<string>(), [historyLocked, setHistoryLocked] = useState(false);
   const [tableLocked, setTableLocked] = useState(false);
-  const listActionsDisabled = !available || !!extended || importOpen || exportOpen || operation.busy || tableLocked || detailLocked || !!submission || !!detail || !!history || !!unlink;
+  const listActionsDisabled = !available || !!extended || importOpen || exportOpen || !!printRecord || operation.busy || tableLocked || detailLocked || !!submission || !!detail || !!history || !!unlink;
   const columns = useMemo(() => referenceColumns(descriptor.document, listActionsDisabled), [descriptor.document, listActionsDisabled]);
   const interaction = useCallback((locked: boolean) => setTableLocked(locked), []);
   const writeMappings = useRef<MappingIntent | undefined>(undefined);
   const writeState = useRef<RecordState>('DRAFT');
-  useEffect(() => {onInteractionLockChange?.(!!extended || importOpen || exportOpen || tableLocked || detailLocked || operation.busy || !!submission || !!detail || !!history || !!unlink);},
-    [extended, importOpen, exportOpen, tableLocked, detailLocked, operation.busy, submission, detail, history, unlink, onInteractionLockChange]);
+  useEffect(() => {onInteractionLockChange?.(!!extended || importOpen || exportOpen || !!printRecord || tableLocked || detailLocked || operation.busy || !!submission || !!detail || !!history || !!unlink);},
+    [extended, importOpen, exportOpen, printRecord, tableLocked, detailLocked, operation.busy, submission, detail, history, unlink, onInteractionLockChange]);
   const [pending, setPending] = useState<{method: 'POST' | 'PUT'; url: string; body: {
     runtime: ReturnType<typeof runtimeIdentity>; idempotencyKey: string; expectedVersion?: number;
     state: RecordState; referenceMappings?: MappingIntent; values: Record<string, unknown>;
@@ -153,12 +155,17 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
     ));
   };
 
-  const openRecord = async (row: RecordRow | undefined, kind: 'view' | 'submit' | 'unlink') => {
-    if (!available || !row || tableLocked || detailLocked || submission || detail || !!history || unlink) return;
+  const openRecord = async (row: RecordRow | undefined, kind: 'view' | 'submit' | 'unlink' | 'print') => {
+    if (!available || !row || tableLocked || detailLocked || submission || detail || !!printRecord || !!history || unlink) return;
     const request = operation.beginRead(); if (!request) return;
     try {
       const record = await get<FormRecord>(recordUrl(`/${encodeURIComponent(row.id)}`), undefined, {signal: request.signal, notifyOnError: false});
-      if (operation.current(request.signal)) {if (kind === 'view') setDetail(record); else if (kind === 'unlink') setUnlink(record); else setSubmission(record);}
+      if (operation.current(request.signal)) {
+        if (kind === 'view') setDetail(record);
+        else if (kind === 'print') setPrintRecord(record);
+        else if (kind === 'unlink') setUnlink(record);
+        else setSubmission(record);
+      }
     } catch (cause) {
       if (operation.current(request.signal)) message.error(resolveApiErrorMessage(cause, t('app.runtime.loadFailed', '应用页面加载失败')));
     } finally {operation.finish(request);}
@@ -203,13 +210,14 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
     confirmDiscard
     drawerWidth="min(1100px, 94vw)"
     isButtonVisible={button => !['importRecords', 'exportRecords'].includes(button.key) || !endpoint && !recordId}
-    isButtonDisabled={(button, _keys, rows) => !!extended || importOpen || exportOpen || !available || detailLocked || operation.busy || !!submission || !!detail || !!history || !!unlink
+    isButtonDisabled={(button, _keys, rows) => !!extended || importOpen || exportOpen || !!printRecord || !available || detailLocked || operation.busy || !!submission || !!detail || !!history || !!unlink
       || button.key === 'unlink' && !canUnlinkRecord(endpoint?.unlink, rows[0]?.recordState)
       || button.key === 'startProcess' && rows[0]?.recordState !== 'DRAFT'}
     customButtonEvents={{...Object.fromEntries(Object.keys(customActions ?? {}).map(key => [key, (_keys: unknown[], rows: RecordRow[]) => {
       if (!listActionsDisabled && !endpoint && rows[0]) setExtended({key, record: rows[0]});
     }])), importRecords: () => {if (!listActionsDisabled && !endpoint && !recordId) setImportOpen(true);},
       exportRecords: () => {if (!listActionsDisabled && !endpoint && !recordId) setExportOpen(true);},
+      print: (_keys, rows) => void openRecord(rows[0], 'print'),
       unlink: (_keys, rows) => {if (canUnlinkRecord(endpoint?.unlink, rows[0]?.recordState)) void openRecord(rows[0], 'unlink');}, startProcess: (_keys, rows) => void openRecord(rows[0], 'submit'),
       view: (_keys, rows) => void openRecord(rows[0], 'view'), history: (_keys, rows) => {if (rows[0]) setHistory(rows[0].id);}}}
     formReadOnly={Boolean(pending)}
@@ -333,13 +341,21 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
       placement="right" defaultWidth={1100} open={!!detail && operation.selected} locked={detailLocked}
       onClose={() => {if (!detailLocked) setDetail(undefined);}}>
       <PageSection selected={!!detail && operation.selected && available}>
-        {detail && <><PublishedFormRuntime descriptor={descriptor} record={detail} value={detail.values}
+        {detail && <>
+          <div style={{display: 'flex', justifyContent: 'flex-end', marginBottom: 8}}>
+            <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
+              {key: 'print', sort: 0, icon: 'PrinterOutlined', text: t('app.print.button', '打印')},
+            ]} onButtonEvents={{print: () => {const current = detail; setDetail(undefined); setPrintRecord(current);}}}/>
+          </div>
+          <PublishedFormRuntime descriptor={descriptor} record={detail} value={detail.values}
           systemValues={detail.systemValues} systemLabels={detail.systemLabels} readOnly/>
           {showRelations && <Suspense fallback={null}><CollectionRecords parent={descriptor} recordId={detail.id} onInteractionLockChange={setCollectionLocked}/>
             <InverseRecords parent={descriptor} recordId={detail.id} onInteractionLockChange={setInverseLocked}/></Suspense>}
         </>}
       </PageSection>
     </ResourceDrawer>
+    {printRecord && <RecordPrintDrawer descriptor={descriptor} record={printRecord}
+      open={!!printRecord && operation.selected} onClose={() => setPrintRecord(undefined)}/>}
     <ResourceDrawer rootClassName="app-record-history" title={t('app.runtime.approvalHistory', '审批记录')}
       open={!!history} defaultHeight={520} locked={historyLocked} onClose={() => setHistory(undefined)}>
       {history && <SubmissionHistory key={history} recordId={history} applicationId={descriptor.applicationId} pageId={descriptor.pageId} onInteractionLockChange={setHistoryLocked}/>}

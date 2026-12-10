@@ -125,6 +125,33 @@ export type BundleImportResult = {
   rebindItems: BundleRebindItem[];
 };
 
+export type BundleRebindStatus =
+  | 'READY'
+  | 'ALREADY_BOUND'
+  | 'WAITING_TARGET_PUBLISH'
+  | 'MANUAL_REQUIRED';
+
+export type BundleRebindEntry = BundleRebindItem & {
+  status: BundleRebindStatus;
+};
+
+export type BundleRebindPreview = {
+  applicationId: string;
+  readyCount: number;
+  waitingCount: number;
+  alreadyBoundCount: number;
+  manualCount: number;
+  items: BundleRebindEntry[];
+};
+
+export type BundleRebindResult = {
+  applicationId: string;
+  appliedCount: number;
+  navigationRestored: number;
+  relationsRestored: number;
+  remainingItems: BundleRebindEntry[];
+};
+
 export type BundleParseError =
   | 'empty'
   | 'tooLarge'
@@ -146,6 +173,14 @@ export function bundlePreviewUrl(): string {
 
 export function bundleImportUrl(): string {
   return '/app/applications/bundles/import';
+}
+
+export function bundleRebindPreviewUrl(applicationId: string): string {
+  return `/app/applications/${encodeURIComponent(applicationId)}/bundles/rebind-preview`;
+}
+
+export function bundleRebindUrl(applicationId: string): string {
+  return `/app/applications/${encodeURIComponent(applicationId)}/bundles/rebind`;
 }
 
 export function bundleFileName(applicationName: string, source: BundleExportSource): string {

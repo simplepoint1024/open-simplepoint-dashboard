@@ -1,5 +1,5 @@
 import ApplicationDetails from './ApplicationDetails';
-import {ExportApplicationModal, ImportApplicationModal} from './ApplicationBundleModals';
+import {ExportApplicationModal, ImportApplicationModal, RebindApplicationModal} from './ApplicationBundleModals';
 import {applicationsUrl as endpoint, type ApplicationDetail, type ApplicationSummary, type Permissions} from './model';
 import {localizedTextSchema, localizedDraft} from '@simplepoint/shared/i18n/localizedSchema';
 import {resolveLocalizedText, type LocalizedText} from '@simplepoint/shared/i18n/localizedText';
@@ -49,9 +49,10 @@ function WorkbenchSession() {
   const [deleteError, setDeleteError] = useState('');
   const [removals, setRemovals] = useState<Removal[]>([]);
   const [exportTarget, setExportTarget] = useState<ApplicationSummary>();
+  const [rebindTarget, setRebindTarget] = useState<ApplicationSummary>();
   const [importOpen, setImportOpen] = useState(false);
-  const locked = operation.busy || createOpen || !!detailId || !!deleteTarget || !!exportTarget || importOpen;
-  usePageRetention(!locked, createOpen || operation.busy || !!deleteTarget || !!exportTarget || importOpen);
+  const locked = operation.busy || createOpen || !!detailId || !!deleteTarget || !!exportTarget || !!rebindTarget || importOpen;
+  usePageRetention(!locked, createOpen || operation.busy || !!deleteTarget || !!exportTarget || !!rebindTarget || importOpen);
 
   useEffect(() => { void ensure(['app-workbench']); }, [ensure, locale]);
 
@@ -165,7 +166,7 @@ function WorkbenchSession() {
     {title: t('app.application.updatedAt', '更新时间'), dataIndex: 'updatedAt',
       key: 'updatedAt', width: 190,
       render: (value: string) => value ? formatDateTime(value, locale) : '—'},
-    {title: t('app.application.actions', '操作'), key: 'actions', width: 228,
+    {title: t('app.application.actions', '操作'), key: 'actions', width: 296,
       render: (_, record) => <TableActions<ApplicationSummary> appearance="row"
         selectedKeys={[record.id]} selectedRows={[record]}
         buttons={[
@@ -176,8 +177,13 @@ function WorkbenchSession() {
             argumentMinSize: 1, argumentMaxSize: 1,
             disabled: record.status === 'DELETING',
           }] : []),
+          ...(permissions?.canImportApplication && !permissionsQuery.error ? [{
+            key: 'rebind', sort: 2, icon: 'LinkOutlined', text: t('app.bundle.rebindAction', '自动重绑'),
+            argumentMinSize: 1, argumentMaxSize: 1,
+            disabled: record.status === 'DELETING',
+          }] : []),
           ...(permissions?.canDeleteApplication && !permissionsQuery.error ? [{
-            key: 'delete', sort: 2, danger: true, argumentMinSize: 1, argumentMaxSize: 1,
+            key: 'delete', sort: 3, danger: true, argumentMinSize: 1, argumentMaxSize: 1,
             disabled: !canRemove(record),
           }] : []),
         ]}
@@ -187,9 +193,12 @@ function WorkbenchSession() {
           export: () => {
             if (!locked && operation.isSelected() && !error && record.status !== 'DELETING') setExportTarget(record);
           },
+          rebind: () => {
+            if (!locked && operation.isSelected() && !error && record.status !== 'DELETING') setRebindTarget(record);
+          },
           delete: () => chooseApplications([record]),
         }}/>},
-  ], [locale, openDetail, chooseApplications, canRemove, t, locked, error, operation.selected, operation.isSelected, permissions?.canDeleteApplication, permissions?.canExportApplication, permissionsQuery.error]);
+  ], [locale, openDetail, chooseApplications, canRemove, t, locked, error, operation.selected, operation.isSelected, permissions?.canDeleteApplication, permissions?.canExportApplication, permissions?.canImportApplication, permissionsQuery.error]);
 
   return (
     <section className="app-workbench" style={{height: '100%', minHeight: 0}}>
@@ -278,6 +287,16 @@ function WorkbenchSession() {
         visible={operation.selected}
         operation={operation}
         onClose={() => setExportTarget(undefined)}
+      />
+
+      <RebindApplicationModal
+        application={rebindTarget}
+        visible={operation.selected}
+        operation={operation}
+        onClose={() => setRebindTarget(undefined)}
+        onRebound={async () => {
+          await load();
+        }}
       />
 
       <ImportApplicationModal

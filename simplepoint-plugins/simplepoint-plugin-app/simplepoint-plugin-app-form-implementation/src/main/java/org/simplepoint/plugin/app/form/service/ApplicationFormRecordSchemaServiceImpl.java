@@ -361,6 +361,7 @@ public class ApplicationFormRecordSchemaServiceImpl implements ApplicationFormRe
     List<Map<String, Object>> buttons = new ArrayList<>();
     // Resolving the published page already enforces its read permission and data scope.
     buttons.add(button("view", "i18n:app.runtime.record.detail", "EyeOutlined", 1, 1, 25, false));
+    buttons.add(button("print", "i18n:app.print.button", "PrinterOutlined", 1, 1, 26, false));
     if (capabilities.canCreate()) {
       buttons.add(button("add", "i18n:table.button.add", "PlusOutlined", 0, 0, 0, false));
     }

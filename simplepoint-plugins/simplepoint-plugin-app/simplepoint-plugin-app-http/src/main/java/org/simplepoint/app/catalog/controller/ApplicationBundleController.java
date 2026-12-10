@@ -2,6 +2,7 @@ package org.simplepoint.app.catalog.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.simplepoint.app.catalog.service.ApplicationBundleRebindService;
 import org.simplepoint.app.catalog.service.ApplicationBundleService;
 import org.simplepoint.core.http.Response;
 import org.simplepoint.plugin.app.form.api.ApplicationWorkbenchResources;
@@ -10,6 +11,10 @@ import org.simplepoint.plugin.app.form.api.model.ApplicationBundle.ExportSource;
 import org.simplepoint.plugin.app.form.api.model.ApplicationBundle.ImportCommand;
 import org.simplepoint.plugin.app.form.api.model.ApplicationBundle.ImportResult;
 import org.simplepoint.plugin.app.form.api.model.ApplicationBundle.Preview;
+import org.simplepoint.plugin.app.form.api.model.ApplicationBundle.RebindCommand;
+import org.simplepoint.plugin.app.form.api.model.ApplicationBundle.RebindPreview;
+import org.simplepoint.plugin.app.form.api.model.ApplicationBundle.RebindResult;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,10 +32,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class ApplicationBundleController {
 
   private final ApplicationBundleService bundles;
+  private final ApplicationBundleRebindService rebinds;
 
   /** Creates the application bundle HTTP controller. */
   public ApplicationBundleController(final ApplicationBundleService bundles) {
+    this(bundles, null);
+  }
+
+  /** Creates the application bundle HTTP controller with same-application auto-rebind support. */
+  @Autowired
+  public ApplicationBundleController(
+      final ApplicationBundleService bundles, final ApplicationBundleRebindService rebinds) {
     this.bundles = bundles;
+    this.rebinds = rebinds;
   }
 
   /** Exports one tenant-owned application definition as a portable bundle JSON payload. */
@@ -57,5 +71,23 @@ public class ApplicationBundleController {
   @Operation(summary = "导入应用 Bundle 为全新草稿应用")
   public Response<ImportResult> importBundle(@RequestBody final ImportCommand command) {
     return Response.okay(bundles.importBundle(command));
+  }
+
+  /** Evaluates which same-application dependencies from a bundle are ready to auto-rebind. */
+  @PostMapping("/{id}/bundles/rebind-preview")
+  @PreAuthorize(ApplicationWorkbenchResources.CAN_IMPORT_APPLICATION)
+  @Operation(summary = "预检同应用自动重绑项")
+  public Response<RebindPreview> previewRebind(
+      @PathVariable("id") final String id, @RequestBody final RebindCommand command) {
+    return Response.okay(rebinds.previewRebind(id, command == null ? null : command.bundle()));
+  }
+
+  /** Restores ready same-application navigation directories and form relations from a bundle. */
+  @PostMapping("/{id}/bundles/rebind")
+  @PreAuthorize(ApplicationWorkbenchResources.CAN_IMPORT_APPLICATION)
+  @Operation(summary = "执行同应用自动重绑")
+  public Response<RebindResult> applyRebind(
+      @PathVariable("id") final String id, @RequestBody final RebindCommand command) {
+    return Response.okay(rebinds.applyRebind(id, command == null ? null : command.bundle()));
   }
 }

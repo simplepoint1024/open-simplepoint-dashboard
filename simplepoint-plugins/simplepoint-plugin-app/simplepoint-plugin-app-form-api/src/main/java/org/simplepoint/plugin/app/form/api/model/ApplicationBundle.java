@@ -186,4 +186,57 @@ public final class ApplicationBundle {
       rebindItems = rebindItems == null ? List.of() : List.copyOf(rebindItems);
     }
   }
+
+  /** Readiness state of one rebind item against the target imported application. */
+  public enum RebindStatus {
+    READY,
+    ALREADY_BOUND,
+    WAITING_TARGET_PUBLISH,
+    MANUAL_REQUIRED
+  }
+
+  /** Request payload supplying the original portable bundle for same-application auto-rebind. */
+  public record RebindCommand(Bundle bundle) {}
+
+  /** Evaluated status of one rebind item against the target application. */
+  public record RebindEntry(
+      RebindKind kind,
+      TargetScope scope,
+      RebindStatus status,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String formCode,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String pageKey,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String itemId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String fieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String detailId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String targetFormCode,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String summary) {}
+
+  /** Dry-run evaluation of which bundle dependencies can be automatically rebound right now. */
+  public record RebindPreview(
+      String applicationId,
+      int readyCount,
+      int waitingCount,
+      int alreadyBoundCount,
+      int manualCount,
+      List<RebindEntry> items) {
+
+    /** Normalizes preview entries into an immutable copy. */
+    public RebindPreview {
+      items = items == null ? List.of() : List.copyOf(items);
+    }
+  }
+
+  /** Summary returned after executing automatic same-application rebind operations. */
+  public record RebindResult(
+      String applicationId,
+      int appliedCount,
+      int navigationRestored,
+      int relationsRestored,
+      List<RebindEntry> remainingItems) {
+
+    /** Normalizes remaining entries into an immutable copy. */
+    public RebindResult {
+      remainingItems = remainingItems == null ? List.of() : List.copyOf(remainingItems);
+    }
+  }
 }
