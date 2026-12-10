@@ -138,10 +138,18 @@ export default function ApplicationDetails({applicationId, permissions, onClose,
           </div>
 
           <div className="app-details-panel app-details-menu-panel">
-            <h4 className="app-details-panel-title">
-              {createIcon('ApartmentOutlined')}
-              <span>{t('app.application.menu', '菜单设置')}</span>
-            </h4>
+            <div className="app-details-panel-header">
+              <h4 className="app-details-panel-title">
+                {createIcon('ApartmentOutlined')}
+                <span>{t('app.application.menu', '菜单设置')}</span>
+              </h4>
+              <span className="app-details-panel-summary">
+                {t('app.navigation.summary', '{pages} 个页面 · {dirs} 个目录', {
+                  pages: pages.length,
+                  dirs: navigation.configuration?.directories.length ?? 0,
+                })}
+              </span>
+            </div>
             <ApplicationMenu applicationId={applicationId}
               pages={pages} navigation={navigation} canEdit={canEdit} canAddPage={permissions?.canAddPage === true}
               canDeletePage={permissions?.canDeletePage === true} locked={locked || !!detail.error} onEditingChange={setMenuEditing}

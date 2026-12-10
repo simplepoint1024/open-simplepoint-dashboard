@@ -1,5 +1,5 @@
 import {useQueryClient} from '@tanstack/react-query';
-import {Alert, Descriptions, Tree} from 'antd';
+import {Alert, Descriptions, Tag, Tree} from 'antd';
 import type {TreeDataNode} from 'antd';
 import {useMemo, useRef, useState} from 'react';
 import EntitySelect from '@simplepoint/components/EntitySelect';
@@ -177,7 +177,6 @@ export function ApplicationMenu({applicationId, pages, navigation, canEdit, canA
   }
   const buildTree = (parent: string | null): MenuTreeNode[] => (siblings.get(parent) ?? []).map(entry => ({
     key: entry.key, title: label(entry.name), entry, isLeaf: entry.kind === 'page',
-    icon: createIcon(entry.kind === 'directory' ? entry.value.icon || 'FolderOutlined' : 'FileOutlined'),
     children: entry.kind === 'directory' ? buildTree(entry.id) : undefined,
   }));
   const options = [{const: '', title: t('app.navigation.root', '应用根目录')},
@@ -205,6 +204,7 @@ export function ApplicationMenu({applicationId, pages, navigation, canEdit, canA
       {canEdit && configuration && <div className="app-menu-mount">
         <label htmlFor="app-menu-parent">{t('app.navigation.mount', '挂载到租户目录')}</label>
         <EntitySelect id="app-menu-parent" endpoint={navigation.endpoint + '/directories'} value={configuration.tenantParentCode}
+          placeholder={t('app.navigation.mountPlaceholder', '默认挂载在租户根目录')}
           disabled={disabled} allowClear
           source={{key: 'navigation:' + applicationId + ':' + locale, minSearchLength: 0, pageSize: 50,
             searchParams: (keyword, page, size) => ({keyword, page, size}),
@@ -231,7 +231,7 @@ export function ApplicationMenu({applicationId, pages, navigation, canEdit, canA
     {tooLarge && <Alert type="warning" showIcon title={t('app.navigation.treeLimit', '当前应用超过菜单编辑上限，请先减少页面数量。')}/>}
     {moveFailed && !editing && <Alert type="warning" showIcon title={t('app.navigation.moveInvalid', '该位置超出目录层级限制或会造成循环。')}/>}
     {configuration && <div className="app-application-menu-tree">
-      <Tree<MenuTreeNode> blockNode showIcon showLine selectable={false} treeData={buildTree(null)}
+      <Tree<MenuTreeNode> blockNode selectable={false} treeData={buildTree(null)}
         expandedKeys={expanded ?? entries.filter(item => item.kind === 'directory').map(item => item.key)}
         onExpand={setExpanded} draggable={!disabled}
         allowDrop={({dragNode, dropNode, dropPosition}) => dragNode.key !== dropNode.key
@@ -248,8 +248,9 @@ export function ApplicationMenu({applicationId, pages, navigation, canEdit, canA
           const group = siblings.get(entry.parent) ?? [];
           const position = group.indexOf(entry);
           const page = entry.kind === 'page' ? pageById.get(entry.id) : undefined;
+          const childCount = entry.kind === 'directory' ? (siblings.get(entry.id)?.length ?? 0) : 0;
           const mayDeletePage = !!page && canDeletePage && draftPage(page);
-          const mayDeleteFolder = canEdit && entry.kind === 'directory' && !siblings.get(entry.id)?.length;
+          const mayDeleteFolder = canEdit && entry.kind === 'directory' && childCount === 0;
           const actions = [
             ...(canEdit ? [
               {key: 'edit', sort: 0, icon: 'EditOutlined', text: t('app.navigation.edit', '编辑'), disabled},
@@ -260,8 +261,25 @@ export function ApplicationMenu({applicationId, pages, navigation, canEdit, canA
               text: t('app.navigation.delete', '删除'), danger: true,
               disabled: mayDeletePage ? locked || navigation.dirty || navigation.pending : disabled}] : []),
           ];
-          return <span className="app-menu-tree-node"><span className="app-menu-tree-label">{label(entry.name)}</span>
-            {actions.length > 0 && <TableActions selectedKeys={[entry.key]} selectedRows={[entry]} menu={{trigger: 'click', disabled: locked}}
+          const badge = entry.kind === 'directory'
+            ? <span className="app-menu-tree-count">{childCount}</span>
+            : page && <span className="app-menu-tree-badges">
+              {page.kind === 'MAIN' && <Tag color="blue">{t('app.application.mainPage', '主页面')}</Tag>}
+              {page.status === 'PUBLISHED' && <Tag color="green">{t('app.status.published', '已发布')}</Tag>}
+              {page.status === 'OFFLINING' && <Tag color="processing">{t('app.resource.offlining', '下线中')}</Tag>}
+              {page.status === 'OFFLINE' && <Tag>{t('app.resource.offline', '已下线')}</Tag>}
+              {page.status === 'DRAFT' && page.kind !== 'MAIN' && <Tag>{t('app.status.draft', '草稿')}</Tag>}
+            </span>;
+          return <span className="app-menu-tree-node">
+            <span className="app-menu-tree-main">
+              {!disabled && <span className="app-menu-tree-grip" aria-hidden="true">{createIcon('HolderOutlined')}</span>}
+              <span className={'app-menu-tree-icon ' + (entry.kind === 'directory' ? 'is-directory' : 'is-page')} aria-hidden="true">
+                {createIcon(entry.kind === 'directory' ? entry.value.icon || 'FolderOutlined' : 'FileOutlined')}
+              </span>
+              <span className="app-menu-tree-label">{label(entry.name)}</span>
+              {badge}
+            </span>
+            {actions.length > 0 && <span className="app-menu-tree-actions"><TableActions selectedKeys={[entry.key]} selectedRows={[entry]} menu={{trigger: 'click', disabled: locked}}
               buttons={actions} onButtonEvents={{
                 edit: () => openEditor(entry),
                 up: () => {if (position > 0) move(entry.key, entry.parent, {key: group[position - 1].key, after: false});},
@@ -271,9 +289,12 @@ export function ApplicationMenu({applicationId, pages, navigation, canEdit, canA
                   else if (mayDeleteFolder && !disabled) navigation.update(current => ({...current,
                     directories: current.directories.filter(item => item.id !== entry.id)}));
                 },
-              }}/>}
+              }}/></span>}
           </span>;
         }}/>
+    </div>}
+    {!disabled && configuration && <div className="app-menu-tree-hint">
+      {t('app.navigation.dragHint', '支持拖拽节点排序或移入目录，点击右侧菜单可编辑名称、图标和顺序')}
     </div>}
     {editing && <ResourceDrawer open title={editing.creating ? t('app.navigation.add', '新增目录') : t('app.navigation.edit', '编辑')}
       placement="right" defaultWidth={520} onClose={closeEditor}>

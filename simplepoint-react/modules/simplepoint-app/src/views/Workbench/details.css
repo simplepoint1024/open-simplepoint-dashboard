@@ -1,12 +1,13 @@
 .app-application-details .ant-drawer-body {
   overflow: hidden;
+  padding-bottom: 12px;
   gap: 8px;
 }
 .app-details-content {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   min-height: 0;
   min-width: 0;
   overflow-y: auto;
@@ -15,12 +16,15 @@
 .app-details-section {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
   border: 1px solid var(--ant-color-border-secondary);
-  border-radius: 8px;
+  border-radius: 10px;
   padding: 14px 16px;
   background: var(--ant-color-bg-container);
+}
+.app-details-overview {
+  flex: 0 0 auto;
 }
 .app-details-save-bar {
   display: flex;
@@ -41,6 +45,12 @@
   gap: 10px;
   min-width: 0;
 }
+.app-details-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
 .app-details-panel-title {
   display: flex;
   align-items: center;
@@ -50,11 +60,25 @@
   font-weight: 600;
   color: var(--ant-color-text-heading);
 }
+.app-details-panel-summary {
+  font-size: 12px;
+  color: var(--ant-color-text-secondary);
+  background: var(--ant-color-fill-quaternary);
+  border-radius: 999px;
+  padding: 2px 10px;
+  white-space: nowrap;
+}
 .app-application-information {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
+}
+.app-application-information .ant-form-item {
+  margin-bottom: 10px;
+}
+.app-application-information .ant-form-item:last-child {
+  margin-bottom: 4px;
 }
 .app-application-meta {
   padding-top: 8px;
@@ -64,7 +88,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   min-height: 0;
 }
@@ -74,6 +98,10 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--ant-color-fill-quaternary);
+  border: 1px solid var(--ant-color-border-secondary);
 }
 .app-menu-mount {
   display: flex;
@@ -84,15 +112,42 @@
 }
 .app-menu-mount > label {
   font-size: 12px;
+  font-weight: 500;
   color: var(--ant-color-text-secondary);
 }
 .app-application-menu-tree {
-  min-height: 180px;
-  max-height: 260px;
+  min-height: 136px;
+  max-height: 212px;
   overflow: auto;
   border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 8px;
+  padding: 6px;
+  background: var(--ant-color-bg-container);
+}
+.app-application-menu-tree .ant-tree {
+  background: transparent;
+}
+.app-application-menu-tree .ant-tree-treenode {
+  padding: 2px 0;
+  align-items: center;
+}
+.app-application-menu-tree .ant-tree-node-content-wrapper {
+  min-height: 32px;
+  padding: 2px 8px;
   border-radius: 6px;
-  padding: 8px;
+  display: flex;
+  align-items: center;
+  transition: background-color 0.15s ease;
+}
+.app-application-menu-tree .ant-tree-node-content-wrapper:hover {
+  background: var(--ant-color-fill-tertiary);
+}
+.app-application-menu-tree .ant-tree-title {
+  flex: 1;
+  min-width: 0;
+}
+.app-application-menu-tree .ant-tree-draggable-icon {
+  display: none;
 }
 .app-details-no-forms .app-details-overview {
   flex: 1;
@@ -111,26 +166,107 @@
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+  min-height: 28px;
+}
+.app-menu-tree-main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+.app-menu-tree-grip {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ant-color-text-quaternary);
+  cursor: grab;
+  flex-shrink: 0;
+  transition: color 0.15s ease;
+}
+.app-menu-tree-node:hover .app-menu-tree-grip {
+  color: var(--ant-color-text-secondary);
+}
+.app-menu-tree-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.app-menu-tree-icon.is-directory {
+  color: var(--ant-color-primary);
+  background: var(--ant-color-primary-bg);
+}
+.app-menu-tree-icon.is-page {
+  color: var(--ant-color-text-secondary);
+  background: var(--ant-color-fill-secondary);
 }
 .app-menu-tree-label {
   min-width: 0;
-  overflow-wrap: anywhere;
+  font-weight: 500;
+  color: var(--ant-color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-menu-tree-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.app-menu-tree-badges .ant-tag {
+  margin-inline-end: 0;
+  font-size: 11px;
+  line-height: 18px;
+  padding-inline: 6px;
+  border-radius: 4px;
+}
+.app-menu-tree-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--ant-color-text-secondary);
+  background: var(--ant-color-fill-secondary);
+  flex-shrink: 0;
+}
+.app-menu-tree-actions {
+  flex-shrink: 0;
+  opacity: 0.72;
+  transition: opacity 0.15s ease;
+}
+.app-menu-tree-node:hover .app-menu-tree-actions,
+.app-menu-tree-node:focus-within .app-menu-tree-actions {
+  opacity: 1;
+}
+.app-menu-tree-hint {
+  font-size: 12px;
+  color: var(--ant-color-text-tertiary);
+  padding-inline: 2px;
 }
 .app-details-forms-section {
-  flex: 1 0 auto;
-  min-height: 440px;
+  flex: 1 0 360px;
+  min-height: 360px;
 }
 .app-forms-tab {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
   min-height: 0;
 }
 .app-forms-table {
-  height: 420px;
-  min-height: 360px;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
