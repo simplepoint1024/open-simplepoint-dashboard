@@ -6,7 +6,7 @@ export async function smokeMemberLifecycle({clickMenu, clickReady, clickText, fi
   const rootButton = text => clickText(root + ' .sp-member-table-scroll .sp-table-button-group button', text);
   const save = () => clickReady(editor + ' .ant-modal-footer .ant-btn-primary');
   const ready = () => poll(() => evaluate(`!!document.querySelector('${root} tr[data-row-key="member-0"]') && !document.querySelector('${root} .ant-spin-spinning')`), 'real member table settles');
-  const hide = async () => {await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .profile-nav-links') && !document.querySelector('${editor}') && !document.querySelector('${removal}') && !document.querySelector('${drawer}')`), 'member overlays leave with their owner');};
+  const hide = async () => {await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && !document.querySelector('${editor}') && !document.querySelector('${removal}') && !document.querySelector('${drawer}')`), 'member overlays leave with their owner');};
   const show = async () => {await clickMenu('成员查询测试');};
   const chooseType = async label => {
     await evaluate(`document.querySelector('${editor} #root_userType').closest('.ant-select').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);
@@ -25,7 +25,7 @@ export async function smokeMemberLifecycle({clickMenu, clickReady, clickText, fi
   await poll(() => evaluate(`!!document.querySelector('${editor} .text-danger, ${editor} .ant-form-item-has-error, ${editor} .error-detail')`), 'required email validated by form engine');
   assert.equal(fixture.writes.length, initialWrites, 'invalid form does not write');
   await fill(editor + ' #root_email', 'new-member@example.test'); await hide(); const quietBefore = requests.length;
-  await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .profile-nav-links')`), 'profile is stable');
+  await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-settings-nav-links')`), 'profile is stable');
   const inactiveReads = requests.slice(quietBefore).filter(request => /\/tenant-members|\/users\/role-candidates/.test(request.url));
   assert.deepEqual(inactiveReads, [], 'inactive owner does not re-fetch members or role candidates');
   await show(); await poll(() => evaluate(`document.querySelector('${editor} #root_email')?.value==='new-member@example.test'`), 'addition draft survives route change');

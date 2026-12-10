@@ -31,7 +31,7 @@ export async function smokeHomeCustomization({clickMenu, clickReady, clickText, 
   await clickReady(`${editor} .ant-modal-close`);
   await poll(() => evaluate(`document.querySelector('${confirmation}')?.textContent.includes('放弃尚未保存')`), 'dirty home discard');
   await evaluate(`location.hash='#/profile'`);
-  await poll(() => evaluate(`!!document.querySelector('${root} .profile-nav-links') && !document.querySelector('${editor}') && !document.querySelector('${confirmation}')`), 'inactive home overlays hidden');
+  await poll(() => evaluate(`!!document.querySelector('${root} .sp-settings-nav-links') && !document.querySelector('${editor}') && !document.querySelector('${confirmation}')`), 'inactive home overlays hidden');
   await clickMenu('首页'); await poll(() => evaluate(`!!document.querySelector('${confirmation}')`), 'own workspace draft retained');
   await clickReady(`${confirmation} .ant-modal-close`); await poll(() => evaluate(`!document.querySelector('${confirmation}')`), 'continue home draft');
   await poll(() => evaluate(`!!document.querySelector('${editor} form.rjsf input#root_groups_0_name')`), 'retained standard home form remounted');
@@ -45,7 +45,7 @@ export async function smokeHomeCustomization({clickMenu, clickReady, clickText, 
   await poll(() => evaluate(`!document.querySelector('${editor}') && document.querySelector('${root} .sp-home')?.textContent.includes('更新的实际分组')`), 'home retry saved');
   const saved = JSON.parse(fixture.writes.at(-1).body.value);
   assert.deepEqual(saved.groups, [{id: 'actual-group', name: '更新的实际分组', paths: ['/smoke/common', '/other-role/retained']}]);
-  assert.equal(fixture.writes.at(-1).tenantId, '__platform__');
+  assert.equal(fixture.writes.at(-1).key, 'home.v1.__platform__');
   // Start both a draft and a delayed self-read, then change workspace while the request is in flight.
   fixture.notificationDelay(5000);
   const oldRead = fixture.notificationWrites.length;

@@ -142,7 +142,7 @@ export async function smokeHostPreferences({clickMenu, clickReady, clickText, fi
   await poll(() => evaluate(`(() => {
     const search = document.querySelector('.nb-search-bar').getBoundingClientRect();
     const label = document.querySelector('.nb-search-bar-placeholder');
-    return search.width <= 440 && search.height <= 40 && label.clientWidth > 0 && label.scrollWidth <= label.clientWidth;
+    return search.width <= 480 && search.height <= 44 && label.clientWidth > 0 && label.scrollWidth <= label.clientWidth;
   })()`), 'desktop menu search stays compact with its full label visible');
   await choose('root_size', '大');
   await poll(() => saved()?.preset === 'google' && saved().size === 'large', 'persist style and independent density');

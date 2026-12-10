@@ -60,7 +60,7 @@ export async function smokeMcpCapabilities({clickMenu, clickReady, clickText, fi
   await poll(() => evaluate(`document.querySelector('${modal} .ant-alert-warning') && document.querySelector('${modal} .cm-content')?.textContent==='{"count":'`), 'invalid JSON cannot be silently converted');
   const beforeBackground = fixture.writes.length;
   await evaluate(`location.hash='#/profile?state=unrelated-profile-state&code=unrelated-profile-code'`);
-  await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .profile-nav-links') && ![...document.querySelectorAll('.ant-modal')].some(modal=>modal.getClientRects().length)`), 'inactive capability dialog and incomplete JSON hidden');
+  await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && ![...document.querySelectorAll('.ant-modal')].some(modal=>modal.getClientRects().length)`), 'inactive capability dialog and incomplete JSON hidden');
   assert.equal(fixture.writes.length, beforeBackground, 'retained MCP does not process another route OAuth parameters');
   await clickMenu('MCP 分页测试');
   await poll(() => evaluate(`document.querySelector('${modal} .cm-content')?.textContent==='{"count":' && !!document.querySelector('${modal}')?.getClientRects().length`), 'incomplete JSON and selected server retained');
@@ -103,7 +103,7 @@ export async function smokeMcpCapabilities({clickMenu, clickReady, clickText, fi
   await poll(() => evaluate(`!!document.querySelector('${modal} .ant-table')`), 'snapshot difference dialog');
   await clickReady('.mcp-snapshot-dialog .ant-modal-close');
   await poll(() => evaluate(`![...document.querySelectorAll('.mcp-snapshot-dialog .ant-modal')].some(modal=>modal.getClientRects().length)`), 'actual snapshot target closed');
-  await clickReady(`${page} .ant-pagination-item-26`);
+  await clickReady(`${page} .ant-pagination-item-11`);
   await poll(() => evaluate(`!!document.querySelector('${page} tr[data-row-key="Snapshot-519"]')`), 'discovery history beyond 500 remains reachable');
   await clickReady(`${page} .ant-tabs-tab[data-node-key="publications"]`);
   await poll(() => evaluate(`document.querySelector('${page} tr[data-row-key="Publication-existing"]')?.textContent.includes('Server520')`), 'publication list decorates only current-page server references');

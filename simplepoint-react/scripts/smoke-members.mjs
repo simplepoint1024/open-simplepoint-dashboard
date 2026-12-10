@@ -18,7 +18,7 @@ export async function smokeMembers({clickMenu, clickReady, clickText, fill, poll
   // scrollHeight/clientHeight round to integers while flex layout can retain subpixel heights.
   assert.ok(geometry.page.top>=geometry.pane.top-1 && geometry.page.bottom<=geometry.pane.bottom+1, 'pagination reachable inside member pane: '+JSON.stringify(geometry));
   assert.equal(await evaluate(`(() => {const e=document.querySelector('${root} .ant-pagination-next');const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})()`), true, 'pagination control is not covered or clipped');
-  await clickReady(`${root} .ant-pagination-item-8`);
+  await clickReady(`${root} .ant-pagination-item-3`);
   await poll(() => hasRow(144), 'members beyond first 100 reachable');
   await evaluate(`document.querySelector('${root} .sp-member-table-scroll').scrollTop=0`);
   for (let i=0; i<2; i++) await evaluate(`[...document.querySelectorAll('${root} th')].find(e=>e.textContent.includes('姓名')).querySelector('.ant-table-column-sorters').click()`);

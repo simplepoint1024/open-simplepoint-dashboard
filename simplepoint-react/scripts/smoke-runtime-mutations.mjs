@@ -16,7 +16,7 @@ export async function smokeRuntimeMutations({clickMenu, clickReady, clickText, f
   }
   await fill(`${scale} #root_desiredReplicas`, '4');
   await evaluate(`location.hash='#/profile'`);
-  await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .profile-nav-links') && !document.querySelector('${scale}')`), 'scale draft hidden in inactive owner');
+  await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && !document.querySelector('${scale}')`), 'scale draft hidden in inactive owner');
   await clickMenu('Runtime 查询测试');
   await poll(() => evaluate(`document.querySelector('${scale} #root_desiredReplicas')?.value==='4'`), 'scale draft retained');
   fixture.failWrite('/ai/workbench/runtime/pools/Pool-000/scale');
@@ -27,7 +27,7 @@ export async function smokeRuntimeMutations({clickMenu, clickReady, clickText, f
   await clickText(`${scale} .ant-modal-footer button`, '确认'); await poll(() => evaluate(`!document.querySelector('${scale}')`), 'scale retry completed');
   assert.equal(fixture.writes[1].data.desiredReplicas, 4);
   await clickText(`${row} button`, '禁用'); await poll(() => evaluate(`!!document.querySelector('${confirmation}')`), 'captured pool confirmation');
-  await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .profile-nav-links') && !document.querySelector('${confirmation}')`), 'inactive pool confirmation hidden');
+  await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && !document.querySelector('${confirmation}')`), 'inactive pool confirmation hidden');
   await clickMenu('Runtime 查询测试'); await poll(() => evaluate(`!!document.querySelector('${confirmation}')`), 'pool confirmation retained');
   await clickText(`${confirmation} .ant-modal-footer button`, '确认');
   await poll(() => fixture.datasets.find(item=>item.kind==='Pool').rows[0].status==='DISABLED', 'actual captured pool disabled');
@@ -84,7 +84,7 @@ export async function smokeRuntimeMutations({clickMenu, clickReady, clickText, f
   assert.equal(security.length, 4); assert.ok(security.every(tag=>!tag.green), 'unknown or masked security values never look enabled');
   await clickText('.runtime-list-nodes [data-row-key="Node-000"] button', '详情');
   await poll(() => evaluate(`!![...document.querySelectorAll('.ant-modal')].find(modal=>modal.getClientRects().length && modal.textContent.includes('Runtime Node 详情'))`), 'readonly node details');
-  await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .profile-nav-links') && ![...document.querySelectorAll('.ant-modal')].some(modal=>modal.getClientRects().length)`), 'inactive node details hidden');
+  await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && ![...document.querySelectorAll('.ant-modal')].some(modal=>modal.getClientRects().length)`), 'inactive node details hidden');
   await clickMenu('Runtime 查询测试'); await poll(() => evaluate(`!![...document.querySelectorAll('.ant-modal')].find(modal=>modal.getClientRects().length && modal.textContent.includes('Runtime Node 详情'))`), 'node details retained');
   await clickReady('.runtime-node-details .ant-modal-close'); await poll(() => evaluate(`![...document.querySelectorAll('.ant-modal')].some(modal=>modal.getClientRects().length)`), 'node details closed');
   await clickReady('.nb-tabs-bar .ant-tabs-tab-active .ant-tabs-tab-remove');

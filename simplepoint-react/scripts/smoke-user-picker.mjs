@@ -115,7 +115,7 @@ export async function smokeUserPicker({clickMenu, clickReady, clickText, fill, p
   await scope('multi-delayed'); fixture.delayLookup(650); const delayedStart = fixture.reads.length; await open();
   await poll(()=>fixture.reads.slice(delayedStart).some(read=>read.kind === 'lookup' && !read.completed), 'first large selected batch in flight');
   await evaluate(`location.hash='#/profile'`);
-  await poll(()=>evaluate(`!!document.querySelector('.nb-tab-panel-active .profile-nav-links') && !document.querySelector('${form}')`), 'picker follows retained page activation');
+  await poll(()=>evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && !document.querySelector('${form}')`), 'picker follows retained page activation');
   await poll(()=>fixture.reads.slice(delayedStart).some(read=>read.completed), 'inactive batch settles');
   assert.equal(fixture.reads.slice(delayedStart).filter(read=>read.kind === 'lookup').length, 1, 'inactive page abort stops future selected batches');
   assert.ok(await evaluate(`window.__pickerAborts.some(url=>new URL(url,location.origin).searchParams.get('ids')?.split(',').length > 1)`));

@@ -75,8 +75,8 @@ export async function smokeDnaWorkbench({clickMenu, clickReady, clickText, fill,
   const previewLabel = await evaluate("window.spI18n.t('dna.metadata.page.tab.preview','数据预览')");
   await clickText(root + ' .ant-tabs-tab', previewLabel);
   await poll(() => evaluate("!!document.querySelector('" + root + " tr[data-row-key=\"0-0\"]')"), 'data preview loads only on demand');
-  await clickReady(root + ' .ant-pagination-item-27');
-  await poll(() => evaluate("document.querySelector('" + root + " tr[data-row-key=\"26-0\"]')?.textContent.includes('520')"), 'physical preview beyond first 500 uses a real server page');
+  await clickReady(root + ' .ant-pagination-item-11');
+  await poll(() => evaluate("document.querySelector('" + root + " tr[data-row-key=\"10-20\"]')?.textContent.includes('520')"), 'physical preview beyond first 500 uses a real server page');
   const structureLabel = await evaluate("window.spI18n.t('dna.metadata.page.tab.structure','结构')");
   await clickText(root + ' .ant-tabs-tab', structureLabel);
   await button('dna.metadata.page.button.addConstraint', '添加约束');

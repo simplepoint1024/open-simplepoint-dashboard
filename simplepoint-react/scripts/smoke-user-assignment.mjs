@@ -21,7 +21,7 @@ export async function smokeUserAssignment({clickMenu, clickReady, clickText, fil
   await clickReady(`${right} thead input[type="checkbox"]`);
   assert.equal(await evaluate(`document.querySelector('${right} tr[data-row-key="user-000"] input[type="checkbox"]').checked`), false, 'select-all skips the protected owner');
   await clickReady(`${right} thead input[type="checkbox"]`);
-  await clickReady(`${right} .ant-pagination-item-6`);
+  await clickReady(`${right} .ant-pagination-item-3`);
   await poll(() => hasRow(right, 'user-119'), 'assigned users beyond 100');
   for (let i=0; i<2; i++) await evaluate(`[...document.querySelectorAll('${right} th')].find(e=>e.textContent.includes('姓名')).querySelector('.ant-table-column-sorters').click()`);
   await poll(() => evaluate(`document.querySelector('${right} tr[data-row-key]')?.dataset.rowKey==='user-119' && document.querySelector('${right} .ant-pagination-item-active')?.textContent==='1'`), 'assignment sorting runs server-side and resets pagination');

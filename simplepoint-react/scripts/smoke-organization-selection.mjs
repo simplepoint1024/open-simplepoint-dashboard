@@ -29,7 +29,7 @@ export async function smokeOrganizationSelection({clickMenu, clickReady, clickTe
   await poll(() => hasRow(root, 'scope-a'), 'scope host list loaded');
   await clickReady(`${root} tr[data-row-key="scope-a"] input[type="checkbox"]`);
   await open();
-  await clickReady(`${right} .ant-pagination-item-6`);
+  await clickReady(`${right} .ant-pagination-item-3`);
   await poll(() => hasRow(right, 'org-119'), 'draft selected rows beyond one hundred');
   for (let i=0; i<2; i++) await evaluate(`[...document.querySelectorAll('${right} th')].find(e=>e.textContent.includes('组织名称')).querySelector('.ant-table-column-sorters').click()`);
   await poll(() => evaluate(`document.querySelector('${right} tr[data-row-key]')?.dataset.rowKey==='org-119' && document.querySelector('${right} .ant-pagination-item-active')?.textContent==='1'`), 'draft sort resets page');
@@ -69,8 +69,10 @@ export async function smokeOrganizationSelection({clickMenu, clickReady, clickTe
   await open();
   await filter(right, 'Organization238');
   await poll(() => evaluate(`document.querySelectorAll('${right} tr[data-row-key]').length===0 && !document.querySelector('${right} .ant-spin-spinning')`), 'discarding draft restores saved selection');
+  const queriesBeforeClear = fixture.queries.length;
   await clickReady(`${right} button[aria-label="清除全部筛选"]`);
-  await poll(() => hasRow(right, 'org-000'), 'restored selection visible');
+  await poll(async () => fixture.queries.length > queriesBeforeClear
+    && await evaluate(`!!document.querySelector('${right} tr[data-row-key="org-000"]') && !document.querySelector('${right} .ant-spin-spinning')`), 'restored selection visible');
   fixture.failNext();
   await filter(left, 'Organization238');
   await poll(() => evaluate(`!!document.querySelector('${left} .ant-alert-error')`), 'draft query failure visible');

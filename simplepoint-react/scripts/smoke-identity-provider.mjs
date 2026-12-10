@@ -17,7 +17,7 @@ export async function smokeIdentityProvider({clickMenu, clickReady, clickText, f
   const close = async () => {await clickText(modal + ' button', '关闭'); await poll(() => evaluate(`!document.querySelector('${modal}')`), 'test closes without remount');};
   const hide = async () => {
     await evaluate(`location.hash='#/profile'`);
-    await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .profile-nav-links') && !document.querySelector('${modal}')`), 'identity probe is absent from inactive DOM');
+    await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && !document.querySelector('${modal}')`), 'identity probe is absent from inactive DOM');
   };
   const transition = async mode => {
     fixture.mode(mode);

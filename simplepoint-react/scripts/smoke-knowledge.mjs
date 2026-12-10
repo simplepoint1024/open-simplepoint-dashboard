@@ -47,7 +47,7 @@ export async function smokeKnowledge({clickMenu, clickReady, clickText, fill, po
   fixture.failWrite(base + '/kb-0/documents');
   await doubleReady(deletion + ' .ant-modal-footer .ant-btn-primary');
   await poll(()=>evaluate(`document.querySelector('${deletion} .ant-alert-error')?.textContent.includes('知识库写入失败')`), 'delete failure keeps confirmation'); assert.equal(fixture.writes.length, 1);
-  await evaluate(`location.hash='#/profile'`); await poll(()=>evaluate(`document.querySelector('${root} .profile-nav-links') && !document.querySelector('${deletion}')`), 'inactive captured delete hidden');
+  await evaluate(`location.hash='#/profile'`); await poll(()=>evaluate(`document.querySelector('${root} .sp-settings-nav-links') && !document.querySelector('${deletion}')`), 'inactive captured delete hidden');
   await clickMenu('知识库生命周期测试'); await poll(()=>evaluate(`document.querySelector('${deletion}')?.textContent.includes('Document520')`), 'captured delete restored');
   await clickReady(deletion + ' .ant-modal-footer .ant-btn-primary'); await poll(()=>evaluate(`!document.querySelector('${deletion}') && !!document.querySelector('${documents} [data-row-key="kb-0-document-500"]')`), 'last-row deletion clamps to valid server page');
   assert.equal(fixture.writes.at(-1).params.get('ids'), 'kb-0-document-520');
@@ -57,7 +57,7 @@ export async function smokeKnowledge({clickMenu, clickReady, clickText, fill, po
   await fill(text + ' #root_name', 'Captured Text'); await fill(text + ' #root_content', 'Actual content\nsecond line');
   await clickReady(text + ' .ant-modal-close'); await poll(()=>evaluate(`!!document.querySelector('${discard}')`), 'owned text discard'); await clickText(discard + ' button', '继续编辑');
   fixture.failRead(base + '/kb-0/documents');
-  await evaluate(`location.hash='#/profile'`); await poll(()=>evaluate(`document.querySelector('${root} .profile-nav-links') && !document.querySelector('${text}')`), 'text editor hidden');
+  await evaluate(`location.hash='#/profile'`); await poll(()=>evaluate(`document.querySelector('${root} .sp-settings-nav-links') && !document.querySelector('${text}')`), 'text editor hidden');
   await clickMenu('知识库生命周期测试'); await poll(()=>evaluate(`document.querySelector('${text} #root_name')?.value==='Captured Text'`), 'text draft retained');
   await poll(()=>evaluate(`document.querySelector('${text} .ant-alert-error')?.textContent.includes('文档列表加载失败')`), 'background read failure blocks unsafe write without discarding text');
   assert.equal(await evaluate(`document.querySelector('${text} .ant-modal-footer .ant-btn-primary').disabled`), true);
@@ -74,7 +74,7 @@ export async function smokeKnowledge({clickMenu, clickReady, clickText, fill, po
   assert.equal(fixture.writes.length, 4);
   await chooseFile(upload + ' input[type="file"]', 2048, 'text/plain', 'actual.txt');
   await poll(()=>evaluate(`document.querySelector('${upload} .ant-upload-list')?.textContent.includes('actual.txt')`), 'actual selected file');
-  await evaluate(`location.hash='#/profile'`); await poll(()=>evaluate(`document.querySelector('${root} .profile-nav-links') && !document.querySelector('${upload}')`), 'upload hidden');
+  await evaluate(`location.hash='#/profile'`); await poll(()=>evaluate(`document.querySelector('${root} .sp-settings-nav-links') && !document.querySelector('${upload}')`), 'upload hidden');
   await clickMenu('知识库生命周期测试'); await poll(()=>evaluate(`document.querySelector('${upload} .ant-upload-list')?.textContent.includes('actual.txt')`), 'binary retained in owner');
   fixture.failWrite(base + '/kb-0/documents/upload'); await doubleReady(upload + ' .ant-modal-footer .ant-btn-primary');
   await poll(()=>evaluate(`document.querySelector('${upload} .ant-alert-error')?.textContent.includes('知识库写入失败')`), 'upload failure retains file'); assert.equal(fixture.writes.length, 5);

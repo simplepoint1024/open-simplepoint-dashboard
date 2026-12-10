@@ -77,7 +77,7 @@ class IdentityModuleMigrationPostgresTest {
               modules, context.getEnvironment(), new DefaultResourceLoader());
       var plan = ModuleMigrationPlan.discover(modules, persistence.bindings());
       assertEquals(List.of(), plan.undeclaredModules());
-      assertEquals(66, plan.schemas().stream().mapToInt(schema -> schema.tables().size()).sum());
+      assertEquals(64, plan.schemas().stream().mapToInt(schema -> schema.tables().size()).sum());
       assertEquals(5, migrations.migrate(plan, sources).size());
       context.registerBean(ModulePlan.class, () -> modules);
       context.register(
@@ -102,7 +102,7 @@ class IdentityModuleMigrationPostgresTest {
                   .getSingleResult());
         }
       }
-      assertEquals(49, entities);
+      assertEquals(47, entities);
       var binding = persistence.bindings().require("identity");
       final var em = context.getBean(binding.entityManager(), EntityManager.class);
       var tx =

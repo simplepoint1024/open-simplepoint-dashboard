@@ -31,7 +31,7 @@ export async function smokeDictionaryLifecycle({clickMenu, clickReady, clickText
   assert.equal(await evaluate(`!!document.querySelector('${panel} .ant-drawer-close')`), false, 'parent cannot close a child confirmation');
   fixture.failWrite('DELETE'); await twice(deletion + ' .ant-modal-footer .ant-btn-primary');
   await poll(()=>evaluate(`document.querySelector('${deletion} .ant-alert-error')?.textContent.includes('字典项保存失败')`), 'failed child delete retained');
-  await evaluate(`location.hash='#/profile'`); await poll(()=>evaluate(`!!document.querySelector('.nb-tab-panel-active .profile-nav-links') && !document.querySelector('${panel}') && !document.querySelector('${deletion}')`), 'both owner overlays hidden on another tab');
+  await evaluate(`location.hash='#/profile'`); await poll(()=>evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && !document.querySelector('${panel}') && !document.querySelector('${deletion}')`), 'both owner overlays hidden on another tab');
   await clickMenu('契约测试 Dictionary'); await poll(()=>evaluate(`!!document.querySelector('${deletion} .ant-alert-error')`), 'child confirmation retained');
   await twice(deletion + ' .ant-modal-footer .ant-btn-primary');
   await poll(()=>evaluate(`!document.querySelector('${deletion}') && document.querySelector('${child} .ant-pagination-item-active')?.textContent==='26' && !!document.querySelector('${child} [data-row-key="alpha-item-519"]')`), 'last-row deletion clamps and refetches the actual remaining server page');
@@ -46,7 +46,7 @@ export async function smokeDictionaryLifecycle({clickMenu, clickReady, clickText
   await fill(form + ' #root_name', 'Actual created item'); await fill(form + ' #root_description', 'Retained actual draft');
   assert.equal(await evaluate(`!!document.querySelector('${panel} .ant-drawer-close')`), false, 'parent cannot discard a nested form');
   await clickReady(form + ' .ant-drawer-close'); await poll(()=>evaluate(`!!document.querySelector('${discard}')`), 'child dirty close confirmation');
-  await evaluate(`location.hash='#/profile'`); await poll(()=>evaluate(`!!document.querySelector('.nb-tab-panel-active .profile-nav-links') && !document.querySelector('${panel}') && !document.querySelector('${form}') && !document.querySelector('${discard}')`), 'all nested draft overlays belong to their page');
+  await evaluate(`location.hash='#/profile'`); await poll(()=>evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && !document.querySelector('${panel}') && !document.querySelector('${form}') && !document.querySelector('${discard}')`), 'all nested draft overlays belong to their page');
   await clickMenu('契约测试 Dictionary'); await poll(()=>evaluate(`!!document.querySelector('${discard}')`), 'dirty child draft retained'); await clickText(discard + ' button', '继续编辑');
   assert.equal(await evaluate(`document.querySelector('${form} #root_name').value`), 'Actual created item');
   fixture.failWrite('POST'); await twice(form + ' button[type="submit"]');

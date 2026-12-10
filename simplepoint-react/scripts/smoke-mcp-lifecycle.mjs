@@ -19,7 +19,7 @@ export async function smokeMcpLifecycle({clickMenu, clickReady, clickText, poll,
   await poll(() => fixture.writes.length === beforeDiscovery + 1, 'MCP discovery single flight');
   await poll(() => visible('.mcp-discovery .ant-modal'), 'owned discovery result');
   await evaluate(`location.hash='#/profile'`);
-  await poll(async () => await evaluate(`!!document.querySelector('.nb-tab-panel-active .profile-nav-links')`) && !await visible('.mcp-discovery .ant-modal'), 'inactive discovery result hidden');
+  await poll(async () => await evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-settings-nav-links')`) && !await visible('.mcp-discovery .ant-modal'), 'inactive discovery result hidden');
   await clickMenu('托管部署标准测试'); await poll(() => visible('.mcp-discovery .ant-modal'), 'discovery result retained');
   await clickText('.mcp-discovery .ant-modal-footer button', '关闭');
   await selectServer('managed-server'); await clickText(`${root} button`, '部署');
@@ -44,7 +44,7 @@ export async function smokeMcpLifecycle({clickMenu, clickReady, clickText, poll,
   await clickText(`${status} .ant-modal-footer button`, '重新部署');
   await poll(() => visible(confirmation), 'owned captured redeploy');
   await evaluate(`location.hash='#/profile'`);
-  await poll(async () => await evaluate(`!!document.querySelector('.nb-tab-panel-active .profile-nav-links')`) && !await visible(confirmation), 'inactive parent and confirmation hidden');
+  await poll(async () => await evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-settings-nav-links')`) && !await visible(confirmation), 'inactive parent and confirmation hidden');
   const pausedReads = fixture.reads.length;
   await new Promise(resolve => setTimeout(resolve, 2800));
   assert.equal(fixture.reads.length, pausedReads, 'inactive owner does not keep polling');

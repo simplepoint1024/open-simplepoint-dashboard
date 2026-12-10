@@ -94,7 +94,7 @@ export async function smokeFieldProtected({clickMenu, clickReady, clickText, fil
   await submit(standard); await poll(() => matrix.writes.length === preflight + 1, 'native partial write started');
   const oldWrite = matrix.writes.at(-1);
   await evaluate(`location.hash='#/profile'`);
-  await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .profile-nav-links')&&!document.querySelector('${standard}')`), 'inactive standard editor hidden');
+  await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-settings-nav-links')&&!document.querySelector('${standard}')`), 'inactive standard editor hidden');
   await clickMenu('契约测试 FieldScope');
   await poll(() => evaluate(`!!document.querySelector('${standard} form.rjsf')&&!document.querySelector('${standard} .ant-drawer-close')`), 'started partial write retains its lock on return');
   assert.equal(oldWrite.completed, false);

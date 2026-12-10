@@ -30,7 +30,7 @@ export async function smokeRoleAssignment({clickMenu, clickReady, clickText, fil
   assert.equal(await evaluate(`!!document.querySelector('.tenant-member-role-drawer.ant-drawer-bottom.ant-drawer-open')`), true,
     'tenant member role configuration opens from the bottom');
   assert.equal(await evaluate(`document.querySelector('${left} button[aria-label="筛选与视图"]').textContent`), '', 'role query button is icon-only');
-  await clickReady(`${right} .ant-pagination-item-6`);
+  await clickReady(`${right} .ant-pagination-item-3`);
   await poll(() => hasRow(right, 'role-119'), 'assigned roles beyond one hundred');
   for (let i = 0; i < 2; i++) await evaluate(`[...document.querySelectorAll('${right} th')].find(e=>e.textContent.includes('角色名称')).querySelector('.ant-table-column-sorters').click()`);
   await poll(() => evaluate(`document.querySelector('${right} tr[data-row-key]')?.dataset.rowKey==='role-119' && document.querySelector('${right} .ant-pagination-item-active')?.textContent==='1'`), 'role sorting resets page');

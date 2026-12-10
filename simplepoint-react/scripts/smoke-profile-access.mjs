@@ -11,8 +11,8 @@ export async function smokeProfileAccess({clickMenu, clickReady, poll, evaluate,
   };
   await clickMenu('首页');
   await evaluate("location.hash='#/profile'");
-  await poll(() => evaluate(`!!document.querySelector('${root} .profile-nav-links')`), 'profile navigation');
-  await clickReady(root + ' .profile-nav-links button:nth-child(2)');
+  await poll(() => evaluate(`!!document.querySelector('${root} .sp-settings-nav-links')`), 'profile navigation');
+  await clickReady(root + ' .sp-settings-nav-links button:nth-child(2)');
   const scoped = async mode => {
     fixture.mode(mode);
     const before = fixture.reads.length, key = `profile-access-${mode}`;
@@ -20,8 +20,8 @@ export async function smokeProfileAccess({clickMenu, clickReady, poll, evaluate,
     // Host discards scoped tabs on a context change; enter the profile again.
     await clickMenu('首页');
     await evaluate("location.hash='#/profile'");
-    await poll(() => evaluate(`!!document.querySelector('${root} .profile-nav-links')`), mode + ' profile navigation');
-    await clickReady(root + ' .profile-nav-links button:nth-child(2)');
+    await poll(() => evaluate(`!!document.querySelector('${root} .sp-settings-nav-links')`), mode + ' profile navigation');
+    await clickReady(root + ' .sp-settings-nav-links button:nth-child(2)');
     await poll(() => fixture.reads.slice(before).some(read => read.mode === mode && read.endpoint.endsWith('/resources'))
       && evaluate(`document.querySelectorAll('${cards}').length === 2 && [...document.querySelectorAll('${cards}')].every(button => button.disabled === ${mode !== 'readable'})`), 'native ' + mode + ' profile rows');
   };
@@ -55,8 +55,8 @@ export async function smokeProfileAccess({clickMenu, clickReady, poll, evaluate,
     fixture.organization(mode); const before = fixture.reads.length, key = `profile-organization-${mode}`;
     await changeScope(key);
     await clickMenu('首页'); await evaluate("location.hash='#/profile'");
-    await poll(() => evaluate(`!!document.querySelector('${root} .profile-nav-links')`), mode + ' organization navigation');
-    await clickReady(root + ' .profile-nav-links button:nth-child(3)');
+    await poll(() => evaluate(`!!document.querySelector('${root} .sp-settings-nav-links')`), mode + ' organization navigation');
+    await clickReady(root + ' .sp-settings-nav-links button:nth-child(3)');
     const title = mode === 'masked' ? '***' : mode === 'hidden' ? '名称暂不可用' : '原生所属部门';
     await poll(() => fixture.reads.slice(before).some(read => read.endpoint.endsWith('/organization') && read.mode === mode)
       && evaluate(mode === 'unassigned'

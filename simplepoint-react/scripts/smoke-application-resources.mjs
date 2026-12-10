@@ -35,7 +35,7 @@ export async function smokeApplicationResources({clickMenu, clickReady, clickTex
   await poll(() => evaluate(`!!document.querySelector('${node(2, 'resource-501')}')`), 'actual assigned resource beyond 500'); await settled();
   fixture.failWrite(); const start = fixture.writes.length; await doubleRemove('resource-501');
   await poll(() => evaluate(`!!document.querySelector('${panel}') && !document.querySelector('${panel} .ant-drawer-close')`), 'same-frame removal cannot close its parent');
-  await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .profile-nav-links') && !document.querySelector('${panel}')`), 'resource panel follows its actual owner');
+  await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && !document.querySelector('${panel}')`), 'resource panel follows its actual owner');
   const inactiveReads = fixture.reads.length;
   await poll(() => fixture.writes.at(-1).completed, 'inactive captured resource removal settles');
   assert.equal(fixture.reads.length, inactiveReads, 'inactive error does not restart resource reads');

@@ -36,7 +36,7 @@ export async function smokeConfigurationLifecycle({clickMenu, clickReady, clickT
   await select(side(members, false), 'member-520'); fixture.failWrite(); const initialWrites = fixture.writes.length;
   await doubleMove(side(members, false), '分配');
   await poll(()=>evaluate(`!document.querySelector('${members} .ant-drawer-close')`), 'parent cannot close during captured assignment');
-  await evaluate(`location.hash='#/profile'`); await poll(()=>evaluate(`!!document.querySelector('.nb-tab-panel-active .profile-nav-links') && !document.querySelector('${members}')`), 'member configuration follows its actual owner page');
+  await evaluate(`location.hash='#/profile'`); await poll(()=>evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && !document.querySelector('${members}')`), 'member configuration follows its actual owner page');
   const inactiveReads = fixture.reads.filter(read=>read.kind === 'members' && !read.path.endsWith('/schema')).length;
   await poll(()=>fixture.writes.at(-1).completed, 'captured hidden-page write settles');
   assert.equal(fixture.reads.filter(read=>read.kind === 'members' && !read.path.endsWith('/schema')).length, inactiveReads, 'inactive failure does not trigger background directory refreshes');

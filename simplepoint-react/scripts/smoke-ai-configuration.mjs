@@ -21,7 +21,7 @@ export async function smokeAiConfiguration({clickMenu, clickReady, clickText, fi
   const close = async () => {await button(modal, '关闭'); await poll(() => evaluate(`!document.querySelector('${modal}')`), 'provider owner closes');};
   const hide = async () => {
     await evaluate(`location.hash='#/profile'`);
-    await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .profile-nav-links')&&!document.querySelector('${modal}')&&!document.querySelector('${debug}')`), 'AI overlays absent from inactive DOM');
+    await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-settings-nav-links')&&!document.querySelector('${modal}')&&!document.querySelector('${debug}')`), 'AI overlays absent from inactive DOM');
   };
   const transition = async (mode, root = providerRoot) => {
     fixture.mode(mode);

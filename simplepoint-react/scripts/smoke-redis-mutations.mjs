@@ -19,7 +19,7 @@ export async function smokeRedisMutations({clickMenu, clickReady, clickText, fil
   }
   await fill(`${modal} #root_ttlSeconds`, '120');
   assert.equal(await evaluate(`document.querySelector('${root} #redis-scan-pattern').disabled`), true, 'cannot remount and lose an editor by changing scan scope');
-  await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .profile-nav-links') && !document.querySelector('${modal}')`), 'inactive Redis editor hidden');
+  await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && !document.querySelector('${modal}')`), 'inactive Redis editor hidden');
   await clickMenu('Redis 查询测试'); await poll(() => evaluate(`document.querySelector('${modal} #root_ttlSeconds')?.value==='120'`), 'TTL draft retained');
   fixture.failWrite(); await evaluate(`(() => {const b=document.querySelector('${modal} .ant-modal-footer .ant-btn-primary');b.click();b.click();})()`);
   await poll(() => evaluate(`document.querySelector('${modal} .ant-alert-error')?.textContent.includes('Redis 保存失败')`), 'inline create failure');
@@ -31,7 +31,7 @@ export async function smokeRedisMutations({clickMenu, clickReady, clickText, fil
   assert.equal(await evaluate(`document.querySelector('${modal} #root_key').disabled`), true);
   await fill(`${modal} #root_value`, 'captured value'); await clickReady(`${modal} .ant-modal-close`);
   await poll(() => evaluate(`!!document.querySelector('${discard}')`), 'owned discard confirmation');
-  await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .profile-nav-links') && !document.querySelector('${discard}')`), 'inactive discard hidden');
+  await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && !document.querySelector('${discard}')`), 'inactive discard hidden');
   await clickMenu('Redis 查询测试'); await poll(() => evaluate(`!!document.querySelector('${discard}')`), 'discard retained');
   await clickText(`${discard} button`, '取消'); await poll(() => evaluate(`!document.querySelector('${discard}')`), 'editing continues');
   fixture.failWrite(); await clickReady(`${modal} .ant-modal-footer .ant-btn-primary`);
@@ -40,7 +40,7 @@ export async function smokeRedisMutations({clickMenu, clickReady, clickText, fil
   await clickReady(`${modal} .ant-modal-footer .ant-btn-primary`); await poll(() => evaluate(`!document.querySelector('${modal}')`), 'Redis edit retry');
   assert.equal(fixture.writes.at(-1).method, 'PUT'); assert.equal(fixture.writes.at(-1).data.ttlSeconds, null); assert.equal(fixture.values.get(key), 'captured value');
   await clickText(`${row} button`, '删除'); await poll(() => evaluate(`document.querySelector('${deletion}')?.textContent.includes(${JSON.stringify(key)})`), 'captured exact delete key');
-  await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .profile-nav-links') && !document.querySelector('${deletion}')`), 'delete owner hidden');
+  await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && !document.querySelector('${deletion}')`), 'delete owner hidden');
   await clickMenu('Redis 查询测试'); await poll(() => evaluate(`!!document.querySelector('${deletion}')`), 'delete target retained');
   fixture.failWrite(); const beforeDelete = fixture.writes.length;
   await evaluate(`(() => {const b=document.querySelector('${deletion} .ant-modal-footer .ant-btn-primary');b.click();b.click();})()`);

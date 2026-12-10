@@ -12,13 +12,13 @@ export async function smokeRoleResources({clickReady, clickText, fill, poll, eva
     const right=document.querySelector('.role-resource-detail').getBoundingClientRect(); return left.width/right.width < .42;})()`), true,
     'resource directory uses the narrower left column');
   const panelHeight = await evaluate(`document.querySelector('.role-resource-list').getBoundingClientRect().height`);
-  await evaluate(`(() => {const handle=document.querySelector('.role-resource-drawer .ant-drawer-body > div');
+  await evaluate(`(() => {const handle=document.querySelector('.role-resource-drawer [role="separator"]');
     handle.dispatchEvent(new MouseEvent('mousedown', {bubbles:true, clientY:500}));
     window.dispatchEvent(new MouseEvent('mousemove', {bubbles:true, clientY:440}));
     window.dispatchEvent(new MouseEvent('mouseup', {bubbles:true, clientY:440})); return true;})()`);
   await poll(() => evaluate(`document.querySelector('.role-resource-list').getBoundingClientRect().height > ${panelHeight + 40}`),
     'both panels grow when the drawer is resized');
-  await evaluate(`(() => {const handle=document.querySelector('.role-resource-drawer .ant-drawer-body > div');
+  await evaluate(`(() => {const handle=document.querySelector('.role-resource-drawer [role="separator"]');
     handle.dispatchEvent(new MouseEvent('mousedown', {bubbles:true, clientY:440}));
     window.dispatchEvent(new MouseEvent('mousemove', {bubbles:true, clientY:600}));
     window.dispatchEvent(new MouseEvent('mouseup', {bubbles:true, clientY:600})); return true;})()`);

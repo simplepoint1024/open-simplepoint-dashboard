@@ -5,7 +5,7 @@ export async function smokeCommonMain({clickMenu, clickReady, clickText, fill, p
   const root = '.nb-tab-panel-active';
   const dropdown = '.ant-dropdown:not(.ant-dropdown-hidden) .ant-table-filter-dropdown';
   const queryDrawer = '.sp-query-drawer';
-  const hasRow = (panel, name, index) => evaluate(`!!document.querySelector('${panel} tr[data-row-key="${name}-${String(index).padStart(3, '0')}"]')`);
+  const hasRow = (panel, name, index) => evaluate(`!!document.querySelector('${panel} [data-row-key="${name}-${String(index).padStart(3, '0')}"]')`);
   const headerAction = async (panel, dataset, selector) => {
     const title = dataset.schema.schema.properties[dataset.field].title;
     await evaluate(`(() => {const key=${JSON.stringify(title)}; const title=key.startsWith('i18n:')?window.spI18n.t(key.slice(5)):key;
@@ -26,9 +26,10 @@ export async function smokeCommonMain({clickMenu, clickReady, clickText, fill, p
       assert.ok(geometry.bottom <= geometry.limit + 2, `${dataset.name} pagination stays inside the page: ${JSON.stringify(geometry)}`);
     }
     assert.equal(await evaluate(`document.querySelector('${panel} button[aria-label="筛选与视图"]')?.textContent.trim()`), '', 'query entry is icon-only');
-    const lastPage = dataset.name === 'DictionaryItem' ? 6 : 12;
+    const total = dataset.name === 'DictionaryItem' ? 120 : 240;
+    const lastPage = Math.ceil(total / 50);
     await clickReady(`${panel} .ant-pagination-item-${lastPage}`);
-    await poll(() => hasRow(panel, dataset.name, first + lastPage * 20 - 1), `${dataset.name} records beyond first 100`);
+    await poll(() => hasRow(panel, dataset.name, first + total - 1), `${dataset.name} records beyond first 100`);
     for (let i=0; i<2; i++) await headerAction(panel, dataset, '.ant-table-column-sorters');
     await poll(() => evaluate(`document.querySelector('${panel} .ant-pagination-item-active')?.textContent==='1'`), `${dataset.name} sort resets pagination`);
     await filter(panel, dataset, `${dataset.field}-${String(target).padStart(3, '0')}`);
@@ -58,7 +59,7 @@ export async function smokeCommonMain({clickMenu, clickReady, clickText, fill, p
     await poll(() => evaluate(`[...document.querySelectorAll('${queryDrawer} button')].some(e=>e.textContent==='${dataset.name} 视图')`), `${dataset.name} view saved`);
     await clickReady(`${queryDrawer} .ant-drawer-close`);
     await clickReady(`${panel} button[aria-label="清除全部筛选"]`);
-    await poll(() => evaluate(`document.querySelectorAll('${panel} tr[data-row-key]').length===20 && !document.querySelector('${panel} .ant-spin-spinning')`), `${dataset.name} reset filters keeps scope`);
+    await poll(() => evaluate(`document.querySelectorAll('${panel} tr[data-row-key]').length===50 && !document.querySelector('${panel} .ant-spin-spinning')`), `${dataset.name} reset filters keeps scope`);
     await clickReady(`${panel} button[aria-label="筛选与视图"]`);
     await clickText(`${queryDrawer} button`, `${dataset.name} 视图`);
     await poll(() => hasRow(panel, dataset.name, target), `${dataset.name} restored view executes query`);
@@ -67,9 +68,9 @@ export async function smokeCommonMain({clickMenu, clickReady, clickText, fill, p
       await evaluate(`document.querySelector('${panel} .ant-pagination-options .ant-select').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);
       await poll(() => evaluate(`!!document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden)')`), 'bounded page-size selector');
       const choices = await evaluate(`[...document.querySelectorAll('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option')].map(e=>parseInt(e.textContent,10))`);
-      assert.deepEqual(choices, [10, 20, 50], 'platform account page sizes cannot exceed the server limit');
-      await evaluate(`[...document.querySelectorAll('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option')].find(e=>parseInt(e.textContent,10)===50).click()`);
-      await poll(() => fixture.requests.some(request => request.name === dataset.name && request.params.get('size') === '50'), 'bounded page size sent to server');
+      assert.deepEqual(choices, [50, 100, 200, 500], 'platform account page sizes cannot exceed the server limit');
+      await evaluate(`[...document.querySelectorAll('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option')].find(e=>parseInt(e.textContent,10)===100).click()`);
+      await poll(() => fixture.requests.some(request => request.name === dataset.name && request.params.get('size') === '100'), 'bounded page size sent to server');
     }
   };
   fixture.enable();

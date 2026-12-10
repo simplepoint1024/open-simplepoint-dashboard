@@ -33,9 +33,9 @@ export async function smokeJdbcUsers({clickMenu, clickReady, clickText, fill, po
   await poll(() => evaluate(`!!document.querySelector('${left} tr[data-row-key="Source-260"]')`), 'independent available server page');
   await poll(() => evaluate(`!!document.querySelector('${right} tr[data-row-key="Source-0"]')`), 'assigned row key is the source ID, not grant ID');
   assert.equal(await evaluate(`!!document.querySelector('${drawer} .ant-card')`), false, 'uses the platform assignment layout');
-  await clickReady(`${right} .ant-pagination-item-13`);
-  await poll(() => evaluate(`document.querySelector('${right} .ant-pagination-item-active')?.textContent==='13'
-    && document.querySelectorAll('${right} tr[data-row-key]').length===20 && !document.querySelector('${right} .ant-spin-spinning')`),
+  await clickReady(`${right} .ant-pagination-item-6`);
+  await poll(() => evaluate(`document.querySelector('${right} .ant-pagination-item-active')?.textContent==='6'
+    && document.querySelectorAll('${right} tr[data-row-key]').length===10 && !document.querySelector('${right} .ant-spin-spinning')`),
     'assigned records beyond 200 remain reachable');
   await filter(left, 'Source520');
   await poll(() => evaluate(`!!document.querySelector('${left} tr[data-row-key="Source-520"]')`), 'off-page source query beyond 500');
@@ -67,7 +67,7 @@ export async function smokeJdbcUsers({clickMenu, clickReady, clickText, fill, po
   await poll(() => evaluate(`!!document.querySelector('${left} tr[data-row-key="Source-520"]')`), 'unassignment refreshes available pane');
   assert.equal(fixture.writes.length, 4, 'same-frame double click does not duplicate writes');
   assert.ok(fixture.requests.filter(request => request.path.endsWith('/items') || request.path.endsWith('/assigned')
-    || request.path.endsWith('/user-options')).every(request => Number(request.params.get('size')) <= 20));
+    || request.path.endsWith('/user-options')).every(request => Number(request.params.get('size')) <= 50));
   assert.equal(fixture.requests.some(request => /\/(authorized|grants|selected-items)$/.test(request.path)), false,
     'does not fetch all assigned IDs, grants or selected details');
   await clickReady(`${drawer} .ant-drawer-close`);

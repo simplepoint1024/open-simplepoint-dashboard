@@ -8,8 +8,8 @@ export async function smokeOrganizationMembers({clickMenu, clickReady, clickText
   if (!await evaluate(`document.querySelector('${panel} h5')?.textContent.includes('root-000')`)) await clickReady(`${root} tr[data-row-key="root-0"] td:nth-child(2)`);
   await poll(() => evaluate(`!!document.querySelector('${panel} tr[data-row-key="org-user-0"]') && !document.querySelector('${panel} .ant-spin-spinning')`), 'member page fully loaded');
   await clickReady(`${panel} .ant-pagination-item-2`);
-  await poll(() => evaluate(`!!document.querySelector('${panel} tr[data-row-key="org-user-21"]') && !document.querySelector('${panel} .ant-spin-spinning')`), 'descendant organization member');
-  await clickReady(`${panel} tr[data-row-key="org-user-21"] .sp-table-button`);
+  await poll(() => evaluate(`!!document.querySelector('${panel} tr[data-row-key="org-user-51"]') && !document.querySelector('${panel} .ant-spin-spinning')`), 'descendant organization member');
+  await clickReady(`${panel} tr[data-row-key="org-user-51"] .sp-table-button`);
   const type = '.organization-member-type .ant-modal';
   await poll(() => evaluate(`!!document.querySelector('${type} form.rjsf #root_userType')`), 'typed member-type SForm');
   await clickReady(`${root} tr[data-row-key="root-1"] td:nth-child(2)`);
@@ -26,8 +26,8 @@ export async function smokeOrganizationMembers({clickMenu, clickReady, clickText
   await poll(() => evaluate(`document.querySelector('${type} .ant-alert-error')?.textContent.includes('组织成员事务保存失败')`), 'member error retains form');
   assert.ok(await evaluate(`document.querySelector('${type}').textContent.includes('引用')`));
   await clickReady(`${type} .ant-modal-footer .ant-btn-primary`);
-  await poll(() => evaluate(`!document.querySelector('${type}') && document.querySelector('${panel} tr[data-row-key="org-user-21"]')?.textContent.includes('引用')`), 'type retry rereads its member page');
-  assert.equal(fixture.organizationWrites.at(-1).body.orgId, 'child-21', 'type change never transfers child member to the selected ancestor');
+  await poll(() => evaluate(`!document.querySelector('${type}') && document.querySelector('${panel} tr[data-row-key="org-user-51"]')?.textContent.includes('引用')`), 'type retry rereads its member page');
+  assert.equal(fixture.organizationWrites.at(-1).body.orgId, 'child-51', 'type change never transfers child member to the selected ancestor');
   assert.equal(fixture.organizationWrites.at(-1).body.revision, 0);
   const candidates = '.organization-member-candidates .ant-modal';
   await clickText(`${panel} button`, '添加租户用户');

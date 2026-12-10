@@ -11,7 +11,7 @@ export async function smokeNotificationLifecycle({clickMenu, clickReady, clickTe
     await poll(() => evaluate(`!!document.querySelector('${selector}') && !document.querySelector('${root} .ant-spin-spinning')`), 'actual notification source settles');
     if (!await evaluate(`document.querySelector('${selector}').checked`)) await clickReady(selector);
   };
-  const hide = async () => {await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .profile-nav-links') && !document.querySelector('${confirm}') && !document.querySelector('${form}')`), 'all notification overlays belong to their actual page');};
+  const hide = async () => {await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && !document.querySelector('${confirm}') && !document.querySelector('${form}')`), 'all notification overlays belong to their actual page');};
   const show = () => clickMenu('契约测试 SystemNotification');
   const action = async label => {await clickText(root + ' button', label); await poll(() => evaluate(`!!document.querySelector('${confirm}')`), 'captured notification confirmation');};
   const doubleConfirm = async () => {

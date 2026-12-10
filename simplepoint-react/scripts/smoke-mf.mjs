@@ -1220,21 +1220,21 @@ try {
   })()`);
   assert.deepEqual(missingProviders, [], 'remote dependencies must have actual host provider getters');
   await evaluate(`location.hash = '#/profile'`);
-  await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .profile-navigation')`), 'profile navigation');
-  assert.equal(await evaluate(`document.querySelectorAll('.nb-tab-panel-active .profile-nav-links button').length`), 4);
-  const profileRects = await evaluate(`(() => {const nav=document.querySelector('.nb-tab-panel-active .profile-navigation')?.getBoundingClientRect();
-    const main=document.querySelector('.nb-tab-panel-active .profile-main')?.getBoundingClientRect();
+  await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-settings-navigation')`), 'profile navigation');
+  assert.equal(await evaluate(`document.querySelectorAll('.nb-tab-panel-active .sp-settings-nav-links button').length`), 4);
+  const profileRects = await evaluate(`(() => {const nav=document.querySelector('.nb-tab-panel-active .sp-settings-navigation')?.getBoundingClientRect();
+    const main=document.querySelector('.nb-tab-panel-active .sp-settings-main')?.getBoundingClientRect();
     return {navWidth: nav?.width, navHeight: nav?.height, navTop: nav?.top, mainWidth: main?.width,
       mainHeight: main?.height, mainTop: main?.top};})()`);
   assert.equal(!!profileRects.navWidth && (Math.abs(profileRects.navHeight-profileRects.mainHeight) < 2
     || (Math.abs(profileRects.navWidth-profileRects.mainWidth) < 2 && profileRects.navTop < profileRects.mainTop)), true,
     `profile navigation fills the left column alongside the single right content panel: ${JSON.stringify(profileRects)}`);
-  assert.equal(await evaluate(`document.querySelectorAll('.nb-tab-panel-active .profile-main .ant-card').length`), 0,
+  assert.equal(await evaluate(`document.querySelectorAll('.nb-tab-panel-active .sp-settings-main .ant-card').length`), 0,
     'profile content uses grouped sections inside one panel');
   assert.equal(await evaluate(`document.querySelector('.nb-tab-panel-active .profile-detail-actions button')?.disabled`), true,
     'detail save is disabled before editing');
-  assert.equal(await evaluate(`(() => {const page=document.querySelector('.nb-tab-panel-active .profile-page');
-    const nav=page.querySelector('.profile-navigation');const content=page.querySelector('.profile-main');
+  assert.equal(await evaluate(`(() => {const page=document.querySelector('.nb-tab-panel-active .sp-settings-layout');
+    const nav=page.querySelector('.sp-settings-navigation');const content=page.querySelector('.sp-settings-main');
     const navTop=nav.getBoundingClientRect().top;content.scrollTop=180;
     const contained=content.scrollTop>0 && page.scrollTop===0 && nav.scrollTop===0
       && Math.abs(nav.getBoundingClientRect().top-navTop)<1;
@@ -1247,7 +1247,7 @@ try {
     await writeFile(process.env.MF_SMOKE_PROFILE_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
     await send('Emulation.setDeviceMetricsOverride', {...viewport, deviceScaleFactor: 1, mobile: false});
   }
-  await clickReady('.nb-tab-panel-active .profile-nav-links button:nth-child(2)');
+  await clickReady('.nb-tab-panel-active .sp-settings-nav-links button:nth-child(2)');
   await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .profile-permission-grid')?.textContent.includes('原生权限页面')`), 'effective access');
   assert.equal(await evaluate(`document.querySelector('.nb-tab-panel-active .profile-permission-grid')?.textContent.includes('platform.access')`), false);
   assert.equal(await evaluate(`document.querySelector('.nb-tab-panel-active .profile-permission-directory')?.textContent.includes('原生权限目录')`), true);
@@ -1256,14 +1256,14 @@ try {
   assert.equal(await evaluate(`document.querySelector('.profile-access-detail')?.textContent.includes('规则能力暂未开放')`), true);
   assert.equal(await evaluate(`/profile-(page|second|edit)|i18n:/.test(document.querySelector('.profile-access-detail')?.textContent ?? '')`), false);
   await clickReady('.ant-drawer-close');
-  await clickReady('.nb-tab-panel-active .profile-nav-links button:nth-child(3)');
+  await clickReady('.nb-tab-panel-active .sp-settings-nav-links button:nth-child(3)');
   await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .profile-workspaces-group')?.textContent.includes('平台')`), 'organization section');
-  await clickReady('.nb-tab-panel-active .profile-nav-links button:nth-child(4)');
+  await clickReady('.nb-tab-panel-active .sp-settings-nav-links button:nth-child(4)');
   await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .profile-password-form')`), 'security section');
   await poll(() => evaluate(`!document.querySelector('.nb-tab-panel-active .profile-security-row .ant-btn')?.disabled`), 'security account links');
   assert.equal(await evaluate(`document.querySelector('.nb-tab-panel-active .profile-security-row .ant-btn')?.getAttribute('href')?.endsWith('/account/2fa')`), true);
   assert.equal(await evaluate(`document.querySelectorAll('.nb-tab-panel-active .profile-security-row .ant-btn')[1]?.getAttribute('href')?.endsWith('/account/external-identities')`), true);
-  await clickReady('.nb-tab-panel-active .profile-nav-links button:nth-child(1)');
+  await clickReady('.nb-tab-panel-active .sp-settings-nav-links button:nth-child(1)');
   const imageInput = '.nb-tab-panel-active .oss-image-upload input[type=file]';
   uploadStatus = 413;
   await chooseFile(imageInput, 2 * 1024 * 1024, 'image/png', 'avatar.png');
@@ -1289,8 +1289,10 @@ try {
   await fill('.nb-tab-panel-active .profile-detail-form input#root_nickname', 'Smoke user edited');
   await poll(() => evaluate(`!document.querySelector('.nb-tab-panel-active .profile-detail-actions button')?.disabled`),
     'detail save enables after editing');
+  const detailSavesBefore = profileSaves.length;
   await clickReady('.nb-tab-panel-active .profile-detail-actions button');
-  await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .profile-detail-actions button')?.disabled`),
+  await poll(async () => profileSaves.length > detailSavesBefore
+    && await evaluate(`(()=>{const b=document.querySelector('.nb-tab-panel-active .profile-detail-actions button');return !!b?.disabled && !b.classList.contains('ant-btn-loading');})()`),
     'detail save disables after successful save');
   assert.equal(profileSaves.at(-1).nickname, 'Smoke user edited');
   console.log('PASS: avatar upload/save failures visible; invalid response rejected; retry saves profile before success; 5 MB validation retained');
@@ -1544,7 +1546,7 @@ try {
 
   // New personal-work pages use real built MF modules against isolated server state.
   const previousViewRequests = apiRequests.filter(r => r.url.includes('sp.table.views.')).length;
-  await poll(() => evaluate(`document.querySelector('.sp-home-personal')?.textContent.includes('请切换到组织工作空间') && document.querySelector('.sp-home-personal')?.textContent.includes('我的消息测试')`), 'platform home explains tenant workflow scope and preserves personal messages');
+  await poll(() => evaluate(`!document.querySelector('.sp-home-personal')?.textContent.includes('我的待办') && document.querySelector('.sp-home-personal')?.textContent.includes('我的消息测试')`), 'platform home hides tenant workflow cards and preserves personal messages');
   await evaluate(`location.hash='#/my/items?legacy=1'`);
   await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .sp-personal')?.textContent.includes('首页事项测试')`), 'my items list');
   assert.equal(await evaluate(`(() => {const page=document.querySelector('.nb-tab-panel-active .sp-personal').getBoundingClientRect();
@@ -1568,14 +1570,14 @@ try {
   await evaluate(`[...document.querySelectorAll('.sp-table-column-setting-row')].find(e=>e.textContent.includes('分类')).querySelector('input[type="checkbox"]').click()`);
   await clickText('.ant-drawer-open button', '保存');
   await poll(() => evaluate(`!document.querySelector('.ant-drawer-open')`), 'column settings closed');
-  personalFixture.records.items.push(...Array.from({length: 25}, (_, i) => ({...personalFixture.records.items[0], id: 'paging-' + i, title: '分页事项 ' + i})));
+  personalFixture.records.items.push(...Array.from({length: 55}, (_, i) => ({...personalFixture.records.items[0], id: 'paging-' + i, title: '分页事项 ' + i})));
   await evaluate(`document.querySelector('.nb-tab-panel-active .sp-table-root [aria-label="刷新"]').click()`);
   await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .ant-pagination-item-2')`), 'platform server pagination appears');
   await evaluate(`[...document.querySelectorAll('.nb-tab-panel-active tr[data-row-key] input[type="checkbox"]')].slice(0,2).forEach(e=>e.click())`);
   assert.equal(await evaluate(`document.querySelector('.nb-tab-panel-active .sp-table-toolbar button[title="编辑事项"]').disabled`), true, 'platform single-row edit rejects multi-selection');
   await evaluate(`[...document.querySelectorAll('.nb-tab-panel-active tr[data-row-key] input[type="checkbox"]:checked')].forEach(e=>e.click())`);
   await evaluate(`document.querySelector('.nb-tab-panel-active .ant-pagination-item-2').click()`);
-  await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .ant-table-tbody')?.textContent.includes('分页事项 24')`), 'platform pagination loads the second server page');
+  await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .ant-table-tbody')?.textContent.includes('分页事项 54')`), 'platform pagination loads the second server page');
   assert.ok(apiRequests.some(r=>r.url.startsWith('/common/personal/items?') && new URL(r.url, origin).searchParams.get('page') === '1'));
   // A header condition must filter the server dataset, reset page 2 and preserve platform preferences.
   await evaluate(`[...document.querySelectorAll('.nb-tab-panel-active th')].find(e=>e.textContent.includes('标题')).querySelector('.ant-table-filter-trigger').click()`);
@@ -1653,10 +1655,10 @@ try {
     && !new URL(request.url, origin).searchParams.get('sort')), 'sort reset revalidation finishes');
   await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .ant-table-tbody')?.textContent.includes('首页事项测试')`), 'return to personal first page');
   await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-table-root [aria-label="刷新"]:not(:disabled):not(.ant-btn-loading)')`), 'cached page revalidation finishes before another refresh');
-  // Large flat pages use the platform's virtual body; ordinary 20-row pages retain native layout.
+  // Large flat pages use the platform's virtual body; ordinary 50-row pages retain native layout.
   personalFixture.records.items.push(...Array.from({length: 120}, (_, i) => ({...personalFixture.records.items[0], id: 'virtual-' + i, title: '虚拟事项 ' + i})));
   await clickReady('.nb-tab-panel-active .sp-table-root [aria-label="刷新"]');
-  await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .ant-pagination-total-text')?.textContent.includes('146')`), 'large-page fixture count');
+  await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .ant-pagination-total-text')?.textContent.includes('176')`), 'large-page fixture count');
   await evaluate(`document.querySelector('.nb-tab-panel-active .ant-pagination-options-size-changer input').focus()`);
   await send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40});
   await send('Input.dispatchKeyEvent', {type: 'keyUp', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40});
@@ -1667,12 +1669,12 @@ try {
   await evaluate(`document.querySelector('.nb-tab-panel-active .ant-pagination-options-size-changer input').focus()`);
   await send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40});
   await send('Input.dispatchKeyEvent', {type: 'keyUp', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40});
-  await poll(() => evaluate(`[...document.querySelectorAll('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option')].some(e=>e.textContent.trim().startsWith('20'))`), '20 row page option');
-  await evaluate(`[...document.querySelectorAll('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option')].find(e=>e.textContent.trim().startsWith('20')).click()`);
+  await poll(() => evaluate(`[...document.querySelectorAll('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option')].some(e=>e.textContent.trim().startsWith('50'))`), '50 row page option');
+  await evaluate(`[...document.querySelectorAll('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option')].find(e=>e.textContent.trim().startsWith('50')).click()`);
   await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .ant-table-tbody') && !document.querySelector('.nb-tab-panel-active .ant-table-tbody-virtual')`), 'normal body restored for small pages');
-  personalFixture.records.items.splice(26, 120);
+  personalFixture.records.items.splice(56, 120);
   console.log('PASS: bounded DOM virtualization for large flat pages; native body restored for normal pages');
-  personalFixture.records.items.splice(1, 25);
+  personalFixture.records.items.splice(1, 55);
   await clickReady('.nb-tab-panel-active .sp-table-root [aria-label="刷新"]');
   await poll(() => evaluate(`!document.querySelector('.nb-tab-panel-active .ant-pagination-item-2')`), 'pagination returns to one page after data refresh');
   for (const type of ['cols', 'widths', 'display']) {

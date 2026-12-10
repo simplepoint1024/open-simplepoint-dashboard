@@ -15,7 +15,7 @@ export async function smokeRuntime({clickMenu, clickReady, clickText, fill, poll
     await poll(() => evaluate(`!!document.querySelector('${row(0)}')`), `${kind} real-schema initial page`);
     assert.equal(await evaluate(`document.querySelectorAll('${panel} .ant-card').length`), 0, 'runtime lists reuse the platform layout without a second title card');
     assert.equal(await evaluate(`document.querySelectorAll('${panel} .sp-data-table').length`), 1);
-    await clickReady(`${panel} .ant-pagination-item-26`);
+    await clickReady(`${panel} .ant-pagination-item-11`);
     await poll(() => evaluate(`!!document.querySelector('${row(519)}')`), `${kind} rows beyond previous 500 truncation`);
     const headerAction = selector => evaluate(`(() => {
       const title=window.spI18n.t(${JSON.stringify(spec.title)});
@@ -46,7 +46,7 @@ export async function smokeRuntime({clickMenu, clickReady, clickText, fill, poll
     await poll(() => evaluate(`[...document.querySelectorAll('${drawer} button')].some(e=>e.textContent==='${kind} 运行视图')`), `${kind} view saved`);
     await clickReady(`${drawer} .ant-drawer-close`);
     await clickReady(`${panel} button[aria-label="清除全部筛选"]`);
-    await poll(() => evaluate(`document.querySelectorAll('${panel} tr[data-row-key]').length===20`), `${kind} clear filters`);
+    await poll(() => evaluate(`document.querySelectorAll('${panel} tr[data-row-key]').length===50`), `${kind} clear filters`);
     await clickReady(`${panel} button[aria-label="筛选与视图"]`);
     await clickText(`${drawer} button`, `${kind} 运行视图`);
     await poll(() => evaluate(`!!document.querySelector('${row(519)}') && document.querySelectorAll('${panel} tr[data-row-key]').length===1`), `${kind} restore executes saved query`);
@@ -54,7 +54,7 @@ export async function smokeRuntime({clickMenu, clickReady, clickText, fill, poll
     await clickReady(`${panel} button[aria-label="刷新"]`);
     await poll(() => evaluate(`!!document.querySelector('${panel} .ant-alert-error')`), `${kind} failure visible`);
     await clickText(`${panel} .ant-alert-error button`, '重置筛选与排序');
-    await poll(() => evaluate(`!document.querySelector('${panel} .ant-alert-error') && document.querySelectorAll('${panel} tr[data-row-key]').length===20`), `${kind} failure recovery`);
+    await poll(() => evaluate(`!document.querySelector('${panel} .ant-alert-error') && document.querySelectorAll('${panel} tr[data-row-key]').length===50`), `${kind} failure recovery`);
   }
   assert.ok(fixture.requests.every(request => Number(request.params.get('size')) <= 100));
   for (const [plural, button] of [['pools', '新建 Pool'], ['workloads', '提交测试 Workload']]) {

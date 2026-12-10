@@ -14,7 +14,7 @@ export async function smokeRoleLifecycle({clickMenu, clickReady, clickText, fill
     if (!await evaluate(`!!document.querySelector('${panel} .role-resource-list .ant-input-search input')`)) await clickReady(panel + ' .role-resource-list button[aria-label="搜索资源"]');
     await fill(panel + ' .role-resource-list .ant-input-search input', keyword); await clickReady(panel + ' .role-resource-list .ant-input-search-btn');
   };
-  const hide = async () => {await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .profile-nav-links') && !document.querySelector('${panel}') && !document.querySelector('${preview}')`), 'role owner hides every overlay');};
+  const hide = async () => {await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && !document.querySelector('${panel}') && !document.querySelector('${preview}')`), 'role owner hides every overlay');};
   const show = async () => {await clickMenu('契约测试 Role'); await poll(() => evaluate(`!!document.querySelector('${panel}')`), 'same role owner returns');};
   const pendingCount = count => evaluate(`document.querySelector('${panel} .role-resource-footer')?.textContent.includes('待保存资源变更：${count}')`);
   const startPreview = async () => {

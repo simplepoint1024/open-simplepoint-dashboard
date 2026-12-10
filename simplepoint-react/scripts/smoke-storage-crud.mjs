@@ -40,7 +40,7 @@ export async function smokeStorageCrud({clickMenu, clickReady, clickText, fill, 
   try {await poll(() => evaluate(`document.querySelector('${modal}')?.textContent.includes('fixture.txt')`), 'binary file selected');}
   catch (error) {console.log('Storage upload modal diagnostics', await evaluate(`({modals:[...document.querySelectorAll('.ant-modal')].map(m=>({visible:!!m.getClientRects().length,text:m.textContent.slice(0,600),inputs:[...m.querySelectorAll('input[type="file"]')].map(i=>({disabled:i.disabled,files:[...i.files].map(f=>f.name)}))})),scope:localStorage.getItem('sp.contextId:__platform__')})`)); throw error;}
   await evaluate(`location.hash='#/profile'`);
-  await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .profile-nav-links') && !document.querySelector('${modal}')`), 'inactive upload is hidden');
+  await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && !document.querySelector('${modal}')`), 'inactive upload is hidden');
   assert.equal(fixture.writes.length, 3, 'switching pages does not upload or abandon the captured binary');
   await clickMenu('对象上传测试');
   await poll(() => evaluate(`document.querySelector('${modal} #root_directory')?.value==='folder' && document.querySelector('${modal}')?.textContent.includes('fixture.txt')`), 'upload metadata and actual binary draft retained');

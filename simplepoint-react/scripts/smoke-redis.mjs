@@ -26,7 +26,7 @@ export async function smokeRedis({clickMenu, clickReady, clickText, fill, poll, 
     return !!body && body.scrollHeight>body.clientHeight && pagination.getBoundingClientRect().bottom<=root.getBoundingClientRect().bottom+2;
   })()`), true, 'Redis scrolls inside the page and keeps pagination reachable');
   const builds = fixture.snapshots.builds;
-  await clickReady(`${panel} .ant-pagination-item-26`);
+  await clickReady(`${panel} .ant-pagination-item-11`);
   await poll(() => evaluate(`!!document.querySelector('${row(519)}')`), 'Redis page beyond 500');
   const headerAction = selector => evaluate(`(() => {
     const th=[...document.querySelectorAll('${panel} th')].find(e=>e.textContent.includes('Key'));
@@ -56,7 +56,7 @@ export async function smokeRedis({clickMenu, clickReady, clickText, fill, poll, 
   await poll(() => evaluate(`[...document.querySelectorAll('${drawer} button')].some(e=>e.textContent==='Redis 常用视图')`), 'Redis view saved');
   await clickReady(`${drawer} .ant-drawer-close`);
   await clickReady(`${panel} button[aria-label="清除全部筛选"]`);
-  await poll(() => evaluate(`document.querySelectorAll('${panel} tr[data-row-key]').length===20`), 'Redis clear filters');
+  await poll(() => evaluate(`document.querySelectorAll('${panel} tr[data-row-key]').length===50`), 'Redis clear filters');
   await clickReady(`${panel} button[aria-label="筛选与视图"]`);
   await clickText(`${drawer} button`, 'Redis 常用视图');
   await poll(() => evaluate(`!!document.querySelector('${row(519)}') && document.querySelectorAll('${panel} tr[data-row-key]').length===1`), 'Redis restored view executes');
@@ -73,7 +73,7 @@ export async function smokeRedis({clickMenu, clickReady, clickText, fill, poll, 
   await clickReady(`${panel} button[aria-label="刷新"]`);
   await poll(() => evaluate(`!!document.querySelector('${panel} .ant-alert-error')`), 'Redis query error is visible');
   await clickText(`${panel} .redis-scan-status button`, '重置筛选与排序');
-  await poll(() => evaluate(`document.querySelectorAll('${panel} tr[data-row-key]').length===20`), 'Redis query error recovery');
+  await poll(() => evaluate(`document.querySelectorAll('${panel} tr[data-row-key]').length===50`), 'Redis query error recovery');
   fixture.failDetail();
   await clickText(`${row(0)} button`, '查看');
   await poll(() => evaluate(`!!document.querySelector('${modal} .ant-alert-error')`), 'Redis expired key detail failure is visible');
@@ -115,7 +115,7 @@ export async function smokeRedis({clickMenu, clickReady, clickText, fill, poll, 
   await fill(`${dropdown} input.ant-input-number-input`, '519');
   await clickText(`${dropdown} button`, '应用');
   await poll(() => evaluate(`!!document.querySelector('${row(519)}') && document.querySelectorAll('${panel} tr[data-row-key]').length===1`), 'Redis size filter does not overwrite page size');
-  assert.ok(fixture.requests.slice(beforeScope).some(params => params.get('size') === '20'
+  assert.ok(fixture.requests.slice(beforeScope).some(params => params.get('size') === '50'
     && JSON.parse(params.get('$query') ?? '{}').where?.field === 'size'));
   for (const status of ['LIMIT_EXCEEDED', 'TIMED_OUT', 'FAILED']) {
     fixture.snapshots.status(status);

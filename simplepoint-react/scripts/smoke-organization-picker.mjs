@@ -116,7 +116,7 @@ export async function smokeOrganizationPicker({clickMenu, clickReady, clickText,
   const releaseInactive = fixture.hold('children', 'picker-root-3'); await expand('picker-root-3');
   await poll(() => fixture.reads.some(read => read.params.get('parentId') === 'picker-root-3' && !read.completed), 'retained owner read is in flight');
   await evaluate(`location.hash='#/profile'`);
-  await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .profile-nav-links') && !document.querySelector('${editor}')`), 'inactive page hides its real form');
+  await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && !document.querySelector('${editor}')`), 'inactive page hides its real form');
   await poll(() => evaluate(`window.__organizationAborts.some(url=>new URL(url,location.origin).searchParams.get('parentId')==='picker-root-3')`), 'inactive page aborts its organization read');
   releaseInactive(); await clickMenu('成员查询测试');
   await poll(() => evaluate(`document.querySelector('${editor}')?.textContent.includes('New scope Child519 (C519)')`), 'returning retained draft resolves only its current owner');

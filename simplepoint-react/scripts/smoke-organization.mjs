@@ -15,13 +15,13 @@ export async function smokeOrganization({clickMenu, clickReady, clickText, fill,
   assert.equal(await evaluate(`document.querySelector('.organization-members-panel .ant-pagination-total-text')?.textContent`),
     '共 125 条', 'organization users are server paginated');
   await clickReady('.organization-members-panel .ant-pagination-item-2');
-  await poll(() => evaluate(`!!document.querySelector('.organization-members-panel tr[data-row-key="org-user-20"]')`),
+  await poll(() => evaluate(`!!document.querySelector('.organization-members-panel tr[data-row-key="org-user-50"]')`),
     'organization user page two is reachable');
   await clickText('.organization-members-panel button', '添加租户用户');
   await poll(() => evaluate(`!!document.querySelector('.ant-modal tr[data-row-key="member-0"]')`),
     'candidate picker searches existing tenant users');
   await clickReady('.ant-modal .ant-modal-close');
-  await clickReady('.organization-members-panel tr[data-row-key="org-user-20"] td:nth-child(2)');
+  await clickReady('.organization-members-panel tr[data-row-key="org-user-50"] td:nth-child(2)');
   await clickText('.organization-members-panel button', '移出组织');
   await poll(() => evaluate(`document.querySelector('.organization-member-removal .ant-modal')?.textContent.includes('保留租户成员身份')`),
     'organization removal explains its boundary');
@@ -31,10 +31,10 @@ export async function smokeOrganization({clickMenu, clickReady, clickText, fill,
   await clickText('.organization-members-panel button', '移出组织');
   await poll(() => evaluate(`!!document.querySelector('.organization-member-removal .ant-modal .ant-btn-dangerous')`), 'new removal confirmation');
   await clickReady('.organization-member-removal .ant-modal .ant-btn-dangerous');
-  await poll(() => evaluate(`!document.querySelector('.organization-members-panel tr[data-row-key="org-user-20"]')
+  await poll(() => evaluate(`!document.querySelector('.organization-members-panel tr[data-row-key="org-user-50"]')
     && document.querySelector('.organization-members-panel .ant-pagination-total-text')?.textContent === '共 124 条'`),
     'confirmed removal refreshes the counted member page');
-  assert(requests.some(r => r.method === 'DELETE' && r.url.includes('/tenant-members/by-organization/org-user-20')));
+  assert(requests.some(r => r.method === 'DELETE' && r.url.includes('/tenant-members/by-organization/org-user-50')));
   assert(!requests.some(r => r.method === 'DELETE' && /\/tenant-members\/org-user-/.test(r.url)),
     'organization removal never calls tenant membership deletion');
 

@@ -57,7 +57,7 @@ export async function smokeCatalog({clickMenu, clickReady, clickText, fill, poll
   await clickText(`${root} tr button`, '导入');
   await poll(() => evaluate(`!!document.querySelector('${modal}')`), 'captured remote import');
   await evaluate(`location.hash='#/profile'`);
-  await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .profile-nav-links') && !document.querySelector('${modal}')`), 'inactive import confirmation hidden');
+  await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && !document.querySelector('${modal}')`), 'inactive import confirmation hidden');
   await clickMenu('扩展市场标准测试'); await poll(() => evaluate(`document.querySelector('${modal}')?.textContent.includes('Official520')`), 'owner restores exact import target');
   fixture.failWrite(); const before = fixture.writes.length;
   await evaluate(`(() => {const button=document.querySelector('${modal} .ant-modal-footer .ant-btn-primary');button.click();button.click();})()`);

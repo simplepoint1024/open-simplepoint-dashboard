@@ -20,7 +20,7 @@ export async function smokeJdbcArtifacts({clickMenu, clickReady, clickText, fill
   await clickText('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option', 'POSTGRESQL');
   await chooseFile(upload + ' input[type="file"]', 2048, 'application/java-archive', 'actual.jar');
   await poll(() => evaluate(`document.querySelector('${upload} .ant-upload-list')?.textContent.includes('actual.jar')`), 'selected local binary');
-  await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`document.querySelector('${root} .profile-nav-links') && !document.querySelector('${upload}')`), 'driver upload hidden in inactive owner');
+  await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`document.querySelector('${root} .sp-settings-nav-links') && !document.querySelector('${upload}')`), 'driver upload hidden in inactive owner');
   await clickMenu('驱动导入测试');
   await poll(() => evaluate(`document.querySelector('${upload} #root_name')?.value==='Actual Driver' && document.querySelector('${upload} .ant-upload-list')?.textContent.includes('actual.jar')`), 'file and metadata retained');
   fixture.failWrite(body + '/upload');
@@ -33,7 +33,7 @@ export async function smokeJdbcArtifacts({clickMenu, clickReady, clickText, fill
   await clickReady(upload + ' .ant-modal-footer .ant-btn-primary');
   await poll(() => fixture.writes.length === 2, 'explicit binary upload retry');
   await evaluate(`location.hash='#/profile'`);
-  await poll(() => evaluate(`document.querySelector('${root} .profile-nav-links') && !document.querySelector('${result}')`), 'late import result stays with owner');
+  await poll(() => evaluate(`document.querySelector('${root} .sp-settings-nav-links') && !document.querySelector('${result}')`), 'late import result stays with owner');
   await clickMenu('驱动导入测试');
   await poll(() => evaluate(`document.querySelector('${result}')?.textContent.includes('fixture.Driver')`), 'actual artifact metadata on owner return');
   await clickReady(result + ' .ant-modal-close'); await poll(() => evaluate(`!document.querySelector('${result}')`), 'artifact closed');
@@ -70,13 +70,13 @@ export async function smokeJdbcArtifacts({clickMenu, clickReady, clickText, fill
   await click(root + ' button', 'dna.dialects.page.button.uploadJar', 'Upload Dialect Jar');
   await poll(() => evaluate(`!!document.querySelector('${jar} #root_name')`), 'dialect JAR form');
   await fill(jar + ' #root_name', 'Actual Dialect JAR'); await chooseFile(jar + ' input[type="file"]', 2048, 'application/java-archive', 'actual.jar');
-  await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`document.querySelector('${root} .profile-nav-links') && !document.querySelector('${jar}')`), 'dialect JAR hidden');
+  await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`document.querySelector('${root} .sp-settings-nav-links') && !document.querySelector('${jar}')`), 'dialect JAR hidden');
   await clickMenu('方言导入测试'); await poll(() => evaluate(`document.querySelector('${jar} #root_name')?.value==='Actual Dialect JAR' && document.querySelector('${jar} .ant-upload-list')?.textContent.includes('actual.jar')`), 'dialect file retained');
   await clickReady(jar + ' .ant-modal-footer .ant-btn-primary'); await poll(() => evaluate(`!document.querySelector('${jar}')`), 'dialect actual multipart upload');
   await clickReady(root + ' [data-row-key="dialect-source-0"] .ant-checkbox-input');
   await click(root + ' button', 'dna.dialects.page.button.deleteSelected', 'Delete Selected');
   await poll(() => evaluate(`document.querySelector('${deletion}')?.textContent.includes('DialectSource0')`), 'captured source delete confirmation');
-  await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`document.querySelector('${root} .profile-nav-links') && !document.querySelector('${deletion}')`), 'delete hidden');
+  await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`document.querySelector('${root} .sp-settings-nav-links') && !document.querySelector('${deletion}')`), 'delete hidden');
   await clickMenu('方言导入测试'); await poll(() => evaluate(`!!document.querySelector('${deletion}')`), 'captured delete restored');
   await clickReady(deletion + ' .ant-modal-footer .ant-btn-primary'); await poll(() => evaluate(`!document.querySelector('${deletion}')`), 'actual captured source removed');
   assert.equal(fixture.writes.at(-1).params.get('ids'), 'dialect-source-0'); assert.equal(fixture.sources.some(source=>source.id==='dialect-source-0'), false);

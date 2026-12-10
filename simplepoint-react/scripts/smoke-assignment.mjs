@@ -21,7 +21,7 @@ export async function smokeAssignment({evaluate, poll, clickReady, clickText, fi
   await clickText('.nb-tab-panel-active button', '配置应用');
   await poll(() => hasRow(left, '120'), 'available assignment first page');
   await poll(() => hasRow(right, '000'), 'selected assignment first page');
-  await clickReady(`${right} .ant-pagination-item-6`);
+  await clickReady(`${right} .ant-pagination-item-3`);
   await poll(() => hasRow(right, '119'), 'selected assignments beyond first 100');
   for (let i = 0; i < 2; i++) {
     await evaluate(`document.querySelectorAll('${right} .ant-table-column-sorters')[1].click()`);
