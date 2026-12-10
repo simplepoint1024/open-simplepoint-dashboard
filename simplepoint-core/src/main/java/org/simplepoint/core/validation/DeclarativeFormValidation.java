@@ -33,19 +33,26 @@ public final class DeclarativeFormValidation {
             for (Field field : current.getDeclaredFields()) {
               if (Modifier.isStatic(field.getModifiers())
                   || field.isSynthetic()
-                  || !seen.add(field.getName())) continue;
+                  || !seen.add(field.getName())) {
+                continue;
+              }
               Schema schema = field.getAnnotation(Schema.class);
               if (schema == null
                   || schema.hidden()
-                  || schema.accessMode() == Schema.AccessMode.READ_ONLY) continue;
+                  || schema.accessMode() == Schema.AccessMode.READ_ONLY) {
+                continue;
+              }
               var keywords = SchemaConstraints.keywords(schema, field.getType());
               var column = field.getAnnotation(jakarta.persistence.Column.class);
               boolean required =
                   SchemaConstraints.required(
                       schema, field.getType(), column != null && !column.nullable());
-              if (!required && keywords.isEmpty()) continue;
-              if (!field.trySetAccessible())
+              if (!required && keywords.isEmpty()) {
+                continue;
+              }
+              if (!field.trySetAccessible()) {
                 throw new IllegalStateException("Cannot access declarative form field");
+              }
               Pattern pattern =
                   keywords.get("pattern") instanceof String expression
                       ? Pattern.compile(expression)
@@ -59,12 +66,17 @@ public final class DeclarativeFormValidation {
 
   private DeclarativeFormValidation() {}
 
+  /** Validates writable fields on the value and throws {@link InvalidFormException} on errors. */
   public static void validate(Object value, Set<String> protectedFields, Validator validator) {
-    if (value == null) return;
+    if (value == null) {
+      return;
+    }
     List<FormViolation> violations = new ArrayList<>();
     for (Rule rule : RULES.get(value.getClass())) {
       String field = rule.field().getName();
-      if (protectedFields.contains(field)) continue;
+      if (protectedFields.contains(field)) {
+        continue;
+      }
       Object input;
       try {
         input = rule.field().get(value);
@@ -72,15 +84,18 @@ public final class DeclarativeFormValidation {
         throw new IllegalStateException("Cannot read declarative form field", error);
       }
       if (input == null) {
-        if (rule.required()) violations.add(new FormViolation(field, "required", Map.of()));
+        if (rule.required()) {
+          violations.add(new FormViolation(field, "required", Map.of()));
+        }
         continue;
       }
       if (input instanceof CharSequence text) {
         int length = Character.codePointCount(text, 0, text.length());
         bound(violations, field, "minLength", length, rule.keywords().get("minLength"), false);
         bound(violations, field, "maxLength", length, rule.keywords().get("maxLength"), true);
-        if (rule.pattern() != null && !rule.pattern().matcher(text).find())
+        if (rule.pattern() != null && !rule.pattern().matcher(text).find()) {
           violations.add(new FormViolation(field, "pattern", Map.of()));
+        }
       }
       if (input instanceof Number number) {
         BigDecimal decimal;
@@ -92,7 +107,9 @@ public final class DeclarativeFormValidation {
         }
         for (String keyword :
             List.of("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum")) {
-          if (!(rule.keywords().get(keyword) instanceof BigDecimal limit)) continue;
+          if (!(rule.keywords().get(keyword) instanceof BigDecimal limit)) {
+            continue;
+          }
           int comparison = decimal.compareTo(limit);
           boolean invalid =
               switch (keyword) {
@@ -101,18 +118,21 @@ public final class DeclarativeFormValidation {
                 case "exclusiveMinimum" -> comparison <= 0;
                 default -> comparison >= 0;
               };
-          if (invalid)
+          if (invalid) {
             violations.add(
                 new FormViolation(field, keyword, Map.of("limit", limit.toPlainString())));
+          }
         }
         if (rule.keywords().get("multipleOf") instanceof BigDecimal multiple
-            && decimal.remainder(multiple).signum() != 0)
+            && decimal.remainder(multiple).signum() != 0) {
           violations.add(
               new FormViolation(
                   field, "multipleOf", Map.of("multipleOf", multiple.toPlainString())));
+        }
       }
-      if (rule.keywords().get("enum") instanceof List<?> allowed && !allowedValue(allowed, input))
+      if (rule.keywords().get("enum") instanceof List<?> allowed && !allowedValue(allowed, input)) {
         violations.add(new FormViolation(field, "enum", Map.of()));
+      }
       if (rule.keywords().get("items") instanceof Map<?, ?> items
           && items.get("enum") instanceof List<?> allowed) {
         var values =
@@ -122,11 +142,12 @@ public final class DeclarativeFormValidation {
                     ? java.util.stream.IntStream.range(0, java.lang.reflect.Array.getLength(input))
                         .mapToObj(index -> java.lang.reflect.Array.get(input, index))
                     : java.util.stream.Stream.of(input);
-        if (values.anyMatch(item -> !allowedValue(allowed, item)))
+        if (values.anyMatch(item -> !allowedValue(allowed, item))) {
           violations.add(new FormViolation(field, "enum", Map.of()));
+        }
       }
     }
-    if (validator != null)
+    if (validator != null) {
       validator.validate(value).stream()
           .filter(
               item ->
@@ -134,7 +155,8 @@ public final class DeclarativeFormValidation {
                       item.getPropertyPath().toString().split("[.\\[]", 2)[0]))
           .map(DeclarativeFormValidation::fromConstraint)
           .forEach(violations::add);
-    if (!violations.isEmpty())
+    }
+    if (!violations.isEmpty()) {
       throw new InvalidFormException(
           violations.stream()
               .distinct()
@@ -143,15 +165,17 @@ public final class DeclarativeFormValidation {
                       .thenComparing(FormViolation::keyword))
               .limit(100)
               .toList());
+    }
   }
 
   private static boolean allowedValue(List<?> allowed, Object value) {
-    if (value instanceof Number number)
+    if (value instanceof Number number) {
       return allowed.stream()
           .anyMatch(
               item ->
                   item instanceof BigDecimal decimal
                       && decimal.compareTo(new BigDecimal(number.toString())) == 0);
+    }
     return allowed.contains(value instanceof Enum<?> item ? item.name() : value);
   }
 
@@ -162,10 +186,12 @@ public final class DeclarativeFormValidation {
       int value,
       Object limit,
       boolean maximum) {
-    if (limit instanceof Integer number && (maximum ? value > number : value < number))
+    if (limit instanceof Integer number && (maximum ? value > number : value < number)) {
       violations.add(new FormViolation(field, keyword, Map.of("limit", number)));
+    }
   }
 
+  /** Converts a Jakarta constraint violation into a language-neutral {@link FormViolation}. */
   public static FormViolation fromConstraint(ConstraintViolation<?> violation) {
     String annotation =
         violation.getConstraintDescriptor().getAnnotation().annotationType().getSimpleName();
@@ -183,12 +209,16 @@ public final class DeclarativeFormValidation {
           default -> "invalid";
         };
     if ((annotation.equals("DecimalMin") || annotation.equals("DecimalMax"))
-        && Boolean.FALSE.equals(attributes.get("inclusive")))
+        && Boolean.FALSE.equals(attributes.get("inclusive"))) {
       keyword = annotation.equals("DecimalMin") ? "exclusiveMinimum" : "exclusiveMaximum";
+    }
     Map<String, Object> params = new java.util.LinkedHashMap<>();
-    if (annotation.equals("Email")) params.put("format", "email");
-    if (keyword.contains("imum"))
+    if (annotation.equals("Email")) {
+      params.put("format", "email");
+    }
+    if (keyword.contains("imum")) {
       params.put("limit", attributes.getOrDefault("value", 0).toString());
+    }
     if (keyword.equals("size")) {
       params.put("min", attributes.get("min"));
       params.put("max", attributes.get("max"));

@@ -143,7 +143,9 @@ class PersonalSchemaControllerTest {
     Files.createDirectories(target.getParent());
     mapper.writerWithDefaultPrettyPrinter().writeValue(target.toFile(), contracts);
     // Explicit fixture regeneration mode exports real HTTP JSON; normal CI still compares exactly.
-    if ("true".equals(System.getenv("EXPORT_PERSONAL_SCHEMA"))) return;
+    if ("true".equals(System.getenv("EXPORT_PERSONAL_SCHEMA"))) {
+      return;
+    }
     var browserFixture =
         Path.of("../../../simplepoint-react/scripts/personal-schemas.fixture.json");
     assertThat(mapper.readTree(browserFixture.toFile()))
@@ -162,12 +164,18 @@ class PersonalSchemaControllerTest {
       for (var button :
           type.getAnnotation(org.simplepoint.core.annotation.ButtonDeclarations.class).value()) {
         assertThat(authorities.add(button.authority())).isTrue();
-        boolean batch = type == org.simplepoint.plugin.personal.api.PersonalTableModels.MessageTable.class
-            && Set.of("READ", "UNREAD", "ARCHIVE", "UNARCHIVE", "delete", "RESTORE").contains(button.key())
-            || type == org.simplepoint.plugin.personal.api.PersonalTableModels.TodoTable.class
-            && "delete".equals(button.key());
-        if (batch) assertThat(button.argumentMaxSize()).isEqualTo(org.simplepoint.core.query.TablePagination.MAX_PAGE_SIZE);
-        else assertThat(button.argumentMaxSize()).isLessThanOrEqualTo(1);
+        boolean batch =
+            type == org.simplepoint.plugin.personal.api.PersonalTableModels.MessageTable.class
+                    && Set.of("READ", "UNREAD", "ARCHIVE", "UNARCHIVE", "delete", "RESTORE")
+                        .contains(button.key())
+                || type == org.simplepoint.plugin.personal.api.PersonalTableModels.TodoTable.class
+                    && "delete".equals(button.key());
+        if (batch) {
+          assertThat(button.argumentMaxSize())
+              .isEqualTo(org.simplepoint.core.query.TablePagination.MAX_PAGE_SIZE);
+        } else {
+          assertThat(button.argumentMaxSize()).isLessThanOrEqualTo(1);
+        }
         if (!Set.of("add", "readAll").contains(button.key())) {
           assertThat(button.argumentMinSize()).isEqualTo(1);
         }

@@ -20,19 +20,27 @@ class OwnedRecordPreviewTest {
     var rows = new ArrayList<Map<String, Object>>(List.of(row));
     var details = new LinkedHashMap<String, List<Map<String, Object>>>();
     details.put("detail", rows);
-    var preview = new OwnedRecordPreview(parent, details, 7);
+    final var preview = new OwnedRecordPreview(parent, details, 7);
     parent.clear();
     row.clear();
     rows.clear();
     details.clear();
-    assertThat(preview.values()).containsEntry("amount", "9007199254740993.01").containsEntry("optional", null);
+    assertThat(preview.values())
+        .containsEntry("amount", "9007199254740993.01")
+        .containsEntry("optional", null);
     assertThat(preview.details().get("detail")).containsExactly(preview.values());
     var json = new ObjectMapper();
-    assertThat(json.readValue(json.writeValueAsBytes(preview), OwnedRecordPreview.class)).isEqualTo(preview);
-    assertThatThrownBy(() -> preview.values().clear()).isInstanceOf(UnsupportedOperationException.class);
-    assertThatThrownBy(() -> preview.details().clear()).isInstanceOf(UnsupportedOperationException.class);
-    assertThatThrownBy(() -> preview.details().get("detail").clear()).isInstanceOf(UnsupportedOperationException.class);
-    assertThatThrownBy(() -> preview.details().get("detail").getFirst().clear()).isInstanceOf(UnsupportedOperationException.class);
-    assertThatThrownBy(() -> new OwnedRecordPreview(Map.of(), Map.of(), -1)).isInstanceOf(IllegalArgumentException.class);
+    assertThat(json.readValue(json.writeValueAsBytes(preview), OwnedRecordPreview.class))
+        .isEqualTo(preview);
+    assertThatThrownBy(() -> preview.values().clear())
+        .isInstanceOf(UnsupportedOperationException.class);
+    assertThatThrownBy(() -> preview.details().clear())
+        .isInstanceOf(UnsupportedOperationException.class);
+    assertThatThrownBy(() -> preview.details().get("detail").clear())
+        .isInstanceOf(UnsupportedOperationException.class);
+    assertThatThrownBy(() -> preview.details().get("detail").getFirst().clear())
+        .isInstanceOf(UnsupportedOperationException.class);
+    assertThatThrownBy(() -> new OwnedRecordPreview(Map.of(), Map.of(), -1))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 }

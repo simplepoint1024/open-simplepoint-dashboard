@@ -1,12 +1,12 @@
 package org.simplepoint.plugin.app.form.api.service;
 
 import java.util.List;
-import org.simplepoint.plugin.app.form.api.model.ApplicationFormDraftView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormDraftRevision;
+import org.simplepoint.plugin.app.form.api.model.ApplicationFormDraftView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormVersionView;
-import org.simplepoint.plugin.app.form.api.model.FrozenFormRevision;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormView;
 import org.simplepoint.plugin.app.form.api.model.CreateApplicationFormCommand;
+import org.simplepoint.plugin.app.form.api.model.FrozenFormRevision;
 import org.simplepoint.plugin.app.form.api.model.SaveApplicationFormDraftCommand;
 
 /** Tenant-scoped form definition, draft and immutable version boundary. */
@@ -32,17 +32,11 @@ public interface ApplicationFormService {
 
   /** Saves a complete validated draft using optimistic revision control. */
   ApplicationFormDraftView saveDraft(
-      String applicationId,
-      String formId,
-      SaveApplicationFormDraftCommand command
-  );
+      String applicationId, String formId, SaveApplicationFormDraftCommand command);
 
   /** Freezes the current draft, reusing an identical latest version. */
   ApplicationFormVersionView createVersion(
-      String applicationId,
-      String formId,
-      long expectedRevision
-  );
+      String applicationId, String formId, long expectedRevision);
 
   /** Reads one immutable definition within its owning application and tenant. */
   ApplicationFormVersionView version(String applicationId, String formId, int number);

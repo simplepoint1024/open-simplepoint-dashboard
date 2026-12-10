@@ -31,8 +31,11 @@ public class FormCalculationPublicationProjection {
   private final ObjectMapper mapper;
 
   /** No remote reads, draft reads, SQL or authorization snapshots enter this projection. */
-  public FormCalculationPublicationProjection(final FormDocumentCodec documents, final FormStorageProjectionCompiler storage,
-      final ObjectMapper mapper, final Clock clock) {
+  public FormCalculationPublicationProjection(
+      final FormDocumentCodec documents,
+      final FormStorageProjectionCompiler storage,
+      final ObjectMapper mapper,
+      final Clock clock) {
     this.documents = documents;
     this.storage = storage;
     this.mapper = mapper;
@@ -48,18 +51,6 @@ public class FormCalculationPublicationProjection {
       final String parentModelId,
       final boolean previouslyInstalled) {
     return compile(version, parentModelId, previouslyInstalled, null);
-  }
-
-  CompiledPublication compilePublication(
-      ApplicationFormVersionEntity version,
-      String parentModelId,
-      RecordCalculationDefinition previous,
-      List<RecordValidationRule> pageRequirements) {
-    var document = documents.decode(version.getDocumentJson());
-    return new CompiledPublication(
-        compile(version, document, parentModelId, previous != null, pageRequirements),
-        FormRelationConversion.command(document, previous),
-        FormCollectionRebinding.command(document, previous));
   }
 
   /**
@@ -96,6 +87,18 @@ public class FormCalculationPublicationProjection {
     }
   }
 
+  CompiledPublication compilePublication(
+      ApplicationFormVersionEntity version,
+      String parentModelId,
+      RecordCalculationDefinition previous,
+      List<RecordValidationRule> pageRequirements) {
+    var document = documents.decode(version.getDocumentJson());
+    return new CompiledPublication(
+        compile(version, document, parentModelId, previous != null, pageRequirements),
+        FormRelationConversion.command(document, previous),
+        FormCollectionRebinding.command(document, previous));
+  }
+
   private RecordCalculationDefinition compileVersion(
       final ApplicationFormVersionEntity version,
       final ApplicationFormDocument document,
@@ -114,26 +117,38 @@ public class FormCalculationPublicationProjection {
     }
     calculations.compile(document);
     var storedSchema = storage.decode(version.getStorageSchemaJson());
-    var parent = storage.compile(document, relationBindings, Boolean.TRUE.equals(storedSchema.tenantRecordIdentity()));
-    if (version.getPhysicalModelVersion() == null || !parent.checksum().equals(version.getStorageChecksum())
+    var parent =
+        storage.compile(
+            document, relationBindings, Boolean.TRUE.equals(storedSchema.tenantRecordIdentity()));
+    if (version.getPhysicalModelVersion() == null
+        || !parent.checksum().equals(version.getStorageChecksum())
         || !parent.schema().equals(storedSchema)) {
       throw invalid(
           "Calculation publication requires the matching immutable parent storage projection");
     }
     Map<String, FormDetailBinding> bindings = new LinkedHashMap<>();
-    for (var binding : FormDetailSchemaCoordinator.decode(version.getDetailBindingsJson(), mapper)) {
+    for (var binding :
+        FormDetailSchemaCoordinator.decode(version.getDetailBindingsJson(), mapper)) {
       if (binding == null || bindings.putIfAbsent(binding.detailId(), binding) != null) {
         throw invalid("Immutable detail schema bindings are ambiguous");
       }
     }
-    if (!bindings.keySet().equals(document.details().stream().map(detail -> detail.detailId()).collect(java.util.stream.Collectors.toSet()))) {
+    if (!bindings
+        .keySet()
+        .equals(
+            document.details().stream()
+                .map(detail -> detail.detailId())
+                .collect(java.util.stream.Collectors.toSet()))) {
       throw invalid("Immutable detail schema bindings are incomplete");
     }
     Map<String, RecordCalculationScope> details = new LinkedHashMap<>();
     for (var detail : document.details()) {
       var binding = bindings.get(detail.detailId());
       if (parentModelId.equals(binding.physicalModelId())
-          || !storage.compileDetail(document, detail, parentModelId, relationBindings).checksum().equals(binding.checksum())) {
+          || !storage
+              .compileDetail(document, detail, parentModelId, relationBindings)
+              .checksum()
+              .equals(binding.checksum())) {
         throw invalid("Detail binding does not match the immutable owned storage projection");
       }
       details.put(
@@ -154,8 +169,15 @@ public class FormCalculationPublicationProjection {
             pageRequirements == null ? List.of() : pageRequirements);
     var parentConstraints = FormCalculationFieldConstraints.compile(document.fields());
     // Both state membership and transitions remain enforced after the last formula is removed.
-    parentConstraints.put(FormStorageProjectionCompiler.RECORD_STATE_FIELD_ID, new RecordFieldConstraints(null, null, null,
-        java.util.Arrays.stream(FormRecordState.values()).map(state -> new LogicalValue(LogicalValueKind.STRING, state.name())).toList()));
+    parentConstraints.put(
+        FormStorageProjectionCompiler.RECORD_STATE_FIELD_ID,
+        new RecordFieldConstraints(
+            null,
+            null,
+            null,
+            java.util.Arrays.stream(FormRecordState.values())
+                .map(state -> new LogicalValue(LogicalValueKind.STRING, state.name()))
+                .toList()));
     var states =
         new org.simplepoint.plugin.dna.runtime.api.record.RecordStateTransitions(
             FormStorageProjectionCompiler.RECORD_STATE_FIELD_ID,
@@ -185,7 +207,8 @@ public class FormCalculationPublicationProjection {
 
   private static Map<String, String> formulas(final List<FormFieldDefinition> fields) {
     Map<String, String> formulas = new LinkedHashMap<>();
-    fields.stream().filter(field -> field.calculation() != null)
+    fields.stream()
+        .filter(field -> field.calculation() != null)
         .forEach(field -> formulas.put(field.fieldId(), field.calculation().expression()));
     return formulas;
   }

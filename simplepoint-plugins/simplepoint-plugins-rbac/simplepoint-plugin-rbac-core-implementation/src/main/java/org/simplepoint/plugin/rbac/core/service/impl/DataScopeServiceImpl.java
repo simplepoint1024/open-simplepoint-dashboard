@@ -20,9 +20,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Service implementation for managing {@link DataScope} entities.
- * Invalidates the tenant authorization cache on every mutation so that
- * AuthorizationContext rebuild picks up the updated scope immediately.
+ * Service implementation for managing {@link DataScope} entities. Invalidates the tenant
+ * authorization cache on every mutation so that AuthorizationContext rebuild picks up the updated
+ * scope immediately.
  */
 @Service
 public class DataScopeServiceImpl extends BaseServiceImpl<DataScopeRepository, DataScope, String>
@@ -30,20 +30,20 @@ public class DataScopeServiceImpl extends BaseServiceImpl<DataScopeRepository, D
 
   private final ResourceAuthorizationVersionService resourceAuthorizationVersionService;
   private final PermissionPolicyGuard policyGuard;
+
   @org.springframework.beans.factory.annotation.Autowired
   private PermissionExpressionService expressions;
-  private final org.simplepoint.plugin.rbac.tenant.api.repository.OrganizationRepository organizations;
 
-  /**
-   * Data Scope Service Impl.
-   */
+  private final org.simplepoint.plugin.rbac.tenant.api.repository.OrganizationRepository
+      organizations;
+
+  /** Data Scope Service Impl. */
   public DataScopeServiceImpl(
       DataScopeRepository repository,
       DetailsProviderService detailsProviderService,
       ResourceAuthorizationVersionService resourceAuthorizationVersionService,
       org.simplepoint.plugin.rbac.tenant.api.repository.OrganizationRepository organizations,
-      PermissionPolicyGuard policyGuard
-  ) {
+      PermissionPolicyGuard policyGuard) {
     super(repository, detailsProviderService);
     this.resourceAuthorizationVersionService = resourceAuthorizationVersionService;
     this.organizations = organizations;
@@ -65,11 +65,12 @@ public class DataScopeServiceImpl extends BaseServiceImpl<DataScopeRepository, D
   @Transactional(rollbackFor = Exception.class)
   public List<DataScope> create(Collection<DataScope> entities) {
     String tenantId = requireCurrentTenantId();
-    entities.forEach(entity -> {
-      clearNonEditableFieldsForCreate(entity);
-      validatePolicy(entity);
-      entity.setTenantId(tenantId);
-    });
+    entities.forEach(
+        entity -> {
+          clearNonEditableFieldsForCreate(entity);
+          validatePolicy(entity);
+          entity.setTenantId(tenantId);
+        });
     List<DataScope> result = super.create(entities);
     refreshCurrentTenantAuthorizationVersion();
     return result;
@@ -78,15 +79,24 @@ public class DataScopeServiceImpl extends BaseServiceImpl<DataScopeRepository, D
   @Override
   @Transactional(rollbackFor = Exception.class)
   public <S extends DataScope> DataScope modifyById(S entity) {
-    if (entity == null || entity.getId() == null) throw new org.simplepoint.core.permission.InvalidPermissionPolicyException("规则标识不能为空");
-    DataScope current = super.findById(entity.getId()).orElseThrow(() ->
-        new org.simplepoint.core.permission.InvalidPermissionPolicyException("规则不存在或不属于当前工作空间"));
+    if (entity == null || entity.getId() == null) {
+      throw new org.simplepoint.core.permission.InvalidPermissionPolicyException("规则标识不能为空");
+    }
+    DataScope current =
+        super.findById(entity.getId())
+            .orElseThrow(
+                () ->
+                    new org.simplepoint.core.permission.InvalidPermissionPolicyException(
+                        "规则不存在或不属于当前工作空间"));
     restoreNonWritableFields(current, entity);
     var protectedFields = getNonWritableFieldNames(entity.getClass());
-    if (current.getType() != entity.getType() && !java.util.Collections.disjoint(protectedFields,
-        java.util.Set.of("customDeptIds", "resourceCode", "expression"))
-        || !java.util.Objects.equals(current.getResourceCode(), entity.getResourceCode()) && protectedFields.contains("expression")) {
-      throw new org.simplepoint.core.permission.InvalidPermissionPolicyException("受保护的规则依赖不能通过修改类型或目标页面改变");
+    if (current.getType() != entity.getType()
+            && !java.util.Collections.disjoint(
+                protectedFields, java.util.Set.of("customDeptIds", "resourceCode", "expression"))
+        || !java.util.Objects.equals(current.getResourceCode(), entity.getResourceCode())
+            && protectedFields.contains("expression")) {
+      throw new org.simplepoint.core.permission.InvalidPermissionPolicyException(
+          "受保护的规则依赖不能通过修改类型或目标页面改变");
     }
     validatePolicy(entity);
     entity.setTenantId(requireCurrentTenantId());
@@ -121,13 +131,18 @@ public class DataScopeServiceImpl extends BaseServiceImpl<DataScopeRepository, D
   }
 
   private void validatePolicy(DataScope entity) {
-    String tenantId = requireCurrentTenantId();
-    if (entity == null) throw new org.simplepoint.core.permission.InvalidPermissionPolicyException("规则不能为空");
+    final String tenantId = requireCurrentTenantId();
+    if (entity == null) {
+      throw new org.simplepoint.core.permission.InvalidPermissionPolicyException("规则不能为空");
+    }
     entity.setName(PermissionPolicyGuard.name(entity.getName()));
     if (entity.getDescription() != null && entity.getDescription().length() > 200) {
-      throw new org.simplepoint.core.permission.InvalidPermissionPolicyException("规则描述不能超过 200 个字符");
+      throw new org.simplepoint.core.permission.InvalidPermissionPolicyException(
+          "规则描述不能超过 200 个字符");
     }
-    if (entity.getType() == null) throw new org.simplepoint.core.permission.InvalidPermissionPolicyException("数据范围类型不能为空");
+    if (entity.getType() == null) {
+      throw new org.simplepoint.core.permission.InvalidPermissionPolicyException("数据范围类型不能为空");
+    }
     if (entity.getType() == org.simplepoint.security.entity.DataScopeType.EXPRESSION) {
       var validated = expressions.validate(entity.getResourceCode(), entity.getExpression(), null);
       entity.setExpression(validated.expression());
@@ -144,11 +159,15 @@ public class DataScopeServiceImpl extends BaseServiceImpl<DataScopeRepository, D
       throw new org.simplepoint.core.permission.InvalidPermissionPolicyException("自定义范围至少需要选择一个组织");
     }
     if (entity.getCustomDeptIds().size() > 2000) {
-      throw new org.simplepoint.core.permission.InvalidPermissionPolicyException("自定义范围最多选择 2000 个组织");
+      throw new org.simplepoint.core.permission.InvalidPermissionPolicyException(
+          "自定义范围最多选择 2000 个组织");
     }
     for (String id : entity.getCustomDeptIds()) {
-      if (id == null || organizations.findByIdAndTenantId(id, tenantId)
-          .filter(org -> org.getDeletedAt() == null && !Boolean.FALSE.equals(org.getEnabled())).isEmpty()) {
+      if (id == null
+          || organizations
+              .findByIdAndTenantId(id, tenantId)
+              .filter(org -> org.getDeletedAt() == null && !Boolean.FALSE.equals(org.getEnabled()))
+              .isEmpty()) {
         throw new org.springframework.security.access.AccessDeniedException("自定义范围包含无效或其他租户的组织");
       }
     }

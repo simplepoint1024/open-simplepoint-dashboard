@@ -11,19 +11,23 @@ import java.io.Serializable;
 @Entity
 @Table(name = "simpoint_app_form_freezes")
 public class FormFreezeReceipt {
+  /** Composite primary key identifying a tenant, form, and draft revision freeze receipt. */
   @Embeddable
   public record Key(
       @Column(name = "tenant_id", length = 64) String tenantId,
       @Column(name = "form_id", length = 36) String formId,
-      @Column(name = "draft_revision") long revision) implements Serializable {}
+      @Column(name = "draft_revision") long revision)
+      implements Serializable {}
 
   @EmbeddedId private Key id;
 
   @Column(name = "version_number", nullable = false, updatable = false)
   private int versionNumber;
 
+  /** Required default constructor for JPA. */
   protected FormFreezeReceipt() {}
 
+  /** Creates a freeze receipt linking a draft revision key to its frozen version number. */
   public FormFreezeReceipt(Key id, int versionNumber) {
     this.id = id;
     this.versionNumber = versionNumber;

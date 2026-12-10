@@ -1,7 +1,5 @@
 package org.simplepoint.plugin.workflow.service;
 
-import org.simplepoint.plugin.workflow.api.model.WorkflowLinks;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -16,6 +14,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 import org.simplepoint.core.RequestContextHolder;
+import org.simplepoint.plugin.workflow.api.model.WorkflowLinks;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.CompleteTaskCommand;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.CreateDefinitionCommand;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.PublishDefinitionCommand;
@@ -30,7 +29,7 @@ import org.springframework.orm.jpa.SharedEntityManagerCreator;
 /** Native timers/jobs run without an HTTP request or a fabricated approval actor. */
 class WorkflowEngineSignalsTest extends WorkflowEngineFixture {
   @Test
-  void aTimerCreatesAPersonalTodoAfterCommitWithoutRequestContext() {
+  void timerCreatesPersonalTodoAfterCommitWithoutRequestContext() {
     String id = start("timerBefore", xml -> timer(xml, true));
     assertThat(engine.getTaskService().createTaskQuery().processInstanceId(id).count()).isZero();
     assertThat(count(WorkflowNotificationOutboxEntity.class)).isZero();
@@ -53,7 +52,7 @@ class WorkflowEngineSignalsTest extends WorkflowEngineFixture {
   }
 
   @Test
-  void aTimerAfterApprovalFinishesThePlatformInstanceAndNotifiesOnlyOnce() {
+  void timerAfterApprovalFinishesThePlatformInstanceAndNotifiesOnlyOnce() {
     String id = start("timerAfter", xml -> timer(xml, false));
     var task = engine.getTaskService().createTaskQuery().processInstanceId(id).singleResult();
     transaction.executeWithoutResult(
@@ -191,7 +190,7 @@ class WorkflowEngineSignalsTest extends WorkflowEngineFixture {
   void pendingSignalsCannotOverwriteAnExplicitWithdrawalOrDuplicateAnImmediateMessage() {
     String id = start("withdrawReview", UnaryOperator.identity());
     transaction.executeWithoutResult(status -> service.withdraw(id, "Changed request"));
-    long messages = count(WorkflowNotificationOutboxEntity.class);
+    final long messages = count(WorkflowNotificationOutboxEntity.class);
     clearRequest();
     dispatcher().dispatch();
     assertThat(instance(id).getStatus()).isEqualTo("WITHDRAWN");

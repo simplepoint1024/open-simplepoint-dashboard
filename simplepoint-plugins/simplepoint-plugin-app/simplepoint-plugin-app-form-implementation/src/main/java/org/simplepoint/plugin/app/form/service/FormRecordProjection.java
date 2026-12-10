@@ -27,8 +27,7 @@ final class FormRecordProjection {
 
   private FormRecordProjection() {}
 
-  static ApplicationFormRecordView view(
-      final RecordView record, final FieldMapping mapping) {
+  static ApplicationFormRecordView view(final RecordView record, final FieldMapping mapping) {
     Object stateValue = record.values().get(FormStorageProjectionCompiler.RECORD_STATE_CODE);
     FormRecordState state;
     try {
@@ -75,7 +74,8 @@ final class FormRecordProjection {
     Map<String, FormFieldDefinition> fieldsById =
         form.document().fields().stream()
             .collect(Collectors.toUnmodifiableMap(FormFieldDefinition::fieldId, field -> field));
-    return new FieldMapping(java.util.Collections.unmodifiableMap(codesById), idsByCode, fieldsById);
+    return new FieldMapping(
+        java.util.Collections.unmodifiableMap(codesById), idsByCode, fieldsById);
   }
 
   static List<String> projection(
@@ -103,7 +103,9 @@ final class FormRecordProjection {
       final FieldMapping mapping,
       final PublishedApplicationForm form,
       final DnaInvocationContext context) {
-    if (context.fieldPermissions().isEmpty()) return List.copyOf(mapping.codesById().keySet());
+    if (context.fieldPermissions().isEmpty()) {
+      return List.copyOf(mapping.codesById().keySet());
+    }
     return mapping.codesById().entrySet().stream()
         .filter(
             entry ->
@@ -118,8 +120,7 @@ final class FormRecordProjection {
         .toList();
   }
 
-  static RecordFilter filter(
-      final ApplicationFormRecordFilter filter, final FieldMapping mapping) {
+  static RecordFilter filter(final ApplicationFormRecordFilter filter, final FieldMapping mapping) {
     if (filter == null) {
       return null;
     }

@@ -6,7 +6,8 @@ import lombok.Setter;
 import org.simplepoint.security.entity.PlatformRole;
 
 /** Explicit write allowlist; no entity binding and no generated credential-bearing toString. */
-@Getter @Setter
+@Getter
+@Setter
 public class PlatformAccountCommand {
   private String name;
   private String email;

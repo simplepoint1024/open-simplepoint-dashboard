@@ -243,7 +243,7 @@ public class ResourceServiceImpl extends BaseServiceImpl<ResourceRepository, Res
               ? entry.externalParentId()
               : entry.parentCode() == null ? null : savedByCode.get(entry.parentCode()).getId());
       if (entry.existing() != null) {
-        String oldCode = entry.existing().getCode();
+        final String oldCode = entry.existing().getCode();
         if (!Objects.equals(entry.existing().getParentId(), resource.getParentId())) {
           parentChanges.put(
               entry.existing().getId(),
@@ -399,8 +399,9 @@ public class ResourceServiceImpl extends BaseServiceImpl<ResourceRepository, Res
             ? ResourceScopeType.PERSONAL
             : ResourceScopeType.TENANT;
     for (TenantResource item : tenantResourceCatalog.navigationResources(tenantId, held)) {
-      if (item.getNameLocalization() != null)
+      if (item.getNameLocalization() != null) {
         localizedNames.put(item.getId(), item.getNameLocalization());
+      }
       Resource resource = tenantRoute(item, scope);
       if (isRouteResource(resource)) {
         resources.add(resource);
@@ -754,8 +755,9 @@ public class ResourceServiceImpl extends BaseServiceImpl<ResourceRepository, Res
               ? new org.simplepoint.plugin.rbac.tenant.api.vo.TenantResourceNode()
               : new ResourceNode();
       BeanUtils.copyProperties(resource, node);
-      if (node instanceof org.simplepoint.plugin.rbac.tenant.api.vo.TenantResourceNode tenantNode)
+      if (node instanceof org.simplepoint.plugin.rbac.tenant.api.vo.TenantResourceNode tenantNode) {
         tenantNode.setNameLocalization(localizedNames.get(resource.getId()));
+      }
       node.setLabel(readableLabels.get(resource.getId()));
       nodeMap.put(resource.getId(), node);
     }

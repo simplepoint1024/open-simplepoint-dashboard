@@ -12,6 +12,7 @@ import org.simplepoint.plugin.dna.runtime.api.record.RecordSchemaReference;
 /** Immutable binding for a pure association model, stored separately from owned detail models. */
 public record FormCollectionSchemaBinding(
     String relationId, String physicalModelId, RecordSchemaReference schema) {
+  /** Validates required association schema binding fields. */
   public FormCollectionSchemaBinding {
     Objects.requireNonNull(relationId, "relationId");
     Objects.requireNonNull(physicalModelId, "physicalModelId");

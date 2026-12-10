@@ -34,8 +34,9 @@ public final class ModuleInitializationRunner implements ApplicationRunner {
     var resourceCodes = new LinkedHashMap<String, String>();
     var resourceParents = new LinkedHashMap<String, Map<String, String>>();
     var resourceOwners = new LinkedHashMap<String, String>();
-    for (var module : plan.modules())
+    for (var module : plan.modules()) {
       module.resourceOwner().ifPresent(owner -> resourceOwners.put(module.id(), owner));
+    }
     for (var module : plan.modules()) {
       for (var type : module.initializers()) {
         var clients = new LinkedHashMap<Class<?>, Object>();
@@ -129,8 +130,9 @@ public final class ModuleInitializationRunner implements ApplicationRunner {
           break;
         }
       }
-      if (next == null)
+      if (next == null) {
         throw new ModuleCompositionException("CYCLIC_RESOURCE_PARENTS", "selected declarations");
+      }
       completed.add(next);
       result.add(tasks.get(next));
     }

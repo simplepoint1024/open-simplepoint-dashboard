@@ -17,6 +17,7 @@ public record LogicalReferenceDefinition(
     @JsonInclude(JsonInclude.Include.NON_EMPTY) List<LogicalReferenceField> targetFields) {
   private static final Pattern ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,63}");
 
+  /** Validates relation identifiers and canonicalizes target-field dependencies. */
   public LogicalReferenceDefinition {
     if (relationId == null
         || !ID.matcher(relationId).matches()
@@ -38,9 +39,12 @@ public record LogicalReferenceDefinition(
     this(relationId, fieldId, targetModelId, unique, List.of());
   }
 
+  /** Validates and sorts distinct target-field dependencies by field identity. */
   public static List<LogicalReferenceField> canonicalTargetFields(
       List<LogicalReferenceField> fields) {
-    if (fields == null || fields.isEmpty()) return List.of();
+    if (fields == null || fields.isEmpty()) {
+      return List.of();
+    }
     if (fields.size() > 128
         || fields.stream().anyMatch(java.util.Objects::isNull)
         || fields.stream().map(LogicalReferenceField::fieldId).distinct().count()

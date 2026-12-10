@@ -623,7 +623,9 @@ public class RecordSqlCompiler {
     Map<String, LogicalFieldDefinition> definitions = fields(model);
     validateWriteFields(model, access, definitions, input.keySet());
     for (LogicalFieldDefinition field : definitions.values()) {
-      if (!field.nullable() && field.defaultValue() == null && !input.containsKey(field.code())
+      if (!field.nullable()
+          && field.defaultValue() == null
+          && !input.containsKey(field.code())
           && model.activeField(field.code()).serialNumber() == null) {
         throw invalid("Required record field is missing: " + field.code());
       }
@@ -640,7 +642,8 @@ public class RecordSqlCompiler {
     boolean generated = false;
     for (var field : model.activeSchema().fields()) {
       if (field.serialNumber() != null) {
-        values.put(field.code(), new RecordSerialNumbers.Field(field.fieldId(), field.serialNumber()));
+        values.put(
+            field.code(), new RecordSerialNumbers.Field(field.fieldId(), field.serialNumber()));
         generated = true;
       } else if (!values.containsKey(field.code()) && field.defaultValue() != null) {
         values.put(
@@ -660,9 +663,14 @@ public class RecordSqlCompiler {
     values.put("updated_by", access.actor().actorId());
     values.put("updated_at", Timestamp.from(now));
     values.put("deleted_at", null);
-    RecordSerialNumbers.Write serialNumbers = generated ? new RecordSerialNumbers.Write(
-        model.target(), values, resolved -> requireCreateScope(model, access, resolved)) : null;
-    if (!generated) requireCreateScope(model, access, values);
+    RecordSerialNumbers.Write serialNumbers =
+        generated
+            ? new RecordSerialNumbers.Write(
+                model.target(), values, resolved -> requireCreateScope(model, access, resolved))
+            : null;
+    if (!generated) {
+      requireCreateScope(model, access, values);
+    }
     RecordSqlParameters parameters = new RecordSqlParameters();
     String columns =
         values.keySet().stream().map(RecordSqlCompiler::quote).collect(Collectors.joining(", "));
@@ -680,8 +688,8 @@ public class RecordSqlCompiler {
         serialNumbers);
   }
 
-  private static void requireCreateScope(RuntimeRecordModel model, RecordAccessContext access,
-      Map<String, Object> values) {
+  private static void requireCreateScope(
+      RuntimeRecordModel model, RecordAccessContext access, Map<String, Object> values) {
     if (!scopeAllowsWrite(access.rowScope(), field -> values.get(model.permissionCode(field)))) {
       throw denied("The created record is outside the active data scope");
     }
@@ -1254,7 +1262,8 @@ public class RecordSqlCompiler {
       if (!definitions.containsKey(field)) {
         throw invalid("Unknown or server-owned record field: " + field);
       }
-      if (!access.writableFields().contains(field) || definitions.get(field).serialNumber() != null
+      if (!access.writableFields().contains(field)
+          || definitions.get(field).serialNumber() != null
           || model.activeField(field).serialNumber() != null) {
         throw denied("Record field is not writable: " + field);
       }

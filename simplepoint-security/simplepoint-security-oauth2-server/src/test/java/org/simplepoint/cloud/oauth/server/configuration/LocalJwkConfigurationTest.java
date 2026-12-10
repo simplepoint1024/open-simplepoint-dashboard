@@ -40,7 +40,8 @@ class LocalJwkConfigurationTest {
 
   @Test
   void rotatedKeyKeepsOldPublicKeyAndSignsWithOnlyCurrentPrivateKey() throws Exception {
-    RSAKey old = key("retired"), current = key("current");
+    RSAKey old = key("retired");
+    RSAKey current = key("current");
     Path file = write("rotated.json", new JWKSet(List.of(current, old.toPublicJWK())));
     String encoded = token(new LocalJwkConfiguration(), file);
     var decoder =
@@ -69,7 +70,8 @@ class LocalJwkConfigurationTest {
   @Test
   void rejectsAmbiguousUnsupportedAndPublicOnlySets() throws Exception {
     LocalJwkConfiguration config = new LocalJwkConfiguration();
-    RSAKey first = key("first"), second = key("second");
+    RSAKey first = key("first");
+    RSAKey second = key("second");
     for (JWKSet invalid :
         List.of(
             new JWKSet(),

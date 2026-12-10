@@ -4,8 +4,9 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Server-owned EXISTS restriction. It never exposes a relationship or entity name to public queries.
- * References are resolved only against registered JPA entities; deleted references never match.
+ * Server-owned EXISTS restriction. It never exposes a relationship or entity name to public
+ * queries. References are resolved only against registered JPA entities; deleted references never
+ * match.
  *
  * @param field outer scalar string member
  * @param entityName registered reference entity name, selected by server code
@@ -14,8 +15,12 @@ import java.util.Objects;
  * @param included true for EXISTS, false for NOT EXISTS
  */
 public record QueryReferenceMembership(
-    String field, String entityName, String referenceField, Map<String, Object> equalities,
+    String field,
+    String entityName,
+    String referenceField,
+    Map<String, Object> equalities,
     boolean included) {
+  /** Validates required reference fields and stores an immutable copy of equalities. */
   public QueryReferenceMembership {
     Objects.requireNonNull(field, "field");
     Objects.requireNonNull(entityName, "entityName");

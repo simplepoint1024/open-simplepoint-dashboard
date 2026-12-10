@@ -13,7 +13,6 @@ import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordPageQuery;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeIdentity;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
-import org.simplepoint.plugin.app.form.api.model.FormRelatedCalculation;
 import org.simplepoint.plugin.app.form.api.model.FormRelatedCalculation.Input;
 import org.simplepoint.plugin.app.form.api.model.FormRelatedCalculation.Operation;
 import org.simplepoint.plugin.app.form.api.model.FormRelatedCalculation.Source;
@@ -45,11 +44,16 @@ public class ApplicationFormRelatedCalculations {
   private final FormRecordReadAuthority reads;
   private final DnaFormRuntimeService dna;
 
+  /** Creates the related-calculation evaluator with form, relation, and runtime services. */
   public ApplicationFormRelatedCalculations(
-      PublishedApplicationFormResolver forms, ApplicationFormRecordServiceImpl records,
-      FormRelationTargetResolver relations, ApplicationFormInverseRecordService inverse,
-      ApplicationFormCollectionService collections, DnaInvocationContextFactory contexts,
-      FormRecordReadAuthority reads, DnaFormRuntimeService dna) {
+      PublishedApplicationFormResolver forms,
+      ApplicationFormRecordServiceImpl records,
+      FormRelationTargetResolver relations,
+      ApplicationFormInverseRecordService inverse,
+      ApplicationFormCollectionService collections,
+      DnaInvocationContextFactory contexts,
+      FormRecordReadAuthority reads,
+      DnaFormRuntimeService dna) {
     this.forms = forms;
     this.records = records;
     this.relations = relations;
@@ -60,7 +64,9 @@ public class ApplicationFormRelatedCalculations {
     this.dna = dna;
   }
 
+  /** Evaluated live values and per-field error codes for a record's related calculations. */
   public record View(Map<String, Object> values, Map<String, String> errors) {
+    /** Copies evaluated values and errors into unmodifiable maps. */
     public View {
       values = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(values));
       errors = Map.copyOf(errors);
@@ -69,37 +75,51 @@ public class ApplicationFormRelatedCalculations {
 
   private record Group(Source kind, String relationId) {}
 
-  public View read(String applicationId, String pageId, String recordId,
-      ApplicationFormRuntimeIdentity runtime, long recordVersion) {
+  /** Evaluates readable related calculations for the specified record version. */
+  public View read(
+      String applicationId,
+      String pageId,
+      String recordId,
+      ApplicationFormRuntimeIdentity runtime,
+      long recordVersion) {
     var form = forms.resolve(applicationId, pageId);
     ApplicationFormRuntimeIdentity.requireCurrent(runtime, form.formId(), form.formVersion());
     var anchor = records.get(form, recordId);
     requireVersion(anchor, recordVersion);
     var policy = contexts.forForm(form).fieldPermissions();
-    var definitions = FormRelatedCalculationRules.definitions(form.document()).stream()
-        .filter(item -> field(form, item.fieldId()).readable(policy)).toList();
-    if (definitions.isEmpty()) return new View(Map.of(), Map.of());
+    var definitions =
+        FormRelatedCalculationRules.definitions(form.document()).stream()
+            .filter(item -> field(form, item.fieldId()).readable(policy))
+            .toList();
+    if (definitions.isEmpty()) {
+      return new View(Map.of(), Map.of());
+    }
 
     var groups = new LinkedHashMap<Group, List<Input>>();
     for (var formula : definitions) {
       for (var input : formula.inputs()) {
-        groups.computeIfAbsent(new Group(input.source(), input.relationId()), unused -> new ArrayList<>())
+        groups
+            .computeIfAbsent(
+                new Group(input.source(), input.relationId()), unused -> new ArrayList<>())
             .add(input);
       }
     }
     var inputs = new LinkedHashMap<Input, Object>();
     var failures = new LinkedHashMap<Group, ApplicationFormErrorCode>();
     long deadline = FormRecordReadAuthority.deadline();
-    groups.forEach((group, bindings) -> {
-      try {
-        if (System.nanoTime() >= deadline) throw limit();
-        inputs.putAll(readGroup(form, anchor, runtime, group, bindings, deadline));
-      } catch (ApplicationFormException failure) {
-        failures.put(group, failure.errorCode());
-      } catch (DnaRuntimeException failure) {
-        failures.put(group, FormRecordFailures.fromDna(failure).errorCode());
-      }
-    });
+    groups.forEach(
+        (group, bindings) -> {
+          try {
+            if (System.nanoTime() >= deadline) {
+              throw limit();
+            }
+            inputs.putAll(readGroup(form, anchor, runtime, group, bindings, deadline));
+          } catch (ApplicationFormException failure) {
+            failures.put(group, failure.errorCode());
+          } catch (DnaRuntimeException failure) {
+            failures.put(group, FormRecordFailures.fromDna(failure).errorCode());
+          }
+        });
 
     var values = new LinkedHashMap<String, Object>();
     var errors = new LinkedHashMap<String, String>();
@@ -108,20 +128,30 @@ public class ApplicationFormRelatedCalculations {
         var arguments = new LinkedHashMap<String, Object>();
         for (var input : definition.inputs()) {
           var failure = failures.get(new Group(input.source(), input.relationId()));
-          if (failure != null) throw error(failure);
-          if (!inputs.containsKey(input)) throw denied();
+          if (failure != null) {
+            throw error(failure);
+          }
+          if (!inputs.containsKey(input)) {
+            throw denied();
+          }
           arguments.put(input.alias(), inputs.get(input));
         }
         var compiled = FormRelatedCalculationRules.compile(definition);
         for (var reference : compiled.references()) {
-          if (arguments.containsKey(reference)) continue;
+          if (arguments.containsKey(reference)) {
+            continue;
+          }
           var local = field(form, reference);
-          if (!local.readable(policy)) throw denied();
+          if (!local.readable(policy)) {
+            throw denied();
+          }
           arguments.put(reference, authorizedValue(anchor.values(), local.field(), reference));
         }
         var output = field(form, definition.fieldId()).field();
-        values.put(output.fieldId(), FormCalculationValues.wire(output,
-            FormCalculationValues.typed(output, compiled.evaluate(arguments))));
+        values.put(
+            output.fieldId(),
+            FormCalculationValues.wire(
+                output, FormCalculationValues.typed(output, compiled.evaluate(arguments))));
       } catch (ApplicationFormException failure) {
         errors.put(definition.fieldId(), "app.error." + failure.errorCode().name());
       } catch (FormulaException failure) {
@@ -132,13 +162,22 @@ public class ApplicationFormRelatedCalculations {
     return new View(values, errors);
   }
 
-  private Map<Input, Object> readGroup(PublishedApplicationForm form, ApplicationFormRecordView anchor,
-      ApplicationFormRuntimeIdentity runtime, Group group, List<Input> bindings, long deadline) {
-    var target = group.kind() == Source.INVERSE
-        ? relations.describeTarget(FormRelatedCalculationRules.target(form.document(), bindings.getFirst()))
-        : relations.resolve(form, group.relationId()).target();
+  private Map<Input, Object> readGroup(
+      PublishedApplicationForm form,
+      ApplicationFormRecordView anchor,
+      ApplicationFormRuntimeIdentity runtime,
+      Group group,
+      List<Input> bindings,
+      long deadline) {
+    var target =
+        group.kind() == Source.INVERSE
+            ? relations.describeTarget(
+                FormRelatedCalculationRules.target(form.document(), bindings.getFirst()))
+            : relations.resolve(form, group.relationId()).target();
     var authority = contexts.forRelatedRead(form, target);
-    if (authority == null) throw denied();
+    if (authority == null) {
+      throw denied();
+    }
     var policy = authority.fieldPermissions();
     var permitted = new LinkedHashMap<Input, FormFieldDefinition>();
     for (var input : bindings) {
@@ -148,20 +187,35 @@ public class ApplicationFormRelatedCalculations {
         permitted.put(input, FormRelatedCalculationRules.targetField(target.document(), input));
       }
     }
-    if (permitted.isEmpty()) return Map.of();
+    if (permitted.isEmpty()) {
+      return Map.of();
+    }
     if (group.kind() == Source.REFERENCE) {
       return reference(form, anchor, target, group, permitted, authority, deadline);
     }
-    var selected = permitted.keySet().stream().map(Input::targetFieldId)
-        .filter(java.util.Objects::nonNull).distinct().toList();
-    var query = new ApplicationFormRecordPageQuery(0,
-        selected.isEmpty() ? 1 : MAX_AGGREGATE_ROWS, selected, null, List.of());
-    var page = group.kind() == Source.INVERSE
-        ? inverse.page(form.applicationId(), form.pageId(),
-            new FormInverseViewIdentity(runtime, group.relationId(), anchor.id()), query)
-        : collections.page(form.applicationId(), form.pageId(),
-            new ApplicationFormCollectionService.Scope(runtime, anchor.id(), group.relationId(), false),
-            false, query);
+    var selected =
+        permitted.keySet().stream()
+            .map(Input::targetFieldId)
+            .filter(java.util.Objects::nonNull)
+            .distinct()
+            .toList();
+    var query =
+        new ApplicationFormRecordPageQuery(
+            0, selected.isEmpty() ? 1 : MAX_AGGREGATE_ROWS, selected, null, List.of());
+    var page =
+        group.kind() == Source.INVERSE
+            ? inverse.page(
+                form.applicationId(),
+                form.pageId(),
+                new FormInverseViewIdentity(runtime, group.relationId(), anchor.id()),
+                query)
+            : collections.page(
+                form.applicationId(),
+                form.pageId(),
+                new ApplicationFormCollectionService.Scope(
+                    runtime, anchor.id(), group.relationId(), false),
+                false,
+                query);
     var result = new LinkedHashMap<Input, Object>();
     for (var entry : permitted.entrySet()) {
       var input = entry.getKey();
@@ -169,7 +223,8 @@ public class ApplicationFormRelatedCalculations {
         result.put(input, BigDecimal.valueOf(page.total()));
       } else {
         if (page.total() > MAX_AGGREGATE_ROWS || page.total() != page.records().size()) {
-          if (permitted.keySet().stream().noneMatch(candidate -> candidate.operation() == Operation.COUNT)) {
+          if (permitted.keySet().stream()
+              .noneMatch(candidate -> candidate.operation() == Operation.COUNT)) {
             throw limit();
           }
           continue;
@@ -183,42 +238,69 @@ public class ApplicationFormRelatedCalculations {
             break;
           }
           var value = authorizedValue(row.values(), entry.getValue(), input.targetFieldId());
-          if (value != null) numbers.add((BigDecimal) value);
+          if (value != null) {
+            numbers.add((BigDecimal) value);
+          }
         }
-        if (complete) result.put(input, aggregate(input.operation(), numbers));
+        if (complete) {
+          result.put(input, aggregate(input.operation(), numbers));
+        }
       }
     }
     return result;
   }
 
-  private Map<Input, Object> reference(PublishedApplicationForm form, ApplicationFormRecordView anchor,
-      PublishedApplicationForm target, Group group, Map<Input, FormFieldDefinition> permitted,
-      org.simplepoint.plugin.dna.runtime.api.context.DnaInvocationContext context, long deadline) {
-    var definition = form.document().relations().stream()
-        .filter(relation -> relation.relationId().equals(group.relationId())).findFirst().orElseThrow();
+  private Map<Input, Object> reference(
+      PublishedApplicationForm form,
+      ApplicationFormRecordView anchor,
+      PublishedApplicationForm target,
+      Group group,
+      Map<Input, FormFieldDefinition> permitted,
+      org.simplepoint.plugin.dna.runtime.api.context.DnaInvocationContext context,
+      long deadline) {
+    var definition =
+        form.document().relations().stream()
+            .filter(relation -> relation.relationId().equals(group.relationId()))
+            .findFirst()
+            .orElseThrow();
     String sourceFieldId = definition.sourceField().fieldId();
     var source = field(form, sourceFieldId);
-    if (!source.readable(contexts.forForm(form).fieldPermissions())) throw denied();
+    if (!source.readable(contexts.forForm(form).fieldPermissions())) {
+      throw denied();
+    }
     var id = authorizedValue(anchor.values(), source.field(), sourceFieldId);
     var result = new LinkedHashMap<Input, Object>();
     if (id == null) {
       permitted.keySet().forEach(input -> result.put(input, null));
       return result;
     }
-    var query = new RecordPageQuery(target.physicalModelId(),
-        new RecordSchemaReference(target.physicalModelVersion(), target.storageChecksum()), 0, 1,
-        permitted.values().stream().map(FormFieldDefinition::storageCode).distinct().toList(),
-        new RecordFilter(RecordFilterOperator.IN, "id", List.of(id), List.of()), List.of());
-    var authority = reads.current(target, context,
-        new RecordCurrentTargetsQuery("1", null, query, null, 30_000), deadline);
+    var query =
+        new RecordPageQuery(
+            target.physicalModelId(),
+            new RecordSchemaReference(target.physicalModelVersion(), target.storageChecksum()),
+            0,
+            1,
+            permitted.values().stream().map(FormFieldDefinition::storageCode).distinct().toList(),
+            new RecordFilter(RecordFilterOperator.IN, "id", List.of(id), List.of()),
+            List.of());
+    var authority =
+        reads.current(
+            target,
+            context,
+            new RecordCurrentTargetsQuery("1", null, query, null, 30_000),
+            deadline);
     var page = dna.pageRecords(authority, query);
-    if (page.records().size() != 1 || !id.equals(page.records().getFirst().id())) throw denied();
+    if (page.records().size() != 1 || !id.equals(page.records().getFirst().id())) {
+      throw denied();
+    }
     var values = page.records().getFirst().values();
-    permitted.forEach((input, field) -> {
-      if (values.containsKey(field.storageCode()) && !"***".equals(values.get(field.storageCode()))) {
-        result.put(input, authorizedValue(values, field, field.storageCode()));
-      }
-    });
+    permitted.forEach(
+        (input, field) -> {
+          if (values.containsKey(field.storageCode())
+              && !"***".equals(values.get(field.storageCode()))) {
+            result.put(input, authorizedValue(values, field, field.storageCode()));
+          }
+        });
     return result;
   }
 
@@ -227,14 +309,20 @@ public class ApplicationFormRelatedCalculations {
       case SUM -> values.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
       case MIN -> values.stream().min(BigDecimal::compareTo).orElse(null);
       case MAX -> values.stream().max(BigDecimal::compareTo).orElse(null);
-      case AVERAGE -> values.isEmpty() ? null : aggregate(Operation.SUM, values)
-          .divide(BigDecimal.valueOf(values.size()), MathContext.DECIMAL128);
+      case AVERAGE ->
+          values.isEmpty()
+              ? null
+              : aggregate(Operation.SUM, values)
+                  .divide(BigDecimal.valueOf(values.size()), MathContext.DECIMAL128);
       default -> throw new IllegalArgumentException("An aggregate operation is required");
     };
   }
 
-  private static Object authorizedValue(Map<String, Object> values, FormFieldDefinition field, String key) {
-    if (!values.containsKey(key) || "***".equals(values.get(key))) throw denied();
+  private static Object authorizedValue(
+      Map<String, Object> values, FormFieldDefinition field, String key) {
+    if (!values.containsKey(key) || "***".equals(values.get(key))) {
+      throw denied();
+    }
     return FormCalculationValues.typed(field, values.get(key));
   }
 
@@ -243,7 +331,9 @@ public class ApplicationFormRelatedCalculations {
   }
 
   private static void requireVersion(ApplicationFormRecordView row, long version) {
-    if (row.version() != version) throw error(ApplicationFormErrorCode.RECORD_CONFLICT);
+    if (row.version() != version) {
+      throw error(ApplicationFormErrorCode.RECORD_CONFLICT);
+    }
   }
 
   private static ApplicationFormException limit() {
@@ -255,6 +345,7 @@ public class ApplicationFormRelatedCalculations {
   }
 
   private static ApplicationFormException error(ApplicationFormErrorCode code) {
-    return new ApplicationFormException(code, "The related calculation could not resolve its current inputs");
+    return new ApplicationFormException(
+        code, "The related calculation could not resolve its current inputs");
   }
 }

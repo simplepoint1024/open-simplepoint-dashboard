@@ -1,11 +1,10 @@
 package org.simplepoint.core.jackson;
 
-import java.util.ArrayList;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-import org.simplepoint.core.annotation.PermissionResource;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.BeanDescription;
 import tools.jackson.databind.SerializationConfig;
@@ -20,12 +19,15 @@ public final class FieldScopeJackson3Module extends SimpleModule {
   /** Keeps the Jackson 3 adapter separate from the still-used Jackson 2 schema mapper. */
   public FieldScopeJackson3Module() {
     super("SimplePointFieldScopeJackson3");
-    addSerializer(BigDecimal.class, new tools.jackson.databind.ser.std.StdScalarSerializer<BigDecimal>(BigDecimal.class) {
-      @Override
-      public void serialize(BigDecimal value, JsonGenerator generator, SerializationContext context) {
-        generator.writeString(DecimalWireValue.text(value));
-      }
-    });
+    addSerializer(
+        BigDecimal.class,
+        new tools.jackson.databind.ser.std.StdScalarSerializer<BigDecimal>(BigDecimal.class) {
+          @Override
+          public void serialize(
+              BigDecimal value, JsonGenerator generator, SerializationContext context) {
+            generator.writeString(DecimalWireValue.text(value));
+          }
+        });
     setSerializerModifier(new PolicyModifier());
   }
 

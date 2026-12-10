@@ -23,6 +23,7 @@ public class FormCollectionRebindAuthorization {
   private final DnaInvocationContextFactory contexts;
   private final DnaFormRuntimeService dna;
 
+  /** Creates the collection rebind authorization checker. */
   public FormCollectionRebindAuthorization(
       FormRelationTargetResolver relations,
       DnaInvocationContextFactory contexts,

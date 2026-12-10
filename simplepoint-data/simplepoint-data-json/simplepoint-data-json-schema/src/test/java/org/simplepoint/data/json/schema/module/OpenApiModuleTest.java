@@ -11,21 +11,28 @@ import com.github.victools.jsonschema.generator.SchemaVersion;
 import io.swagger.v3.oas.annotations.extensions.Extension;
 import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.persistence.Column;
+import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 import org.simplepoint.api.schema.DictionaryField;
 import org.simplepoint.api.schema.UploadField;
-import java.math.BigDecimal;
-import jakarta.persistence.Column;
 
 class OpenApiModuleTest {
 
   @Test
   void decimalSchemasUseExactTextWithRealDatabasePrecisionAndNumericBounds() {
-    var config = new SchemaGeneratorConfigBuilder(new ObjectMapper(), SchemaVersion.DRAFT_7, OptionPreset.PLAIN_JSON);
+    var config =
+        new SchemaGeneratorConfigBuilder(
+            new ObjectMapper(), SchemaVersion.DRAFT_7, OptionPreset.PLAIN_JSON);
     config.with(new OpenApiModule());
     var schema = new SchemaGenerator(config.build()).generateSchema(DecimalEntity.class);
     var price = schema.path("properties").path("price");
-    assertEquals("string", price.path("type").isArray() ? price.path("type").get(0).asText() : price.path("type").asText(), price.toString());
+    assertEquals(
+        "string",
+        price.path("type").isArray()
+            ? price.path("type").get(0).asText()
+            : price.path("type").asText(),
+        price.toString());
     assertEquals(19, price.path("x-decimal").path("precision").asInt());
     assertEquals(8, price.path("x-decimal").path("scale").asInt());
     assertEquals("0", price.path("x-decimal").path("minimum").asText());
@@ -35,25 +42,33 @@ class OpenApiModuleTest {
     var cost = schema.path("properties").path("cost");
     assertEquals(12, cost.path("x-decimal").path("scale").asInt());
     assertEquals("999999999999.999999999999", cost.path("x-decimal").path("maximum").asText());
-    assertEquals(true, java.util.regex.Pattern.matches(price.path("pattern").asText(), "99999999999.99999999"));
+    assertEquals(
+        true,
+        java.util.regex.Pattern.matches(price.path("pattern").asText(), "99999999999.99999999"));
     assertEquals(true, java.util.regex.Pattern.matches(price.path("pattern").asText(), "1E-8"));
     assertEquals(false, java.util.regex.Pattern.matches(price.path("pattern").asText(), "NaN"));
   }
 
   static class DecimalEntity {
     @Column(precision = 19, scale = 8)
-    @Schema(minimum = "0", extensions = @Extension(name = "x-ui", properties =
-        @ExtensionProperty(name = "x-list-visible", value = "true", parseValue = true)))
+    @Schema(
+        minimum = "0",
+        extensions =
+            @Extension(
+                name = "x-ui",
+                properties =
+                    @ExtensionProperty(name = "x-list-visible", value = "true", parseValue = true)))
     public BigDecimal price;
+
     @Column(precision = 24, scale = 12)
     public BigDecimal cost;
   }
 
   @Test
   void dictionaryFieldAddsStableDictionaryMetadataAndKeepsExistingUiOptions() {
-    SchemaGeneratorConfigBuilder config = new SchemaGeneratorConfigBuilder(
-        new ObjectMapper(), SchemaVersion.DRAFT_7, OptionPreset.PLAIN_JSON
-    );
+    SchemaGeneratorConfigBuilder config =
+        new SchemaGeneratorConfigBuilder(
+            new ObjectMapper(), SchemaVersion.DRAFT_7, OptionPreset.PLAIN_JSON);
     config.with(new OpenApiModule());
 
     ObjectNode schema = new SchemaGenerator(config.build()).generateSchema(DictionaryEntity.class);
@@ -67,9 +82,9 @@ class OpenApiModuleTest {
 
   @Test
   void uploadFieldAddsOssWidgetOptionsWithoutDataUrlValidation() {
-    SchemaGeneratorConfigBuilder config = new SchemaGeneratorConfigBuilder(
-        new ObjectMapper(), SchemaVersion.DRAFT_7, OptionPreset.PLAIN_JSON
-    );
+    SchemaGeneratorConfigBuilder config =
+        new SchemaGeneratorConfigBuilder(
+            new ObjectMapper(), SchemaVersion.DRAFT_7, OptionPreset.PLAIN_JSON);
     config.with(new OpenApiModule());
 
     ObjectNode schema = new SchemaGenerator(config.build()).generateSchema(UploadEntity.class);
@@ -87,14 +102,14 @@ class OpenApiModuleTest {
     assertEquals("file", document.path("x-upload").path("type").asText());
     assertEquals("OssFile", document.path("x-ui").path("widget").asText());
     assertEquals(
-        "application/pdf,.docx",
-        document.path("x-ui").path("options").path("accept").asText()
-    );
+        "application/pdf,.docx", document.path("x-ui").path("options").path("accept").asText());
   }
 
   @Test
   void localizedFieldsPublishBoundedObjectContractAndPreserveUiMetadata() {
-    var config = new SchemaGeneratorConfigBuilder(new ObjectMapper(), SchemaVersion.DRAFT_7, OptionPreset.PLAIN_JSON);
+    var config =
+        new SchemaGeneratorConfigBuilder(
+            new ObjectMapper(), SchemaVersion.DRAFT_7, OptionPreset.PLAIN_JSON);
     config.with(new OpenApiModule());
     var schema = new SchemaGenerator(config.build()).generateSchema(LocalizedEntity.class);
     var field = schema.path("properties").path("name");
@@ -110,18 +125,26 @@ class OpenApiModuleTest {
 
   static class LocalizedEntity {
     @org.simplepoint.api.schema.LocalizedField(maxLength = 100)
-    @Schema(extensions = @Extension(name = "x-ui", properties =
-        @ExtensionProperty(name = "x-list-visible", value = "true", parseValue = true)))
+    @Schema(
+        extensions =
+            @Extension(
+                name = "x-ui",
+                properties =
+                    @ExtensionProperty(name = "x-list-visible", value = "true", parseValue = true)))
     public org.simplepoint.api.locale.LocalizedText name;
   }
 
   static class DictionaryEntity {
 
     @DictionaryField("account.status")
-    @Schema(extensions = @Extension(name = "x-ui", properties = {
-        @ExtensionProperty(name = "x-list-visible", value = "true", parseValue = true),
-        @ExtensionProperty(name = "widget", value = "checkboxes")
-    }))
+    @Schema(
+        extensions =
+            @Extension(
+                name = "x-ui",
+                properties = {
+                  @ExtensionProperty(name = "x-list-visible", value = "true", parseValue = true),
+                  @ExtensionProperty(name = "widget", value = "checkboxes")
+                }))
     public String status;
   }
 
@@ -132,22 +155,22 @@ class OpenApiModuleTest {
         directory = "avatars/users",
         sourceServiceName = "rbac-avatar",
         maxSizeMb = 8,
-        shape = "circle"
-    )
+        shape = "circle")
     @Schema(
         format = "data-url",
-        extensions = @Extension(name = "x-ui", properties = {
-            @ExtensionProperty(name = "x-list-visible", value = "true", parseValue = true)
-        })
-    )
+        extensions =
+            @Extension(
+                name = "x-ui",
+                properties = {
+                  @ExtensionProperty(name = "x-list-visible", value = "true", parseValue = true)
+                }))
     public String picture;
 
     @UploadField(
         type = UploadField.Type.FILE,
         directory = "documents/forms",
         accept = "application/pdf,.docx",
-        maxSizeMb = 20
-    )
+        maxSizeMb = 20)
     public String document;
   }
 }

@@ -2,8 +2,8 @@ package org.simplepoint.plugin.notification.rest.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import java.util.Map;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -34,7 +34,8 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "系统通知管理", description = "管理系统通知草稿、发布和撤回")
 public class NotificationManagementController
     extends BaseController<NotificationManagementService, SystemNotification, String> {
-  private static final MediaType CLIENT_ERROR_CONTENT_TYPE = new MediaType(MediaType.TEXT_PLAIN, StandardCharsets.UTF_8);
+  private static final MediaType CLIENT_ERROR_CONTENT_TYPE =
+      new MediaType(MediaType.TEXT_PLAIN, StandardCharsets.UTF_8);
 
   /**
    * Creates the notification management controller.
@@ -50,9 +51,7 @@ public class NotificationManagementController
   @PreAuthorize("hasRole('Administrator') or hasAuthority('notifications.view')")
   @Operation(summary = "分页查询系统通知")
   public Response<Page<SystemNotification>> limit(
-      @RequestParam final Map<String, String> attributes,
-      final Pageable pageable
-  ) {
+      @RequestParam final Map<String, String> attributes, final Pageable pageable) {
     return limit(service.limit(attributes, pageable), SystemNotification.class);
   }
 
@@ -77,11 +76,12 @@ public class NotificationManagementController
   @PreAuthorize("hasRole('Administrator') or hasAuthority('notifications.delete')")
   @Operation(summary = "删除系统通知草稿")
   public Response<?> remove(@RequestParam("ids") final String ids) {
-    return invoke(() -> {
-      Set<String> idSet = StringUtil.stringToSet(ids);
-      service.removeByIds(idSet);
-      return idSet;
-    });
+    return invoke(
+        () -> {
+          Set<String> idSet = StringUtil.stringToSet(ids);
+          service.removeByIds(idSet);
+          return idSet;
+        });
   }
 
   /** Publishes one draft and proactively pushes an inbox reconciliation event. */
@@ -113,10 +113,7 @@ public class NotificationManagementController
       return ok(operation.get());
     } catch (IllegalArgumentException | IllegalStateException | NoSuchElementException ex) {
       return Response.of(
-          ResponseEntity.badRequest()
-              .contentType(CLIENT_ERROR_CONTENT_TYPE)
-              .body(ex.getMessage())
-      );
+          ResponseEntity.badRequest().contentType(CLIENT_ERROR_CONTENT_TYPE).body(ex.getMessage()));
     }
   }
 }

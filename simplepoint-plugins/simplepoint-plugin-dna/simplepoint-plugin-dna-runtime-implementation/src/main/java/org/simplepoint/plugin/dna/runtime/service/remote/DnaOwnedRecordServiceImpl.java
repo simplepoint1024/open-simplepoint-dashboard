@@ -6,12 +6,12 @@ import org.simplepoint.plugin.dna.runtime.api.record.CollectionRecordObservation
 import org.simplepoint.plugin.dna.runtime.api.record.CollectionRecordObservationView;
 import org.simplepoint.plugin.dna.runtime.api.record.CollectionRecordPageQuery;
 import org.simplepoint.plugin.dna.runtime.api.record.CollectionRecordResult;
-import org.simplepoint.plugin.dna.runtime.api.record.RecordPageView;
 import org.simplepoint.plugin.dna.runtime.api.record.OwnedRecordCommand;
 import org.simplepoint.plugin.dna.runtime.api.record.OwnedRecordPreview;
 import org.simplepoint.plugin.dna.runtime.api.record.OwnedRecordQuery;
 import org.simplepoint.plugin.dna.runtime.api.record.OwnedRecordView;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordCommandResult;
+import org.simplepoint.plugin.dna.runtime.api.record.RecordPageView;
 import org.simplepoint.plugin.dna.runtime.api.service.DnaOwnedRecordService;
 import org.simplepoint.plugin.dna.runtime.service.record.OwnedRecordService;
 import org.simplepoint.remoting.RemoteProvider;
@@ -147,22 +147,26 @@ public class DnaOwnedRecordServiceImpl implements DnaOwnedRecordService {
   }
 
   @Override
-  public RecordPageView pageCollection(DnaInvocationContext context, CollectionRecordPageQuery request) {
+  public RecordPageView pageCollection(
+      DnaInvocationContext context, CollectionRecordPageQuery request) {
     return invocations.invoke(context, true, () -> records.pageCollection(request));
   }
 
   @Override
-  public CollectionRecordObservationView observeCollection(DnaInvocationContext context, CollectionRecordObservationQuery request) {
+  public CollectionRecordObservationView observeCollection(
+      DnaInvocationContext context, CollectionRecordObservationQuery request) {
     return invocations.invoke(context, true, () -> records.observeCollection(request));
   }
 
   @Override
-  public CollectionRecordResult executeCollection(DnaInvocationContext context, CollectionRecordCommand request) {
+  public CollectionRecordResult executeCollection(
+      DnaInvocationContext context, CollectionRecordCommand request) {
     return invocations.invoke(context, true, () -> records.executeCollection(request));
   }
 
   @Override
-  public CollectionRecordResult findCollectionResult(DnaInvocationContext context, CollectionRecordCommand request) {
+  public CollectionRecordResult findCollectionResult(
+      DnaInvocationContext context, CollectionRecordCommand request) {
     return invocations.invoke(context, true, () -> records.findCollectionResult(request));
   }
 }

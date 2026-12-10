@@ -25,14 +25,37 @@ public record EventMessage(
     String correlationId,
     Instant occurredAt,
     JsonNode payload,
-    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    @com.fasterxml.jackson.annotation.JsonInclude(
+            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
         String audience) {
-  public EventMessage(UUID eventId, String eventType, int schemaVersion, String producer,
-      String tenantId, String resourceId, long generation, String operationId, String correlationId,
-      Instant occurredAt, JsonNode payload) {
-    this(eventId, eventType, schemaVersion, producer, tenantId, resourceId, generation, operationId,
-        correlationId, occurredAt, payload, null);
+  /** Creates an untargeted event message with no audience restriction. */
+  public EventMessage(
+      UUID eventId,
+      String eventType,
+      int schemaVersion,
+      String producer,
+      String tenantId,
+      String resourceId,
+      long generation,
+      String operationId,
+      String correlationId,
+      Instant occurredAt,
+      JsonNode payload) {
+    this(
+        eventId,
+        eventType,
+        schemaVersion,
+        producer,
+        tenantId,
+        resourceId,
+        generation,
+        operationId,
+        correlationId,
+        occurredAt,
+        payload,
+        null);
   }
+
   /** Validates the envelope and snapshots its mutable JSON payload. */
   public EventMessage {
     Objects.requireNonNull(eventId, "eventId");
@@ -50,14 +73,27 @@ public record EventMessage(
     if (schemaVersion < 1 || generation < 0 || payload == null || !payload.isObject()) {
       throw new IllegalArgumentException("Invalid event version, generation or object payload");
     }
-    if (audience != null) token(audience, "audience");
+    if (audience != null) {
+      token(audience, "audience");
+    }
     payload = payload.deepCopy();
   }
 
   /** Retains every routing and business identity while projecting the data for one delivery. */
   public EventMessage withPayload(JsonNode projection) {
-    return new EventMessage(eventId, eventType, schemaVersion, producer, tenantId, resourceId,
-        generation, operationId, correlationId, occurredAt, projection, audience);
+    return new EventMessage(
+        eventId,
+        eventType,
+        schemaVersion,
+        producer,
+        tenantId,
+        resourceId,
+        generation,
+        operationId,
+        correlationId,
+        occurredAt,
+        projection,
+        audience);
   }
 
   @Override

@@ -32,39 +32,72 @@ public class AiDiscoveredPricingParser {
     if (vendorPricing != null) {
       return vendorPricing;
     }
-    BigDecimal input = first(model,
-        "pricing.input_per_million", "pricing.inputPerMillion",
-        "input_token_price", "inputTokenPrice", "cost.input");
-    BigDecimal cachedInput = first(model,
-        "pricing.cached_input_per_million", "pricing.cachedInputPerMillion",
-        "cached_input_token_price", "cachedInputTokenPrice", "cost.cache_read");
-    BigDecimal output = first(model,
-        "pricing.output_per_million", "pricing.outputPerMillion",
-        "output_token_price", "outputTokenPrice", "cost.output");
+    BigDecimal input =
+        first(
+            model,
+            "pricing.input_per_million",
+            "pricing.inputPerMillion",
+            "input_token_price",
+            "inputTokenPrice",
+            "cost.input");
+    BigDecimal cachedInput =
+        first(
+            model,
+            "pricing.cached_input_per_million",
+            "pricing.cachedInputPerMillion",
+            "cached_input_token_price",
+            "cachedInputTokenPrice",
+            "cost.cache_read");
+    BigDecimal output =
+        first(
+            model,
+            "pricing.output_per_million",
+            "pricing.outputPerMillion",
+            "output_token_price",
+            "outputTokenPrice",
+            "cost.output");
     if (input == null) {
-      input = perToken(model, "pricing.prompt", "pricing.input",
-          "input_cost_per_token", "inputCostPerToken");
+      input =
+          perToken(
+              model,
+              "pricing.prompt",
+              "pricing.input",
+              "input_cost_per_token",
+              "inputCostPerToken");
     }
     if (cachedInput == null) {
-      cachedInput = perToken(model, "pricing.input_cache_read", "pricing.cache_read",
-          "cache_read_input_token_cost", "cachedInputCostPerToken");
+      cachedInput =
+          perToken(
+              model,
+              "pricing.input_cache_read",
+              "pricing.cache_read",
+              "cache_read_input_token_cost",
+              "cachedInputCostPerToken");
     }
     if (output == null) {
-      output = perToken(model, "pricing.completion", "pricing.output",
-          "output_cost_per_token", "outputCostPerToken");
+      output =
+          perToken(
+              model,
+              "pricing.completion",
+              "pricing.output",
+              "output_cost_per_token",
+              "outputCostPerToken");
     }
-    BigDecimal request = first(model, "pricing.request", "pricing.request_price",
-        "request_price", "requestPrice", "cost.request");
-    DiscoveredPricing pricing = new DiscoveredPricing(
-        currency(model), input, cachedInput, output, request
-    );
+    BigDecimal request =
+        first(
+            model,
+            "pricing.request",
+            "pricing.request_price",
+            "request_price",
+            "requestPrice",
+            "cost.request");
+    DiscoveredPricing pricing =
+        new DiscoveredPricing(currency(model), input, cachedInput, output, request);
     return pricing.hasAnyPrice() ? pricing : null;
   }
 
   private static DiscoveredPricing dashScopePricing(
-      final JsonNode model,
-      final AiProviderVendor vendor
-  ) {
+      final JsonNode model, final AiProviderVendor vendor) {
     if (vendor != AiProviderVendor.ALIBABA_QWEN || !model.path("prices").isArray()) {
       return null;
     }
@@ -92,22 +125,25 @@ public class AiDiscoveredPricingParser {
       }
       String type = price.path("type").asText("").toLowerCase(Locale.ROOT);
       String unit = price.path("price_unit").asText("").toLowerCase(Locale.ROOT);
-      BigDecimal normalized = type.contains("token") || type.contains("cache") ? tokenPrice(value, unit) : normalize(value);
-      if (normalized == null) continue;
+      BigDecimal normalized =
+          type.contains("token") || type.contains("cache")
+              ? tokenPrice(value, unit)
+              : normalize(value);
+      if (normalized == null) {
+        continue;
+      }
       if (type.contains("cached") || type.contains("cache")) {
         cachedInput = normalized;
       } else if (type.contains("input") && type.contains("token")) {
         input = normalized;
       } else if (type.contains("output") && type.contains("token")) {
         output = normalized;
-      } else if (type.contains("request") || type.contains("number")
-          || type.contains("image")) {
+      } else if (type.contains("request") || type.contains("number") || type.contains("image")) {
         request = normalized;
       }
     }
-    DiscoveredPricing pricing = new DiscoveredPricing(
-        currency(model, "CNY"), input, cachedInput, output, request
-    );
+    DiscoveredPricing pricing =
+        new DiscoveredPricing(currency(model, "CNY"), input, cachedInput, output, request);
     return pricing.hasAnyPrice() ? pricing : null;
   }
 
@@ -116,7 +152,10 @@ public class AiDiscoveredPricingParser {
       return null;
     }
     try {
-      String text = node.asText().trim(); if (text.length() > 2000) return null;
+      String text = node.asText().trim();
+      if (text.length() > 2000) {
+        return null;
+      }
       BigDecimal value = new BigDecimal(text);
       return value.signum() < 0 ? null : value;
     } catch (NumberFormatException ignored) {
@@ -141,8 +180,14 @@ public class AiDiscoveredPricingParser {
 
   private static BigDecimal first(final JsonNode root, final String... paths) {
     for (String path : paths) {
-      BigDecimal value = decimal(at(root, path)); if (value == null) continue;
-      BigDecimal normalized = normalize(value); if (normalized != null) return normalized;
+      BigDecimal value = decimal(at(root, path));
+      if (value == null) {
+        continue;
+      }
+      BigDecimal normalized = normalize(value);
+      if (normalized != null) {
+        return normalized;
+      }
     }
     return null;
   }
@@ -171,8 +216,12 @@ public class AiDiscoveredPricingParser {
 
   private static BigDecimal normalize(final BigDecimal value) {
     // Bound before setScale: remote exponents must never expand into enormous powers of ten.
-    if (value.compareTo(PRICE_OVERFLOW) >= 0) return null;
-    if (value.compareTo(ROUND_THRESHOLD) < 0) return ZERO_PRICE;
+    if (value.compareTo(PRICE_OVERFLOW) >= 0) {
+      return null;
+    }
+    if (value.compareTo(ROUND_THRESHOLD) < 0) {
+      return ZERO_PRICE;
+    }
     BigDecimal normalized = value.setScale(8, RoundingMode.HALF_UP);
     return normalized.compareTo(MAX_PRICE) > 0 ? null : normalized;
   }

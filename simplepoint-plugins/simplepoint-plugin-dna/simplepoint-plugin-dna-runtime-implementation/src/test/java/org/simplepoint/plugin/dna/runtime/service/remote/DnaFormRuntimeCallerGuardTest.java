@@ -23,45 +23,36 @@ class DnaFormRuntimeCallerGuardTest {
     DnaFormRuntimeRemoteProperties properties = new DnaFormRuntimeRemoteProperties();
     properties.setAllowedCallers(Set.of("simplepoint-service-app"));
     DnaFormRuntimeCallerGuard guard = new DnaFormRuntimeCallerGuard(properties);
-    SecurityContextHolder.getContext().setAuthentication(
-        new TestingAuthenticationToken(
-            principal("simplepoint-service-app"),
-            null,
-            "SCOPE_service-router.invoke"
-        )
-    );
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            new TestingAuthenticationToken(
+                principal("simplepoint-service-app"), null, "SCOPE_service-router.invoke"));
 
     assertThatCode(guard::requireTrustedCaller).doesNotThrowAnyException();
 
-    SecurityContextHolder.getContext().setAuthentication(
-        new TestingAuthenticationToken(
-            principal("simplepoint-service-workflow"),
-            null,
-            "SCOPE_service-router.invoke"
-        )
-    );
-    assertThatThrownBy(guard::requireTrustedCaller)
-        .isInstanceOf(AccessDeniedException.class);
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            new TestingAuthenticationToken(
+                principal("simplepoint-service-workflow"), null, "SCOPE_service-router.invoke"));
+    assertThatThrownBy(guard::requireTrustedCaller).isInstanceOf(AccessDeniedException.class);
   }
 
   @Test
   void failsClosedWhenTheAllowlistIsEmpty() {
-    DnaFormRuntimeCallerGuard guard = new DnaFormRuntimeCallerGuard(
-        new DnaFormRuntimeRemoteProperties()
-    );
-    SecurityContextHolder.getContext().setAuthentication(
-        new TestingAuthenticationToken(
-            principal("simplepoint-service-app"),
-            null,
-            "SCOPE_service-router.invoke"
-        )
-    );
+    DnaFormRuntimeCallerGuard guard =
+        new DnaFormRuntimeCallerGuard(new DnaFormRuntimeRemoteProperties());
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            new TestingAuthenticationToken(
+                principal("simplepoint-service-app"), null, "SCOPE_service-router.invoke"));
 
-    assertThatThrownBy(guard::requireTrustedCaller)
-        .isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(guard::requireTrustedCaller).isInstanceOf(AccessDeniedException.class);
   }
+
   private Object principal(String client) {
     return new org.springframework.security.oauth2.core.DefaultOAuth2AuthenticatedPrincipal(
-        client, java.util.Map.of("client_id", client, "grant_type", "client_credentials"), java.util.List.of());
+        client,
+        java.util.Map.of("client_id", client, "grant_type", "client_credentials"),
+        java.util.List.of());
   }
 }

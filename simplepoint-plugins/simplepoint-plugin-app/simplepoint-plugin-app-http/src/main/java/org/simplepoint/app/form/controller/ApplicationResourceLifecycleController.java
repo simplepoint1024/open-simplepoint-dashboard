@@ -58,15 +58,24 @@ public class ApplicationResourceLifecycleController {
         service.retry(applicationId, pageId, request.operationId(), request.requestId()));
   }
 
+  /** Builds the offline impact plan for the selected forms under the application. */
   @GetMapping("/resource-lifecycle/offline-plan")
-  @PreAuthorize(ApplicationWorkbenchResources.CAN_VIEW + " and " + ApplicationWorkbenchResources.CAN_PUBLISH_FORM)
+  @PreAuthorize(
+      ApplicationWorkbenchResources.CAN_VIEW
+          + " and "
+          + ApplicationWorkbenchResources.CAN_PUBLISH_FORM)
   public Response<List<OfflinePage>> planOffline(
-      @PathVariable("applicationId") String applicationId, @RequestParam("formIds") List<String> formIds) {
+      @PathVariable("applicationId") String applicationId,
+      @RequestParam("formIds") List<String> formIds) {
     return Response.okay(service.planOffline(applicationId, formIds));
   }
 
+  /** Starts or replays a durable batch offline operation for the selected forms. */
   @PostMapping("/resource-lifecycle/offline")
-  @PreAuthorize(ApplicationWorkbenchResources.CAN_VIEW + " and " + ApplicationWorkbenchResources.CAN_PUBLISH_FORM)
+  @PreAuthorize(
+      ApplicationWorkbenchResources.CAN_VIEW
+          + " and "
+          + ApplicationWorkbenchResources.CAN_PUBLISH_FORM)
   public Response<List<LifecycleView>> offlineForms(
       @PathVariable("applicationId") String applicationId, @RequestBody OfflineBatch batch) {
     return Response.okay(service.offlineForms(applicationId, batch));

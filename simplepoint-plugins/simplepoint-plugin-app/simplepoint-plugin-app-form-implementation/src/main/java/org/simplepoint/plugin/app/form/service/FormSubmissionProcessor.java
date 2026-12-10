@@ -34,12 +34,15 @@ public class FormSubmissionProcessor {
    */
   public void advance(String id) {
     var work = journal.claim(id);
-    if (work == null) return;
+    if (work == null) {
+      return;
+    }
     var accepted = work.accepted();
     try {
       if ("PREPARED".equals(work.step())) {
         try (var ignored = new FormSubmissionAuthorization(accepted)) {
-          journal.captured(id, work.token(), capture(accepted, WorkflowSubmissionEvents.operation(id)));
+          journal.captured(
+              id, work.token(), capture(accepted, WorkflowSubmissionEvents.operation(id)));
         }
       } else {
         String tenant = accepted.form().tenantId();
@@ -47,13 +50,20 @@ public class FormSubmissionProcessor {
         journal.reconciled(tenant, id, work.definitionVersion(), work.token(), outcome);
       }
     } catch (RuntimeException failure) {
-      var code = failure instanceof ApplicationFormException domain
-          ? domain.errorCode()
-          : org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode.RUNTIME_UNAVAILABLE;
-      LOGGER.warn("Submission operation deferred: submission={}, step={}, code={}", id, work.step(), code);
+      var code =
+          failure instanceof ApplicationFormException domain
+              ? domain.errorCode()
+              : org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode
+                  .RUNTIME_UNAVAILABLE;
+      LOGGER.warn(
+          "Submission operation deferred: submission={}, step={}, code={}", id, work.step(), code);
       if ("PREPARED".equals(work.step())
-          && (code == org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode.RECORD_OPERATION_REJECTED
-              || code == org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode.RECORD_REFERENCE_CONFLICT)) {
+          && (code
+                  == org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode
+                      .RECORD_OPERATION_REJECTED
+              || code
+                  == org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode
+                      .RECORD_REFERENCE_CONFLICT)) {
         journal.rejected(id, work.token(), code);
       } else {
         journal.failed(id, work.token(), code.name(), false);

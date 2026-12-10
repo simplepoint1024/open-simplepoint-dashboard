@@ -34,20 +34,28 @@ public final class EventWorkers implements SmartLifecycle {
 
   @Override
   public synchronized void start() {
-    if (!loops.isEmpty()) return;
+    if (!loops.isEmpty()) {
+      return;
+    }
     var inbox = new Loop("INBOX");
     var outbox = new Loop("OUTBOX");
     loops = List.of(inbox, outbox);
-    dispatcher.readySignals(direction -> {
-      if ("INBOX".equals(direction)) inbox.wake();
-      else outbox.wake();
-    });
+    dispatcher.readySignals(
+        direction -> {
+          if ("INBOX".equals(direction)) {
+            inbox.wake();
+          } else {
+            outbox.wake();
+          }
+        });
     loops.forEach(Loop::poll);
   }
 
   @Override
   public synchronized void stop() {
-    if (loops.isEmpty()) return;
+    if (loops.isEmpty()) {
+      return;
+    }
     dispatcher.readySignals(null);
     var stopped = loops;
     loops = List.of();
@@ -56,7 +64,9 @@ public final class EventWorkers implements SmartLifecycle {
     try {
       for (var loop : stopped) {
         long remaining = Math.max(0, deadline - System.nanoTime());
-        if (!loop.executor.awaitTermination(remaining, TimeUnit.NANOSECONDS)) loop.executor.shutdownNow();
+        if (!loop.executor.awaitTermination(remaining, TimeUnit.NANOSECONDS)) {
+          loop.executor.shutdownNow();
+        }
       }
     } catch (InterruptedException interrupted) {
       stopped.forEach(loop -> loop.executor.shutdownNow());
@@ -76,21 +86,29 @@ public final class EventWorkers implements SmartLifecycle {
 
     private Loop(String direction) {
       this.direction = direction;
-      executor = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform()
-          .name("platform-events-" + direction.toLowerCase(Locale.ROOT)).daemon().factory());
+      executor =
+          Executors.newSingleThreadScheduledExecutor(
+              Thread.ofPlatform()
+                  .name("platform-events-" + direction.toLowerCase(Locale.ROOT))
+                  .daemon()
+                  .factory());
     }
 
     private void poll() {
-      executor.scheduleWithFixedDelay(this::drain, 0, properties.getDispatchDelay().toMillis(), TimeUnit.MILLISECONDS);
+      executor.scheduleWithFixedDelay(
+          this::drain, 0, properties.getDispatchDelay().toMillis(), TimeUnit.MILLISECONDS);
     }
 
     private void wake() {
-      if (!wakeQueued.compareAndSet(false, true)) return;
+      if (!wakeQueued.compareAndSet(false, true)) {
+        return;
+      }
       try {
-        executor.execute(() -> {
-          wakeQueued.set(false);
-          drain();
-        });
+        executor.execute(
+            () -> {
+              wakeQueued.set(false);
+              drain();
+            });
       } catch (RejectedExecutionException stopped) {
         wakeQueued.set(false);
       }
@@ -99,7 +117,9 @@ public final class EventWorkers implements SmartLifecycle {
     private void drain() {
       try {
         int batch = properties.getBatchSize();
-        if (dispatcher.dispatch(direction, batch) == batch) wake();
+        if (dispatcher.dispatch(direction, batch) == batch) {
+          wake();
+        }
       } catch (RuntimeException ex) {
         LOG.warn("Event worker {} deferred ({})", direction, ex.getClass().getSimpleName());
       }

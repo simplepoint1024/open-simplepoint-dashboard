@@ -46,8 +46,21 @@ import org.simplepoint.plugin.app.form.service.ApplicationFormPageBindingStateSe
 class FormPublicationImpactServiceTest {
 
   private static final Instant NOW = Instant.parse("2026-10-14T00:00:00Z");
-  private static final BindingWork WORK = new BindingWork("candidate", "attempt", "tenant-a", "app-a", "page-a", "form-a", 2,
-      "model-a", "page:page-a", "Orders", null, 10, 2);
+  private static final BindingWork WORK =
+      new BindingWork(
+          "candidate",
+          "attempt",
+          "tenant-a",
+          "app-a",
+          "page-a",
+          "form-a",
+          2,
+          "model-a",
+          "page:page-a",
+          "Orders",
+          null,
+          10,
+          2);
   private final FormDocumentCodec codec = new FormDocumentCodec(new ObjectMapper());
   private final FormRequestContext context = new FormRequestContext();
   private SessionFactory factory;
@@ -55,37 +68,46 @@ class FormPublicationImpactServiceTest {
 
   @BeforeEach
   void setUp() {
-    var registry = new StandardServiceRegistryBuilder()
-        .applySetting("hibernate.connection.url", "jdbc:h2:mem:form-impact-" + UUID.randomUUID())
-        .applySetting("hibernate.hbm2ddl.auto", "create-drop").build();
-    factory = new MetadataSources(registry).addAnnotatedClass(ApplicationFormEntity.class)
-        .addAnnotatedClass(ApplicationFormVersionEntity.class).addAnnotatedClass(ApplicationFormPageBindingEntity.class)
-        .addAnnotatedClass(ApplicationFormWritePolicyPublicationEntity.class).buildMetadata().buildSessionFactory();
+    var registry =
+        new StandardServiceRegistryBuilder()
+            .applySetting(
+                "hibernate.connection.url", "jdbc:h2:mem:form-impact-" + UUID.randomUUID())
+            .applySetting("hibernate.hbm2ddl.auto", "create-drop")
+            .build();
+    factory =
+        new MetadataSources(registry)
+            .addAnnotatedClass(ApplicationFormEntity.class)
+            .addAnnotatedClass(ApplicationFormVersionEntity.class)
+            .addAnnotatedClass(ApplicationFormPageBindingEntity.class)
+            .addAnnotatedClass(ApplicationFormWritePolicyPublicationEntity.class)
+            .buildMetadata()
+            .buildSessionFactory();
     session = factory.openSession();
     authorize("tenant-a");
-    transaction(() -> {
-      var form = new ApplicationFormEntity();
-      form.setId("form-a");
-      form.setTenantId("tenant-a");
-      form.setApplicationId("app-a");
-      form.setCode("orders");
-      form.setName("Orders");
-      form.setStatus(ApplicationFormStatus.PUBLISHED);
-      form.setDraftRevision(1);
-      form.setLatestVersion(2);
-      form.setPublishedVersion(1);
-      form.setWritePolicyVersion(7);
-      form.setPhysicalModelId("model-a");
-      form.setCreatedAt(NOW);
-      form.setUpdatedAt(NOW);
-      session.persist(form);
-      seedVersion(1, true, FormFieldWritePolicy.EDITABLE);
-      seedVersion(2, false, FormFieldWritePolicy.CREATE_ONLY);
-      seedBinding("old-a", "page-a", 1, 1, ApplicationFormPageBindingStatus.ACTIVE);
-      seedBinding("old-b", "page-b", 1, 1, ApplicationFormPageBindingStatus.ACTIVE);
-      seedBinding("candidate", "page-a", 2, 2, ApplicationFormPageBindingStatus.ACTIVATING);
-      return null;
-    });
+    transaction(
+        () -> {
+          var form = new ApplicationFormEntity();
+          form.setId("form-a");
+          form.setTenantId("tenant-a");
+          form.setApplicationId("app-a");
+          form.setCode("orders");
+          form.setName("Orders");
+          form.setStatus(ApplicationFormStatus.PUBLISHED);
+          form.setDraftRevision(1);
+          form.setLatestVersion(2);
+          form.setPublishedVersion(1);
+          form.setWritePolicyVersion(7);
+          form.setPhysicalModelId("model-a");
+          form.setCreatedAt(NOW);
+          form.setUpdatedAt(NOW);
+          session.persist(form);
+          seedVersion(1, true, FormFieldWritePolicy.EDITABLE);
+          seedVersion(2, false, FormFieldWritePolicy.CREATE_ONLY);
+          seedBinding("old-a", "page-a", 1, 1, ApplicationFormPageBindingStatus.ACTIVE);
+          seedBinding("old-b", "page-b", 1, 1, ApplicationFormPageBindingStatus.ACTIVE);
+          seedBinding("candidate", "page-a", 2, 2, ApplicationFormPageBindingStatus.ACTIVATING);
+          return null;
+        });
   }
 
   @AfterEach
@@ -107,10 +129,12 @@ class FormPublicationImpactServiceTest {
     assertThat(impact.activeBindingIds()).containsExactlyInAnyOrder("old-a", "old-b");
     assertThat(impact.checks()).hasSize(1);
     assertThat(impact.valueChecks()).hasSize(1);
-    assertThat(impact.validations()).isNull(); // Ordinary legacy publication keeps its original inspection budget.
+    assertThat(impact.validations())
+        .isNull(); // Ordinary legacy publication keeps its original inspection budget.
     var check = impact.checks().values().iterator().next();
     assertThat(check.fields()).containsExactly("column_name");
-    assertThat(check.filter()).isNull(); // The surviving old page now applies CREATE_ONLY to its required field.
+    assertThat(check.filter())
+        .isNull(); // The surviving old page now applies CREATE_ONLY to its required field.
     var prepared = transaction(() -> policies().prepare(WORK, impact));
     assertThat(prepared.command().checks()).isEqualTo(impact.checks());
     assertThat(prepared.command().valueChecks()).isEqualTo(impact.valueChecks());
@@ -118,7 +142,8 @@ class FormPublicationImpactServiceTest {
     assertThat(prepared.command().targetVersion()).isEqualTo(8);
     session.close();
     session = factory.openSession();
-    assertThat(transaction(() -> policies().prepare(WORK, null)).command()).isEqualTo(prepared.command());
+    assertThat(transaction(() -> policies().prepare(WORK, null)).command())
+        .isEqualTo(prepared.command());
   }
 
   @Test
@@ -127,98 +152,189 @@ class FormPublicationImpactServiceTest {
     transaction(() -> policies().prepare(WORK, impact));
     String required = impact.checks().keySet().iterator().next();
     String choice = impact.valueChecks().keySet().iterator().next();
-    var result = new org.simplepoint.plugin.dna.runtime.api.record.RecordWritePolicyPublicationView(false, 7, "a".repeat(64),
-        Map.of(required, new org.simplepoint.plugin.dna.runtime.api.record.RecordCompletenessView(9007199254740993L,
-            Map.of("column_name", 9007199254740993L))), Map.of(choice, 3L));
+    var result =
+        new org.simplepoint.plugin.dna.runtime.api.record.RecordWritePolicyPublicationView(
+            false,
+            7,
+            "a".repeat(64),
+            Map.of(
+                required,
+                new org.simplepoint.plugin.dna.runtime.api.record.RecordCompletenessView(
+                    9007199254740993L, Map.of("column_name", 9007199254740993L))),
+            Map.of(choice, 3L));
     transaction(() -> policies().recordResult(WORK, result));
-    var report = transaction(() -> new FormPublicationInspectionService(session, context, codec, new ObjectMapper())
-        .get("app-a", "form-a", "candidate"));
+    var report =
+        transaction(
+            () ->
+                new FormPublicationInspectionService(session, context, codec, new ObjectMapper())
+                    .get("app-a", "form-a", "candidate"));
     assertThat(report.issues()).hasSize(2);
     assertThat(report.issues().getFirst().count()).isEqualTo("9007199254740993");
     assertThat(report.issues().getFirst().fields()).containsExactly("Name");
     assertThat(report.repairPageId()).isNull();
-    transaction(() -> {
-      session.find(ApplicationFormPageBindingEntity.class, "old-b").setResourceCode("runtime.b");
-      return null;
-    });
-    org.simplepoint.core.AuthorizationContextHolder.getContext().setResources(java.util.Set.of("runtime.b", "runtime.b.records.edit"));
-    assertThat(transaction(() -> new FormPublicationInspectionService(session, context, codec, new ObjectMapper())
-        .get("app-a", "form-a", "candidate")).repairPageId()).isEqualTo("page-b");
+    transaction(
+        () -> {
+          session
+              .find(ApplicationFormPageBindingEntity.class, "old-b")
+              .setResourceCode("runtime.b");
+          return null;
+        });
+    org.simplepoint.core.AuthorizationContextHolder.getContext()
+        .setResources(java.util.Set.of("runtime.b", "runtime.b.records.edit"));
+    assertThat(
+            transaction(
+                    () ->
+                        new FormPublicationInspectionService(
+                                session, context, codec, new ObjectMapper())
+                            .get("app-a", "form-a", "candidate"))
+                .repairPageId())
+        .isEqualTo("page-b");
     transaction(() -> policies().requestCancellation(WORK));
-    assertThat(transaction(() -> new FormPublicationInspectionService(session, context, codec, new ObjectMapper())
-        .get("app-a", "form-a", "candidate"))).isNull();
+    assertThat(
+            transaction(
+                () ->
+                    new FormPublicationInspectionService(
+                            session, context, codec, new ObjectMapper())
+                        .get("app-a", "form-a", "candidate")))
+        .isNull();
     authorize("tenant-b");
-    assertThat(transaction(() -> new FormPublicationInspectionService(session, context, codec, new ObjectMapper())
-        .get("app-a", "form-a", "candidate"))).isNull();
+    assertThat(
+            transaction(
+                () ->
+                    new FormPublicationInspectionService(
+                            session, context, codec, new ObjectMapper())
+                        .get("app-a", "form-a", "candidate")))
+        .isNull();
   }
 
   @Test
   void runtimeRequirementsIncludeOtherActivePagesAndRejectStaleAdmission() {
-    transaction(() -> {
-      session.find(ApplicationFormEntity.class, "form-a").setPublishedVersion(2);
-      session.createNativeMutationQuery("update simpoint_app_form_page_bindings set form_version = 2 where id = 'old-b'").executeUpdate();
-      session.flush();
-      session.clear();
-      return null;
-    });
-    var document = transaction(() -> codec.decode(session.find(ApplicationFormVersionEntity.class, "version-2").getDocumentJson()));
-    var runtime = new PublishedApplicationFormResolver.PublishedApplicationForm("tenant-a", "app-a", "page-b", "Orders", "form-a",
-        "Orders", 2, "runtime.b", "model-a", 1, "b".repeat(64), document, 2, 7);
-    var plan = transaction(() -> new FormRecordInvariantService(session, codec, context).resolve(runtime));
+    transaction(
+        () -> {
+          session.find(ApplicationFormEntity.class, "form-a").setPublishedVersion(2);
+          session
+              .createNativeMutationQuery(
+                  "update simpoint_app_form_page_bindings set form_version = 2 where id = 'old-b'")
+              .executeUpdate();
+          session.flush();
+          session.clear();
+          return null;
+        });
+    var document =
+        transaction(
+            () ->
+                codec.decode(
+                    session
+                        .find(ApplicationFormVersionEntity.class, "version-2")
+                        .getDocumentJson()));
+    var runtime =
+        new PublishedApplicationFormResolver.PublishedApplicationForm(
+            "tenant-a",
+            "app-a",
+            "page-b",
+            "Orders",
+            "form-a",
+            "Orders",
+            2,
+            "runtime.b",
+            "model-a",
+            1,
+            "b".repeat(64),
+            document,
+            2,
+            7);
+    var plan =
+        transaction(() -> new FormRecordInvariantService(session, codec, context).resolve(runtime));
     assertThat(plan.documents()).hasSize(1);
-    assertThatThrownBy(() -> plan.validate(new FormRecordPayloadCompiler(), plan.createDefaults(), Map.of(), null,
-        org.simplepoint.plugin.app.form.api.model.FormRecordState.DRAFT)).isInstanceOf(ApplicationFormException.class);
-    plan.validate(new FormRecordPayloadCompiler(), plan.createDefaults(), Map.of("name", "active"), null,
+    assertThatThrownBy(
+            () ->
+                plan.validate(
+                    new FormRecordPayloadCompiler(),
+                    plan.createDefaults(),
+                    Map.of(),
+                    null,
+                    org.simplepoint.plugin.app.form.api.model.FormRecordState.DRAFT))
+        .isInstanceOf(ApplicationFormException.class);
+    plan.validate(
+        new FormRecordPayloadCompiler(),
+        plan.createDefaults(),
+        Map.of("name", "active"),
+        null,
         org.simplepoint.plugin.app.form.api.model.FormRecordState.DRAFT);
-    transaction(() -> {
-      session.find(ApplicationFormEntity.class, "form-a").setWritePolicyVersion(8);
-      return null;
-    });
-    assertThatThrownBy(() -> transaction(() -> new FormRecordInvariantService(session, codec, context).resolve(runtime)))
-        .isInstanceOfSatisfying(ApplicationFormException.class, failure ->
-            assertThat(failure.errorCode()).isEqualTo(ApplicationFormErrorCode.RUNTIME_VERSION_CONFLICT));
+    transaction(
+        () -> {
+          session.find(ApplicationFormEntity.class, "form-a").setWritePolicyVersion(8);
+          return null;
+        });
+    assertThatThrownBy(
+            () ->
+                transaction(
+                    () -> new FormRecordInvariantService(session, codec, context).resolve(runtime)))
+        .isInstanceOfSatisfying(
+            ApplicationFormException.class,
+            failure ->
+                assertThat(failure.errorCode())
+                    .isEqualTo(ApplicationFormErrorCode.RUNTIME_VERSION_CONFLICT));
   }
 
   @Test
   void excludesTheReplacedPageAndRetiredPagesFromRequirementsButObservesTheReplacedBinding() {
-    transaction(() -> {
-      session.find(ApplicationFormPageBindingEntity.class, "old-b").setStatus(ApplicationFormPageBindingStatus.RETIRED);
-      return null;
-    });
+    transaction(
+        () -> {
+          session
+              .find(ApplicationFormPageBindingEntity.class, "old-b")
+              .setStatus(ApplicationFormPageBindingStatus.RETIRED);
+          return null;
+        });
     var impact = transaction(() -> impacts().requirements(WORK));
     assertThat(impact.activeBindingIds()).containsExactly("old-a");
-    assertThat(impact.checks()).isEmpty(); // The optional candidate replaces the only surviving required page.
+    assertThat(impact.checks())
+        .isEmpty(); // The optional candidate replaces the only surviving required page.
   }
 
   @Test
   void rejectsAnObservedPlanAfterAnotherPageBecomesActiveAndCanReanalyze() {
     var stale = transaction(() -> impacts().requirements(WORK));
-    transaction(() -> {
-      seedBinding("old-c", "page-c", 1, 1, ApplicationFormPageBindingStatus.ACTIVE);
-      return null;
-    });
+    transaction(
+        () -> {
+          seedBinding("old-c", "page-c", 1, 1, ApplicationFormPageBindingStatus.ACTIVE);
+          return null;
+        });
     assertThatThrownBy(() -> transaction(() -> policies().prepare(WORK, stale)))
-        .isInstanceOfSatisfying(ApplicationFormException.class, failure ->
-            assertThat(failure.errorCode()).isEqualTo(ApplicationFormErrorCode.PUBLICATION_IN_PROGRESS));
+        .isInstanceOfSatisfying(
+            ApplicationFormException.class,
+            failure ->
+                assertThat(failure.errorCode())
+                    .isEqualTo(ApplicationFormErrorCode.PUBLICATION_IN_PROGRESS));
     var current = transaction(() -> impacts().requirements(WORK));
     assertThat(current.activeBindingIds()).containsExactlyInAnyOrder("old-a", "old-b", "old-c");
     assertThat(current.checks()).hasSize(1);
-    assertThat(transaction(() -> policies().prepare(WORK, current)).command().checks()).isEqualTo(current.checks());
+    assertThat(transaction(() -> policies().prepare(WORK, current)).command().checks())
+        .isEqualTo(current.checks());
   }
 
   @Test
   void rejectsStaleAttemptsAndCrossTenantRequests() {
-    transaction(() -> {
-      session.find(ApplicationFormPageBindingEntity.class, "candidate").setExecutionToken("new-attempt");
-      return null;
-    });
+    transaction(
+        () -> {
+          session
+              .find(ApplicationFormPageBindingEntity.class, "candidate")
+              .setExecutionToken("new-attempt");
+          return null;
+        });
     assertThatThrownBy(() -> transaction(() -> impacts().requirements(WORK)))
-        .isInstanceOfSatisfying(ApplicationFormException.class, failure ->
-            assertThat(failure.errorCode()).isEqualTo(ApplicationFormErrorCode.PUBLICATION_IN_PROGRESS));
+        .isInstanceOfSatisfying(
+            ApplicationFormException.class,
+            failure ->
+                assertThat(failure.errorCode())
+                    .isEqualTo(ApplicationFormErrorCode.PUBLICATION_IN_PROGRESS));
     authorize("tenant-b");
     assertThatThrownBy(() -> transaction(() -> impacts().requirements(WORK)))
-        .isInstanceOfSatisfying(ApplicationFormException.class, failure ->
-            assertThat(failure.errorCode()).isEqualTo(ApplicationFormErrorCode.PUBLICATION_NOT_FOUND));
+        .isInstanceOfSatisfying(
+            ApplicationFormException.class,
+            failure ->
+                assertThat(failure.errorCode())
+                    .isEqualTo(ApplicationFormErrorCode.PUBLICATION_NOT_FOUND));
   }
 
   private FormPublicationImpactService impacts() {
@@ -226,26 +342,60 @@ class FormPublicationImpactServiceTest {
   }
 
   @Test
-  void freezesSurvivingPageRequirementsInsideTheCalculatedIntentAndReplaysWithoutReadingNewerPages() {
-    var work = new BindingWork("calculated", "attempt", "tenant-a", "app-a", "page-a", "form-a", 3,
-        "model-a", "page:page-a", "Orders", null, 10, 3);
-    transaction(() -> {
-      var field = new FormFieldDefinition("name", "column_name", "Name", "Name", FormFieldType.STRING, FormStorageMode.STORED,
-          false, false, 128, null, null, null, List.of(), FormFieldWritePolicy.EDITABLE);
-      var document = new ApplicationFormDocument("1", List.of(field, FormCalculationPublicationProjectionTest.number("total", "1")),
-          List.of(), List.of(), List.of());
-      var version = FormCalculationPublicationProjectionTest.version(document);
-      version.setId("version-3");
-      version.setTenantId("tenant-a");
-      version.setFormId("form-a");
-      version.setVersionNumber(3);
-      version.setRendererVersion("1");
-      version.setCreatedAt(NOW);
-      session.persist(version);
-      session.find(ApplicationFormEntity.class, "form-a").setLatestVersion(3);
-      seedBinding("calculated", "page-a", 3, 3, ApplicationFormPageBindingStatus.ACTIVATING);
-      return null;
-    });
+  void
+      freezesSurvivingPageRequirementsInsideTheCalculatedIntentAndReplaysWithoutReadingNewerPages() {
+    var work =
+        new BindingWork(
+            "calculated",
+            "attempt",
+            "tenant-a",
+            "app-a",
+            "page-a",
+            "form-a",
+            3,
+            "model-a",
+            "page:page-a",
+            "Orders",
+            null,
+            10,
+            3);
+    transaction(
+        () -> {
+          var field =
+              new FormFieldDefinition(
+                  "name",
+                  "column_name",
+                  "Name",
+                  "Name",
+                  FormFieldType.STRING,
+                  FormStorageMode.STORED,
+                  false,
+                  false,
+                  128,
+                  null,
+                  null,
+                  null,
+                  List.of(),
+                  FormFieldWritePolicy.EDITABLE);
+          var document =
+              new ApplicationFormDocument(
+                  "1",
+                  List.of(field, FormCalculationPublicationProjectionTest.number("total", "1")),
+                  List.of(),
+                  List.of(),
+                  List.of());
+          var version = FormCalculationPublicationProjectionTest.version(document);
+          version.setId("version-3");
+          version.setTenantId("tenant-a");
+          version.setFormId("form-a");
+          version.setVersionNumber(3);
+          version.setRendererVersion("1");
+          version.setCreatedAt(NOW);
+          session.persist(version);
+          session.find(ApplicationFormEntity.class, "form-a").setLatestVersion(3);
+          seedBinding("calculated", "page-a", 3, 3, ApplicationFormPageBindingStatus.ACTIVATING);
+          return null;
+        });
     var impact = transaction(() -> impacts().requirements(work));
     assertThat(impact.validations()).hasSize(1);
     assertThat(impact.validations().getFirst().field().fieldId()).isEqualTo("name");
@@ -254,29 +404,80 @@ class FormPublicationImpactServiceTest {
     assertThat(prepared.command().calculation().constraints()).containsKey("platform_record_state");
     session.close();
     session = factory.openSession();
-    transaction(() -> {
-      session.find(ApplicationFormPageBindingEntity.class, "old-b").setStatus(ApplicationFormPageBindingStatus.RETIRED);
-      return null;
-    });
-    assertThat(transaction(() -> policies().prepare(work, null)).command()).isEqualTo(prepared.command());
+    transaction(
+        () -> {
+          session
+              .find(ApplicationFormPageBindingEntity.class, "old-b")
+              .setStatus(ApplicationFormPageBindingStatus.RETIRED);
+          return null;
+        });
+    assertThat(transaction(() -> policies().prepare(work, null)).command())
+        .isEqualTo(prepared.command());
   }
 
   private FormWritePolicyPublicationStateService policies() {
     var pages = mock(ApplicationPageAccessPort.class);
     when(pages.requirePageForUpdate("tenant-a", "app-a", "page-a"))
         .thenReturn(new ApplicationPageTarget("page-a", "Orders", null, 10));
-    return new FormWritePolicyPublicationStateService(session, pages, context, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC), FormCalculationPublicationProjectionTest.projection());
+    return new FormWritePolicyPublicationStateService(
+        session,
+        pages,
+        context,
+        new ObjectMapper(),
+        Clock.fixed(NOW, ZoneOffset.UTC),
+        FormCalculationPublicationProjectionTest.projection());
   }
 
-  private void seedVersion(final int number, final boolean required, final FormFieldWritePolicy policy) {
-    var field = new FormFieldDefinition("name", "column_name", "Name", "Name", FormFieldType.STRING, FormStorageMode.STORED,
-        required, false, 128, null, null, null, number == 2 ? List.of(new FormChoiceOption("active", "Active")) : List.of(), policy);
-    var input = new FormComponentDefinition("input", "field.text", "1", "name", 24,
-        null, null, null, null, false, Map.of(), List.of());
-    var root = new FormComponentDefinition("root", "layout.form", "1", null, 24,
-        null, null, null, null, false, Map.of(), List.of(input));
+  private void seedVersion(
+      final int number, final boolean required, final FormFieldWritePolicy policy) {
+    var field =
+        new FormFieldDefinition(
+            "name",
+            "column_name",
+            "Name",
+            "Name",
+            FormFieldType.STRING,
+            FormStorageMode.STORED,
+            required,
+            false,
+            128,
+            null,
+            null,
+            null,
+            number == 2 ? List.of(new FormChoiceOption("active", "Active")) : List.of(),
+            policy);
+    var input =
+        new FormComponentDefinition(
+            "input",
+            "field.text",
+            "1",
+            "name",
+            24,
+            null,
+            null,
+            null,
+            null,
+            false,
+            Map.of(),
+            List.of());
+    var root =
+        new FormComponentDefinition(
+            "root",
+            "layout.form",
+            "1",
+            null,
+            24,
+            null,
+            null,
+            null,
+            null,
+            false,
+            Map.of(),
+            List.of(input));
     var main = new FormSceneDefinition("main", "main", "Main", FormSceneType.MAIN, null, root);
-    var encoded = codec.encode(new ApplicationFormDocument("1", List.of(field), List.of(), List.of(main), List.of()));
+    var encoded =
+        codec.encode(
+            new ApplicationFormDocument("1", List.of(field), List.of(), List.of(main), List.of()));
     var version = new ApplicationFormVersionEntity();
     version.setId("version-" + number);
     version.setTenantId("tenant-a");
@@ -292,7 +493,11 @@ class FormPublicationImpactServiceTest {
     session.persist(version);
   }
 
-  private void seedBinding(final String id, final String page, final int version, final long generation,
+  private void seedBinding(
+      final String id,
+      final String page,
+      final int version,
+      final long generation,
       final ApplicationFormPageBindingStatus status) {
     var binding = new ApplicationFormPageBindingEntity();
     binding.setId(id);
@@ -306,7 +511,8 @@ class FormPublicationImpactServiceTest {
     binding.setGeneration(generation);
     binding.setStatus(status);
     binding.setResourceManagedKey("page:" + page);
-    binding.setExecutionToken(status == ApplicationFormPageBindingStatus.ACTIVATING ? "attempt" : null);
+    binding.setExecutionToken(
+        status == ApplicationFormPageBindingStatus.ACTIVATING ? "attempt" : null);
     binding.setCreatedAt(NOW);
     binding.setUpdatedAt(NOW);
     session.persist(binding);

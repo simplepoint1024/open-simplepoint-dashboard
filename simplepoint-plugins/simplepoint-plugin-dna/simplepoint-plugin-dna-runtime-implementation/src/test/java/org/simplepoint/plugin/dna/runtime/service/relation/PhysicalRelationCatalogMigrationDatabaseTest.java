@@ -65,7 +65,9 @@ class PhysicalRelationCatalogMigrationDatabaseTest {
         if (kind.equals("planned")) {
           statement.executeUpdate(
               "INSERT INTO simpoint_dna_schema_migrations "
-                  + "(id,tenant_id,physical_model_id,target_version,target_schema_checksum,status,execution_token,started_at,created_at,updated_at,plan_json,plan_checksum)"
+                  + "(id,tenant_id,physical_model_id,target_version,target_schema_checksum,"
+                  + "status,execution_token,started_at,created_at,updated_at,plan_json,"
+                  + "plan_checksum)"
                   + " VALUES ('migration','tenant','model',1,'legacy','FAILED',"
                   + "'old-worker',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'{}','"
                   + "a".repeat(64)
@@ -106,7 +108,9 @@ class PhysicalRelationCatalogMigrationDatabaseTest {
         connection.commit();
         connection.setAutoCommit(true);
       } finally {
-        if (!connection.getAutoCommit()) connection.rollback();
+        if (!connection.getAutoCommit()) {
+          connection.rollback();
+        }
         connection.setAutoCommit(true);
         statement.execute("SET search_path TO public");
         statement.execute("DROP SCHEMA " + namespace + " CASCADE");

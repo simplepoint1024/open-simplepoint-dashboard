@@ -14,8 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -45,22 +45,19 @@ class OrganizationServiceImplTest {
     ResourcePolicyContext.clear();
   }
 
-  @Mock
-  OrganizationRepository repository;
+  @Mock OrganizationRepository repository;
+
+  @Mock DetailsProviderService detailsProviderService;
+
+  @Mock DictionaryItemRepository dictionaryItemRepository;
 
   @Mock
-  DetailsProviderService detailsProviderService;
-
-  @Mock
-  DictionaryItemRepository dictionaryItemRepository;
-
-  @Mock
-  org.simplepoint.plugin.rbac.tenant.api.service.ResourceAuthorizationVersionService authorizationVersions;
+  org.simplepoint.plugin.rbac.tenant.api.service.ResourceAuthorizationVersionService
+      authorizationVersions;
 
   @Mock OrganizationLeaderPolicy leaders;
 
-  @InjectMocks
-  OrganizationServiceImpl service;
+  @InjectMocks OrganizationServiceImpl service;
 
   // ── helpers ───────────────────────────────────────────────────────────────
 
@@ -89,7 +86,8 @@ class OrganizationServiceImplTest {
 
   @Test
   void limit_delegatesToSuperWhenTenantPresent() {
-    try (MockedStatic<AuthorizationContextHolder> mocked = mockStatic(AuthorizationContextHolder.class)) {
+    try (MockedStatic<AuthorizationContextHolder> mocked =
+        mockStatic(AuthorizationContextHolder.class)) {
       mocked.when(AuthorizationContextHolder::getContext).thenReturn(ctxWithTenant("t1"));
 
       Page<Organization> page = Page.empty(Pageable.unpaged());
@@ -105,7 +103,8 @@ class OrganizationServiceImplTest {
 
   @Test
   void options_returnsEmptyPageWhenNoTenantInContext() {
-    OrganizationOptionPage result = service.options(null, null, null, null, false, Pageable.unpaged());
+    OrganizationOptionPage result =
+        service.options(null, null, null, null, false, Pageable.unpaged());
 
     assertThat(result.content()).isEmpty();
     assertThat(result.hasNext()).isFalse();
@@ -114,37 +113,40 @@ class OrganizationServiceImplTest {
 
   @Test
   void options_loadsOnlyRootsAndMarksNodesWithChildren() {
-    try (MockedStatic<AuthorizationContextHolder> mocked = mockStatic(AuthorizationContextHolder.class)) {
+    try (MockedStatic<AuthorizationContextHolder> mocked =
+        mockStatic(AuthorizationContextHolder.class)) {
       mocked.when(AuthorizationContextHolder::getContext).thenReturn(ctxWithTenant("t1"));
       PageRequest page = PageRequest.of(0, 20);
       Organization root = org("root", "总部", "HQ", "group");
       root.setEnabled(true);
       when(repository.findRootOptions("t1", null, page))
           .thenReturn(new SliceImpl<>(List.of(root), page, false));
-      when(repository.findParentIdsWithChildren(Set.of("root"), "t1"))
-          .thenReturn(Set.of("root"));
+      when(repository.findParentIdsWithChildren(Set.of("root"), "t1")).thenReturn(Set.of("root"));
 
       OrganizationOptionPage result = service.options(null, null, null, null, false, page);
 
-      assertThat(result.content()).singleElement().satisfies(option -> {
-        assertThat(option.id()).isEqualTo("root");
-        assertThat(option.name()).isEqualTo("总部");
-        assertThat(option.hasChildren()).isTrue();
-      });
+      assertThat(result.content())
+          .singleElement()
+          .satisfies(
+              option -> {
+                assertThat(option.id()).isEqualTo("root");
+                assertThat(option.name()).isEqualTo("总部");
+                assertThat(option.hasChildren()).isTrue();
+              });
       assertThat(result.hasNext()).isFalse();
     }
   }
 
   @Test
   void options_usesCountFreeSearchSlice() {
-    try (MockedStatic<AuthorizationContextHolder> mocked = mockStatic(AuthorizationContextHolder.class)) {
+    try (MockedStatic<AuthorizationContextHolder> mocked =
+        mockStatic(AuthorizationContextHolder.class)) {
       mocked.when(AuthorizationContextHolder::getContext).thenReturn(ctxWithTenant("t1"));
       PageRequest page = PageRequest.of(1, 10);
       Organization match = org("org1", "华北事业部", "NORTH", "department");
       when(repository.searchOptions("t1", "华北", "%华北%", null, page))
           .thenReturn(new SliceImpl<>(List.of(match), page, true));
-      when(repository.findParentIdsWithChildren(Set.of("org1"), "t1"))
-          .thenReturn(List.of());
+      when(repository.findParentIdsWithChildren(Set.of("org1"), "t1")).thenReturn(List.of());
 
       OrganizationOptionPage result = service.options(" 华北 ", null, null, null, false, page);
 
@@ -167,7 +169,8 @@ class OrganizationServiceImplTest {
 
   @Test
   void create_throwsWhenNameIsBlank() {
-    try (MockedStatic<AuthorizationContextHolder> mocked = mockStatic(AuthorizationContextHolder.class)) {
+    try (MockedStatic<AuthorizationContextHolder> mocked =
+        mockStatic(AuthorizationContextHolder.class)) {
       mocked.when(AuthorizationContextHolder::getContext).thenReturn(ctxWithTenant("t1"));
       Organization org = org(null, "  ", "HQ", "group");
       assertThatThrownBy(() -> service.create(org))
@@ -178,7 +181,8 @@ class OrganizationServiceImplTest {
 
   @Test
   void create_throwsWhenCodeIsBlank() {
-    try (MockedStatic<AuthorizationContextHolder> mocked = mockStatic(AuthorizationContextHolder.class)) {
+    try (MockedStatic<AuthorizationContextHolder> mocked =
+        mockStatic(AuthorizationContextHolder.class)) {
       mocked.when(AuthorizationContextHolder::getContext).thenReturn(ctxWithTenant("t1"));
       Organization org = org(null, "HQ Org", "", "group");
       assertThatThrownBy(() -> service.create(org))
@@ -189,7 +193,8 @@ class OrganizationServiceImplTest {
 
   @Test
   void create_throwsWhenTypeIsInvalid() {
-    try (MockedStatic<AuthorizationContextHolder> mocked = mockStatic(AuthorizationContextHolder.class)) {
+    try (MockedStatic<AuthorizationContextHolder> mocked =
+        mockStatic(AuthorizationContextHolder.class)) {
       mocked.when(AuthorizationContextHolder::getContext).thenReturn(ctxWithTenant("t1"));
       when(dictionaryItemRepository.options(TenantDictionaryCodes.ORGANIZATION_TYPE))
           .thenReturn(List.of(new DictionaryOptionVo("group", "集团")));
@@ -202,7 +207,8 @@ class OrganizationServiceImplTest {
 
   @Test
   void create_throwsWhenCodeAlreadyExists() {
-    try (MockedStatic<AuthorizationContextHolder> mocked = mockStatic(AuthorizationContextHolder.class)) {
+    try (MockedStatic<AuthorizationContextHolder> mocked =
+        mockStatic(AuthorizationContextHolder.class)) {
       mocked.when(AuthorizationContextHolder::getContext).thenReturn(ctxWithTenant("t1"));
       when(dictionaryItemRepository.options(TenantDictionaryCodes.ORGANIZATION_TYPE))
           .thenReturn(List.of(new DictionaryOptionVo("group", "集团")));
@@ -216,7 +222,8 @@ class OrganizationServiceImplTest {
 
   @Test
   void create_successWithNoParent() {
-    try (MockedStatic<AuthorizationContextHolder> mocked = mockStatic(AuthorizationContextHolder.class)) {
+    try (MockedStatic<AuthorizationContextHolder> mocked =
+        mockStatic(AuthorizationContextHolder.class)) {
       mocked.when(AuthorizationContextHolder::getContext).thenReturn(ctxWithTenant("t1"));
       when(dictionaryItemRepository.options(TenantDictionaryCodes.ORGANIZATION_TYPE))
           .thenReturn(List.of(new DictionaryOptionVo("group", "集团")));
@@ -237,12 +244,13 @@ class OrganizationServiceImplTest {
   void pageDataRuleRejectsOutOfScopeDetailDeleteAndInvisibleCreate() {
     AuthorizationContext context = ctxWithTenant("t1");
     context.setUserId("reader");
-    context.setResourceDataScopes(Map.of("organizations.view",
-        new ResourceDataScope("CUSTOM", Set.of("visible"), false)));
+    context.setResourceDataScopes(
+        Map.of("organizations.view", new ResourceDataScope("CUSTOM", Set.of("visible"), false)));
     ResourcePolicyContext.set("organizations.view");
     Organization hidden = org("hidden", "Hidden", "HIDDEN", "group");
     hidden.setTenantId("t1");
-    try (MockedStatic<AuthorizationContextHolder> mocked = mockStatic(AuthorizationContextHolder.class)) {
+    try (MockedStatic<AuthorizationContextHolder> mocked =
+        mockStatic(AuthorizationContextHolder.class)) {
       mocked.when(AuthorizationContextHolder::getContext).thenReturn(context);
       when(repository.findById("hidden")).thenReturn(Optional.of(hidden));
       assertThat(service.findById("hidden")).isEmpty();
@@ -265,12 +273,15 @@ class OrganizationServiceImplTest {
   void descendantRuleCanCreateChildUnderVisibleParent() {
     AuthorizationContext context = ctxWithTenant("t1");
     context.setUserId("reader");
-    context.setResourceDataScopes(Map.of("organizations.view",
-        new ResourceDataScope("DEPT_AND_BELOW", Set.of("parent1"), false)));
+    context.setResourceDataScopes(
+        Map.of(
+            "organizations.view",
+            new ResourceDataScope("DEPT_AND_BELOW", Set.of("parent1"), false)));
     ResourcePolicyContext.set("organizations.view");
     Organization parent = org("parent1", "Parent", "PARENT", "group");
     parent.setTenantId("t1");
-    try (MockedStatic<AuthorizationContextHolder> mocked = mockStatic(AuthorizationContextHolder.class)) {
+    try (MockedStatic<AuthorizationContextHolder> mocked =
+        mockStatic(AuthorizationContextHolder.class)) {
       mocked.when(AuthorizationContextHolder::getContext).thenReturn(context);
       when(dictionaryItemRepository.options(TenantDictionaryCodes.ORGANIZATION_TYPE))
           .thenReturn(List.of(new DictionaryOptionVo("group", "集团")));
@@ -290,7 +301,8 @@ class OrganizationServiceImplTest {
 
   @Test
   void create_throwsWhenParentNotFound() {
-    try (MockedStatic<AuthorizationContextHolder> mocked = mockStatic(AuthorizationContextHolder.class)) {
+    try (MockedStatic<AuthorizationContextHolder> mocked =
+        mockStatic(AuthorizationContextHolder.class)) {
       mocked.when(AuthorizationContextHolder::getContext).thenReturn(ctxWithTenant("t1"));
       when(dictionaryItemRepository.options(TenantDictionaryCodes.ORGANIZATION_TYPE))
           .thenReturn(List.of(new DictionaryOptionVo("group", "集团")));
@@ -306,7 +318,8 @@ class OrganizationServiceImplTest {
 
   @Test
   void create_successWithValidParent() {
-    try (MockedStatic<AuthorizationContextHolder> mocked = mockStatic(AuthorizationContextHolder.class)) {
+    try (MockedStatic<AuthorizationContextHolder> mocked =
+        mockStatic(AuthorizationContextHolder.class)) {
       mocked.when(AuthorizationContextHolder::getContext).thenReturn(ctxWithTenant("t1"));
       when(dictionaryItemRepository.options(TenantDictionaryCodes.ORGANIZATION_TYPE))
           .thenReturn(List.of(new DictionaryOptionVo("group", "集团")));
@@ -340,7 +353,8 @@ class OrganizationServiceImplTest {
 
   @Test
   void modifyById_throwsWhenOrgNotFound() {
-    try (MockedStatic<AuthorizationContextHolder> mocked = mockStatic(AuthorizationContextHolder.class)) {
+    try (MockedStatic<AuthorizationContextHolder> mocked =
+        mockStatic(AuthorizationContextHolder.class)) {
       mocked.when(AuthorizationContextHolder::getContext).thenReturn(ctxWithTenant("t1"));
       when(repository.findByIdAndTenantId("org1", "t1")).thenReturn(Optional.empty());
       Organization org = org("org1", "HQ Org", "HQ", "group");
@@ -352,7 +366,8 @@ class OrganizationServiceImplTest {
 
   @Test
   void modifyById_throwsWhenIdIsBlank() {
-    try (MockedStatic<AuthorizationContextHolder> mocked = mockStatic(AuthorizationContextHolder.class)) {
+    try (MockedStatic<AuthorizationContextHolder> mocked =
+        mockStatic(AuthorizationContextHolder.class)) {
       mocked.when(AuthorizationContextHolder::getContext).thenReturn(ctxWithTenant("t1"));
       Organization org = new Organization();
       org.setId("  ");
@@ -364,7 +379,8 @@ class OrganizationServiceImplTest {
 
   @Test
   void modifyById_throwsWhenCodeDuplicateForOtherOrg() {
-    try (MockedStatic<AuthorizationContextHolder> mocked = mockStatic(AuthorizationContextHolder.class)) {
+    try (MockedStatic<AuthorizationContextHolder> mocked =
+        mockStatic(AuthorizationContextHolder.class)) {
       mocked.when(AuthorizationContextHolder::getContext).thenReturn(ctxWithTenant("t1"));
       Organization current = org("org1", "Old Name", "HQ", "group");
       current.setTenantId("t1");
@@ -382,7 +398,8 @@ class OrganizationServiceImplTest {
 
   @Test
   void modifyById_throwsWhenParentIsSelf() {
-    try (MockedStatic<AuthorizationContextHolder> mocked = mockStatic(AuthorizationContextHolder.class)) {
+    try (MockedStatic<AuthorizationContextHolder> mocked =
+        mockStatic(AuthorizationContextHolder.class)) {
       mocked.when(AuthorizationContextHolder::getContext).thenReturn(ctxWithTenant("t1"));
       Organization current = org("org1", "Old Name", "HQ", "group");
       current.setTenantId("t1");
@@ -401,7 +418,8 @@ class OrganizationServiceImplTest {
 
   @Test
   void modifyById_success() {
-    try (MockedStatic<AuthorizationContextHolder> mocked = mockStatic(AuthorizationContextHolder.class)) {
+    try (MockedStatic<AuthorizationContextHolder> mocked =
+        mockStatic(AuthorizationContextHolder.class)) {
       mocked.when(AuthorizationContextHolder::getContext).thenReturn(ctxWithTenant("t1"));
       Organization current = org("org1", "Old Name", "HQ", "group");
       current.setTenantId("t1");
@@ -450,9 +468,11 @@ class OrganizationServiceImplTest {
 
   @Test
   void removeByIds_throwsWhenOrgNotBelongToTenant() {
-    try (MockedStatic<AuthorizationContextHolder> mocked = mockStatic(AuthorizationContextHolder.class)) {
+    try (MockedStatic<AuthorizationContextHolder> mocked =
+        mockStatic(AuthorizationContextHolder.class)) {
       mocked.when(AuthorizationContextHolder::getContext).thenReturn(ctxWithTenant("t1"));
-      when(repository.findAllByIdsAndTenantId(Set.of("org1"), "t1")).thenReturn(Collections.emptyList());
+      when(repository.findAllByIdsAndTenantId(Set.of("org1"), "t1"))
+          .thenReturn(Collections.emptyList());
       assertThatThrownBy(() -> service.removeByIds(List.of("org1")))
           .isInstanceOf(IllegalArgumentException.class)
           .hasMessage("存在无权操作的组织机构或组织机构不存在");
@@ -461,7 +481,8 @@ class OrganizationServiceImplTest {
 
   @Test
   void removeByIds_throwsWhenHasChildOrgs() {
-    try (MockedStatic<AuthorizationContextHolder> mocked = mockStatic(AuthorizationContextHolder.class)) {
+    try (MockedStatic<AuthorizationContextHolder> mocked =
+        mockStatic(AuthorizationContextHolder.class)) {
       mocked.when(AuthorizationContextHolder::getContext).thenReturn(ctxWithTenant("t1"));
       Organization existing = org("org1", "HQ", "HQ", "group");
       when(repository.findAllByIdsAndTenantId(Set.of("org1"), "t1")).thenReturn(List.of(existing));
@@ -474,7 +495,8 @@ class OrganizationServiceImplTest {
 
   @Test
   void removeByIds_success() {
-    try (MockedStatic<AuthorizationContextHolder> mocked = mockStatic(AuthorizationContextHolder.class)) {
+    try (MockedStatic<AuthorizationContextHolder> mocked =
+        mockStatic(AuthorizationContextHolder.class)) {
       mocked.when(AuthorizationContextHolder::getContext).thenReturn(ctxWithTenant("t1"));
       Organization existing = org("org1", "HQ", "HQ", "group");
       existing.setTenantId("t1");
@@ -493,46 +515,73 @@ class OrganizationServiceImplTest {
   void leaderAssociationDistinguishesLegacyOmissionClearAndProtectedInput() throws Exception {
     var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
     try (var mocked = mockStatic(AuthorizationContextHolder.class)) {
-      var context = ctxWithTenant("t1");mocked.when(AuthorizationContextHolder::getContext).thenReturn(context);
-      var current = org("org1", "Organization", "HQ", "group");current.setTenantId("t1");current.setLeaderId("leader");
+      var context = ctxWithTenant("t1");
+      mocked.when(AuthorizationContextHolder::getContext).thenReturn(context);
+      var current = org("org1", "Organization", "HQ", "group");
+      current.setTenantId("t1");
+      current.setLeaderId("leader");
       when(repository.findByIdAndTenantId("org1", "t1")).thenReturn(Optional.of(current));
       when(repository.findById("org1")).thenReturn(Optional.of(current));
       when(repository.getDomainClass()).thenReturn(Organization.class);
-      when(dictionaryItemRepository.options(TenantDictionaryCodes.ORGANIZATION_TYPE)).thenReturn(List.of(new DictionaryOptionVo("group", "集团")));
+      when(dictionaryItemRepository.options(TenantDictionaryCodes.ORGANIZATION_TYPE))
+          .thenReturn(List.of(new DictionaryOptionVo("group", "集团")));
       when(repository.updateById(any())).thenAnswer(call -> call.getArgument(0));
       stubBaseServiceSchema(detailsProviderService);
       var schema = mapper.createObjectNode();
       var props = schema.putObject("properties");
-      for (var name : List.of("id","name","code","type","leaderId","tenantId")) props.putObject(name).put("type","string");
-      when(detailsProviderService.getDialect(org.simplepoint.api.security.generator.JsonSchemaGenerator.class).generateSchema(any())).thenReturn(schema);
+      for (var name : List.of("id", "name", "code", "type", "leaderId", "tenantId")) {
+        props.putObject(name).put("type", "string");
+      }
+      when(detailsProviderService
+              .getDialect(org.simplepoint.api.security.generator.JsonSchemaGenerator.class)
+              .generateSchema(any()))
+          .thenReturn(schema);
       String json = "{\"id\":\"org1\",\"name\":\"Organization\",\"code\":\"HQ\",\"type\":\"group\"";
-      assertThat(service.modifyById(mapper.readValue(json+"}", Organization.class)).getLeaderId()).isEqualTo("leader");
-      assertThat(service.modifyById(mapper.readValue(json+",\"leaderId\":null}", Organization.class)).getLeaderId()).isNull();
-      context.setFieldPermissions(Map.of(Organization.class.getName()+"#leaderId", "VISIBLE"));
-      assertThat(service.modifyById(mapper.readValue(json+",\"leaderId\":\"another\"}", Organization.class)).getLeaderId()).isEqualTo("leader");
+      assertThat(service.modifyById(mapper.readValue(json + "}", Organization.class)).getLeaderId())
+          .isEqualTo("leader");
+      assertThat(
+              service
+                  .modifyById(mapper.readValue(json + ",\"leaderId\":null}", Organization.class))
+                  .getLeaderId())
+          .isNull();
+      context.setFieldPermissions(Map.of(Organization.class.getName() + "#leaderId", "VISIBLE"));
+      assertThat(
+              service
+                  .modifyById(
+                      mapper.readValue(json + ",\"leaderId\":\"another\"}", Organization.class))
+                  .getLeaderId())
+          .isEqualTo("leader");
       verify(leaders, never()).validate("t1", "another");
-      assertThat(mapper.writeValueAsString(current)).doesNotContain("leaderIdSupplied", "hasLeaderIdInput");
+      assertThat(mapper.writeValueAsString(current))
+          .doesNotContain("leaderIdSupplied", "hasLeaderIdInput");
     }
   }
 
   @Test
   void hiddenAndMaskedLeaderFieldsNeverResolveNamesAndForeignOrganizationsAreDenied() {
-    var row=org("org1","Name","CODE","group");row.setTenantId("t1");row.setLeaderId("leader");
-    try (var mocked=mockStatic(AuthorizationContextHolder.class)) {
-      var context=ctxWithTenant("t1");mocked.when(AuthorizationContextHolder::getContext).thenReturn(context);
+    var row = org("org1", "Name", "CODE", "group");
+    row.setTenantId("t1");
+    row.setLeaderId("leader");
+    try (var mocked = mockStatic(AuthorizationContextHolder.class)) {
+      var context = ctxWithTenant("t1");
+      mocked.when(AuthorizationContextHolder::getContext).thenReturn(context);
       when(repository.findById("org1")).thenReturn(Optional.of(row));
-      for (String access: List.of("HIDDEN","MASKED")) {
-        context=ctxWithTenant("t1");context.setFieldPermissions(Map.of(Organization.class.getName()+"#leaderId",access));
+      for (String access : List.of("HIDDEN", "MASKED")) {
+        context = ctxWithTenant("t1");
+        context.setFieldPermissions(Map.of(Organization.class.getName() + "#leaderId", access));
         mocked.when(AuthorizationContextHolder::getContext).thenReturn(context);
-        var detail=service.details("org1");
+        var detail = service.details("org1");
         assertThat(detail.references()).doesNotContainKey("leaderId");
-        if(access.equals("HIDDEN"))assertThat(detail.record()).doesNotContainKey("leaderId");
-        else assertThat(detail.record().get("leaderId")).isEqualTo("***");
+        if (access.equals("HIDDEN")) {
+          assertThat(detail.record()).doesNotContainKey("leaderId");
+        } else {
+          assertThat(detail.record().get("leaderId")).isEqualTo("***");
+        }
       }
-      verify(leaders, never()).label(any(),any());
+      verify(leaders, never()).label(any(), any());
       row.setTenantId("foreign");
-      assertThatThrownBy(()->service.details("org1")).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+      assertThatThrownBy(() -> service.details("org1"))
+          .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
     }
   }
-
 }

@@ -8,7 +8,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.hibernate.boot.MetadataSources;
@@ -16,22 +15,19 @@ import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.simplepoint.core.AuthorizationActorRole;
+import org.simplepoint.app.catalog.service.WorkspaceApplicationCatalog;
+import org.simplepoint.app.form.service.WorkspaceApplicationAccessPort;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.AuthorizationScopeType;
 import org.simplepoint.core.RequestContextHolder;
 import org.simplepoint.core.query.InvalidQueryException;
-import org.simplepoint.app.catalog.service.WorkspaceApplicationCatalog;
-import org.simplepoint.app.form.service.WorkspaceApplicationAccessPort;
 import org.simplepoint.plugin.app.form.api.ApplicationFormApiVersion;
-import org.simplepoint.plugin.app.form.api.ApplicationWorkbenchResources;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormDocument;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormDraftRevision;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormStatus;
-import org.simplepoint.plugin.app.form.api.model.FrozenFormRevision;
 import org.simplepoint.plugin.app.form.api.model.CreateApplicationFormCommand;
 import org.simplepoint.plugin.app.form.api.model.FormComponentDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
@@ -39,6 +35,7 @@ import org.simplepoint.plugin.app.form.api.model.FormFieldType;
 import org.simplepoint.plugin.app.form.api.model.FormSceneDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormSceneType;
 import org.simplepoint.plugin.app.form.api.model.FormStorageMode;
+import org.simplepoint.plugin.app.form.api.model.FrozenFormRevision;
 import org.simplepoint.plugin.app.form.api.model.SaveApplicationFormDraftCommand;
 import org.simplepoint.plugin.app.form.api.service.ApplicationAccessPort;
 import org.simplepoint.plugin.app.form.api.service.ApplicationFormService;
@@ -49,7 +46,6 @@ import org.simplepoint.plugin.app.form.entity.ApplicationFormVersionEntity;
 import org.simplepoint.plugin.app.form.entity.FormFreezeReceipt;
 import org.simplepoint.plugin.app.form.entity.WorkspaceApplication;
 import org.simplepoint.plugin.app.form.entity.WorkspaceApplicationPage;
-import org.springframework.security.access.AccessDeniedException;
 
 /** Verifies form drafts and immutable versions against a real relational transaction. */
 class ApplicationFormServiceDatabaseTest {
@@ -85,13 +81,13 @@ class ApplicationFormServiceDatabaseTest {
   private ApplicationFormService forms(ApplicationAccessPort access) {
     ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
     return new ApplicationFormServiceImpl(
-            session,
-            access,
-            new FormRequestContext(),
-            new FormDocumentValidator(new DefaultFormComponentRegistry()),
-            new FormDocumentCodec(mapper),
-            new FormStorageProjectionCompiler(mapper),
-            org.mockito.Mockito.mock(FormRelationTargetResolver.class));
+        session,
+        access,
+        new FormRequestContext(),
+        new FormDocumentValidator(new DefaultFormComponentRegistry()),
+        new FormDocumentCodec(mapper),
+        new FormStorageProjectionCompiler(mapper),
+        org.mockito.Mockito.mock(FormRelationTargetResolver.class));
   }
 
   @AfterEach
@@ -109,21 +105,35 @@ class ApplicationFormServiceDatabaseTest {
   }
 
   @Test
-  void aStaleMemberPreventsTheEntireDraftDeletion() {
+  void staleMemberPreventsTheEntireDraftDeletion() {
     var first = service.create(new CreateApplicationFormCommand("app-a", "first", "First", null));
-    var second = service.create(new CreateApplicationFormCommand("app-a", "second", "Second", null));
+    var second =
+        service.create(new CreateApplicationFormCommand("app-a", "second", "Second", null));
     var firstRevision = new ApplicationFormDraftRevision(first.id(), first.draftRevision());
     var secondRevision = new ApplicationFormDraftRevision(second.id(), second.draftRevision());
-    assertThatThrownBy(() -> service.deleteDrafts("app-a", List.of(firstRevision,
-        new ApplicationFormDraftRevision(second.id(), second.draftRevision() + 1))))
-        .isInstanceOfSatisfying(ApplicationFormException.class,
-            error -> assertThat(error.errorCode()).isEqualTo(ApplicationFormErrorCode.DRAFT_REVISION_CONFLICT));
-    assertThat(service.list("app-a")).extracting(view -> view.id()).contains(first.id(), second.id());
+    assertThatThrownBy(
+            () ->
+                service.deleteDrafts(
+                    "app-a",
+                    List.of(
+                        firstRevision,
+                        new ApplicationFormDraftRevision(second.id(), second.draftRevision() + 1))))
+        .isInstanceOfSatisfying(
+            ApplicationFormException.class,
+            error ->
+                assertThat(error.errorCode())
+                    .isEqualTo(ApplicationFormErrorCode.DRAFT_REVISION_CONFLICT));
+    assertThat(service.list("app-a"))
+        .extracting(view -> view.id())
+        .contains(first.id(), second.id());
     service.deleteDrafts("app-a", List.of(firstRevision, secondRevision));
     session.flush();
     assertThat(service.list("app-a")).isEmpty();
-    assertThat(session.createQuery("from ApplicationFormDraftEntity", ApplicationFormDraftEntity.class)
-        .getResultList()).isEmpty();
+    assertThat(
+            session
+                .createQuery("from ApplicationFormDraftEntity", ApplicationFormDraftEntity.class)
+                .getResultList())
+        .isEmpty();
   }
 
   @Test
@@ -131,22 +141,35 @@ class ApplicationFormServiceDatabaseTest {
     AuthorizationContextHolder.getContext().setScopeType(AuthorizationScopeType.TENANT);
     var forms = forms(new WorkspaceApplicationAccessPort(session));
     var catalog = new WorkspaceApplicationCatalog(session, forms);
-    var first = catalog.create(new WorkspaceApplicationCatalog.CreateApplication("First", null, "Main"));
-    var second = catalog.create(new WorkspaceApplicationCatalog.CreateApplication("Second", null, "Main"));
+    var first =
+        catalog.create(new WorkspaceApplicationCatalog.CreateApplication("First", null, "Main"));
+    var second =
+        catalog.create(new WorkspaceApplicationCatalog.CreateApplication("Second", null, "Main"));
     for (var app : List.of(first.application(), second.application())) {
       forms.create(new CreateApplicationFormCommand(app.id(), "draft", "Draft", null));
     }
     session.flush();
-    var selection = List.of(first.application().id(), second.application().id()).stream()
-        .map(catalog::detail)
-        .map(info -> new WorkspaceApplicationCatalog.CatalogRevision(
-            info.application().id(), info.application().updatedAt())).toList();
+    var selection =
+        List.of(first.application().id(), second.application().id()).stream()
+            .map(catalog::detail)
+            .map(
+                info ->
+                    new WorkspaceApplicationCatalog.CatalogRevision(
+                        info.application().id(), info.application().updatedAt()))
+            .toList();
     catalog.deleteApplications(selection);
     session.flush();
-    for (var entity : List.of(WorkspaceApplication.class, WorkspaceApplicationPage.class,
-        ApplicationFormEntity.class, ApplicationFormDraftEntity.class)) {
-      assertThat(session.createQuery("select count(*) from " + entity.getSimpleName(), Long.class)
-          .getSingleResult()).isZero();
+    for (var entity :
+        List.of(
+            WorkspaceApplication.class,
+            WorkspaceApplicationPage.class,
+            ApplicationFormEntity.class,
+            ApplicationFormDraftEntity.class)) {
+      assertThat(
+              session
+                  .createQuery("select count(*) from " + entity.getSimpleName(), Long.class)
+                  .getSingleResult())
+          .isZero();
     }
   }
 
@@ -182,7 +205,8 @@ class ApplicationFormServiceDatabaseTest {
     var versionTwo = service.createVersion("app-a", form.id(), secondDraft.revision());
     assertThat(service.version("app-a", form.id(), 1)).isEqualTo(versionOne);
     assertThat(service.version("app-a", form.id(), 2)).isEqualTo(versionTwo);
-    assertCode(() -> service.version("app-a", form.id(), 3), ApplicationFormErrorCode.VERSION_NOT_FOUND);
+    assertCode(
+        () -> service.version("app-a", form.id(), 3), ApplicationFormErrorCode.VERSION_NOT_FOUND);
     assertThat(versionTwo.version()).isEqualTo(2);
     assertThat(versionTwo.storageChecksum()).isEqualTo(versionOne.storageChecksum());
     assertThat(versionTwo.physicalModelVersion()).isNull();
@@ -193,25 +217,31 @@ class ApplicationFormServiceDatabaseTest {
 
   @Test
   void recoversOnlyCommittedFreezesIncludingReusedSnapshots() {
-    var form = service.create(new CreateApplicationFormCommand("app-a", "recover", "Recover", null));
+    var form =
+        service.create(new CreateApplicationFormCommand("app-a", "recover", "Recover", null));
     var design = customerDocument("A");
     service.saveDraft("app-a", form.id(), new SaveApplicationFormDraftCommand(0, design));
     var first = service.createVersion("app-a", " " + form.id() + " ", 1);
     service.saveDraft("app-a", form.id(), new SaveApplicationFormDraftCommand(1, design));
     assertThat(service.createVersion("app-a", form.id(), 2).id()).isEqualTo(first.id());
     service.saveDraft("app-a", form.id(), new SaveApplicationFormDraftCommand(2, design));
-    service.saveDraft("app-a", form.id(), new SaveApplicationFormDraftCommand(3, customerDocument("B")));
-    var second = service.createVersion("app-a", form.id(), 4);
+    service.saveDraft(
+        "app-a", form.id(), new SaveApplicationFormDraftCommand(3, customerDocument("B")));
+    final var second = service.createVersion("app-a", form.id(), 4);
     session.flush();
     session.clear();
 
     var shared = new FrozenFormRevision(form.id(), first.version(), first.checksum());
     assertThat(service.frozenRevision("app-a", form.id(), 1)).isEqualTo(shared);
     assertThat(service.frozenRevision("app-a", form.id(), 2)).isEqualTo(shared);
-    assertCode(() -> service.frozenRevision("app-a", form.id(), 3), ApplicationFormErrorCode.VERSION_NOT_FOUND);
+    assertCode(
+        () -> service.frozenRevision("app-a", form.id(), 3),
+        ApplicationFormErrorCode.VERSION_NOT_FOUND);
     assertThat(service.frozenRevision("app-a", form.id(), 4).version()).isEqualTo(second.version());
     authorize("tenant-b", "user-b");
-    assertCode(() -> service.frozenRevision("app-a", form.id(), 1), ApplicationFormErrorCode.APPLICATION_NOT_FOUND);
+    assertCode(
+        () -> service.frozenRevision("app-a", form.id(), 1),
+        ApplicationFormErrorCode.APPLICATION_NOT_FOUND);
   }
 
   @Test
@@ -541,17 +571,22 @@ class ApplicationFormServiceDatabaseTest {
 
   @Test
   void catalogExposesRemovalOnlyWhenTheWorkspaceGrantsIt() {
-    var catalog = new ApplicationFormCatalogServiceImpl(
-        session, new FormRequestContext(), applicationAccessPort(), new DefaultFormComponentRegistry());
+    var catalog =
+        new ApplicationFormCatalogServiceImpl(
+            session,
+            new FormRequestContext(),
+            applicationAccessPort(),
+            new DefaultFormComponentRegistry());
     for (boolean granted : List.of(false, true)) {
       var context = new AuthorizationContext();
       context.setUserId("user-a");
       context.setAttributes(Map.of("X-Tenant-Id", "tenant-a"));
       context.setScopeType(org.simplepoint.core.AuthorizationScopeType.TENANT);
       context.setIsAdministrator(true);
-      context.setResources(granted
-          ? List.of("app.workbench.view", "app.workbench.forms.delete")
-          : List.of("app.workbench.view"));
+      context.setResources(
+          granted
+              ? List.of("app.workbench.view", "app.workbench.forms.delete")
+              : List.of("app.workbench.view"));
       RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
       assertThat((List<?>) catalog.schema("app-a").get("buttons")).hasSize(granted ? 3 : 2);
     }

@@ -13,6 +13,7 @@ public record FormChoiceOption(
     this(value, label, null);
   }
 
+  /** Validates optional localized label text. */
   public FormChoiceOption {
     labelLocalization =
         labelLocalization == null

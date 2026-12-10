@@ -7,8 +7,14 @@
 
 package org.simplepoint.events.rabbit;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.rabbitmq.client.Channel;
@@ -28,12 +34,22 @@ class RabbitEventReceiverTest {
   private final JdbcEventStore store = mock(JdbcEventStore.class);
   private final Channel channel = mock(Channel.class);
   private final EventCodec codec = new EventCodec();
-  private final EventSubscription subscription = new EventSubscription("rbac.offline", "app",
-      "resource.offline.requested", 1);
+  private final EventSubscription subscription =
+      new EventSubscription("rbac.offline", "app", "resource.offline.requested", 1);
   private final RabbitEventReceiver receiver = new RabbitEventReceiver(subscription, store, codec);
-  private final EventMessage event = new EventMessage(UUID.randomUUID(), subscription.eventType(),
-      1, "app", "tenant", "resource", 1, "op", "trace", Instant.now(),
-      JsonNodeFactory.instance.objectNode());
+  private final EventMessage event =
+      new EventMessage(
+          UUID.randomUUID(),
+          subscription.eventType(),
+          1,
+          "app",
+          "tenant",
+          "resource",
+          1,
+          "op",
+          "trace",
+          Instant.now(),
+          JsonNodeFactory.instance.objectNode());
 
   @Test
   void acknowledgementFollowsDurableReceipt() throws Exception {
@@ -46,8 +62,8 @@ class RabbitEventReceiverTest {
   @Test
   void databaseFailureNeverAcknowledges() throws Exception {
     doThrow(new DataAccessResourceFailureException("offline")).when(store).receive(any(), any());
-    assertThrows(DataAccessResourceFailureException.class,
-        () -> receiver.onMessage(message(), channel));
+    assertThrows(
+        DataAccessResourceFailureException.class, () -> receiver.onMessage(message(), channel));
     verifyNoInteractions(channel);
   }
 
@@ -67,8 +83,8 @@ class RabbitEventReceiverTest {
     Message message = message();
     message.getMessageProperties().setReceivedUserId("attacker");
     doThrow(new DataAccessResourceFailureException("offline")).when(store).quarantine(any(), any());
-    assertThrows(DataAccessResourceFailureException.class,
-        () -> receiver.onMessage(message, channel));
+    assertThrows(
+        DataAccessResourceFailureException.class, () -> receiver.onMessage(message, channel));
     verifyNoInteractions(channel);
   }
 

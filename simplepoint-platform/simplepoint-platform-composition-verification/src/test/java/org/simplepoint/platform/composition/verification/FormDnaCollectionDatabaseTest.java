@@ -65,14 +65,10 @@ import org.simplepoint.plugin.dna.runtime.service.remote.DnaOwnedRecordServiceIm
 class FormDnaCollectionDatabaseTest {
   @ParameterizedTest
   @ValueSource(booleans = {true, false})
-  void convertsAnAppCompiledRequiredReferenceToACollection(boolean postgres) throws Exception {
+  void convertsAnAppCompiledRequiredReferenceToCollection(boolean postgres) throws Exception {
     try (var fixture = new FormDnaPublicationFixture(postgres)) {
       var actor = FormDnaPublicationFixture.actor("tenant-a");
-      var codec = new FormDocumentCodec(fixture.mapper);
       var storage = new FormStorageProjectionCompiler(fixture.mapper);
-      var calculation =
-          new FormCalculationPublicationProjection(
-              codec, storage, fixture.mapper, Clock.systemUTC());
       var targetStorage =
           storage.compile(
               new ApplicationFormDocument("1", List.of(), List.of(), List.of(), List.of()),
@@ -154,11 +150,15 @@ class FormDnaCollectionDatabaseTest {
           actor,
           new PhysicalModelResourceProjectionCommand(
               target.physicalModelId(), "employees", "app:employees", 1));
+      var codec = new FormDocumentCodec(fixture.mapper);
       var beforeVersion =
           relationVersion(
               codec, before, beforeStorage, root.physicalModelVersion(), List.of(oldBinding), null);
       var oldSchema =
           new RecordSchemaReference(root.physicalModelVersion(), beforeStorage.checksum());
+      var calculation =
+          new FormCalculationPublicationProjection(
+              codec, storage, fixture.mapper, Clock.systemUTC());
       var initial =
           new RecordWritePolicyPublicationCommand(
               root.physicalModelId(),
@@ -197,7 +197,7 @@ class FormDnaCollectionDatabaseTest {
               30_000,
               "create-project-with-lead",
               1L);
-      var project =
+      final var project =
           fixture
               .dna
               .executeRecordTransaction(user, create)
@@ -591,8 +591,9 @@ class FormDnaCollectionDatabaseTest {
                   root.schema(),
                   root.checksum(),
                   false));
-      var sourceSchema = new RecordSchemaReference(source.physicalModelVersion(), root.checksum());
-      var targetSchema =
+      final var sourceSchema =
+          new RecordSchemaReference(source.physicalModelVersion(), root.checksum());
+      final var targetSchema =
           new RecordSchemaReference(target.physicalModelVersion(), employee.checksum());
       assertTrue(source.active());
       var edges =

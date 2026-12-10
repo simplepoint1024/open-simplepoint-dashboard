@@ -48,7 +48,10 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-/** Actual picker HTTP and SQL contracts; account capability policy is separately tested through Spring method security. */
+/**
+ * Actual picker HTTP and SQL contracts; account capability policy is separately tested through
+ * Spring method security.
+ */
 class UserPickerHttpTest {
   SessionFactory factory;
   Session em;
@@ -89,19 +92,24 @@ class UserPickerHttpTest {
             .addAnnotatedClass(RoleResourceGrant.class)
             .buildMetadata()
             .buildSessionFactory();
-    em = factory.openSession(); em.beginTransaction();
-    for (int i = 0; i < 521; i++)
+    em = factory.openSession();
+    em.beginTransaction();
+    for (int i = 0; i < 521; i++) {
       users.add(
           user(
               "Candidate" + String.format("%03d", i),
               "picker" + i + "@example.test",
               "138" + String.format("%08d", i),
               true));
+    }
     deleted = user("Deleted", "picker-deleted@example.test", "13899999998", true);
     deleted.setDeletedAt(Instant.now());
     disabled = user("Disabled", "picker-disabled@example.test", "13899999999", false);
     literal = user("Literal", "p%_!literal@example.test", "13900000000", true);
-    em.flush(); em.clear(); sql.clear(); factory.getStatistics().clear();
+    em.flush();
+    em.clear();
+    sql.clear();
+    factory.getStatistics().clear();
     authorize(Map.of());
     query = new UserPickerQuery(em);
     var service =
@@ -119,33 +127,50 @@ class UserPickerHttpTest {
             mock(UserRoleCandidateQuery.class),
             query,
             em);
-    mvc = MockMvcBuilders.standaloneSetup(new UsersController(service))
-        .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver()).build();
+    mvc =
+        MockMvcBuilders.standaloneSetup(new UsersController(service))
+            .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
+            .build();
   }
 
   User user(String name, String email, String phone, boolean enabled) {
-    var user = new User(); user.setNickname(name); user.setName(name); user.setEmail(email); user.setPhoneNumber(phone);
+    var user = new User();
+    user.setNickname(name);
+    user.setName(name);
+    user.setEmail(email);
+    user.setPhoneNumber(phone);
     user.setPassword("isolated-never-select-credential");
-    user.setEnabled(enabled); em.persist(user); return user;
+    user.setEnabled(enabled);
+    em.persist(user);
+    return user;
   }
 
   void authorize(Map<String, String> fields) {
     context = new AuthorizationContext();
     context.setUserId("actor");
     context.setIsAdministrator(false);
-    context.setResources(Set.of("tenants.edit")); context.setFieldPermissions(fields);
+    context.setResources(Set.of("tenants.edit"));
+    context.setFieldPermissions(fields);
     RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
   }
 
   @AfterEach
   void cleanup() {
     RequestContextHolder.clearContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY);
-    if (em != null) {if (em.getTransaction().isActive()) em.getTransaction().rollback(); em.close();}
-    if (factory != null) factory.close();
+    if (em != null) {
+      if (em.getTransaction().isActive()) {
+        em.getTransaction().rollback();
+      }
+      em.close();
+    }
+    if (factory != null) {
+      factory.close();
+    }
   }
 
   @Test
-  void countedPagesBeyondFiveHundredUseOnlyLightweightProjectionAndPreserveGlobalAccountSelection() throws Exception {
+  void countedPagesBeyondFiveHundredUseOnlyLightweightProjectionAndPreserveGlobalAccountSelection()
+      throws Exception {
     mvc.perform(
             get("/users/picker/items")
                 .param("keyword", "PiCkEr")
@@ -161,30 +186,44 @@ class UserPickerHttpTest {
     assertThat(sql.getFirst().toLowerCase())
         .contains("offset", "fetch first")
         .doesNotContain("password", "two_factor", "secret");
-    mvc.perform(get("/users/picker/items").param("keyword", "picker").param("size", "500")
-            .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context))
-        .andExpect(status().isOk()).andExpect(jsonPath("$.pageable.pageSize").value(50))
+    mvc.perform(
+            get("/users/picker/items")
+                .param("keyword", "picker")
+                .param("size", "500")
+                .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.pageable.pageSize").value(50))
         .andExpect(jsonPath("$.content.length()").value(50));
   }
 
   @Test
-  void literalWildcardPrefixesCannotTurnThePickerIntoABroadSearch() throws Exception {
-    mvc.perform(get("/users/picker/items").param("keyword", "p%_")
-            .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context))
-        .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+  void literalWildcardPrefixesCannotTurnThePickerIntoBroadSearch() throws Exception {
+    mvc.perform(
+            get("/users/picker/items")
+                .param("keyword", "p%_")
+                .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(1))
         .andExpect(jsonPath("$.content[0].id").value(literal.getId()));
-    mvc.perform(get("/users/picker/items").param("keyword", "%%%")
-            .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context))
-        .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+    mvc.perform(
+            get("/users/picker/items")
+                .param("keyword", "%%%")
+                .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(0));
     sql.clear();
-    mvc.perform(get("/users/picker/items").param("keyword", "ab")
-            .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context))
-        .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+    mvc.perform(
+            get("/users/picker/items")
+                .param("keyword", "ab")
+                .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(0));
     assertThat(sql).isEmpty();
   }
 
   @Test
-  void selectedValuesKeepRequestedOrderAndDisabledHistoryButNeverDeletedAccounts() throws Exception {
+  void selectedValuesKeepRequestedOrderAndDisabledHistoryButNeverDeletedAccounts()
+      throws Exception {
     String ids =
         String.join(
             ",",
@@ -240,8 +279,10 @@ class UserPickerHttpTest {
     assertThat(result.getContent().getFirst().name()).isEqualTo("Candidate000");
     assertThat(result.getContent().getFirst().email()).isEqualTo("***");
     assertThat(result.getContent().getFirst().picture()).isNull();
-    assertThat(sql.stream().map(String::toLowerCase)).allSatisfy(statement ->
-        assertThat(statement).doesNotContain("nickname", "email", "picture", "password"));
+    assertThat(sql.stream().map(String::toLowerCase))
+        .allSatisfy(
+            statement ->
+                assertThat(statement).doesNotContain("nickname", "email", "picture", "password"));
     assertThat(query.search("picker", PageRequest.of(0, 20))).isEmpty();
     assertThat(query.selected(List.of(users.get(520).getId())).getFirst().name())
         .isEqualTo("Candidate520");
@@ -260,8 +301,10 @@ class UserPickerHttpTest {
     assertThat(sql).isEmpty();
     assertThat(query.selected(List.of(users.getFirst().getId())).getFirst().name())
         .isEqualTo("Candidate000");
-    authorize(Map.of(User.class.getName() + "#id", "MASKED")); sql.clear();
-    assertThatThrownBy(() -> query.selected(List.of(users.getFirst().getId()))).isInstanceOf(AccessDeniedException.class);
+    authorize(Map.of(User.class.getName() + "#id", "MASKED"));
+    sql.clear();
+    assertThatThrownBy(() -> query.selected(List.of(users.getFirst().getId())))
+        .isInstanceOf(AccessDeniedException.class);
     assertThatThrownBy(() -> query.search("138", PageRequest.of(0, 20)))
         .isInstanceOf(AccessDeniedException.class);
     assertThat(sql).isEmpty();
@@ -275,7 +318,8 @@ class UserPickerHttpTest {
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> query.search("picker", PageRequest.of(0, 20, Sort.by("password"))))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> query.search("p".repeat(321), PageRequest.of(0, 20))).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> query.search("p".repeat(321), PageRequest.of(0, 20)))
+        .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(
             () ->
                 query.selected(
@@ -287,14 +331,16 @@ class UserPickerHttpTest {
   @Test
   void nativeHqlCriteriaAndJavaLabelsAgreeForLegacyNamesAndEmailFallback() {
     var explicit = user(" Full name ", "identity-explicit@example.test", null, true);
-    explicit.setNickname("Do not display"); explicit.setFamilyName("Other");
+    explicit.setNickname("Do not display");
+    explicit.setFamilyName("Other");
     var structured = user(" ", "identity-structured@example.test", null, true);
     structured.setFamilyName(" Family ");
     structured.setMiddleName(" ");
     structured.setGivenName(" Given ");
     var email = user(null, "identity-email@example.test", null, true);
     email.setNickname("Do not display");
-    var absent = user(null, null, "13711111111", true); absent.setNickname("Do not display");
+    var absent = user(null, null, "13711111111", true);
+    absent.setNickname("Do not display");
     em.flush();
     for (var account : List.of(explicit, structured, email, absent)) {
       String expected = org.simplepoint.security.identity.UserDisplayName.display(account);
@@ -314,11 +360,14 @@ class UserPickerHttpTest {
                   String.class)
               .setParameter("id", account.getId())
               .getSingleResult();
-      var cb = em.getCriteriaBuilder(); var criteria = cb.createQuery(String.class); var root = criteria.from(User.class);
+      var cb = em.getCriteriaBuilder();
+      var criteria = cb.createQuery(String.class);
+      var root = criteria.from(User.class);
       var labelExpression = org.simplepoint.security.identity.UserDisplayName.expression(cb, root);
       assertThat(labelExpression.getJavaType()).isEqualTo(String.class);
       criteria.select(labelExpression).where(cb.equal(root.get("id"), account.getId()));
-      assertThat(hql).isEqualTo(expected); assertThat(nativeLabel).isEqualTo(expected);
+      assertThat(hql).isEqualTo(expected);
+      assertThat(nativeLabel).isEqualTo(expected);
       assertThat(em.createQuery(criteria).getSingleResult()).isEqualTo(expected);
       assertThat(query.selected(List.of(account.getId())).getFirst().name()).isEqualTo(expected);
     }
@@ -343,9 +392,13 @@ class UserPickerHttpTest {
   }
 
   @Test
-  void malformedHttpRequestsReturnBadRequestBeforeAnySqlRatherThanInternalErrors() throws Exception {
-    mvc.perform(get("/users/picker/items").param("keyword", "p".repeat(321))
-            .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context)).andExpect(status().isBadRequest());
+  void malformedHttpRequestsReturnBadRequestBeforeAnySqlRatherThanInternalErrors()
+      throws Exception {
+    mvc.perform(
+            get("/users/picker/items")
+                .param("keyword", "p".repeat(321))
+                .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context))
+        .andExpect(status().isBadRequest());
     mvc.perform(
             get("/users/picker/items")
                 .param("keyword", "picker")
@@ -367,10 +420,18 @@ class UserPickerHttpTest {
   @Test
   void actualMultiplePickerSchemaRetainsTheExistingRemoteProtocol() throws Exception {
     var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-    var config = new org.simplepoint.data.json.schema.configuration.JsonSchemaAutoConfiguration(mapper);
-    var generator = config.defaultJsonSchemaGenerator(config.schemaGenerator(Set.of(config.openApiModule(),
-        config.jacksonModule(), config.javaxValidationModule())));
-    var schema = generator.generateSchema(org.simplepoint.plugin.rbac.tenant.api.pojo.dto.TenantUsersRelevanceDto.class);
+    var config =
+        new org.simplepoint.data.json.schema.configuration.JsonSchemaAutoConfiguration(mapper);
+    var generator =
+        config.defaultJsonSchemaGenerator(
+            config.schemaGenerator(
+                Set.of(
+                    config.openApiModule(),
+                    config.jacksonModule(),
+                    config.javaxValidationModule())));
+    var schema =
+        generator.generateSchema(
+            org.simplepoint.plugin.rbac.tenant.api.pojo.dto.TenantUsersRelevanceDto.class);
     assertThat(schema.at("/properties/userIds/x-ui/widget").asText()).isEqualTo("UserPicker");
     assertThat(schema.at("/properties/userIds/x-ui/options/selectionMode").asText())
         .isEqualTo("multiple");
@@ -394,13 +455,17 @@ class UserPickerHttpTest {
   @Test
   void legacyRepositoryProjectionAlsoExcludesDeletedRowsAndTreatsPrefixesLiterally() {
     var repositories = new JpaRepositoryFactory(em);
-    repositories.setRepositoryBaseClass(org.simplepoint.data.jpa.base.repository.BaseRepositoryImpl.class);
+    repositories.setRepositoryBaseClass(
+        org.simplepoint.data.jpa.base.repository.BaseRepositoryImpl.class);
     var repository = repositories.getRepository(JpaUsersRepository.class);
-    sql.clear(); factory.getStatistics().clear();
+    sql.clear();
+    factory.getStatistics().clear();
     assertThat(repository.searchPickerItems("p%_", PageRequest.of(0, 20)).getContent())
         .extracting(row -> row.id())
         .containsExactly(literal.getId());
-    assertThat(repository.findPickerItemsByIds(List.of(deleted.getId(), disabled.getId()))).extracting(row -> row.id()).containsExactly(disabled.getId());
+    assertThat(repository.findPickerItemsByIds(List.of(deleted.getId(), disabled.getId())))
+        .extracting(row -> row.id())
+        .containsExactly(disabled.getId());
     assertThat(factory.getStatistics().getEntityLoadCount()).isZero();
   }
 }

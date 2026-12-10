@@ -9,10 +9,18 @@ public record ApplicationPageTarget(
     String navigationGroupName,
     PageResourcePresentation presentation,
     long publicationGeneration) {
-  public ApplicationPageTarget(String pageId, String name, String description, int sortOrder,
-      String navigationGroupName, PageResourcePresentation presentation) {
+  /** Creates a page target with default publication generation zero. */
+  public ApplicationPageTarget(
+      String pageId,
+      String name,
+      String description,
+      int sortOrder,
+      String navigationGroupName,
+      PageResourcePresentation presentation) {
     this(pageId, name, description, sortOrder, navigationGroupName, presentation, 0);
   }
+
+  /** Creates a page target without explicit resource presentation metadata. */
   public ApplicationPageTarget(
       String pageId, String name, String description, int sortOrder, String navigationGroupName) {
     this(pageId, name, description, sortOrder, navigationGroupName, null);

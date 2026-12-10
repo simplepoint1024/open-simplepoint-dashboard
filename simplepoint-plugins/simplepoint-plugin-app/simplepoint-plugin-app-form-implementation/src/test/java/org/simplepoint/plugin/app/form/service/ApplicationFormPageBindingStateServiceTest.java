@@ -78,19 +78,21 @@ class ApplicationFormPageBindingStateServiceTest {
 
   @BeforeEach
   void setUp() {
-    var registry = new StandardServiceRegistryBuilder()
-        .applySetting("hibernate.connection.url", "jdbc:h2:mem:app-page-" + UUID.randomUUID())
-        .applySetting("hibernate.hbm2ddl.auto", "create-drop")
-        .build();
-    sessionFactory = new MetadataSources(registry)
-        .addAnnotatedClass(ApplicationFormEntity.class)
-        .addAnnotatedClass(ApplicationFormVersionEntity.class)
-        .addAnnotatedClass(ApplicationFormPublicationEntity.class)
-        .addAnnotatedClass(ApplicationFormPageBindingEntity.class)
-        .addAnnotatedClass(ApplicationFormReleaseKeyEntity.class)
-        .addAnnotatedClass(ApplicationFormWritePolicyPublicationEntity.class)
-        .buildMetadata()
-        .buildSessionFactory();
+    var registry =
+        new StandardServiceRegistryBuilder()
+            .applySetting("hibernate.connection.url", "jdbc:h2:mem:app-page-" + UUID.randomUUID())
+            .applySetting("hibernate.hbm2ddl.auto", "create-drop")
+            .build();
+    sessionFactory =
+        new MetadataSources(registry)
+            .addAnnotatedClass(ApplicationFormEntity.class)
+            .addAnnotatedClass(ApplicationFormVersionEntity.class)
+            .addAnnotatedClass(ApplicationFormPublicationEntity.class)
+            .addAnnotatedClass(ApplicationFormPageBindingEntity.class)
+            .addAnnotatedClass(ApplicationFormReleaseKeyEntity.class)
+            .addAnnotatedClass(ApplicationFormWritePolicyPublicationEntity.class)
+            .buildMetadata()
+            .buildSessionFactory();
     session = sessionFactory.openSession();
     pageAccess = mock(ApplicationPageAccessPort.class);
     requestContext = new FormRequestContext();
@@ -122,14 +124,23 @@ class ApplicationFormPageBindingStateServiceTest {
     var state = stateAt(START);
     var command = new PublishApplicationFormCommand(1, "page-a", "original");
     var original = inTransaction(() -> state.claim("app-a", "form-a", command));
-    inTransaction(() -> state.fail(original.work().bindingId(), original.work().executionToken(),
-        ApplicationFormErrorCode.PUBLICATION_FAILED));
+    inTransaction(
+        () ->
+            state.fail(
+                original.work().bindingId(),
+                original.work().executionToken(),
+                ApplicationFormErrorCode.PUBLICATION_FAILED));
     var retry = inTransaction(() -> state.claim("app-a", "form-a", command));
     assertThat(retry.work().generation()).isEqualTo(original.work().generation()).isEqualTo(1);
     assertThat(retry.work().executionToken()).isNotEqualTo(original.work().executionToken());
     complete(state, retry, "page-a");
-    var replacement = inTransaction(() -> state.claim("app-a", "form-b",
-        new PublishApplicationFormCommand(1, "page-a", "replacement")));
+    var replacement =
+        inTransaction(
+            () ->
+                state.claim(
+                    "app-a",
+                    "form-b",
+                    new PublishApplicationFormCommand(1, "page-a", "replacement")));
     assertThat(replacement.work().generation()).isEqualTo(2);
     assertThat(replacement.work().physicalModelId()).isEqualTo("model-b");
     complete(state, replacement, "page-a");
@@ -140,8 +151,13 @@ class ApplicationFormPageBindingStateServiceTest {
   @Test
   void activeProjectionRequiresMatchingCatalogAndOriginalTenantOwnership() {
     var state = stateAt(START);
-    var claim = inTransaction(() -> state.claim("app-a", "form-a",
-        new PublishApplicationFormCommand(1, "page-a", "publish-page-a")));
+    var claim =
+        inTransaction(
+            () ->
+                state.claim(
+                    "app-a",
+                    "form-a",
+                    new PublishApplicationFormCommand(1, "page-a", "publish-page-a")));
     assertThatThrownBy(
             () -> inTransaction(() -> state.activeProjection("app-a", "form-a", claim.view().id())))
         .isInstanceOfSatisfying(
@@ -199,20 +215,33 @@ class ApplicationFormPageBindingStateServiceTest {
     var state = stateAt(START);
     var command = new PublishApplicationFormCommand(1, "page-a", "publish-page-a");
     var claim = inTransaction(() -> state.claim("app-a", "form-a", command));
-    var retired = inTransaction(() -> state.fail(claim.work().bindingId(), claim.work().executionToken(),
-        ApplicationFormErrorCode.PAGE_BINDING_SUPERSEDED));
+    var retired =
+        inTransaction(
+            () ->
+                state.fail(
+                    claim.work().bindingId(),
+                    claim.work().executionToken(),
+                    ApplicationFormErrorCode.PAGE_BINDING_SUPERSEDED));
     assertThat(retired.status()).isEqualTo(ApplicationFormPageBindingStatus.RETIRED);
-    inTransaction(() -> state.preparationFailed(retired.id(), ApplicationFormErrorCode.PUBLICATION_FAILED));
-    inTransaction(() -> state.fail(retired.id(), claim.work().executionToken(), ApplicationFormErrorCode.PUBLICATION_FAILED));
+    inTransaction(
+        () -> state.preparationFailed(retired.id(), ApplicationFormErrorCode.PUBLICATION_FAILED));
+    inTransaction(
+        () ->
+            state.fail(
+                retired.id(),
+                claim.work().executionToken(),
+                ApplicationFormErrorCode.PUBLICATION_FAILED));
     assertThat(inTransaction(() -> state.reserve("app-a", "form-a", command)).status())
         .isEqualTo(ApplicationFormPageBindingStatus.RETIRED);
     assertThat(inTransaction(() -> state.claim("app-a", "form-a", command)).execute()).isFalse();
-    inTransaction(() -> {
-      var saved = session.find(ApplicationFormPageBindingEntity.class, retired.id());
-      assertThat(saved.getExecutionToken()).isNull();
-      assertThat(saved.getLeaseUntil()).isNull();
-      assertThat(saved.getErrorCode()).isEqualTo(ApplicationFormErrorCode.PAGE_BINDING_SUPERSEDED.name());
-    });
+    inTransaction(
+        () -> {
+          var saved = session.find(ApplicationFormPageBindingEntity.class, retired.id());
+          assertThat(saved.getExecutionToken()).isNull();
+          assertThat(saved.getLeaseUntil()).isNull();
+          assertThat(saved.getErrorCode())
+              .isEqualTo(ApplicationFormErrorCode.PAGE_BINDING_SUPERSEDED.name());
+        });
   }
 
   @Test
@@ -245,19 +274,37 @@ class ApplicationFormPageBindingStateServiceTest {
   @Test
   void rejectsReuseOfAnIntentKeyForAnotherPage() {
     var state = stateAt(START);
-    inTransaction(() -> state.reserve("app-a", "form-a",
-        new PublishApplicationFormCommand(1, "page-a", "original-intent")));
-    assertThatThrownBy(() -> inTransaction(() -> state.reserve("app-a", "form-a",
-        new PublishApplicationFormCommand(1, "page-b", "original-intent"))))
-        .isInstanceOfSatisfying(ApplicationFormException.class, failure -> assertThat(failure.errorCode())
-            .isEqualTo(ApplicationFormErrorCode.PUBLICATION_IDEMPOTENCY_CONFLICT));
+    inTransaction(
+        () ->
+            state.reserve(
+                "app-a",
+                "form-a",
+                new PublishApplicationFormCommand(1, "page-a", "original-intent")));
+    assertThatThrownBy(
+            () ->
+                inTransaction(
+                    () ->
+                        state.reserve(
+                            "app-a",
+                            "form-a",
+                            new PublishApplicationFormCommand(1, "page-b", "original-intent"))))
+        .isInstanceOfSatisfying(
+            ApplicationFormException.class,
+            failure ->
+                assertThat(failure.errorCode())
+                    .isEqualTo(ApplicationFormErrorCode.PUBLICATION_IDEMPOTENCY_CONFLICT));
   }
 
   @Test
   void recoveryRequiresTheOwningApplicationFormAndTenant() {
     var state = stateAt(START);
-    var intent = inTransaction(() -> state.reserve("app-a", "form-a",
-        new PublishApplicationFormCommand(1, "page-a", "original-intent")));
+    var intent =
+        inTransaction(
+            () ->
+                state.reserve(
+                    "app-a",
+                    "form-a",
+                    new PublishApplicationFormCommand(1, "page-a", "original-intent")));
     assertThatThrownBy(
             () -> inTransaction(() -> state.resumeCommand("other-app", "form-a", intent.id())))
         .isInstanceOf(ApplicationFormException.class);
@@ -280,15 +327,19 @@ class ApplicationFormPageBindingStateServiceTest {
     var state = stateAt(START);
     var command = new PublishApplicationFormCommand(1, "page-a", "original-intent");
     var intent = inTransaction(() -> state.reserve("app-a", "form-a", command));
-    inTransaction(() -> state.preparationFailed(intent.id(), ApplicationFormErrorCode.PUBLICATION_FAILED));
+    inTransaction(
+        () -> state.preparationFailed(intent.id(), ApplicationFormErrorCode.PUBLICATION_FAILED));
     session.clear();
-    assertThat(inTransaction(() -> session.find(ApplicationFormPageBindingEntity.class, intent.id())).getStatus())
+    assertThat(
+            inTransaction(() -> session.find(ApplicationFormPageBindingEntity.class, intent.id()))
+                .getStatus())
         .isEqualTo(ApplicationFormPageBindingStatus.FAILED);
     assertThat(inTransaction(() -> state.reserve("app-a", "form-a", command)).status())
         .isEqualTo(ApplicationFormPageBindingStatus.DATA_PREPARING);
     var claim = inTransaction(() -> state.claim("app-a", "form-a", command));
     complete(state, claim, "page-a");
-    inTransaction(() -> state.preparationFailed(intent.id(), ApplicationFormErrorCode.PUBLICATION_FAILED));
+    inTransaction(
+        () -> state.preparationFailed(intent.id(), ApplicationFormErrorCode.PUBLICATION_FAILED));
     session.clear();
     assertThat(inTransaction(() -> state.reserve("app-a", "form-a", command)).status())
         .isEqualTo(ApplicationFormPageBindingStatus.ACTIVE);
@@ -333,51 +384,64 @@ class ApplicationFormPageBindingStateServiceTest {
         });
     var newer = new PublishApplicationFormCommand(2, "page-a", "newer-intent");
     assertThatThrownBy(() -> inTransaction(() -> oldState.reserve("app-a", "form-a", newer)))
-        .isInstanceOfSatisfying(ApplicationFormException.class, failure -> assertThat(failure.errorCode())
-            .isEqualTo(ApplicationFormErrorCode.PUBLICATION_IN_PROGRESS));
+        .isInstanceOfSatisfying(
+            ApplicationFormException.class,
+            failure ->
+                assertThat(failure.errorCode())
+                    .isEqualTo(ApplicationFormErrorCode.PUBLICATION_IN_PROGRESS));
     session.clear();
     var recoveredState = stateAt(START.plusSeconds(3600));
     var replacement = inTransaction(() -> recoveredState.claim("app-a", "form-a", newer));
     assertThat(oldClaim.work().generation()).isEqualTo(1);
     assertThat(replacement.work().generation()).isEqualTo(2);
     complete(recoveredState, replacement, "page-a");
-    var late = inTransaction(() -> recoveredState.fail(oldClaim.work().bindingId(),
-        oldClaim.work().executionToken(), ApplicationFormErrorCode.PUBLICATION_FAILED));
+    var late =
+        inTransaction(
+            () ->
+                recoveredState.fail(
+                    oldClaim.work().bindingId(),
+                    oldClaim.work().executionToken(),
+                    ApplicationFormErrorCode.PUBLICATION_FAILED));
     assertThat(late.status()).isEqualTo(ApplicationFormPageBindingStatus.RETIRED);
     var replay = inTransaction(() -> recoveredState.claim("app-a", "form-a", original));
     assertThat(replay.execute()).isFalse();
     assertThat(replay.view().status()).isEqualTo(ApplicationFormPageBindingStatus.RETIRED);
-    assertThatThrownBy(() -> inTransaction(() -> recoveredState.resourceReady(oldClaim.work().bindingId(),
-        oldClaim.work().executionToken(), resource("page-a", false))))
+    assertThatThrownBy(
+            () ->
+                inTransaction(
+                    () ->
+                        recoveredState.resourceReady(
+                            oldClaim.work().bindingId(),
+                            oldClaim.work().executionToken(),
+                            resource("page-a", false))))
         .isInstanceOf(ApplicationFormException.class);
   }
 
   @Test
   void activatesOneBindingAndReplaysItIdempotently() {
     ApplicationFormPageBindingStateService state = stateAt(START);
-    PublishApplicationFormCommand command = new PublishApplicationFormCommand(
-        1,
-        "page-a",
-        "publish-page-a"
-    );
+    PublishApplicationFormCommand command =
+        new PublishApplicationFormCommand(1, "page-a", "publish-page-a");
     var claim = inTransaction(() -> state.claim("app-a", "form-a", command));
     assertThat(claim.execute()).isTrue();
     assertThat(claim.view().status())
         .isEqualTo(ApplicationFormPageBindingStatus.RESOURCE_PREPARING);
 
     PreparedPageResource prepared = resource("page-a", false);
-    var activating = inTransaction(() -> state.resourceReady(
-        claim.work().bindingId(),
-        claim.work().executionToken(),
-        prepared
-    ));
+    var activating =
+        inTransaction(
+            () ->
+                state.resourceReady(
+                    claim.work().bindingId(), claim.work().executionToken(), prepared));
     assertThat(activating.status()).isEqualTo(ApplicationFormPageBindingStatus.ACTIVATING);
 
-    var active = inTransaction(() -> state.complete(
-        claim.work().bindingId(),
-        claim.work().executionToken(),
-        resource("page-a", true)
-    ));
+    var active =
+        inTransaction(
+            () ->
+                state.complete(
+                    claim.work().bindingId(),
+                    claim.work().executionToken(),
+                    resource("page-a", true)));
     assertThat(active.status()).isEqualTo(ApplicationFormPageBindingStatus.ACTIVE);
     assertThat(active.activatedAt()).isEqualTo(START);
 
@@ -389,62 +453,75 @@ class ApplicationFormPageBindingStateServiceTest {
             ActivateApplicationPageBinding::pageId,
             ActivateApplicationPageBinding::formId,
             ActivateApplicationPageBinding::formVersion,
-            ActivateApplicationPageBinding::resourceCode
-        )
+            ActivateApplicationPageBinding::resourceCode)
         .containsExactly("page-a", "form-a", 1, "app.runtime.page.page-a");
 
     var replay = inTransaction(() -> state.claim("app-a", "form-a", command));
     assertThat(replay.execute()).isFalse();
     assertThat(replay.view().id()).isEqualTo(active.id());
 
-    inTransaction(() -> {
-      ApplicationFormEntity form = session.find(ApplicationFormEntity.class, "form-a");
-      ApplicationFormPublicationEntity publication = session.find(
-          ApplicationFormPublicationEntity.class,
-          "publication-a"
-      );
-      assertThat(form.getStatus()).isEqualTo(ApplicationFormStatus.PUBLISHED);
-      assertThat(form.getPublishedVersion()).isEqualTo(1);
-      assertThat(publication.getStatus()).isEqualTo(ApplicationFormPublicationStatus.ACTIVE);
-      assertThat(publication.getStep()).isEqualTo(ApplicationFormPublicationStep.ACTIVATE);
-    });
+    inTransaction(
+        () -> {
+          ApplicationFormEntity form = session.find(ApplicationFormEntity.class, "form-a");
+          ApplicationFormPublicationEntity publication =
+              session.find(ApplicationFormPublicationEntity.class, "publication-a");
+          assertThat(form.getStatus()).isEqualTo(ApplicationFormStatus.PUBLISHED);
+          assertThat(form.getPublishedVersion()).isEqualTo(1);
+          assertThat(publication.getStatus()).isEqualTo(ApplicationFormPublicationStatus.ACTIVE);
+          assertThat(publication.getStep()).isEqualTo(ApplicationFormPublicationStep.ACTIVATE);
+        });
   }
 
   @Test
   void supportsTheSameImmutableVersionOnMultiplePages() {
     ApplicationFormPageBindingStateService state = stateAt(START);
-    var first = inTransaction(() -> state.claim(
-        "app-a",
-        "form-a",
-        new PublishApplicationFormCommand(1, "page-a", "publish-page-a")
-    ));
+    var first =
+        inTransaction(
+            () ->
+                state.claim(
+                    "app-a",
+                    "form-a",
+                    new PublishApplicationFormCommand(1, "page-a", "publish-page-a")));
     complete(state, first, "page-a");
 
-    var second = inTransaction(() -> state.claim(
-        "app-a",
-        "form-a",
-        new PublishApplicationFormCommand(1, "page-b", "publish-page-b")
-    ));
+    var second =
+        inTransaction(
+            () ->
+                state.claim(
+                    "app-a",
+                    "form-a",
+                    new PublishApplicationFormCommand(1, "page-b", "publish-page-b")));
 
     assertThat(second.execute()).isTrue();
     assertThat(second.work().pageId()).isEqualTo("page-b");
     assertThat(second.work().generation()).isEqualTo(1);
-    assertThat(inTransaction(() -> session.createQuery(
-            "select count(binding) from ApplicationFormPageBindingEntity binding",
-            Long.class
-        ).getSingleResult())).isEqualTo(2);
+    assertThat(
+            inTransaction(
+                () ->
+                    session
+                        .createQuery(
+                            "select count(binding) from ApplicationFormPageBindingEntity binding",
+                            Long.class)
+                        .getSingleResult()))
+        .isEqualTo(2);
   }
 
   @Test
   void activatingAnOlderPageCannotLowerTheFormWidePolicyVersion() {
-    inTransaction(() -> {
-      var form = session.find(ApplicationFormEntity.class, "form-a");
-      form.setLatestVersion(2);
-      form.setPublishedVersion(2);
-    });
+    inTransaction(
+        () -> {
+          var form = session.find(ApplicationFormEntity.class, "form-a");
+          form.setLatestVersion(2);
+          form.setPublishedVersion(2);
+        });
     var state = stateAt(START);
-    var oldPage = inTransaction(() -> state.claim("app-a", "form-a",
-        new PublishApplicationFormCommand(1, "page-a", "old-page-after-new-policy")));
+    var oldPage =
+        inTransaction(
+            () ->
+                state.claim(
+                    "app-a",
+                    "form-a",
+                    new PublishApplicationFormCommand(1, "page-a", "old-page-after-new-policy")));
     complete(state, oldPage, "page-a");
     assertThat(
             inTransaction(
@@ -463,8 +540,14 @@ class ApplicationFormPageBindingStateServiceTest {
                 original.work().bindingId(),
                 original.work().executionToken(),
                 resource("page-a", false)));
-    var check = new RecordCompletenessQuery("model-a", "app-a", "form-a",
-        new RecordSchemaReference(1, "b".repeat(64)), List.of("title"), null);
+    var check =
+        new RecordCompletenessQuery(
+            "model-a",
+            "app-a",
+            "form-a",
+            new RecordSchemaReference(1, "b".repeat(64)),
+            List.of("title"),
+            null);
     var prepared =
         inTransaction(
             () ->
@@ -475,9 +558,18 @@ class ApplicationFormPageBindingStateServiceTest {
     assertThat(prepared.command().expectedVersion()).isZero();
     assertThat(prepared.command().targetVersion()).isEqualTo(1);
     session.clear();
-    var replay = inTransaction(() -> policies().prepare(original.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of())));
+    var replay =
+        inTransaction(
+            () ->
+                policies()
+                    .prepare(original.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of())));
     assertThat(replay.command()).isEqualTo(prepared.command());
-    inTransaction(() -> state.fail(original.work().bindingId(), original.work().executionToken(), ApplicationFormErrorCode.PUBLICATION_FAILED));
+    inTransaction(
+        () ->
+            state.fail(
+                original.work().bindingId(),
+                original.work().executionToken(),
+                ApplicationFormErrorCode.PUBLICATION_FAILED));
     assertThatThrownBy(
             () ->
                 inTransaction(
@@ -500,15 +592,22 @@ class ApplicationFormPageBindingStateServiceTest {
                 retry.work().executionToken(),
                 resource("page-a", false)));
     var confirmed = new RecordWritePolicyPublicationView(true, 1, "c".repeat(64), Map.of());
-    assertThatThrownBy(() -> inTransaction(() -> policies().recordResult(original.work(), confirmed)))
+    assertThatThrownBy(
+            () -> inTransaction(() -> policies().recordResult(original.work(), confirmed)))
         .isInstanceOf(ApplicationFormException.class);
     session.clear();
-    var blocked = new RecordWritePolicyPublicationView(false, 0, "c".repeat(64),
-        Map.of("old-page", new RecordCompletenessView(2, Map.of("title", 1L))));
-    assertThat(inTransaction(() -> policies().recordResult(retry.work(), blocked)).inspection()).isEqualTo(blocked);
+    var blocked =
+        new RecordWritePolicyPublicationView(
+            false,
+            0,
+            "c".repeat(64),
+            Map.of("old-page", new RecordCompletenessView(2, Map.of("title", 1L))));
+    assertThat(inTransaction(() -> policies().recordResult(retry.work(), blocked)).inspection())
+        .isEqualTo(blocked);
     assertThat(inTransaction(() -> policies().recordResult(retry.work(), confirmed)).status())
         .isEqualTo(FormWritePolicyPublicationStatus.TARGET_READY);
-    assertThat(inTransaction(() -> policies().recordResult(retry.work(), blocked)).inspection()).isNull();
+    assertThat(inTransaction(() -> policies().recordResult(retry.work(), blocked)).inspection())
+        .isNull();
     inTransaction(
         () ->
             state.complete(
@@ -517,7 +616,13 @@ class ApplicationFormPageBindingStateServiceTest {
             inTransaction(
                 () -> session.find(ApplicationFormEntity.class, "form-a").getWritePolicyVersion()))
         .isEqualTo(1);
-    assertThat(inTransaction(() -> policies().prepare(retry.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of()))).status())
+    assertThat(
+            inTransaction(
+                    () ->
+                        policies()
+                            .prepare(
+                                retry.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of())))
+                .status())
         .isEqualTo(FormWritePolicyPublicationStatus.ACTIVE);
     var next =
         inTransaction(
@@ -538,10 +643,20 @@ class ApplicationFormPageBindingStateServiceTest {
                             resource("page-b", true))))
         .isInstanceOf(ApplicationFormException.class);
     session.clear();
-    assertThatThrownBy(() -> inTransaction(() -> policies().prepare(next.work(), new FormWritePolicyImpact(1, 1, Set.of(), Map.of()))))
+    assertThatThrownBy(
+            () ->
+                inTransaction(
+                    () ->
+                        policies()
+                            .prepare(
+                                next.work(), new FormWritePolicyImpact(1, 1, Set.of(), Map.of()))))
         .isInstanceOf(ApplicationFormException.class);
     var nextImpact = new FormWritePolicyImpact(1, 1, Set.of(original.work().bindingId()), Map.of());
-    assertThat(inTransaction(() -> policies().prepare(next.work(), nextImpact)).command().expectedVersion()).isEqualTo(1);
+    assertThat(
+            inTransaction(() -> policies().prepare(next.work(), nextImpact))
+                .command()
+                .expectedVersion())
+        .isEqualTo(1);
   }
 
   @Test
@@ -558,7 +673,9 @@ class ApplicationFormPageBindingStateServiceTest {
                 claim.work().bindingId(),
                 claim.work().executionToken(),
                 resource("page-a", false)));
-    inTransaction(() -> policies().prepare(claim.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of())));
+    inTransaction(
+        () ->
+            policies().prepare(claim.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of())));
     assertThatThrownBy(
             () ->
                 inTransaction(
@@ -569,7 +686,12 @@ class ApplicationFormPageBindingStateServiceTest {
                             resource("page-a", true))))
         .isInstanceOf(ApplicationFormException.class);
     session.clear();
-    inTransaction(() -> policies().recordResult(claim.work(), new RecordWritePolicyPublicationView(true, 1, "d".repeat(64), Map.of())));
+    inTransaction(
+        () ->
+            policies()
+                .recordResult(
+                    claim.work(),
+                    new RecordWritePolicyPublicationView(true, 1, "d".repeat(64), Map.of())));
     assertThatThrownBy(
             () ->
                 inTransaction(
@@ -587,7 +709,12 @@ class ApplicationFormPageBindingStateServiceTest {
             inTransaction(
                 () -> session.find(ApplicationFormEntity.class, "form-a").getWritePolicyVersion()))
         .isZero();
-    assertThat(inTransaction(() -> session.find(ApplicationFormPageBindingEntity.class, claim.work().bindingId()).getStatus()))
+    assertThat(
+            inTransaction(
+                () ->
+                    session
+                        .find(ApplicationFormPageBindingEntity.class, claim.work().bindingId())
+                        .getStatus()))
         .isEqualTo(ApplicationFormPageBindingStatus.ACTIVATING);
     inTransaction(
         () ->
@@ -622,10 +749,20 @@ class ApplicationFormPageBindingStateServiceTest {
                 resource("page-b", false)));
     var impact = new FormWritePolicyImpact(0, 1, Set.of(active.work().bindingId()), Map.of());
     inTransaction(() -> policies().prepare(pending.work(), impact));
-    assertThatThrownBy(() -> inTransaction(() -> state.reserve("app-a", "form-b",
-        new PublishApplicationFormCommand(1, "page-a", "replace-affected-page"))))
-        .isInstanceOfSatisfying(ApplicationFormException.class,
-            failure -> assertThat(failure.errorCode()).isEqualTo(ApplicationFormErrorCode.PUBLICATION_IN_PROGRESS));
+    assertThatThrownBy(
+            () ->
+                inTransaction(
+                    () ->
+                        state.reserve(
+                            "app-a",
+                            "form-b",
+                            new PublishApplicationFormCommand(
+                                1, "page-a", "replace-affected-page"))))
+        .isInstanceOfSatisfying(
+            ApplicationFormException.class,
+            failure ->
+                assertThat(failure.errorCode())
+                    .isEqualTo(ApplicationFormErrorCode.PUBLICATION_IN_PROGRESS));
   }
 
   @Test
@@ -654,7 +791,8 @@ class ApplicationFormPageBindingStateServiceTest {
       var first = pool.submit(() -> prepareConcurrently(one.work(), gate));
       var second = pool.submit(() -> prepareConcurrently(two.work(), gate));
       gate.countDown();
-      assertThat(List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS))).containsExactlyInAnyOrder(true, false);
+      assertThat(List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS)))
+          .containsExactlyInAnyOrder(true, false);
     }
     assertThat(
             inTransaction(
@@ -702,20 +840,37 @@ class ApplicationFormPageBindingStateServiceTest {
                 pending.work().bindingId(),
                 pending.work().executionToken(),
                 resource("page-a", false)));
-    inTransaction(() -> policies().prepare(pending.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of())));
+    inTransaction(
+        () ->
+            policies()
+                .prepare(pending.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of())));
     var cancel =
         inTransaction(() -> state.claimCancellation("app-a", "form-a", pending.view().id()));
     assertThat(cancel.execute()).isTrue();
     assertThat(cancel.work().executionToken()).isNotEqualTo(pending.work().executionToken());
-    assertThat(inTransaction(() -> policies().current(cancel.work())).status()).isEqualTo(FormWritePolicyPublicationStatus.CANCELLING);
+    assertThat(inTransaction(() -> policies().current(cancel.work())).status())
+        .isEqualTo(FormWritePolicyPublicationStatus.CANCELLING);
     assertThat(
             inTransaction(() -> state.claimCancellation("app-a", "form-a", pending.view().id()))
                 .execute())
         .isFalse();
-    assertThatThrownBy(() -> inTransaction(() -> policies().recordResult(pending.work(),
-        new RecordWritePolicyPublicationView(true, 1, "a".repeat(64), Map.of())))).isInstanceOf(ApplicationFormException.class);
+    assertThatThrownBy(
+            () ->
+                inTransaction(
+                    () ->
+                        policies()
+                            .recordResult(
+                                pending.work(),
+                                new RecordWritePolicyPublicationView(
+                                    true, 1, "a".repeat(64), Map.of()))))
+        .isInstanceOf(ApplicationFormException.class);
     session.clear();
-    inTransaction(() -> state.fail(cancel.view().id(), cancel.work().executionToken(), ApplicationFormErrorCode.PUBLICATION_FAILED));
+    inTransaction(
+        () ->
+            state.fail(
+                cancel.view().id(),
+                cancel.work().executionToken(),
+                ApplicationFormErrorCode.PUBLICATION_FAILED));
     session.close();
     session = sessionFactory.openSession();
     var retry =
@@ -723,9 +878,15 @@ class ApplicationFormPageBindingStateServiceTest {
             () -> stateAt(START).claimPolicyRecovery("app-a", "form-a", pending.view().id()));
     assertThat(retry.execute()).isTrue();
     assertThat(retry.work().executionToken()).isNotEqualTo(cancel.work().executionToken());
-    assertThat(inTransaction(() -> policies().current(retry.work())).status()).isEqualTo(FormWritePolicyPublicationStatus.CANCELLING);
-    inTransaction(() -> policies().recordCancellation(retry.work(),
-        new RecordWritePolicyCancellationView(true, 1, "a".repeat(64), "b".repeat(64))));
+    assertThat(inTransaction(() -> policies().current(retry.work())).status())
+        .isEqualTo(FormWritePolicyPublicationStatus.CANCELLING);
+    inTransaction(
+        () ->
+            policies()
+                .recordCancellation(
+                    retry.work(),
+                    new RecordWritePolicyCancellationView(
+                        true, 1, "a".repeat(64), "b".repeat(64))));
     assertThat(
             inTransaction(() -> stateAt(START).get("app-a", "form-a", pending.view().id()))
                 .status())
@@ -754,13 +915,22 @@ class ApplicationFormPageBindingStateServiceTest {
                 pending.work().bindingId(),
                 pending.work().executionToken(),
                 resource("page-a", false)));
-    inTransaction(() -> policies().prepare(pending.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of())));
-    assertThatThrownBy(() -> inTransaction((Runnable) () -> {
-      state.claimCancellation("app-a", "form-a", pending.view().id());
-      throw new IllegalStateException("Commit interrupted");
-    })).isInstanceOf(IllegalStateException.class);
+    inTransaction(
+        () ->
+            policies()
+                .prepare(pending.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of())));
+    assertThatThrownBy(
+            () ->
+                inTransaction(
+                    (Runnable)
+                        () -> {
+                          state.claimCancellation("app-a", "form-a", pending.view().id());
+                          throw new IllegalStateException("Commit interrupted");
+                        }))
+        .isInstanceOf(IllegalStateException.class);
     session.clear();
-    assertThat(inTransaction(() -> policies().current(pending.work())).status()).isEqualTo(FormWritePolicyPublicationStatus.PREPARED);
+    assertThat(inTransaction(() -> policies().current(pending.work())).status())
+        .isEqualTo(FormWritePolicyPublicationStatus.PREPARED);
     assertThatThrownBy(
             () ->
                 inTransaction(
@@ -794,18 +964,25 @@ class ApplicationFormPageBindingStateServiceTest {
                 pending.work().bindingId(),
                 pending.work().executionToken(),
                 resource("page-a", false)));
-    inTransaction(() -> policies().prepare(pending.work(), new FormWritePolicyImpact(0, 1, Set.of(active.view().id()), Map.of())));
+    inTransaction(
+        () ->
+            policies()
+                .prepare(
+                    pending.work(),
+                    new FormWritePolicyImpact(0, 1, Set.of(active.view().id()), Map.of())));
     inTransaction(() -> policies().requestCancellation(pending.work()));
     assertThat(
             inTransaction(
                 () -> session.find(ApplicationFormEntity.class, "form-a").getWritePolicyVersion()))
         .isZero();
     var confirmed = new RecordWritePolicyCancellationView(true, 1, "a".repeat(64), "b".repeat(64));
-    assertThat(inTransaction(() -> policies().recordCancellation(pending.work(), confirmed)).status())
+    assertThat(
+            inTransaction(() -> policies().recordCancellation(pending.work(), confirmed)).status())
         .isEqualTo(FormWritePolicyPublicationStatus.CANCELLED);
     session.close();
     session = sessionFactory.openSession();
-    assertThat(inTransaction(() -> policies().requestCancellation(pending.work())).cancellation()).isEqualTo(confirmed);
+    assertThat(inTransaction(() -> policies().requestCancellation(pending.work())).cancellation())
+        .isEqualTo(confirmed);
     assertThat(inTransaction(() -> stateAt(START).reserve("app-a", "form-a", original)).status())
         .isEqualTo(ApplicationFormPageBindingStatus.CANCELLED);
     assertThat(inTransaction(() -> stateAt(START).reserve("app-a", "form-a", alias)).id())
@@ -835,11 +1012,24 @@ class ApplicationFormPageBindingStateServiceTest {
     assertThat(next.work().generation()).isGreaterThan(pending.work().generation());
     assertThat(inTransaction(() -> stateAt(START).reserve("app-a", "form-a", alias)).id())
         .isEqualTo(pending.view().id());
-    assertThat(inTransaction(() -> stateAt(START).fail(pending.view().id(), pending.work().executionToken(),
-        ApplicationFormErrorCode.PUBLICATION_FAILED)).status()).isEqualTo(ApplicationFormPageBindingStatus.CANCELLED);
-    var late = new RecordWritePolicyPublicationView(false, 0, "a".repeat(64),
-        Map.of("missing", new RecordCompletenessView(1, Map.of("title", 1L))));
-    assertThat(inTransaction(() -> policies().recordResult(pending.work(), late)).status()).isEqualTo(FormWritePolicyPublicationStatus.CANCELLED);
+    assertThat(
+            inTransaction(
+                    () ->
+                        stateAt(START)
+                            .fail(
+                                pending.view().id(),
+                                pending.work().executionToken(),
+                                ApplicationFormErrorCode.PUBLICATION_FAILED))
+                .status())
+        .isEqualTo(ApplicationFormPageBindingStatus.CANCELLED);
+    var late =
+        new RecordWritePolicyPublicationView(
+            false,
+            0,
+            "a".repeat(64),
+            Map.of("missing", new RecordCompletenessView(1, Map.of("title", 1L))));
+    assertThat(inTransaction(() -> policies().recordResult(pending.work(), late)).status())
+        .isEqualTo(FormWritePolicyPublicationStatus.CANCELLED);
     inTransaction(
         () ->
             stateAt(START)
@@ -847,8 +1037,17 @@ class ApplicationFormPageBindingStateServiceTest {
                     next.work().bindingId(),
                     next.work().executionToken(),
                     resource("page-a", false)));
-    assertThat(inTransaction(() -> policies().prepare(next.work(),
-        new FormWritePolicyImpact(1, 1, Set.of(active.view().id()), Map.of()))).command().targetVersion()).isEqualTo(2);
+    assertThat(
+            inTransaction(
+                    () ->
+                        policies()
+                            .prepare(
+                                next.work(),
+                                new FormWritePolicyImpact(
+                                    1, 1, Set.of(active.view().id()), Map.of())))
+                .command()
+                .targetVersion())
+        .isEqualTo(2);
   }
 
   @Test
@@ -867,7 +1066,10 @@ class ApplicationFormPageBindingStateServiceTest {
                 pending.work().bindingId(),
                 pending.work().executionToken(),
                 resource("page-a", false)));
-    inTransaction(() -> policies().prepare(pending.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of())));
+    inTransaction(
+        () ->
+            policies()
+                .prepare(pending.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of())));
     inTransaction(() -> policies().requestCancellation(pending.work()));
     inTransaction(() -> seedReadyForm("b"));
     assertThatThrownBy(
@@ -881,19 +1083,31 @@ class ApplicationFormPageBindingStateServiceTest {
         .isInstanceOf(ApplicationFormException.class);
     session.clear();
     var confirmed = new RecordWritePolicyCancellationView(true, 1, "a".repeat(64), "b".repeat(64));
-    assertThatThrownBy(() -> inTransaction((Runnable) () -> {
-      policies().recordCancellation(pending.work(), confirmed);
-      throw new IllegalStateException("Control commit interrupted");
-    })).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(
+            () ->
+                inTransaction(
+                    (Runnable)
+                        () -> {
+                          policies().recordCancellation(pending.work(), confirmed);
+                          throw new IllegalStateException("Control commit interrupted");
+                        }))
+        .isInstanceOf(IllegalStateException.class);
     session.clear();
     assertThat(
             inTransaction(
                 () -> session.find(ApplicationFormEntity.class, "form-a").getWritePolicyVersion()))
         .isZero();
-    assertThat(inTransaction(() -> session.find(ApplicationFormPageBindingEntity.class, pending.view().id()).getStatus()))
+    assertThat(
+            inTransaction(
+                () ->
+                    session
+                        .find(ApplicationFormPageBindingEntity.class, pending.view().id())
+                        .getStatus()))
         .isEqualTo(ApplicationFormPageBindingStatus.ACTIVATING);
-    assertThat(inTransaction(() -> policies().prepare(pending.work(), null)).status()).isEqualTo(FormWritePolicyPublicationStatus.CANCELLING);
-    assertThat(inTransaction(() -> policies().recordCancellation(pending.work(), confirmed)).status())
+    assertThat(inTransaction(() -> policies().prepare(pending.work(), null)).status())
+        .isEqualTo(FormWritePolicyPublicationStatus.CANCELLING);
+    assertThat(
+            inTransaction(() -> policies().recordCancellation(pending.work(), confirmed)).status())
         .isEqualTo(FormWritePolicyPublicationStatus.CANCELLED);
     assertThat(
             inTransaction(
@@ -922,10 +1136,14 @@ class ApplicationFormPageBindingStateServiceTest {
                 pending.work().bindingId(),
                 pending.work().executionToken(),
                 resource("page-a", false)));
-    inTransaction(() -> policies().prepare(pending.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of())));
+    inTransaction(
+        () ->
+            policies()
+                .prepare(pending.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of())));
     inTransaction(() -> policies().requestCancellation(pending.work()));
     var confirmed = new RecordWritePolicyCancellationView(false, 1, "a".repeat(64), "a".repeat(64));
-    assertThat(inTransaction(() -> policies().recordCancellation(pending.work(), confirmed)).status())
+    assertThat(
+            inTransaction(() -> policies().recordCancellation(pending.work(), confirmed)).status())
         .isEqualTo(FormWritePolicyPublicationStatus.TARGET_READY);
     assertThat(
             inTransaction(
@@ -937,7 +1155,8 @@ class ApplicationFormPageBindingStateServiceTest {
                 pending.work().bindingId(),
                 pending.work().executionToken(),
                 resource("page-a", true)));
-    assertThat(inTransaction(() -> policies().requestCancellation(pending.work())).status()).isEqualTo(FormWritePolicyPublicationStatus.ACTIVE);
+    assertThat(inTransaction(() -> policies().requestCancellation(pending.work())).status())
+        .isEqualTo(FormWritePolicyPublicationStatus.ACTIVE);
     assertThat(
             inTransaction(
                 () -> session.find(ApplicationFormEntity.class, "form-a").getWritePolicyVersion()))
@@ -958,20 +1177,44 @@ class ApplicationFormPageBindingStateServiceTest {
                 pending.work().bindingId(),
                 pending.work().executionToken(),
                 resource("page-a", false)));
-    inTransaction(() -> policies().prepare(pending.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of())));
-    var staging = new RecordWritePolicyPublicationView(false, 0, "a".repeat(64), Map.of(), Map.of(),
-        new RecordWritePolicyProgress(1, RecordWritePolicyPhase.STAGING, 1, 5, 10, null));
-    var applying = new RecordWritePolicyPublicationView(false, 0, "a".repeat(64), Map.of(), Map.of(),
-        new RecordWritePolicyProgress(1, RecordWritePolicyPhase.APPLYING, 2, 10, 10, null));
+    inTransaction(
+        () ->
+            policies()
+                .prepare(pending.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of())));
+    var staging =
+        new RecordWritePolicyPublicationView(
+            false,
+            0,
+            "a".repeat(64),
+            Map.of(),
+            Map.of(),
+            new RecordWritePolicyProgress(1, RecordWritePolicyPhase.STAGING, 1, 5, 10, null));
+    var applying =
+        new RecordWritePolicyPublicationView(
+            false,
+            0,
+            "a".repeat(64),
+            Map.of(),
+            Map.of(),
+            new RecordWritePolicyProgress(1, RecordWritePolicyPhase.APPLYING, 2, 10, 10, null));
     inTransaction(() -> policies().recordResult(pending.work(), staging));
     inTransaction(() -> policies().recordResult(pending.work(), applying));
     session.close();
     session = sessionFactory.openSession();
-    assertThat(inTransaction(() -> policies().current(pending.work())).inspection()).isEqualTo(applying);
-    assertThat(inTransaction(() -> policies().recordResult(pending.work(), staging)).inspection()).isEqualTo(applying);
-    var conflicting = new RecordWritePolicyPublicationView(false, 0, "a".repeat(64), Map.of(), Map.of(),
-        new RecordWritePolicyProgress(1, RecordWritePolicyPhase.APPLYING, 2, 9, 10, null));
-    assertThatThrownBy(() -> inTransaction(() -> policies().recordResult(pending.work(), conflicting)))
+    assertThat(inTransaction(() -> policies().current(pending.work())).inspection())
+        .isEqualTo(applying);
+    assertThat(inTransaction(() -> policies().recordResult(pending.work(), staging)).inspection())
+        .isEqualTo(applying);
+    var conflicting =
+        new RecordWritePolicyPublicationView(
+            false,
+            0,
+            "a".repeat(64),
+            Map.of(),
+            Map.of(),
+            new RecordWritePolicyProgress(1, RecordWritePolicyPhase.APPLYING, 2, 9, 10, null));
+    assertThatThrownBy(
+            () -> inTransaction(() -> policies().recordResult(pending.work(), conflicting)))
         .isInstanceOf(ApplicationFormException.class);
     session.clear();
     assertThatThrownBy(
@@ -989,8 +1232,13 @@ class ApplicationFormPageBindingStateServiceTest {
             inTransaction(
                 () -> session.find(ApplicationFormEntity.class, "form-a").getWritePolicyVersion()))
         .isZero();
-    var confirmed = inTransaction(() -> policies().recordResult(pending.work(),
-        new RecordWritePolicyPublicationView(true, 1, "a".repeat(64), Map.of())));
+    var confirmed =
+        inTransaction(
+            () ->
+                policies()
+                    .recordResult(
+                        pending.work(),
+                        new RecordWritePolicyPublicationView(true, 1, "a".repeat(64), Map.of())));
     assertThat(confirmed.status()).isEqualTo(FormWritePolicyPublicationStatus.TARGET_READY);
     assertThat(confirmed.inspection()).isNull();
     inTransaction(
@@ -1022,27 +1270,49 @@ class ApplicationFormPageBindingStateServiceTest {
                 pending.work().bindingId(),
                 pending.work().executionToken(),
                 resource("page-a", false)));
-    inTransaction(() -> policies().prepare(pending.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of())));
-    var applying = new RecordWritePolicyPublicationView(false, 0, "a".repeat(64), Map.of(), Map.of(),
-        new RecordWritePolicyProgress(1, RecordWritePolicyPhase.APPLYING, 2, 10, 10, null));
+    inTransaction(
+        () ->
+            policies()
+                .prepare(pending.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of())));
+    var applying =
+        new RecordWritePolicyPublicationView(
+            false,
+            0,
+            "a".repeat(64),
+            Map.of(),
+            Map.of(),
+            new RecordWritePolicyProgress(1, RecordWritePolicyPhase.APPLYING, 2, 10, 10, null));
     inTransaction(() -> policies().recordResult(pending.work(), applying));
-    var progress = new RecordWritePolicyProgress(1, RecordWritePolicyPhase.APPLYING, 3, 10, 10,
-        org.simplepoint.plugin.dna.runtime.api.error.DnaRuntimeErrorCode.RECORD_WRITE_POLICY_PRECHECK_FAILED);
+    var progress =
+        new RecordWritePolicyProgress(
+            1,
+            RecordWritePolicyPhase.APPLYING,
+            3,
+            10,
+            10,
+            org.simplepoint.plugin.dna.runtime.api.error.DnaRuntimeErrorCode
+                .RECORD_WRITE_POLICY_PRECHECK_FAILED);
     var rejected =
         new RecordWritePolicyPublicationView(
             false, 0, "a".repeat(64), Map.of(), Map.of("rule", 2L), progress);
     var saved = inTransaction(() -> policies().recordResult(pending.work(), rejected));
     assertThat(saved.targetInProgress()).isFalse();
     assertThat(saved.inspection()).isEqualTo(rejected);
-    session.close(); session = sessionFactory.openSession();
-    assertThat(inTransaction(() -> policies().current(pending.work())).inspection()).isEqualTo(rejected);
-    assertThat(inTransaction(() -> policies().recordResult(pending.work(), applying)).inspection()).isEqualTo(rejected);
+    session.close();
+    session = sessionFactory.openSession();
+    assertThat(inTransaction(() -> policies().current(pending.work())).inspection())
+        .isEqualTo(rejected);
+    assertThat(inTransaction(() -> policies().recordResult(pending.work(), applying)).inspection())
+        .isEqualTo(rejected);
     var conflicting =
         new RecordWritePolicyPublicationView(
             false, 0, "a".repeat(64), Map.of(), Map.of("rule", 3L), progress);
-    assertThatThrownBy(() -> inTransaction(() -> policies().recordResult(pending.work(), conflicting))).isInstanceOf(ApplicationFormException.class);
+    assertThatThrownBy(
+            () -> inTransaction(() -> policies().recordResult(pending.work(), conflicting)))
+        .isInstanceOf(ApplicationFormException.class);
     session.clear();
-    assertThat(inTransaction(() -> policies().recordResult(pending.work(), rejected)).inspection()).isEqualTo(rejected);
+    assertThat(inTransaction(() -> policies().recordResult(pending.work(), rejected)).inspection())
+        .isEqualTo(rejected);
     assertThat(
             inTransaction(
                 () -> session.find(ApplicationFormEntity.class, "form-a").getWritePolicyVersion()))
@@ -1058,7 +1328,8 @@ class ApplicationFormPageBindingStateServiceTest {
                                 resource("page-a", true))))
         .isInstanceOf(ApplicationFormException.class);
     session.clear();
-    assertThat(inTransaction(() -> policies().requestCancellation(pending.work())).status()).isEqualTo(FormWritePolicyPublicationStatus.CANCELLING);
+    assertThat(inTransaction(() -> policies().requestCancellation(pending.work())).status())
+        .isEqualTo(FormWritePolicyPublicationStatus.CANCELLING);
   }
 
   @Test
@@ -1077,30 +1348,54 @@ class ApplicationFormPageBindingStateServiceTest {
                 pending.work().bindingId(),
                 pending.work().executionToken(),
                 resource("page-a", false)));
-    inTransaction(() -> policies().prepare(pending.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of())));
+    inTransaction(
+        () ->
+            policies()
+                .prepare(pending.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of())));
     inTransaction(() -> policies().requestCancellation(pending.work()));
-    var restoring = new RecordWritePolicyProgress(1, RecordWritePolicyPhase.RESTORING, 3, 10, 10, null);
+    var restoring =
+        new RecordWritePolicyProgress(1, RecordWritePolicyPhase.RESTORING, 3, 10, 10, null);
     var result = new RecordWritePolicyCancellationView(false, 0, "a".repeat(64), null, restoring);
     assertThat(inTransaction(() -> policies().recordCancellation(pending.work(), result)).status())
         .isEqualTo(FormWritePolicyPublicationStatus.CANCELLING);
     session.close();
     session = sessionFactory.openSession();
-    assertThat(inTransaction(() -> policies().current(pending.work())).cancellation()).isEqualTo(result);
+    assertThat(inTransaction(() -> policies().current(pending.work())).cancellation())
+        .isEqualTo(result);
     assertThat(
             inTransaction(
                 () -> session.find(ApplicationFormEntity.class, "form-a").getWritePolicyVersion()))
         .isZero();
-    var stale = new RecordWritePolicyCancellationView(false, 0, "a".repeat(64), null,
-        new RecordWritePolicyProgress(1, RecordWritePolicyPhase.RESTORING, 2, 1, 10, null));
-    assertThat(inTransaction(() -> policies().recordCancellation(pending.work(), stale)).cancellation()).isEqualTo(result);
-    assertThatThrownBy(() -> inTransaction(() -> policies().recordCancellation(pending.work(),
-        new RecordWritePolicyCancellationView(false, 0, "b".repeat(64), null, restoring))))
+    var stale =
+        new RecordWritePolicyCancellationView(
+            false,
+            0,
+            "a".repeat(64),
+            null,
+            new RecordWritePolicyProgress(1, RecordWritePolicyPhase.RESTORING, 2, 1, 10, null));
+    assertThat(
+            inTransaction(() -> policies().recordCancellation(pending.work(), stale))
+                .cancellation())
+        .isEqualTo(result);
+    assertThatThrownBy(
+            () ->
+                inTransaction(
+                    () ->
+                        policies()
+                            .recordCancellation(
+                                pending.work(),
+                                new RecordWritePolicyCancellationView(
+                                    false, 0, "b".repeat(64), null, restoring))))
         .isInstanceOf(ApplicationFormException.class);
     session.clear();
     var confirmed = new RecordWritePolicyCancellationView(true, 1, "a".repeat(64), "b".repeat(64));
-    assertThat(inTransaction(() -> policies().recordCancellation(pending.work(), confirmed)).status())
+    assertThat(
+            inTransaction(() -> policies().recordCancellation(pending.work(), confirmed)).status())
         .isEqualTo(FormWritePolicyPublicationStatus.CANCELLED);
-    assertThat(inTransaction(() -> policies().recordCancellation(pending.work(), stale)).cancellation()).isEqualTo(confirmed);
+    assertThat(
+            inTransaction(() -> policies().recordCancellation(pending.work(), stale))
+                .cancellation())
+        .isEqualTo(confirmed);
     assertThat(
             inTransaction(
                 () -> session.find(ApplicationFormEntity.class, "form-a").getWritePolicyVersion()))
@@ -1111,9 +1406,15 @@ class ApplicationFormPageBindingStateServiceTest {
   void acknowledgedBatchesReleaseTheirLeaseAndFenceLateCallbacksWithoutAdvancingAdmission() {
     var state = stateAt(START);
     var pending = pendingPolicy("handoff");
-    var command = inTransaction(() -> policies().current(pending.work())).command();
-    var staging = new RecordWritePolicyPublicationView(false, 0, "a".repeat(64), Map.of(), Map.of(),
-        new RecordWritePolicyProgress(1, RecordWritePolicyPhase.STAGING, 1, 5, 10, null));
+    final var command = inTransaction(() -> policies().current(pending.work())).command();
+    var staging =
+        new RecordWritePolicyPublicationView(
+            false,
+            0,
+            "a".repeat(64),
+            Map.of(),
+            Map.of(),
+            new RecordWritePolicyProgress(1, RecordWritePolicyPhase.STAGING, 1, 5, 10, null));
     inTransaction(() -> policies().recordResult(pending.work(), staging));
     assertThat(
             inTransaction(
@@ -1130,13 +1431,28 @@ class ApplicationFormPageBindingStateServiceTest {
     assertThat(next.execute()).isTrue();
     assertThat(next.work().executionToken()).isNotEqualTo(pending.work().executionToken());
     assertThat(inTransaction(() -> policies().current(next.work())).command()).isEqualTo(command);
-    assertThatThrownBy(() -> inTransaction(() -> policies().recordResult(pending.work(),
-        new RecordWritePolicyPublicationView(true, 1, "a".repeat(64), Map.of())))).isInstanceOf(ApplicationFormException.class);
+    assertThatThrownBy(
+            () ->
+                inTransaction(
+                    () ->
+                        policies()
+                            .recordResult(
+                                pending.work(),
+                                new RecordWritePolicyPublicationView(
+                                    true, 1, "a".repeat(64), Map.of()))))
+        .isInstanceOf(ApplicationFormException.class);
     session.clear();
-    assertThatThrownBy(() -> inTransaction(() -> policies().releaseBatch(pending.work()))).isInstanceOf(ApplicationFormException.class);
+    assertThatThrownBy(() -> inTransaction(() -> policies().releaseBatch(pending.work())))
+        .isInstanceOf(ApplicationFormException.class);
     session.clear();
-    var applied = new RecordWritePolicyPublicationView(false, 0, "a".repeat(64), Map.of(), Map.of(),
-        new RecordWritePolicyProgress(1, RecordWritePolicyPhase.APPLYING, 2, 10, 10, null));
+    var applied =
+        new RecordWritePolicyPublicationView(
+            false,
+            0,
+            "a".repeat(64),
+            Map.of(),
+            Map.of(),
+            new RecordWritePolicyProgress(1, RecordWritePolicyPhase.APPLYING, 2, 10, 10, null));
     inTransaction(() -> policies().recordResult(next.work(), applied));
     inTransaction(() -> policies().releaseBatch(next.work()));
     var finalAttempt =
@@ -1144,12 +1460,18 @@ class ApplicationFormPageBindingStateServiceTest {
             () ->
                 stateAt(START).claimPolicyRecovery("app-a", "form-a", pending.work().bindingId()));
     assertThat(finalAttempt.execute()).isTrue();
-    assertThat(inTransaction(() -> policies().current(finalAttempt.work())).inspection()).isEqualTo(applied);
+    assertThat(inTransaction(() -> policies().current(finalAttempt.work())).inspection())
+        .isEqualTo(applied);
     assertThat(
             inTransaction(
                 () -> session.find(ApplicationFormEntity.class, "form-a").getWritePolicyVersion()))
         .isZero();
-    assertThat(inTransaction(() -> session.find(ApplicationFormPageBindingEntity.class, pending.work().bindingId()).getStatus()))
+    assertThat(
+            inTransaction(
+                () ->
+                    session
+                        .find(ApplicationFormPageBindingEntity.class, pending.work().bindingId())
+                        .getStatus()))
         .isEqualTo(ApplicationFormPageBindingStatus.ACTIVATING);
     verify(pageAccess, never()).activateBinding(any());
   }
@@ -1158,8 +1480,13 @@ class ApplicationFormPageBindingStateServiceTest {
   void restorationHandoffPreservesCancellationAndRejectsAnOldPublishResponse() {
     var pending = pendingPolicy("restore-handoff");
     inTransaction(() -> policies().requestCancellation(pending.work()));
-    var restoring = new RecordWritePolicyCancellationView(false, 0, "a".repeat(64), null,
-        new RecordWritePolicyProgress(1, RecordWritePolicyPhase.RESTORING, 2, 10, 10, null));
+    var restoring =
+        new RecordWritePolicyCancellationView(
+            false,
+            0,
+            "a".repeat(64),
+            null,
+            new RecordWritePolicyProgress(1, RecordWritePolicyPhase.RESTORING, 2, 10, 10, null));
     inTransaction(() -> policies().recordCancellation(pending.work(), restoring));
     inTransaction(() -> policies().releaseBatch(pending.work()));
     var next =
@@ -1169,12 +1496,30 @@ class ApplicationFormPageBindingStateServiceTest {
     var current = inTransaction(() -> policies().current(next.work()));
     assertThat(current.status()).isEqualTo(FormWritePolicyPublicationStatus.CANCELLING);
     assertThat(current.cancellation()).isEqualTo(restoring);
-    assertThatThrownBy(() -> inTransaction(() -> policies().recordResult(pending.work(),
-        new RecordWritePolicyPublicationView(true, 1, "a".repeat(64), Map.of())))).isInstanceOf(ApplicationFormException.class);
+    assertThatThrownBy(
+            () ->
+                inTransaction(
+                    () ->
+                        policies()
+                            .recordResult(
+                                pending.work(),
+                                new RecordWritePolicyPublicationView(
+                                    true, 1, "a".repeat(64), Map.of()))))
+        .isInstanceOf(ApplicationFormException.class);
     session.clear();
-    inTransaction(() -> policies().recordCancellation(next.work(), new RecordWritePolicyCancellationView(true, 1,
-        "a".repeat(64), "b".repeat(64))));
-    assertThat(inTransaction(() -> session.find(ApplicationFormPageBindingEntity.class, pending.work().bindingId()).getStatus()))
+    inTransaction(
+        () ->
+            policies()
+                .recordCancellation(
+                    next.work(),
+                    new RecordWritePolicyCancellationView(
+                        true, 1, "a".repeat(64), "b".repeat(64))));
+    assertThat(
+            inTransaction(
+                () ->
+                    session
+                        .find(ApplicationFormPageBindingEntity.class, pending.work().bindingId())
+                        .getStatus()))
         .isEqualTo(ApplicationFormPageBindingStatus.CANCELLED);
     verify(pageAccess, never()).activateBinding(any());
   }
@@ -1182,7 +1527,8 @@ class ApplicationFormPageBindingStateServiceTest {
   @Test
   void unacknowledgedRejectedAndTerminalResponsesCannotReleaseTheLease() {
     var pending = pendingPolicy("handoff-guard");
-    assertThatThrownBy(() -> inTransaction(() -> policies().releaseBatch(pending.work()))).isInstanceOf(ApplicationFormException.class);
+    assertThatThrownBy(() -> inTransaction(() -> policies().releaseBatch(pending.work())))
+        .isInstanceOf(ApplicationFormException.class);
     session.clear();
     var rejected =
         new RecordWritePolicyPublicationView(
@@ -1200,24 +1546,52 @@ class ApplicationFormPageBindingStateServiceTest {
                 org.simplepoint.plugin.dna.runtime.api.error.DnaRuntimeErrorCode
                     .RECORD_WRITE_POLICY_PRECHECK_FAILED));
     inTransaction(() -> policies().recordResult(pending.work(), rejected));
-    assertThatThrownBy(() -> inTransaction(() -> policies().releaseBatch(pending.work()))).isInstanceOf(ApplicationFormException.class);
+    assertThatThrownBy(() -> inTransaction(() -> policies().releaseBatch(pending.work())))
+        .isInstanceOf(ApplicationFormException.class);
     session.clear();
-    inTransaction(() -> policies().recordResult(pending.work(), new RecordWritePolicyPublicationView(true, 1, "a".repeat(64), Map.of())));
-    assertThatThrownBy(() -> inTransaction(() -> policies().releaseBatch(pending.work()))).isInstanceOf(ApplicationFormException.class);
+    inTransaction(
+        () ->
+            policies()
+                .recordResult(
+                    pending.work(),
+                    new RecordWritePolicyPublicationView(true, 1, "a".repeat(64), Map.of())));
+    assertThatThrownBy(() -> inTransaction(() -> policies().releaseBatch(pending.work())))
+        .isInstanceOf(ApplicationFormException.class);
     session.clear();
-    assertThat(inTransaction(() -> session.find(ApplicationFormPageBindingEntity.class, pending.work().bindingId()).getExecutionToken()))
+    assertThat(
+            inTransaction(
+                () ->
+                    session
+                        .find(ApplicationFormPageBindingEntity.class, pending.work().bindingId())
+                        .getExecutionToken()))
         .isEqualTo(pending.work().executionToken());
   }
 
   @Test
   void rolledBackHandoffKeepsTheLeaseAndOnlyOneConcurrentRecoveryCanClaimIt() throws Exception {
     var pending = pendingPolicy("concurrent-handoff");
-    inTransaction(() -> policies().recordResult(pending.work(), new RecordWritePolicyPublicationView(false, 0, "a".repeat(64),
-        Map.of(), Map.of(), new RecordWritePolicyProgress(1, RecordWritePolicyPhase.STAGING, 1, 0, 10, null))));
-    assertThatThrownBy(() -> inTransaction((Runnable) () -> {
-      policies().releaseBatch(pending.work());
-      throw new IllegalStateException("Commit failed");
-    })).isInstanceOf(IllegalStateException.class);
+    inTransaction(
+        () ->
+            policies()
+                .recordResult(
+                    pending.work(),
+                    new RecordWritePolicyPublicationView(
+                        false,
+                        0,
+                        "a".repeat(64),
+                        Map.of(),
+                        Map.of(),
+                        new RecordWritePolicyProgress(
+                            1, RecordWritePolicyPhase.STAGING, 1, 0, 10, null))));
+    assertThatThrownBy(
+            () ->
+                inTransaction(
+                    (Runnable)
+                        () -> {
+                          policies().releaseBatch(pending.work());
+                          throw new IllegalStateException("Commit failed");
+                        }))
+        .isInstanceOf(IllegalStateException.class);
     session.clear();
     assertThat(
             inTransaction(
@@ -1232,7 +1606,10 @@ class ApplicationFormPageBindingStateServiceTest {
       var first = pool.submit(() -> recoverConcurrently(pending.work().bindingId(), gate));
       var second = pool.submit(() -> recoverConcurrently(pending.work().bindingId(), gate));
       gate.countDown();
-      assertThat(List.of(first.get(10, java.util.concurrent.TimeUnit.SECONDS), second.get(10, java.util.concurrent.TimeUnit.SECONDS)))
+      assertThat(
+              List.of(
+                  first.get(10, java.util.concurrent.TimeUnit.SECONDS),
+                  second.get(10, java.util.concurrent.TimeUnit.SECONDS)))
           .containsExactlyInAnyOrder(true, false);
     }
   }
@@ -1250,18 +1627,34 @@ class ApplicationFormPageBindingStateServiceTest {
                 pending.work().bindingId(),
                 pending.work().executionToken(),
                 resource("page-a", false)));
-    inTransaction(() -> policies().prepare(pending.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of())));
+    inTransaction(
+        () ->
+            policies()
+                .prepare(pending.work(), new FormWritePolicyImpact(0, 1, Set.of(), Map.of())));
     return pending;
   }
 
-  private boolean recoverConcurrently(final String bindingId, final CountDownLatch gate) throws Exception {
+  private boolean recoverConcurrently(final String bindingId, final CountDownLatch gate)
+      throws Exception {
     authorize();
     try (var concurrent = sessionFactory.openSession()) {
       var clock = Clock.fixed(START, ZoneOffset.UTC);
-      var policies = new FormWritePolicyPublicationStateService(concurrent, pageAccess, new FormRequestContext(),
-          new ObjectMapper(), clock, FormCalculationPublicationProjectionTest.projection());
-      var state = new ApplicationFormPageBindingStateService(concurrent, new FormRequestContext(), pageAccess, clock,
-          new ApplicationFormPublicationProperties(), policies);
+      var policies =
+          new FormWritePolicyPublicationStateService(
+              concurrent,
+              pageAccess,
+              new FormRequestContext(),
+              new ObjectMapper(),
+              clock,
+              FormCalculationPublicationProjectionTest.projection());
+      var state =
+          new ApplicationFormPageBindingStateService(
+              concurrent,
+              new FormRequestContext(),
+              pageAccess,
+              clock,
+              new ApplicationFormPublicationProperties(),
+              policies);
       gate.await();
       concurrent.beginTransaction();
       var claim = state.claimPolicyRecovery("app-a", "form-a", bindingId);
@@ -1274,7 +1667,8 @@ class ApplicationFormPageBindingStateServiceTest {
 
   @Test
   void freezesOwnedCalculationsInTheIntentAcrossSessionReloadAndNewerImmutableVersions() {
-    inTransaction(() -> seedCalculationVersion(2, FormCalculationPublicationProjectionTest.document()));
+    inTransaction(
+        () -> seedCalculationVersion(2, FormCalculationPublicationProjectionTest.document()));
     var state = stateAt(START);
     var claim =
         inTransaction(
@@ -1289,11 +1683,26 @@ class ApplicationFormPageBindingStateServiceTest {
                 claim.work().bindingId(),
                 claim.work().executionToken(),
                 resource("page-a", false)));
-    assertThatThrownBy(() -> inTransaction(() -> policies().prepare(claim.work(), new FormWritePolicyImpact(0, 2, Set.of(), Map.of()))))
-        .isInstanceOfSatisfying(ApplicationFormException.class,
-            failure -> assertThat(failure.errorCode()).isEqualTo(ApplicationFormErrorCode.PUBLICATION_IN_PROGRESS));
+    assertThatThrownBy(
+            () ->
+                inTransaction(
+                    () ->
+                        policies()
+                            .prepare(
+                                claim.work(), new FormWritePolicyImpact(0, 2, Set.of(), Map.of()))))
+        .isInstanceOfSatisfying(
+            ApplicationFormException.class,
+            failure ->
+                assertThat(failure.errorCode())
+                    .isEqualTo(ApplicationFormErrorCode.PUBLICATION_IN_PROGRESS));
     assertThat(inTransaction(() -> policies().current(claim.work()))).isNull();
-    var prepared = inTransaction(() -> policies().prepare(claim.work(), new FormWritePolicyImpact(0, 2, Set.of(), Map.of(), Map.of(), List.of())));
+    var prepared =
+        inTransaction(
+            () ->
+                policies()
+                    .prepare(
+                        claim.work(),
+                        new FormWritePolicyImpact(0, 2, Set.of(), Map.of(), Map.of(), List.of())));
     assertThat(prepared.command().calculation().formulas())
         .containsEntry("total", "SUM([lines.amount])");
     assertThat(prepared.command().calculation().details().get("lines").physicalModelId())
@@ -1309,11 +1718,16 @@ class ApplicationFormPageBindingStateServiceTest {
                     List.of(),
                     List.of())));
     session.clear();
-    var replay = inTransaction(() -> policies().prepare(claim.work(), new FormWritePolicyImpact(0, 3, Set.of(), Map.of())));
+    var replay =
+        inTransaction(
+            () ->
+                policies()
+                    .prepare(claim.work(), new FormWritePolicyImpact(0, 3, Set.of(), Map.of())));
     assertThat(replay.command()).isEqualTo(prepared.command());
     assertThat(replay.command().calculation().details().get("lines").schemaReference().version())
         .isEqualTo(7);
-    assertThat(inTransaction(() -> policies().current(claim.work())).command()).isEqualTo(prepared.command());
+    assertThat(inTransaction(() -> policies().current(claim.work())).command())
+        .isEqualTo(prepared.command());
   }
 
   @Test
@@ -1325,7 +1739,7 @@ class ApplicationFormPageBindingStateServiceTest {
             List.of(),
             List.of(),
             List.of());
-    var ordinary =
+    final var ordinary =
         new org.simplepoint.plugin.app.form.api.model.ApplicationFormDocument(
             "1",
             List.of(FormCalculationPublicationProjectionTest.number("total", null)),
@@ -1345,8 +1759,18 @@ class ApplicationFormPageBindingStateServiceTest {
                 first.work().bindingId(),
                 first.work().executionToken(),
                 resource("page-a", false)));
-    inTransaction(() -> policies().prepare(first.work(), new FormWritePolicyImpact(0, 2, Set.of(), Map.of(), Map.of(), List.of())));
-    inTransaction(() -> policies().recordResult(first.work(), new RecordWritePolicyPublicationView(true, 1, "a".repeat(64), Map.of())));
+    inTransaction(
+        () ->
+            policies()
+                .prepare(
+                    first.work(),
+                    new FormWritePolicyImpact(0, 2, Set.of(), Map.of(), Map.of(), List.of())));
+    inTransaction(
+        () ->
+            policies()
+                .recordResult(
+                    first.work(),
+                    new RecordWritePolicyPublicationView(true, 1, "a".repeat(64), Map.of())));
     inTransaction(
         () ->
             state.complete(
@@ -1363,14 +1787,31 @@ class ApplicationFormPageBindingStateServiceTest {
                 removal.work().bindingId(),
                 removal.work().executionToken(),
                 resource("page-b", false)));
-    var command = inTransaction(() -> policies().prepare(removal.work(),
-        new FormWritePolicyImpact(1, 3, Set.of(first.work().bindingId()), Map.of(), Map.of(), List.of()))).command();
+    var command =
+        inTransaction(
+                () ->
+                    policies()
+                        .prepare(
+                            removal.work(),
+                            new FormWritePolicyImpact(
+                                1,
+                                3,
+                                Set.of(first.work().bindingId()),
+                                Map.of(),
+                                Map.of(),
+                                List.of())))
+            .command();
     assertThat(command.calculation().formulas()).isEmpty();
     assertThat(command.calculation().stateTransitions().transitions())
         .containsEntry("SUBMITTED", List.of("SUBMITTED"));
     inTransaction(() -> policies().requestCancellation(removal.work()));
-    inTransaction(() -> policies().recordCancellation(removal.work(), new RecordWritePolicyCancellationView(true, 2,
-        "b".repeat(64), "c".repeat(64))));
+    inTransaction(
+        () ->
+            policies()
+                .recordCancellation(
+                    removal.work(),
+                    new RecordWritePolicyCancellationView(
+                        true, 2, "b".repeat(64), "c".repeat(64))));
     session.clear();
     var retry =
         inTransaction(
@@ -1385,10 +1826,28 @@ class ApplicationFormPageBindingStateServiceTest {
                 retry.work().bindingId(),
                 retry.work().executionToken(),
                 resource("page-b", false)));
-    assertThat(inTransaction(() -> policies().prepare(retry.work(),
-        new FormWritePolicyImpact(2, 3, Set.of(first.work().bindingId()), Map.of(), Map.of(), List.of()))).command().calculation())
+    assertThat(
+            inTransaction(
+                    () ->
+                        policies()
+                            .prepare(
+                                retry.work(),
+                                new FormWritePolicyImpact(
+                                    2,
+                                    3,
+                                    Set.of(first.work().bindingId()),
+                                    Map.of(),
+                                    Map.of(),
+                                    List.of())))
+                .command()
+                .calculation())
         .isEqualTo(command.calculation());
-    inTransaction(() -> policies().recordResult(retry.work(), new RecordWritePolicyPublicationView(true, 3, "d".repeat(64), Map.of())));
+    inTransaction(
+        () ->
+            policies()
+                .recordResult(
+                    retry.work(),
+                    new RecordWritePolicyPublicationView(true, 3, "d".repeat(64), Map.of())));
     inTransaction(
         () ->
             state.complete(
@@ -1408,8 +1867,19 @@ class ApplicationFormPageBindingStateServiceTest {
                 older.work().bindingId(),
                 older.work().executionToken(),
                 resource("page-c", false)));
-    var retained = inTransaction(() -> policies().prepare(older.work(),
-        new FormWritePolicyImpact(3, 3, Set.of(first.work().bindingId(), retry.work().bindingId()), Map.of(), Map.of(), List.of())));
+    var retained =
+        inTransaction(
+            () ->
+                policies()
+                    .prepare(
+                        older.work(),
+                        new FormWritePolicyImpact(
+                            3,
+                            3,
+                            Set.of(first.work().bindingId(), retry.work().bindingId()),
+                            Map.of(),
+                            Map.of(),
+                            List.of())));
     assertThat(retained.command().calculation()).isEqualTo(command.calculation());
     assertThat(retained.command().policyChecksum()).isEqualTo(command.policyChecksum());
   }
@@ -1433,8 +1903,9 @@ class ApplicationFormPageBindingStateServiceTest {
             null,
             null);
     var compiler = org.mockito.Mockito.mock(FormCalculationPublicationProjection.class);
-    var active = new org.simplepoint.plugin.dna.runtime.api.record.RecordCalculationDefinition(
-        "1", Map.of(), Map.of(), null, null, null, null, null, List.of(former));
+    var active =
+        new org.simplepoint.plugin.dna.runtime.api.record.RecordCalculationDefinition(
+            "1", Map.of(), Map.of(), null, null, null, null, null, List.of(former));
     var empty =
         new org.simplepoint.plugin.dna.runtime.api.record.RecordCalculationDefinition(
             "1", Map.of(), Map.of(), null, null, null, null, null, null);
@@ -1474,27 +1945,43 @@ class ApplicationFormPageBindingStateServiceTest {
                 first.work().bindingId(),
                 first.work().executionToken(),
                 resource("page-a", false)));
-    inTransaction(() -> policies.prepare(first.work(),
-        new FormWritePolicyImpact(0, 2, Set.of(), Map.of(), Map.of(), List.of())));
-    inTransaction(() -> policies.recordResult(first.work(), new RecordWritePolicyPublicationView(true, 1, "a".repeat(64), Map.of())));
+    inTransaction(
+        () ->
+            policies.prepare(
+                first.work(),
+                new FormWritePolicyImpact(0, 2, Set.of(), Map.of(), Map.of(), List.of())));
+    inTransaction(
+        () ->
+            policies.recordResult(
+                first.work(),
+                new RecordWritePolicyPublicationView(true, 1, "a".repeat(64), Map.of())));
     inTransaction(
         () ->
             state.complete(
                 first.work().bindingId(), first.work().executionToken(), resource("page-a", true)));
 
     inTransaction(() -> seedCalculationVersion(3, document));
-    var next = inTransaction(() ->
-        state.claim("app-a", "form-a", new PublishApplicationFormCommand(3, "page-b", "retire")));
+    var next =
+        inTransaction(
+            () ->
+                state.claim(
+                    "app-a", "form-a", new PublishApplicationFormCommand(3, "page-b", "retire")));
     inTransaction(
         () ->
             state.resourceReady(
                 next.work().bindingId(), next.work().executionToken(), resource("page-b", false)));
-    var prepared = inTransaction(() -> policies.prepare(next.work(),
-        new FormWritePolicyImpact(1, 3, Set.of(first.work().bindingId()), Map.of(), Map.of(), List.of())));
+    var prepared =
+        inTransaction(
+            () ->
+                policies.prepare(
+                    next.work(),
+                    new FormWritePolicyImpact(
+                        1, 3, Set.of(first.work().bindingId()), Map.of(), Map.of(), List.of())));
     assertThat(prepared.command().calculation().collectionsOrEmpty()).isEmpty();
     assertThat(prepared.command().retiringCollections()).containsExactly(former);
     session.clear();
-    assertThat(inTransaction(() -> policies.current(next.work())).command()).isEqualTo(prepared.command());
+    assertThat(inTransaction(() -> policies.current(next.work())).command())
+        .isEqualTo(prepared.command());
   }
 
   @Test
@@ -1731,9 +2218,9 @@ class ApplicationFormPageBindingStateServiceTest {
             List.of(),
             null,
             List.of(successor));
-    var former =
+    final var former =
         new FormRelationBinding("former", oldTarget, "old-page", "old-page-code", "old-model");
-    var replacement =
+    final var replacement =
         new FormRelationBinding("replacement", newTarget, "new-page", "new-page-code", "new-model");
     assertThat(FormCollectionRebinding.validateVersion(after, before)).isTrue();
     assertThat(FormCollectionRebinding.validateVersion(after, after)).isFalse();
@@ -1755,7 +2242,7 @@ class ApplicationFormPageBindingStateServiceTest {
                 first.work().bindingId(),
                 first.work().executionToken(),
                 resource("page-a", false)));
-    var original =
+    final var original =
         inTransaction(
             () ->
                 policies()
@@ -1840,7 +2327,7 @@ class ApplicationFormPageBindingStateServiceTest {
   @Test
   void deterministicDataFailureStopsTheWorkerWithoutDiscardingTheCancellableIntent() {
     var pending = calculatedPending("invalid-existing-data");
-    var original = inTransaction(() -> policies().current(pending.work()));
+    final var original = inTransaction(() -> policies().current(pending.work()));
     inTransaction(() -> policies().recordDataFailure(pending.work()));
     inTransaction(
         () ->
@@ -1852,11 +2339,16 @@ class ApplicationFormPageBindingStateServiceTest {
     inTransaction(
         () -> policies().deferRecoveryAttempt(pending.work(), pending.view().attempt(), false));
     session.clear();
-    var intent = inTransaction(() -> session.find(ApplicationFormWritePolicyPublicationEntity.class, original.id()));
+    var intent =
+        inTransaction(
+            () -> session.find(ApplicationFormWritePolicyPublicationEntity.class, original.id()));
     assertThat(intent.getRecoveryNotBefore()).isNull();
-    assertThat(intent.getRecoveryError()).isEqualTo(ApplicationFormErrorCode.PUBLICATION_DATA_CONFLICT.name());
+    assertThat(intent.getRecoveryError())
+        .isEqualTo(ApplicationFormErrorCode.PUBLICATION_DATA_CONFLICT.name());
     assertThat(intent.getStatus()).isEqualTo(FormWritePolicyPublicationStatus.PREPARED);
-    var recovery = new FormPublicationRecoveryState(session, Clock.fixed(START.plusSeconds(3600), ZoneOffset.UTC));
+    var recovery =
+        new FormPublicationRecoveryState(
+            session, Clock.fixed(START.plusSeconds(3600), ZoneOffset.UTC));
     assertThat(inTransaction(() -> recovery.due(5))).isEmpty();
     var cancelling =
         inTransaction(
@@ -1872,8 +2364,19 @@ class ApplicationFormPageBindingStateServiceTest {
     var pending = calculatedPending("recovery-index");
     var recovery = new FormPublicationRecoveryState(session, Clock.fixed(START, ZoneOffset.UTC));
     assertThat(inTransaction(() -> recovery.due(5))).isEmpty();
-    inTransaction(() -> policies().recordResult(pending.work(), new RecordWritePolicyPublicationView(false, 0, "a".repeat(64),
-        Map.of(), Map.of(), new RecordWritePolicyProgress(1, RecordWritePolicyPhase.STAGING, 1, 0, 10, null))));
+    inTransaction(
+        () ->
+            policies()
+                .recordResult(
+                    pending.work(),
+                    new RecordWritePolicyPublicationView(
+                        false,
+                        0,
+                        "a".repeat(64),
+                        Map.of(),
+                        Map.of(),
+                        new RecordWritePolicyProgress(
+                            1, RecordWritePolicyPhase.STAGING, 1, 0, 10, null))));
     assertThat(inTransaction(() -> recovery.due(5))).isEmpty();
     inTransaction(() -> policies().releaseBatch(pending.work()));
     session.clear();
@@ -1888,7 +2391,11 @@ class ApplicationFormPageBindingStateServiceTest {
     assertThat(claim.execute()).isTrue();
     inTransaction(() -> recovery.defer(candidate, true));
     session.clear();
-    var intent = inTransaction(() -> session.find(ApplicationFormWritePolicyPublicationEntity.class, candidate.policyId()));
+    var intent =
+        inTransaction(
+            () ->
+                session.find(
+                    ApplicationFormWritePolicyPublicationEntity.class, candidate.policyId()));
     assertThat(intent.getRecoveryError()).isNull();
     assertThat(intent.getRecoveryNotBefore()).isEqualTo(START.plusSeconds(30));
     assertThat(
@@ -1905,8 +2412,14 @@ class ApplicationFormPageBindingStateServiceTest {
   @Test
   void recoveryRetriesAreBoundedAndManualAdoptionPreservesTheOriginalDecision() {
     var pending = calculatedPending("recovery-backoff");
-    var original = inTransaction(() -> policies().current(pending.work())).command();
-    inTransaction(() -> stateAt(START).fail(pending.work().bindingId(), pending.work().executionToken(), ApplicationFormErrorCode.PUBLICATION_FAILED));
+    final var original = inTransaction(() -> policies().current(pending.work())).command();
+    inTransaction(
+        () ->
+            stateAt(START)
+                .fail(
+                    pending.work().bindingId(),
+                    pending.work().executionToken(),
+                    ApplicationFormErrorCode.PUBLICATION_FAILED));
     Instant now = START.plusSeconds(30);
     String policyId = null;
     for (int attempt = 1; attempt <= 5; attempt++) {
@@ -1915,9 +2428,14 @@ class ApplicationFormPageBindingStateServiceTest {
       policyId = candidate.policyId();
       inTransaction(() -> recovery.defer(candidate, false));
       session.clear();
-      var intent = inTransaction(() -> session.find(ApplicationFormWritePolicyPublicationEntity.class, candidate.policyId()));
+      var intent =
+          inTransaction(
+              () ->
+                  session.find(
+                      ApplicationFormWritePolicyPublicationEntity.class, candidate.policyId()));
       assertThat(intent.getRecoveryFailures()).isEqualTo(attempt);
-      assertThat(intent.getRecoveryNotBefore()).isEqualTo(attempt == 5 ? null : now.plusSeconds(30L * attempt));
+      assertThat(intent.getRecoveryNotBefore())
+          .isEqualTo(attempt == 5 ? null : now.plusSeconds(30L * attempt));
       assertThat(inTransaction(() -> recovery.due(5))).isEmpty();
       now = now.plusSeconds(30L * attempt);
     }
@@ -1932,7 +2450,8 @@ class ApplicationFormPageBindingStateServiceTest {
     assertThat(claim.execute()).isTrue();
     assertThat(inTransaction(() -> policies().current(claim.work())).command()).isEqualTo(original);
     String id = policyId;
-    var adopted = inTransaction(() -> session.find(ApplicationFormWritePolicyPublicationEntity.class, id));
+    var adopted =
+        inTransaction(() -> session.find(ApplicationFormWritePolicyPublicationEntity.class, id));
     assertThat(adopted.getRecoveryFailures()).isZero();
     assertThat(adopted.getRecoveryActorId()).isEqualTo("replacement-operator");
     assertThat(adopted.getRecoveryRoleId()).isEqualTo("role-b");
@@ -1942,7 +2461,12 @@ class ApplicationFormPageBindingStateServiceTest {
   @Test
   void cancellingAnAlreadyPublishedTargetAdoptsCurrentAuthorityWithoutReversingTheFact() {
     var pending = calculatedPending("recovery-target-ready");
-    inTransaction(() -> policies().recordResult(pending.work(), new RecordWritePolicyPublicationView(true, 1, "a".repeat(64), Map.of())));
+    inTransaction(
+        () ->
+            policies()
+                .recordResult(
+                    pending.work(),
+                    new RecordWritePolicyPublicationView(true, 1, "a".repeat(64), Map.of())));
     var context = new AuthorizationContext();
     context.setUserId("replacement-operator");
     context.setAttributes(Map.of("X-Tenant-Id", "tenant-a"));
@@ -1962,7 +2486,8 @@ class ApplicationFormPageBindingStateServiceTest {
   }
 
   private ApplicationFormPageBindingStateService.BindingClaim calculatedPending(String key) {
-    inTransaction(() -> seedCalculationVersion(2, FormCalculationPublicationProjectionTest.document()));
+    inTransaction(
+        () -> seedCalculationVersion(2, FormCalculationPublicationProjectionTest.document()));
     var state = stateAt(START);
     var claim =
         inTransaction(
@@ -1975,11 +2500,18 @@ class ApplicationFormPageBindingStateServiceTest {
                 claim.work().bindingId(),
                 claim.work().executionToken(),
                 resource("page-a", false)));
-    inTransaction(() -> policies().prepare(claim.work(), new FormWritePolicyImpact(0, 2, Set.of(), Map.of(), Map.of(), List.of())));
+    inTransaction(
+        () ->
+            policies()
+                .prepare(
+                    claim.work(),
+                    new FormWritePolicyImpact(0, 2, Set.of(), Map.of(), Map.of(), List.of())));
     return claim;
   }
 
-  private void seedCalculationVersion(final int number, final org.simplepoint.plugin.app.form.api.model.ApplicationFormDocument document) {
+  private void seedCalculationVersion(
+      final int number,
+      final org.simplepoint.plugin.app.form.api.model.ApplicationFormDocument document) {
     seedCalculationVersion(number, FormCalculationPublicationProjectionTest.version(document));
   }
 
@@ -2006,11 +2538,18 @@ class ApplicationFormPageBindingStateServiceTest {
     session.persist(publication);
   }
 
-  private boolean prepareConcurrently(final BindingWork work, final CountDownLatch gate) throws Exception {
+  private boolean prepareConcurrently(final BindingWork work, final CountDownLatch gate)
+      throws Exception {
     authorize();
     try (var concurrent = sessionFactory.openSession()) {
-      var service = new FormWritePolicyPublicationStateService(concurrent, pageAccess, new FormRequestContext(),
-          new ObjectMapper(), Clock.fixed(START, ZoneOffset.UTC), FormCalculationPublicationProjectionTest.projection());
+      var service =
+          new FormWritePolicyPublicationStateService(
+              concurrent,
+              pageAccess,
+              new FormRequestContext(),
+              new ObjectMapper(),
+              Clock.fixed(START, ZoneOffset.UTC),
+              FormCalculationPublicationProjectionTest.projection());
       gate.await();
       concurrent.beginTransaction();
       try {
@@ -2030,18 +2569,15 @@ class ApplicationFormPageBindingStateServiceTest {
   private void complete(
       final ApplicationFormPageBindingStateService state,
       final ApplicationFormPageBindingStateService.BindingClaim claim,
-      final String pageId
-  ) {
-    inTransaction(() -> state.resourceReady(
-        claim.work().bindingId(),
-        claim.work().executionToken(),
-        resource(pageId, false)
-    ));
-    inTransaction(() -> state.complete(
-        claim.work().bindingId(),
-        claim.work().executionToken(),
-        resource(pageId, true)
-    ));
+      final String pageId) {
+    inTransaction(
+        () ->
+            state.resourceReady(
+                claim.work().bindingId(), claim.work().executionToken(), resource(pageId, false)));
+    inTransaction(
+        () ->
+            state.complete(
+                claim.work().bindingId(), claim.work().executionToken(), resource(pageId, true)));
   }
 
   private ApplicationFormPageBindingStateService stateAt(final Instant instant) {
@@ -2051,13 +2587,17 @@ class ApplicationFormPageBindingStateServiceTest {
         pageAccess,
         Clock.fixed(instant, ZoneOffset.UTC),
         new ApplicationFormPublicationProperties(),
-        policies()
-    );
+        policies());
   }
 
   private FormWritePolicyPublicationStateService policies() {
-    return new FormWritePolicyPublicationStateService(session, pageAccess, requestContext,
-        new ObjectMapper().findAndRegisterModules(), Clock.fixed(START, ZoneOffset.UTC), FormCalculationPublicationProjectionTest.projection());
+    return new FormWritePolicyPublicationStateService(
+        session,
+        pageAccess,
+        requestContext,
+        new ObjectMapper().findAndRegisterModules(),
+        Clock.fixed(START, ZoneOffset.UTC),
+        FormCalculationPublicationProjectionTest.projection());
   }
 
   private void seedReadyVersion() {
@@ -2090,7 +2630,7 @@ class ApplicationFormPageBindingStateServiceTest {
             .encode(
                 new org.simplepoint.plugin.app.form.api.model.ApplicationFormDocument(
                     "1", List.of(), List.of(), List.of(), List.of()));
-      version.setDocumentJson(encoded.json());
+    version.setDocumentJson(encoded.json());
     version.setChecksum(encoded.checksum());
     version.setStorageSchemaJson("{}");
     version.setStorageChecksum("b".repeat(64));
@@ -2120,8 +2660,7 @@ class ApplicationFormPageBindingStateServiceTest {
         "resource-" + pageId,
         "app.runtime.page." + pageId,
         "/app/runtime/app-a/" + pageId,
-        enabled
-    );
+        enabled);
   }
 
   private <T> T inTransaction(final java.util.concurrent.Callable<T> work) {
@@ -2140,10 +2679,11 @@ class ApplicationFormPageBindingStateServiceTest {
   }
 
   private void inTransaction(final Runnable work) {
-    inTransaction(() -> {
-      work.run();
-      return null;
-    });
+    inTransaction(
+        () -> {
+          work.run();
+          return null;
+        });
   }
 
   private static void authorize() {

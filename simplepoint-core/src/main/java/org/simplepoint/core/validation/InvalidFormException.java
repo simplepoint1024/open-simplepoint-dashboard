@@ -8,6 +8,7 @@ import java.util.List;
 public final class InvalidFormException extends RuntimeException {
   private final List<FormViolation> violations;
 
+  /** Creates an exception carrying an immutable list of form field violations. */
   public InvalidFormException(List<FormViolation> violations) {
     super("Form validation failed");
     this.violations = List.copyOf(violations);

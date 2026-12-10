@@ -192,7 +192,7 @@ class RecordReferenceCollectionConversionDatabaseTest {
 
   @ParameterizedTest
   @ValueSource(booleans = {true, false})
-  void restoresACommittedBatchAndThenConvertsAndActivatesTheReplacement(boolean postgres)
+  void restoresCommittedBatchAndThenConvertsAndActivatesTheReplacement(boolean postgres)
       throws Exception {
     try (var f = new RecordReferenceIntegrityDatabaseTest.Fixture(postgres, true)) {
       var binding = RecordCollectionSqlDatabaseTest.install(f, true);
@@ -221,7 +221,7 @@ class RecordReferenceCollectionConversionDatabaseTest {
       var key = new RecordWriteFenceKey("tenant-a", model.physicalModelId());
       new RecordJournalProvisioner(f.schemaBackend).prepare(model.target());
       installSourcePolicy(f, model, source, key);
-      var old = f.backend.calculation(model, key.tenantId(), 1, 30_000);
+      final var old = f.backend.calculation(model, key.tenantId(), 1, 30_000);
       var candidateAvailable = new AtomicBoolean(true);
       var failBeforeCommit = new AtomicBoolean(true);
       var coordinator = migrationCoordinator(f, binding, candidateAvailable, failBeforeCommit);

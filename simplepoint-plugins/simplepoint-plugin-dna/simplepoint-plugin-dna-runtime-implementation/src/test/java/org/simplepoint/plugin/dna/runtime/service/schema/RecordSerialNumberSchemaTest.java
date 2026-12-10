@@ -1,19 +1,41 @@
 package org.simplepoint.plugin.dna.runtime.service.schema;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.simplepoint.api.numbering.SerialNumberRule;
 import org.simplepoint.plugin.dna.runtime.api.DnaRuntimeApiVersion;
 import org.simplepoint.plugin.dna.runtime.api.error.DnaRuntimeException;
-import org.simplepoint.plugin.dna.runtime.api.schema.*;
+import org.simplepoint.plugin.dna.runtime.api.schema.LogicalFieldDefinition;
+import org.simplepoint.plugin.dna.runtime.api.schema.LogicalFieldType;
+import org.simplepoint.plugin.dna.runtime.api.schema.PhysicalSchemaDefinition;
 
 class RecordSerialNumberSchemaTest {
   private static PhysicalSchemaDefinition schema(String expression, int start) {
-    var rule = new SerialNumberRule(1, SerialNumberRule.Mode.CUSTOM, expression, SerialNumberRule.Reset.NEVER, "UTC", start);
-    return new PhysicalSchemaDefinition(DnaRuntimeApiVersion.CURRENT, List.of(new LogicalFieldDefinition(
-        "number", "number", "Number", LogicalFieldType.STRING, true, 120, null, null, null, rule)), List.of());
+    var rule =
+        new SerialNumberRule(
+            1,
+            SerialNumberRule.Mode.CUSTOM,
+            expression,
+            SerialNumberRule.Reset.NEVER,
+            "UTC",
+            start);
+    return new PhysicalSchemaDefinition(
+        DnaRuntimeApiVersion.CURRENT,
+        List.of(
+            new LogicalFieldDefinition(
+                "number",
+                "number",
+                "Number",
+                LogicalFieldType.STRING,
+                true,
+                120,
+                null,
+                null,
+                null,
+                rule)),
+        List.of());
   }
 
   @Test
@@ -23,7 +45,8 @@ class RecordSerialNumberSchemaTest {
     RecordSerialNumberSchema.validateEvolution(empty, old);
     RecordSerialNumberSchema.validateEvolution(old, schema("2{seq:1}", 1));
     for (var candidate : List.of(schema("{seq:1}", 1), schema("2{seq:1}", 2), empty)) {
-      assertThatThrownBy(() -> RecordSerialNumberSchema.validateEvolution(old, candidate)).isInstanceOf(DnaRuntimeException.class);
+      assertThatThrownBy(() -> RecordSerialNumberSchema.validateEvolution(old, candidate))
+          .isInstanceOf(DnaRuntimeException.class);
     }
   }
 }

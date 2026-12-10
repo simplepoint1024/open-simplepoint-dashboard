@@ -21,10 +21,10 @@ import org.simplepoint.plugin.personal.api.PersonalModels.DeliveryTarget;
 import org.simplepoint.plugin.personal.api.PersonalModels.EventView;
 import org.simplepoint.plugin.personal.api.PersonalModels.ItemInput;
 import org.simplepoint.plugin.personal.api.PersonalModels.ItemView;
-import org.simplepoint.plugin.personal.api.PersonalModels.MessageView;
 import org.simplepoint.plugin.personal.api.PersonalModels.MessageSelection;
-import org.simplepoint.plugin.personal.api.PersonalModels.RecordRevision;
+import org.simplepoint.plugin.personal.api.PersonalModels.MessageView;
 import org.simplepoint.plugin.personal.api.PersonalModels.Overview;
+import org.simplepoint.plugin.personal.api.PersonalModels.RecordRevision;
 import org.simplepoint.plugin.personal.api.PersonalModels.TodoInput;
 import org.simplepoint.plugin.personal.api.PersonalModels.TodoView;
 import org.simplepoint.plugin.personal.api.PersonalService;
@@ -102,7 +102,9 @@ public class PersonalServiceImpl implements PersonalService, PersonalInboxGatewa
   private static Pageable bounded(Pageable page) {
     int number = page == null || page.isUnpaged() ? 0 : page.getPageNumber();
     int size =
-        page == null || page.isUnpaged() ? 20 : Math.min(TablePagination.MAX_PAGE_SIZE, Math.max(1, page.getPageSize()));
+        page == null || page.isUnpaged()
+            ? 20
+            : Math.min(TablePagination.MAX_PAGE_SIZE, Math.max(1, page.getPageSize()));
     if (number < 0 || (long) number * size > 1_000_000) {
       throw new IllegalArgumentException("分页范围过大");
     }
@@ -154,7 +156,9 @@ public class PersonalServiceImpl implements PersonalService, PersonalInboxGatewa
             "OVERDUE".equals(view),
             clock.instant(),
             Map.copyOf(filters));
-    return repository.page(PersonalItem.class, filter, bounded(page), "createdAt").map(this::itemView);
+    return repository
+        .page(PersonalItem.class, filter, bounded(page), "createdAt")
+        .map(this::itemView);
   }
 
   @Override
@@ -424,7 +428,9 @@ public class PersonalServiceImpl implements PersonalService, PersonalInboxGatewa
       Pageable page,
       Map<String, String> filters) {
     Map<String, Object> equal = new LinkedHashMap<>();
-    if (!trash) equal.put("archived", archived);
+    if (!trash) {
+      equal.put("archived", archived);
+    }
     if (!trash && unreadOnly) {
       equal.put("readAt", null);
     }
@@ -449,7 +455,8 @@ public class PersonalServiceImpl implements PersonalService, PersonalInboxGatewa
   @Override
   public MessageView message(String id) {
     var target = current();
-    return repository.message(target.userId(), target.workspace(), required(id, 64, "ID"))
+    return repository
+        .message(target.userId(), target.workspace(), required(id, 64, "ID"))
         .map(this::messageView)
         .orElseThrow(() -> new java.util.NoSuchElementException("记录不存在或无权访问"));
   }
@@ -459,7 +466,9 @@ public class PersonalServiceImpl implements PersonalService, PersonalInboxGatewa
   public MessageView messageAction(String id, ActionInput input) {
     require(input != null, "缺少操作");
     String action = required(input.action(), 32, "操作");
-    if ("RESTORE".equals(action)) requireMessageAuthority(action);
+    if ("RESTORE".equals(action)) {
+      requireMessageAuthority(action);
+    }
     var message = owned(PersonalMessage.class, id, "RESTORE".equals(action));
     revision(message, input.version());
     changeMessage(message, action);
@@ -498,10 +507,12 @@ public class PersonalServiceImpl implements PersonalService, PersonalInboxGatewa
   @Transactional
   public void deleteMessages(List<RecordRevision> records) {
     var now = clock.instant();
-    selection(PersonalMessage.class, records).forEach(message -> {
-      message.setDeletedAt(now);
-      message.setUpdatedAt(now);
-    });
+    selection(PersonalMessage.class, records)
+        .forEach(
+            message -> {
+              message.setDeletedAt(now);
+              message.setUpdatedAt(now);
+            });
   }
 
   @Override
@@ -513,8 +524,11 @@ public class PersonalServiceImpl implements PersonalService, PersonalInboxGatewa
   @Override
   @Transactional
   public void changeMessages(MessageSelection input) {
-    require(input != null && input.action() != null && Set.of("READ", "UNREAD", "ARCHIVE", "UNARCHIVE", "RESTORE")
-        .contains(input.action()), "不支持的消息操作");
+    require(
+        input != null
+            && input.action() != null
+            && Set.of("READ", "UNREAD", "ARCHIVE", "UNARCHIVE", "RESTORE").contains(input.action()),
+        "不支持的消息操作");
     boolean restoring = "RESTORE".equals(input.action());
     requireMessageAuthority(input.action());
     selection(PersonalMessage.class, input.records(), restoring)
@@ -523,8 +537,10 @@ public class PersonalServiceImpl implements PersonalService, PersonalInboxGatewa
 
   private static void requireMessageAuthority(String action) {
     var context = AuthorizationContextHolder.getContext();
-    if (context == null || !Boolean.TRUE.equals(context.getIsAdministrator())
-        && (context.getResources() == null || !context.getResources().contains("personal.messages." + action))) {
+    if (context == null
+        || !Boolean.TRUE.equals(context.getIsAdministrator())
+            && (context.getResources() == null
+                || !context.getResources().contains("personal.messages." + action))) {
       throw new AccessDeniedException("没有此消息操作权限");
     }
   }
@@ -533,15 +549,21 @@ public class PersonalServiceImpl implements PersonalService, PersonalInboxGatewa
     return selection(type, records, false);
   }
 
-  private <T extends OwnedRecord> List<T> selection(Class<T> type, List<RecordRevision> records, boolean trash) {
-    require(records != null && !records.isEmpty() && records.size() <= TablePagination.MAX_PAGE_SIZE, "无效的记录选择");
+  private <T extends OwnedRecord> List<T> selection(
+      Class<T> type, List<RecordRevision> records, boolean trash) {
+    require(
+        records != null && !records.isEmpty() && records.size() <= TablePagination.MAX_PAGE_SIZE,
+        "无效的记录选择");
     Set<String> seen = new HashSet<>();
-    return records.stream().map(entry -> {
-      require(entry != null && entry.id() != null && seen.add(entry.id()), "无效或重复的记录");
-      T record = owned(type, entry.id(), trash);
-      revision(record, entry.version());
-      return record;
-    }).toList();
+    return records.stream()
+        .map(
+            entry -> {
+              require(entry != null && entry.id() != null && seen.add(entry.id()), "无效或重复的记录");
+              T record = owned(type, entry.id(), trash);
+              revision(record, entry.version());
+              return record;
+            })
+        .toList();
   }
 
   @Override
@@ -612,12 +634,14 @@ public class PersonalServiceImpl implements PersonalService, PersonalInboxGatewa
       if (instance != null) {
         var fence = repository.lockWorkflowDelivery(target.workspace(), instance);
         if (fence.isRemoved()) {
-          return new MessageView(fence.getId(), 0L, null, null, 0, input.source(), null, null, false, clock.instant());
+          return new MessageView(
+              fence.getId(), 0L, null, null, 0, input.source(), null, null, false, clock.instant());
         }
       }
     }
-    var existing = repository.deliveredMessage(
-        target.userId(), target.workspace(), input.source(), input.sourceKey());
+    var existing =
+        repository.deliveredMessage(
+            target.userId(), target.workspace(), input.source(), input.sourceKey());
     if (existing.isPresent()) {
       return messageView(existing.get());
     }

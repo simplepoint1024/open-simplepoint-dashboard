@@ -24,7 +24,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.simplepoint.api.security.service.DetailsProviderService;
@@ -53,17 +52,13 @@ import org.springframework.mock.web.MockMultipartFile;
 @ExtendWith(MockitoExtension.class)
 class ObjectStorageObjectServiceImplTest {
 
-  @Mock
-  private ObjectStorageObjectRepository repository;
+  @Mock private ObjectStorageObjectRepository repository;
 
-  @Mock
-  private DetailsProviderService detailsProviderService;
+  @Mock private DetailsProviderService detailsProviderService;
 
-  @Mock
-  private ObjectStorageTenantQuotaRepository quotaRepository;
+  @Mock private ObjectStorageTenantQuotaRepository quotaRepository;
 
-  @Mock
-  private ObjectStorageDriver driver;
+  @Mock private ObjectStorageDriver driver;
 
   private AuthorizationContext authorizationContext;
 
@@ -102,8 +97,10 @@ class ObjectStorageObjectServiceImplTest {
   @Test
   void providersShouldReturnOnlyEnabledProviders() {
     ObjectStorageProperties properties = new ObjectStorageProperties();
-    ObjectStorageProperties.ProviderProperties enabled = providerProps(ObjectStoragePlatformType.MINIO, true, "b1");
-    ObjectStorageProperties.ProviderProperties disabled = providerProps(ObjectStoragePlatformType.MINIO, false, "b2");
+    ObjectStorageProperties.ProviderProperties enabled =
+        providerProps(ObjectStoragePlatformType.MINIO, true, "b1");
+    ObjectStorageProperties.ProviderProperties disabled =
+        providerProps(ObjectStoragePlatformType.MINIO, false, "b2");
     properties.setProviders(Map.of("minio", enabled, "disabled-provider", disabled));
     ObjectStorageObjectServiceImpl service = buildService(properties, "app");
 
@@ -117,23 +114,25 @@ class ObjectStorageObjectServiceImplTest {
   void providersShouldMarkDefaultProvider() {
     ObjectStorageProperties properties = new ObjectStorageProperties();
     properties.setDefaultProvider("minio");
-    ObjectStorageProperties.ProviderProperties p1 = providerProps(ObjectStoragePlatformType.MINIO, true, "b1");
-    ObjectStorageProperties.ProviderProperties p2 = providerProps(ObjectStoragePlatformType.MINIO, true, "b2");
+    ObjectStorageProperties.ProviderProperties p1 =
+        providerProps(ObjectStoragePlatformType.MINIO, true, "b1");
+    ObjectStorageProperties.ProviderProperties p2 =
+        providerProps(ObjectStoragePlatformType.MINIO, true, "b2");
     properties.setProviders(Map.of("minio", p1, "other", p2));
     ObjectStorageObjectServiceImpl service = buildService(properties, "app");
 
     List<ObjectStorageProviderDefinition> result = List.copyOf(service.providers());
 
-    ObjectStorageProviderDefinition defaultDef = result.stream()
-        .filter(d -> "minio".equals(d.getCode()))
-        .findFirst().orElseThrow();
+    ObjectStorageProviderDefinition defaultDef =
+        result.stream().filter(d -> "minio".equals(d.getCode())).findFirst().orElseThrow();
     assertTrue(defaultDef.getDefaultProvider());
   }
 
   @Test
   void providersShouldUseCodeAsNameWhenNameIsBlank() {
     ObjectStorageProperties properties = new ObjectStorageProperties();
-    ObjectStorageProperties.ProviderProperties p = providerProps(ObjectStoragePlatformType.MINIO, true, "bkt");
+    ObjectStorageProperties.ProviderProperties p =
+        providerProps(ObjectStoragePlatformType.MINIO, true, "bkt");
     p.setName("  ");
     properties.setProviders(Map.of("minio-code", p));
     ObjectStorageObjectServiceImpl service = buildService(properties, "app");
@@ -148,8 +147,7 @@ class ObjectStorageObjectServiceImplTest {
   void findActiveByIdShouldDelegateToRepository() {
     ObjectStorageObject obj = new ObjectStorageObject();
     obj.setId("obj-1");
-    when(repository.findActiveByIdAndTenantId("obj-1", "tenant-demo"))
-        .thenReturn(Optional.of(obj));
+    when(repository.findActiveByIdAndTenantId("obj-1", "tenant-demo")).thenReturn(Optional.of(obj));
     ObjectStorageObjectServiceImpl service = buildService(configuredProperties(), "app");
 
     Optional<ObjectStorageObject> result = service.findActiveById("obj-1");
@@ -191,7 +189,8 @@ class ObjectStorageObjectServiceImplTest {
         .thenReturn(Optional.of(obj));
     when(driver.supports(ObjectStoragePlatformType.MINIO)).thenReturn(true);
     InputStream stream = new ByteArrayInputStream("hello".getBytes());
-    ObjectStorageReadResult readResult = new ObjectStorageReadResult(stream, "text/plain", 5L, "demo.txt");
+    ObjectStorageReadResult readResult =
+        new ObjectStorageReadResult(stream, "text/plain", 5L, "demo.txt");
     when(driver.read(any(), eq("demo-bucket"), eq("tenant/demo.txt"), eq("demo.txt")))
         .thenReturn(readResult);
 
@@ -216,9 +215,9 @@ class ObjectStorageObjectServiceImplTest {
     when(repository.findActiveById("avatar-1")).thenReturn(Optional.of(obj));
     when(driver.supports(ObjectStoragePlatformType.MINIO)).thenReturn(true);
     when(driver.read(any(), eq("demo-bucket"), eq("avatars/user.png"), eq("avatar.png")))
-        .thenReturn(new ObjectStorageReadResult(
-            new ByteArrayInputStream(new byte[]{1, 2, 3}), "image/png", 3L, "avatar.png"
-        ));
+        .thenReturn(
+            new ObjectStorageReadResult(
+                new ByteArrayInputStream(new byte[] {1, 2, 3}), "image/png", 3L, "avatar.png"));
     ObjectStorageObjectServiceImpl service = buildService(configuredProperties(), "app");
 
     ObjectStorageReadResult result = service.downloadImage("avatar-1");
@@ -267,17 +266,16 @@ class ObjectStorageObjectServiceImplTest {
         .thenReturn(Optional.of(obj));
     when(driver.supports(ObjectStoragePlatformType.MINIO)).thenReturn(true);
     when(driver.read(any(), eq("demo-bucket"), eq("tenant/source.md"), eq("source.md")))
-        .thenReturn(new ObjectStorageReadResult(
-            new ByteArrayInputStream("hello".getBytes(StandardCharsets.UTF_8)),
-            "text/markdown",
-            5L,
-            "source.md"
-        ));
+        .thenReturn(
+            new ObjectStorageReadResult(
+                new ByteArrayInputStream("hello".getBytes(StandardCharsets.UTF_8)),
+                "text/markdown",
+                5L,
+                "source.md"));
     ObjectStorageObjectServiceImpl service = buildService(configuredProperties(), "app");
 
-    ObjectStorageSourceContent result = service.downloadSource(
-        "obj-source", "storage-tenant", "ai", 1024L
-    );
+    ObjectStorageSourceContent result =
+        service.downloadSource("obj-source", "storage-tenant", "ai", 1024L);
 
     assertEquals("hello", new String(result.content(), StandardCharsets.UTF_8));
     assertEquals("source.md", result.fileName());
@@ -295,8 +293,7 @@ class ObjectStorageObjectServiceImplTest {
 
     assertThrows(
         NoSuchElementException.class,
-        () -> service.downloadSource("obj-source", "storage-tenant", "ai", 1024L)
-    );
+        () -> service.downloadSource("obj-source", "storage-tenant", "ai", 1024L));
     verify(driver, never()).read(any(), any(), any(), any());
   }
 
@@ -322,9 +319,11 @@ class ObjectStorageObjectServiceImplTest {
     authorizationContext = null;
     org.simplepoint.core.ResourcePolicyContext.clear();
     ObjectStorageObjectServiceImpl service = buildService(configuredProperties(), "app");
-    MockMultipartFile file = new MockMultipartFile("file", "demo.txt", "text/plain", "hello".getBytes());
+    MockMultipartFile file =
+        new MockMultipartFile("file", "demo.txt", "text/plain", "hello".getBytes());
 
-    IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service.upload(file, null));
+    IllegalArgumentException ex =
+        assertThrows(IllegalArgumentException.class, () -> service.upload(file, null));
 
     assertEquals("租户ID不能为空，请选择租户或传递 X-Tenant-Id", ex.getMessage());
   }
@@ -333,28 +332,21 @@ class ObjectStorageObjectServiceImplTest {
   void uploadShouldUseAuthenticatedPersonalTenantWhenHeaderIsMissing() {
     authorizationContext = new AuthorizationContext();
     TenantService tenantService = org.mockito.Mockito.mock(TenantService.class);
-    when(tenantService.getCurrentUserTenants()).thenReturn(Set.of(
-        new NamedTenantVo("personal-tenant", "Personal", TenantType.PERSONAL)
-    ));
+    when(tenantService.getCurrentUserTenants())
+        .thenReturn(Set.of(new NamedTenantVo("personal-tenant", "Personal", TenantType.PERSONAL)));
     when(quotaRepository.findActiveByTenantId("personal-tenant")).thenReturn(Optional.empty());
     when(driver.supports(ObjectStoragePlatformType.MINIO)).thenReturn(true);
-    when(driver.write(any(), any())).thenReturn(new ObjectStorageWriteResult(
-        "demo-bucket",
-        "tenants/personal-tenant/file.txt",
-        "etag",
-        null
-    ));
+    when(driver.write(any(), any()))
+        .thenReturn(
+            new ObjectStorageWriteResult(
+                "demo-bucket", "tenants/personal-tenant/file.txt", "etag", null));
     when(repository.findActiveByProviderCodeAndBucketAndObjectKey(any(), any(), any()))
         .thenReturn(Optional.empty());
     when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
     ObjectStorageObjectServiceImpl service = buildService(configuredProperties(), "app");
     service.setTenantService(tenantService);
-    MockMultipartFile file = new MockMultipartFile(
-        "file",
-        "file.txt",
-        "text/plain",
-        "hello".getBytes()
-    );
+    MockMultipartFile file =
+        new MockMultipartFile("file", "file.txt", "text/plain", "hello".getBytes());
 
     ObjectStorageObject uploaded = service.upload(file, null);
 
@@ -367,10 +359,9 @@ class ObjectStorageObjectServiceImplTest {
     org.simplepoint.core.ResourcePolicyContext.clear();
     ObjectStorageObjectServiceImpl service = buildService(configuredProperties(), "app");
 
-    IllegalArgumentException ex = assertThrows(
-        IllegalArgumentException.class,
-        () -> service.limit(Map.of(), Pageable.unpaged())
-    );
+    IllegalArgumentException ex =
+        assertThrows(
+            IllegalArgumentException.class, () -> service.limit(Map.of(), Pageable.unpaged()));
 
     assertEquals("租户ID不能为空，请选择租户或传递 X-Tenant-Id", ex.getMessage());
   }
@@ -378,18 +369,19 @@ class ObjectStorageObjectServiceImplTest {
   @Test
   void limitShouldUseExplicitTenantIsolationInsteadOfSelfDataScope() {
     Pageable pageable = Pageable.unpaged();
-    DataScopeCondition previous = new DataScopeCondition(
-        "SELF", "createOrgDeptId", "createdBy", "user-1", Set.of()
-    );
+    DataScopeCondition previous =
+        new DataScopeCondition("SELF", "createOrgDeptId", "createdBy", "user-1", Set.of());
     DataScopeContext.set(previous);
-    when(repository.limitScoped(any(), any(), eq(pageable))).thenAnswer(invocation -> {
-      assertTrue(DataScopeContext.get().isAllData());
-      Map<String, String> attributes = invocation.getArgument(0);
-      Map<String, String> mandatory = invocation.getArgument(1);
-      assertTrue(!attributes.containsKey("tenantId"));
-      assertEquals("tenant-demo", mandatory.get("tenantId"));
-      return org.springframework.data.domain.Page.empty(pageable);
-    });
+    when(repository.limitScoped(any(), any(), eq(pageable)))
+        .thenAnswer(
+            invocation -> {
+              assertTrue(DataScopeContext.get().isAllData());
+              Map<String, String> attributes = invocation.getArgument(0);
+              Map<String, String> mandatory = invocation.getArgument(1);
+              assertTrue(!attributes.containsKey("tenantId"));
+              assertEquals("tenant-demo", mandatory.get("tenantId"));
+              return org.springframework.data.domain.Page.empty(pageable);
+            });
     ObjectStorageObjectServiceImpl service = buildService(configuredProperties(), "app");
 
     try {
@@ -426,7 +418,8 @@ class ObjectStorageObjectServiceImplTest {
   @Test
   void uploadShouldThrowWhenProviderIsDisabled() {
     ObjectStorageProperties properties = new ObjectStorageProperties();
-    ObjectStorageProperties.ProviderProperties disabled = providerProps(ObjectStoragePlatformType.MINIO, false, "bkt");
+    ObjectStorageProperties.ProviderProperties disabled =
+        providerProps(ObjectStoragePlatformType.MINIO, false, "bkt");
     properties.setDefaultProvider("minio");
     properties.setProviders(Map.of("minio", disabled));
     ObjectStorageObjectServiceImpl service = buildService(properties, "app");
@@ -466,7 +459,8 @@ class ObjectStorageObjectServiceImplTest {
 
     ObjectStorageObjectServiceImpl service = buildService(properties, "common");
 
-    MockMultipartFile file = new MockMultipartFile("file", "demo.txt", "text/plain", "ab".getBytes());
+    MockMultipartFile file =
+        new MockMultipartFile("file", "demo.txt", "text/plain", "ab".getBytes());
 
     assertThrows(IllegalStateException.class, () -> service.upload(file, null));
     verify(driver, never()).write(any(), any());
@@ -482,14 +476,17 @@ class ObjectStorageObjectServiceImplTest {
     when(quotaRepository.findActiveByTenantId("tenant-demo")).thenReturn(Optional.of(quota));
     when(repository.sumActiveContentLengthByTenantId("tenant-demo")).thenReturn(5L);
     when(driver.supports(ObjectStoragePlatformType.MINIO)).thenReturn(true);
-    when(driver.write(any(), any())).thenReturn(new ObjectStorageWriteResult(
-        "demo-bucket", "tenant-demo/2025/01/01/uuid-demo.txt", "etag", "http://url"));
+    when(driver.write(any(), any()))
+        .thenReturn(
+            new ObjectStorageWriteResult(
+                "demo-bucket", "tenant-demo/2025/01/01/uuid-demo.txt", "etag", "http://url"));
     when(repository.findActiveByProviderCodeAndBucketAndObjectKey(any(), any(), any()))
         .thenReturn(Optional.empty());
     when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
     ObjectStorageObjectServiceImpl service = buildService(properties, "app");
-    MockMultipartFile file = new MockMultipartFile("file", "demo.txt", "text/plain", "hello".getBytes());
+    MockMultipartFile file =
+        new MockMultipartFile("file", "demo.txt", "text/plain", "hello".getBytes());
 
     ObjectStorageObject result = service.upload(file, null);
     assertNotNull(result);
@@ -504,14 +501,17 @@ class ObjectStorageObjectServiceImplTest {
     quota.setQuotaBytes(1L); // very small but disabled
     when(quotaRepository.findActiveByTenantId("tenant-demo")).thenReturn(Optional.of(quota));
     when(driver.supports(ObjectStoragePlatformType.MINIO)).thenReturn(true);
-    when(driver.write(any(), any())).thenReturn(new ObjectStorageWriteResult(
-        "demo-bucket", "tenant-demo/file.txt", "etag", "http://url"));
+    when(driver.write(any(), any()))
+        .thenReturn(
+            new ObjectStorageWriteResult(
+                "demo-bucket", "tenant-demo/file.txt", "etag", "http://url"));
     when(repository.findActiveByProviderCodeAndBucketAndObjectKey(any(), any(), any()))
         .thenReturn(Optional.empty());
     when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
     ObjectStorageObjectServiceImpl service = buildService(properties, "app");
-    MockMultipartFile file = new MockMultipartFile("file", "f.txt", "text/plain", "data".getBytes());
+    MockMultipartFile file =
+        new MockMultipartFile("file", "f.txt", "text/plain", "data".getBytes());
 
     assertNotNull(service.upload(file, null));
   }
@@ -527,14 +527,12 @@ class ObjectStorageObjectServiceImplTest {
     request.setObjectKey("existing/key.txt");
 
     when(repository.findActiveByProviderCodeAndBucketAndObjectKey(
-        eq("minio"),
-        eq("demo-bucket"),
-        eq("tenants/tenant-demo/existing/key.txt")
-    ))
+            eq("minio"), eq("demo-bucket"), eq("tenants/tenant-demo/existing/key.txt")))
         .thenReturn(Optional.of(new ObjectStorageObject()));
 
     ObjectStorageObjectServiceImpl service = buildService(properties, "app");
-    MockMultipartFile file = new MockMultipartFile("file", "f.txt", "text/plain", "data".getBytes());
+    MockMultipartFile file =
+        new MockMultipartFile("file", "f.txt", "text/plain", "data".getBytes());
 
     assertThrows(IllegalArgumentException.class, () -> service.upload(file, request));
   }
@@ -546,19 +544,21 @@ class ObjectStorageObjectServiceImplTest {
     ObjectStorageProperties properties = configuredProperties();
     when(quotaRepository.findActiveByTenantId("tenant-demo")).thenReturn(Optional.empty());
     when(driver.supports(ObjectStoragePlatformType.MINIO)).thenReturn(true);
-    when(driver.write(any(), any())).thenReturn(new ObjectStorageWriteResult(
-        "demo-bucket",
-        "tenant/demo.txt",
-        "etag-1",
-        "http://127.0.0.1/demo-bucket/tenant/demo.txt"
-    ));
+    when(driver.write(any(), any()))
+        .thenReturn(
+            new ObjectStorageWriteResult(
+                "demo-bucket",
+                "tenant/demo.txt",
+                "etag-1",
+                "http://127.0.0.1/demo-bucket/tenant/demo.txt"));
     when(repository.findActiveByProviderCodeAndBucketAndObjectKey(any(), any(), any()))
         .thenReturn(Optional.empty());
     when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
     ObjectStorageObjectServiceImpl service = buildService(properties, "common");
 
-    MockMultipartFile file = new MockMultipartFile("file", "demo.txt", "text/plain", "hello".getBytes());
+    MockMultipartFile file =
+        new MockMultipartFile("file", "demo.txt", "text/plain", "hello".getBytes());
     ObjectStorageObject object = service.upload(file, null);
 
     ArgumentCaptor<ObjectStorageWriteRequest> writeRequestCaptor =
@@ -576,8 +576,10 @@ class ObjectStorageObjectServiceImplTest {
     final ObjectStorageProperties properties = configuredProperties();
     when(quotaRepository.findActiveByTenantId("tenant-demo")).thenReturn(Optional.empty());
     when(driver.supports(ObjectStoragePlatformType.MINIO)).thenReturn(true);
-    when(driver.write(any(), any())).thenReturn(new ObjectStorageWriteResult(
-        "demo-bucket", "tenant-demo/custom-name.pdf", "etag", "http://url"));
+    when(driver.write(any(), any()))
+        .thenReturn(
+            new ObjectStorageWriteResult(
+                "demo-bucket", "tenant-demo/custom-name.pdf", "etag", "http://url"));
     when(repository.findActiveByProviderCodeAndBucketAndObjectKey(any(), any(), any()))
         .thenReturn(Optional.empty());
     when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -587,7 +589,8 @@ class ObjectStorageObjectServiceImplTest {
     request.setSourceServiceName("custom-service");
 
     ObjectStorageObjectServiceImpl service = buildService(properties, "app");
-    MockMultipartFile file = new MockMultipartFile("file", "original.txt", "application/pdf", "data".getBytes());
+    MockMultipartFile file =
+        new MockMultipartFile("file", "original.txt", "application/pdf", "data".getBytes());
 
     ObjectStorageObject result = service.upload(file, request);
 
@@ -600,8 +603,8 @@ class ObjectStorageObjectServiceImplTest {
     ObjectStorageProperties properties = configuredProperties();
     when(quotaRepository.findActiveByTenantId("tenant-demo")).thenReturn(Optional.empty());
     when(driver.supports(ObjectStoragePlatformType.MINIO)).thenReturn(true);
-    when(driver.write(any(), any())).thenReturn(new ObjectStorageWriteResult(
-        "demo-bucket", "key", "etag", null));
+    when(driver.write(any(), any()))
+        .thenReturn(new ObjectStorageWriteResult("demo-bucket", "key", "etag", null));
     when(repository.findActiveByProviderCodeAndBucketAndObjectKey(any(), any(), any()))
         .thenReturn(Optional.empty());
     when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -619,14 +622,16 @@ class ObjectStorageObjectServiceImplTest {
     ObjectStorageProperties properties = configuredProperties();
     when(quotaRepository.findActiveByTenantId("tenant-demo")).thenReturn(Optional.empty());
     when(driver.supports(ObjectStoragePlatformType.MINIO)).thenReturn(true);
-    when(driver.write(any(), any())).thenReturn(new ObjectStorageWriteResult(
-        "demo-bucket", "key.txt", "my-etag", "http://access-url"));
+    when(driver.write(any(), any()))
+        .thenReturn(
+            new ObjectStorageWriteResult("demo-bucket", "key.txt", "my-etag", "http://access-url"));
     when(repository.findActiveByProviderCodeAndBucketAndObjectKey(any(), any(), any()))
         .thenReturn(Optional.empty());
     when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
     ObjectStorageObjectServiceImpl service = buildService(properties, "app");
-    MockMultipartFile file = new MockMultipartFile("file", "f.txt", "text/plain", "data".getBytes());
+    MockMultipartFile file =
+        new MockMultipartFile("file", "f.txt", "text/plain", "data".getBytes());
 
     ObjectStorageObject result = service.upload(file, null);
     assertEquals("my-etag", result.getETag());
@@ -638,14 +643,15 @@ class ObjectStorageObjectServiceImplTest {
     ObjectStorageProperties properties = configuredProperties();
     when(quotaRepository.findActiveByTenantId("tenant-demo")).thenReturn(Optional.empty());
     when(driver.supports(ObjectStoragePlatformType.MINIO)).thenReturn(true);
-    when(driver.write(any(), any())).thenReturn(new ObjectStorageWriteResult(
-        "demo-bucket", "key.txt", "etag", "http://url"));
+    when(driver.write(any(), any()))
+        .thenReturn(new ObjectStorageWriteResult("demo-bucket", "key.txt", "etag", "http://url"));
     when(repository.findActiveByProviderCodeAndBucketAndObjectKey(any(), any(), any()))
         .thenReturn(Optional.empty());
     when(repository.save(any())).thenThrow(new RuntimeException("DB error"));
 
     ObjectStorageObjectServiceImpl service = buildService(properties, "app");
-    MockMultipartFile file = new MockMultipartFile("file", "f.txt", "text/plain", "data".getBytes());
+    MockMultipartFile file =
+        new MockMultipartFile("file", "f.txt", "text/plain", "data".getBytes());
 
     assertThrows(RuntimeException.class, () -> service.upload(file, null));
     verify(driver).delete(any(), eq("demo-bucket"), eq("key.txt"));
@@ -656,8 +662,10 @@ class ObjectStorageObjectServiceImplTest {
     final ObjectStorageProperties properties = configuredProperties();
     when(quotaRepository.findActiveByTenantId("tenant-demo")).thenReturn(Optional.empty());
     when(driver.supports(ObjectStoragePlatformType.MINIO)).thenReturn(true);
-    when(driver.write(any(), any())).thenReturn(new ObjectStorageWriteResult(
-        "demo-bucket", "uploads/tenant-demo/2025/01/01/uuid-f.txt", "etag", "http://url"));
+    when(driver.write(any(), any()))
+        .thenReturn(
+            new ObjectStorageWriteResult(
+                "demo-bucket", "uploads/tenant-demo/2025/01/01/uuid-f.txt", "etag", "http://url"));
     when(repository.findActiveByProviderCodeAndBucketAndObjectKey(any(), any(), any()))
         .thenReturn(Optional.empty());
     when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -666,7 +674,8 @@ class ObjectStorageObjectServiceImplTest {
     request.setDirectory("uploads");
 
     ObjectStorageObjectServiceImpl service = buildService(properties, "app");
-    MockMultipartFile file = new MockMultipartFile("file", "f.txt", "text/plain", "data".getBytes());
+    MockMultipartFile file =
+        new MockMultipartFile("file", "f.txt", "text/plain", "data".getBytes());
 
     ObjectStorageObject result = service.upload(file, request);
     assertNotNull(result);
@@ -680,19 +689,21 @@ class ObjectStorageObjectServiceImplTest {
   void uploadShouldAutoSelectSingleEnabledProviderWhenDefaultNotSet() {
     ObjectStorageProperties properties = new ObjectStorageProperties();
     // no defaultProvider set
-    ObjectStorageProperties.ProviderProperties p = providerProps(ObjectStoragePlatformType.MINIO, true, "bucket-auto");
+    ObjectStorageProperties.ProviderProperties p =
+        providerProps(ObjectStoragePlatformType.MINIO, true, "bucket-auto");
     properties.setProviders(Map.of("auto-minio", p));
 
     when(quotaRepository.findActiveByTenantId("tenant-demo")).thenReturn(Optional.empty());
     when(driver.supports(ObjectStoragePlatformType.MINIO)).thenReturn(true);
-    when(driver.write(any(), any())).thenReturn(new ObjectStorageWriteResult(
-        "bucket-auto", "key.txt", "etag", "http://url"));
+    when(driver.write(any(), any()))
+        .thenReturn(new ObjectStorageWriteResult("bucket-auto", "key.txt", "etag", "http://url"));
     when(repository.findActiveByProviderCodeAndBucketAndObjectKey(any(), any(), any()))
         .thenReturn(Optional.empty());
     when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
     ObjectStorageObjectServiceImpl service = buildService(properties, "app");
-    MockMultipartFile file = new MockMultipartFile("file", "f.txt", "text/plain", "data".getBytes());
+    MockMultipartFile file =
+        new MockMultipartFile("file", "f.txt", "text/plain", "data".getBytes());
 
     ObjectStorageObject result = service.upload(file, null);
     assertEquals("auto-minio", result.getProviderCode());
@@ -700,57 +711,84 @@ class ObjectStorageObjectServiceImplTest {
 
   @Test
   void hiddenFilenameIsNotLeakedThroughDownloadHeaders() {
-    authorizationContext.setResourceFieldPermissions(Map.of("storage.objects.view", Map.of(
-        ObjectStorageObject.class.getName() + "#originalFileName", "HIDDEN")));
+    authorizationContext.setResourceFieldPermissions(
+        Map.of(
+            "storage.objects.view",
+            Map.of(ObjectStorageObject.class.getName() + "#originalFileName", "HIDDEN")));
     org.simplepoint.core.ResourcePolicyContext.set("storage.objects.view");
-    var object = new ObjectStorageObject(); object.setId("file"); object.setProviderCode("minio");
-    object.setBucket("bucket"); object.setObjectKey("key"); object.setOriginalFileName("confidential.txt");
-    when(repository.findActiveByIdAndTenantId("file", "tenant-demo")).thenReturn(Optional.of(object));
+    var object = new ObjectStorageObject();
+    object.setId("file");
+    object.setProviderCode("minio");
+    object.setBucket("bucket");
+    object.setObjectKey("key");
+    object.setOriginalFileName("confidential.txt");
+    when(repository.findActiveByIdAndTenantId("file", "tenant-demo"))
+        .thenReturn(Optional.of(object));
     when(driver.supports(ObjectStoragePlatformType.MINIO)).thenReturn(true);
-    var expected = new ObjectStorageReadResult(new ByteArrayInputStream(new byte[0]), "text/plain", 0L, "download");
+    var expected =
+        new ObjectStorageReadResult(
+            new ByteArrayInputStream(new byte[0]), "text/plain", 0L, "download");
     when(driver.read(any(), eq("bucket"), eq("key"), eq("download"))).thenReturn(expected);
     assertEquals(expected, buildService(configuredProperties(), "app").download("file"));
   }
 
   private void restrictToSelf() {
     authorizationContext.setUserId("reader");
-    authorizationContext.setResourceDataScopes(Map.of("storage.objects.view",
-        new org.simplepoint.core.ResourceDataScope("SELF", Set.of(), false)));
+    authorizationContext.setResourceDataScopes(
+        Map.of(
+            "storage.objects.view",
+            new org.simplepoint.core.ResourceDataScope("SELF", Set.of(), false)));
     org.simplepoint.core.ResourcePolicyContext.set("storage.objects.view");
   }
 
   @Test
   void directDownloadAndLookupHonorTheSamePageScopeAsTheList() {
     restrictToSelf();
-    var other = new ObjectStorageObject(); other.setId("other"); other.setCreatedBy("someone-else");
-    when(repository.findActiveByIdAndTenantId("other", "tenant-demo")).thenReturn(Optional.of(other));
+    var other = new ObjectStorageObject();
+    other.setId("other");
+    other.setCreatedBy("someone-else");
+    when(repository.findActiveByIdAndTenantId("other", "tenant-demo"))
+        .thenReturn(Optional.of(other));
     var service = buildService(configuredProperties(), "app");
     assertTrue(service.findActiveById("other").isEmpty());
-    assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> service.download("other"));
+    assertThrows(
+        org.springframework.security.access.AccessDeniedException.class,
+        () -> service.download("other"));
     org.mockito.Mockito.verifyNoInteractions(driver);
   }
 
   @Test
   void mixedBatchIsRejectedBeforeAnyPhysicalFileIsDeleted() {
     restrictToSelf();
-    var own = new ObjectStorageObject(); own.setId("own"); own.setCreatedBy("reader");
-    var other = new ObjectStorageObject(); other.setId("other"); other.setCreatedBy("someone-else");
+    var own = new ObjectStorageObject();
+    own.setId("own");
+    own.setCreatedBy("reader");
+    var other = new ObjectStorageObject();
+    other.setId("other");
+    other.setCreatedBy("someone-else");
     var ids = List.of("own", "other");
-    when(repository.findAllActiveByIdsAndTenantId(ids, "tenant-demo")).thenReturn(List.of(own, other));
+    when(repository.findAllActiveByIdsAndTenantId(ids, "tenant-demo"))
+        .thenReturn(List.of(own, other));
     var service = buildService(configuredProperties(), "app");
-    assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> service.removeByIds(ids));
+    assertThrows(
+        org.springframework.security.access.AccessDeniedException.class,
+        () -> service.removeByIds(ids));
     org.mockito.Mockito.verifyNoInteractions(driver);
     verify(repository, never()).deleteByIds(any());
   }
 
   @Test
   void deniedUploadNeverCallsTheStorageDriver() {
-    authorizationContext.setResourceDataScopes(Map.of("storage.objects.view",
-        new org.simplepoint.core.ResourceDataScope("DENY", Set.of(), false)));
+    authorizationContext.setResourceDataScopes(
+        Map.of(
+            "storage.objects.view",
+            new org.simplepoint.core.ResourceDataScope("DENY", Set.of(), false)));
     org.simplepoint.core.ResourcePolicyContext.set("storage.objects.view");
     var service = buildService(configuredProperties(), "app");
     var file = new MockMultipartFile("file", "file.txt", "text/plain", "body".getBytes());
-    assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> service.upload(file, null));
+    assertThrows(
+        org.springframework.security.access.AccessDeniedException.class,
+        () -> service.upload(file, null));
     org.mockito.Mockito.verifyNoInteractions(driver);
     verify(repository, never()).save(any());
   }
@@ -758,17 +796,14 @@ class ObjectStorageObjectServiceImplTest {
   // ── helpers ───────────────────────────────────────────────────────────────
 
   private ObjectStorageObjectServiceImpl buildService(
-      final ObjectStorageProperties properties,
-      final String applicationName
-  ) {
+      final ObjectStorageProperties properties, final String applicationName) {
     return new ObjectStorageObjectServiceImpl(
         repository,
         detailsProviderService,
         quotaRepository,
         List.of(driver),
         properties,
-        applicationName
-    ) {
+        applicationName) {
       @Override
       public AuthorizationContext getAuthorizationContext() {
         return authorizationContext;
@@ -785,7 +820,8 @@ class ObjectStorageObjectServiceImplTest {
   static ObjectStorageProperties configuredProperties() {
     ObjectStorageProperties properties = new ObjectStorageProperties();
     properties.setDefaultProvider("minio");
-    ObjectStorageProperties.ProviderProperties provider = providerProps(ObjectStoragePlatformType.MINIO, true, "demo-bucket");
+    ObjectStorageProperties.ProviderProperties provider =
+        providerProps(ObjectStoragePlatformType.MINIO, true, "demo-bucket");
     provider.setEndpoint("http://127.0.0.1:9000");
     provider.setAccessKey("minio");
     provider.setSecretKey("minio123");
@@ -794,10 +830,7 @@ class ObjectStorageObjectServiceImplTest {
   }
 
   private static ObjectStorageProperties.ProviderProperties providerProps(
-      final ObjectStoragePlatformType type,
-      final boolean enabled,
-      final String bucket
-  ) {
+      final ObjectStoragePlatformType type, final boolean enabled, final String bucket) {
     ObjectStorageProperties.ProviderProperties p = new ObjectStorageProperties.ProviderProperties();
     p.setEnabled(enabled);
     p.setType(type);

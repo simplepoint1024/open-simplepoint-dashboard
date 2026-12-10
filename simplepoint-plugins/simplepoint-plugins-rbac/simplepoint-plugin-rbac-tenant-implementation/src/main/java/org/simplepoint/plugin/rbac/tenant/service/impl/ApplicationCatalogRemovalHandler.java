@@ -10,13 +10,16 @@ import org.springframework.stereotype.Component;
 
 /** Removes the offline catalog under the identity owner's tenant lock. */
 @Component
-@ConditionalOnProperty(name = {"simplepoint.events.enabled", "simplepoint.rbac.managed-resource.enabled"},
+@ConditionalOnProperty(
+    name = {"simplepoint.events.enabled", "simplepoint.rbac.managed-resource.enabled"},
     havingValue = "true")
 public class ApplicationCatalogRemovalHandler implements EventHandler {
   private final ManagedTenantResourceServiceImpl resources;
   private final EventPublisher events;
 
-  public ApplicationCatalogRemovalHandler(ManagedTenantResourceServiceImpl resources, EventPublisher events) {
+  /** Creates an event handler for processing application catalog removal requests. */
+  public ApplicationCatalogRemovalHandler(
+      ManagedTenantResourceServiceImpl resources, EventPublisher events) {
     this.resources = resources;
     this.events = events;
   }

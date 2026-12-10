@@ -17,17 +17,17 @@ import org.simplepoint.calculation.StandardFunctions;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView;
-import org.simplepoint.plugin.app.form.api.model.FormExecutionRule;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Assignment;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Source;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Target;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Writeback;
+import org.simplepoint.plugin.app.form.api.model.FormExecutionRule;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldType;
 import org.simplepoint.plugin.app.form.api.model.FormRecordState;
 import org.simplepoint.plugin.app.form.api.model.FormStorageMode;
-import org.simplepoint.plugin.app.form.api.model.FormValueKind;
 import org.simplepoint.plugin.app.form.api.model.FormValue;
+import org.simplepoint.plugin.app.form.api.model.FormValueKind;
 import org.simplepoint.plugin.app.form.service.FormDetailRecordCoordinator.DetailRow;
 import org.simplepoint.plugin.app.form.service.FormExecutionPlanJournal.Signal;
 import org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.PublishedApplicationForm;
@@ -37,32 +37,53 @@ import org.simplepoint.plugin.dna.runtime.api.record.RecordPermissionModel;
 final class FormWritebackMapping {
   private FormWritebackMapping() {}
 
-  static FormExecutionRule.WritebackCatalog catalog(PublishedApplicationForm form,
-      Map<String, String> policy, boolean canEdit) {
+  static FormExecutionRule.WritebackCatalog catalog(
+      PublishedApplicationForm form, Map<String, String> policy, boolean canEdit) {
     var fields = catalogFields(form.document().fields(), form.physicalModelId(), policy, canEdit);
-    var details = form.document().details().stream().map(detail -> new FormExecutionRule.WritebackDetail(
-        detail.detailId(), detail.label(), detail.labelLocalization(), catalogFields(detail.fields(),
-            FormDetailRecordCoordinator.reference(form, detail.detailId()).physicalModelId(),
-            policy, canEdit))).toList();
+    var details =
+        form.document().details().stream()
+            .map(
+                detail ->
+                    new FormExecutionRule.WritebackDetail(
+                        detail.detailId(),
+                        detail.label(),
+                        detail.labelLocalization(),
+                        catalogFields(
+                            detail.fields(),
+                            FormDetailRecordCoordinator.reference(form, detail.detailId())
+                                .physicalModelId(),
+                            policy,
+                            canEdit)))
+            .toList();
     return new FormExecutionRule.WritebackCatalog(fields, details);
   }
 
-  private static List<FormExecutionRule.WritebackField> catalogFields(List<FormFieldDefinition> fields,
-      String model, Map<String, String> policy, boolean canEdit) {
+  private static List<FormExecutionRule.WritebackField> catalogFields(
+      List<FormFieldDefinition> fields, String model, Map<String, String> policy, boolean canEdit) {
     var options = new ArrayList<FormExecutionRule.WritebackField>();
     for (var field : fields) {
-      if (!field.persistent()) continue;
-      var access = RecordPermissionModel.access(policy, model, field.fieldId(), field.storageCode());
-      if (!FormExecutionFields.readable(access)) continue;
-      options.add(new FormExecutionRule.WritebackField(FormExecutionRule.Field.from(field,
-          canEdit && writable(field, access), false), field.choices(), field.storageMode()));
+      if (!field.persistent()) {
+        continue;
+      }
+      var access =
+          RecordPermissionModel.access(policy, model, field.fieldId(), field.storageCode());
+      if (!FormExecutionFields.readable(access)) {
+        continue;
+      }
+      options.add(
+          new FormExecutionRule.WritebackField(
+              FormExecutionRule.Field.from(field, canEdit && writable(field, access), false),
+              field.choices(),
+              field.storageMode()));
     }
     return List.copyOf(options);
   }
 
-  static void validate(PublishedApplicationForm form, Writeback writeback, Map<String, String> policy) {
+  static void validate(
+      PublishedApplicationForm form, Writeback writeback, Map<String, String> policy) {
     if (writeback.condition() != null) {
-      FormDocumentValidator.validateRelationCondition(writeback.condition(),
+      FormDocumentValidator.validateRelationCondition(
+          writeback.condition(),
           form.document().fields().stream().filter(FormExecutionRules::storedScalar).toList());
       for (String field : FormExecutionRules.fieldIds(writeback.condition())) {
         requireReadable(slot(form, new Target(null, field)), policy);
@@ -72,14 +93,16 @@ final class FormWritebackMapping {
       var target = slot(form, assignment.target());
       requireWritable(target, policy);
       var value = assignment.value();
-      if (target.field().storageMode() == FormStorageMode.ATTACHMENT && value.source() != Source.SNAPSHOT) {
+      if (target.field().storageMode() == FormStorageMode.ATTACHMENT
+          && value.source() != Source.SNAPSHOT) {
         throw invalid("An attachment mapping requires an authorized snapshot field");
       }
       switch (value.source()) {
         case CONSTANT -> constant(assignment, target.field());
         case SNAPSHOT -> {
           var source = value.snapshot();
-          if (source.detailId() != null && !source.detailId().equals(assignment.target().detailId())) {
+          if (source.detailId() != null
+              && !source.detailId().equals(assignment.target().detailId())) {
             throw invalid("A detail mapping requires the same approved row");
           }
           var input = slot(form, source);
@@ -100,25 +123,38 @@ final class FormWritebackMapping {
           switch (value.receipt()) {
             case COMPLETED_AT -> requireTime(target.field());
             case RECORD_ID -> {
-              if (target.field().type() != FormFieldType.UUID) requireText(target.field());
+              if (target.field().type() != FormFieldType.UUID) {
+                requireText(target.field());
+              }
             }
             case OPERATION_ID, RESULT, REASON -> requireText(target.field());
-            case OUTPUT -> { }
+            case OUTPUT -> {}
+            default ->
+                throw new IllegalStateException("Unexpected receipt field: " + value.receipt());
           }
         }
+        default ->
+            throw new IllegalStateException("Unexpected writeback source: " + value.source());
       }
     }
   }
 
-  static List<Change> changes(PublishedApplicationForm form, Writeback writeback,
-      ApplicationFormRecordView approved, Signal signal, Map<String, String> policy) {
+  static List<Change> changes(
+      PublishedApplicationForm form,
+      Writeback writeback,
+      ApplicationFormRecordView approved,
+      Signal signal,
+      Map<String, String> policy) {
     var result = new ArrayList<Change>();
     var approvedRows = new DetailRows(approved);
     for (Assignment assignment : writeback.assignments()) {
       var target = slot(form, assignment.target());
       requireWritable(target, policy);
       var detail = assignment.target().detailId();
-      var formula = assignment.value().source() == Source.CALCULATION ? formula(assignment, signal.decidedAt()) : null;
+      var formula =
+          assignment.value().source() == Source.CALCULATION
+              ? formula(assignment, signal.decidedAt())
+              : null;
       if (detail == null) {
         result.add(change(form, approved, null, assignment, target, signal, policy, formula));
       } else {
@@ -130,34 +166,53 @@ final class FormWritebackMapping {
     return List.copyOf(result);
   }
 
-  private static Change change(PublishedApplicationForm form, ApplicationFormRecordView approved,
-      DetailRow row, Assignment assignment, Slot target, Signal signal, Map<String, String> policy,
+  private static Change change(
+      PublishedApplicationForm form,
+      ApplicationFormRecordView approved,
+      DetailRow row,
+      Assignment assignment,
+      Slot target,
+      Signal signal,
+      Map<String, String> policy,
       FormulaEngine.CompiledFormula formula) {
     var source = assignment.value();
     var before = read(target, approved.values(), row, policy);
-    Object after = switch (source.source()) {
-      case CONSTANT -> constant(assignment, target.field());
-      case SNAPSHOT -> read(slot(form, source.snapshot()), approved.values(), row, policy);
-      case DECISION -> signal.decision().name();
-      case DECIDED_AT -> instant(signal.decidedAt(), target.field());
-      case CALCULATION -> evaluate(form, approved, row, assignment.target(), formula, policy);
-      case RECEIPT -> receipt(assignment, signal, target.field());
-    };
-    return new Change(assignment.target(), row == null ? null : row.id(), before,
-        wire(target.field(), after));
+    Object after =
+        switch (source.source()) {
+          case CONSTANT -> constant(assignment, target.field());
+          case SNAPSHOT -> read(slot(form, source.snapshot()), approved.values(), row, policy);
+          case DECISION -> signal.decision().name();
+          case DECIDED_AT -> instant(signal.decidedAt(), target.field());
+          case CALCULATION -> evaluate(form, approved, row, assignment.target(), formula, policy);
+          case RECEIPT -> receipt(assignment, signal, target.field());
+        };
+    return new Change(
+        assignment.target(), row == null ? null : row.id(), before, wire(target.field(), after));
   }
 
-  /** Prepares a partial parent update and complete row identities for modified owned collections. */
-  static Mutation prepare(PublishedApplicationForm form, Writeback writeback,
-      ApplicationFormRecordView approved, ApplicationFormRecordView current, List<Change> changes,
-      List<Change> preceding, long baselineVersion, Map<String, String> policy) {
+  /**
+   * Prepares a partial parent update and complete row identities for modified owned collections.
+   */
+  static Mutation prepare(
+      PublishedApplicationForm form,
+      Writeback writeback,
+      ApplicationFormRecordView approved,
+      ApplicationFormRecordView current,
+      List<Change> changes,
+      List<Change> preceding,
+      long baselineVersion,
+      Map<String, String> policy) {
     if (current.state() != approved.state()
-        || writeback.conflict() == org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.ConflictPolicy.REQUIRE_VERSION
+        || writeback.conflict()
+                == org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.ConflictPolicy
+                    .REQUIRE_VERSION
             && current.version() != baselineVersion) {
       throw changed();
     }
     Map<Cell, Object> earlierValues = new HashMap<>();
-    for (Change change : preceding) earlierValues.put(new Cell(change.target(), change.rowId()), change.after());
+    for (Change change : preceding) {
+      earlierValues.put(new Cell(change.target(), change.rowId()), change.after());
+    }
     var applied = new ArrayList<Change>();
     var approvedRows = new DetailRows(approved);
     var currentRows = new DetailRows(current);
@@ -167,28 +222,44 @@ final class FormWritebackMapping {
     Map<Target, Slot> targets = new HashMap<>();
     for (Change change : changes) {
       var target = targets.computeIfAbsent(change.target(), field -> slot(form, field));
-      var currentRow = change.rowId() == null ? null : currentRows.require(change.target().detailId(), change.rowId());
-      var expected = earlierValues.getOrDefault(new Cell(change.target(), change.rowId()), change.before());
+      var currentRow =
+          change.rowId() == null
+              ? null
+              : currentRows.require(change.target().detailId(), change.rowId());
+      var expected =
+          earlierValues.getOrDefault(new Cell(change.target(), change.rowId()), change.before());
       Object before = wire(target.field(), read(target, current.values(), currentRow, policy));
-      if (!Objects.equals(wire(target.field(), expected), before)) throw changed();
-      if (Objects.equals(before, change.after())) continue;
+      if (!Objects.equals(wire(target.field(), expected), before)) {
+        throw changed();
+      }
+      if (Objects.equals(before, change.after())) {
+        continue;
+      }
       applied.add(new Change(change.target(), change.rowId(), before, change.after()));
-      if (change.rowId() == null) values.put(change.target().fieldId(), change.after());
-      else detailUpdates.computeIfAbsent(change.target().detailId(), ignored -> new LinkedHashMap<>())
-          .computeIfAbsent(change.rowId(), ignored -> new LinkedHashMap<>())
-          .put(change.target().fieldId(), change.after());
+      if (change.rowId() == null) {
+        values.put(change.target().fieldId(), change.after());
+      } else {
+        detailUpdates
+            .computeIfAbsent(change.target().detailId(), ignored -> new LinkedHashMap<>())
+            .computeIfAbsent(change.rowId(), ignored -> new LinkedHashMap<>())
+            .put(change.target().fieldId(), change.after());
+      }
     }
     for (String dependency : FormExecutionRules.fieldIds(writeback.condition())) {
-      checkDependency(form, approved, currentRows, new Target(null, dependency), null, earlierValues, policy);
+      checkDependency(
+          form, approved, currentRows, new Target(null, dependency), null, earlierValues, policy);
     }
     for (Assignment assignment : writeback.assignments()) {
       var value = assignment.value();
-      List<Target> inputs = switch (value.source()) {
-        case SNAPSHOT -> List.of(value.snapshot());
-        case CALCULATION -> formula(assignment, Instant.EPOCH).references().stream()
-            .map(name -> reference(assignment.target(), name)).toList();
-        default -> List.of();
-      };
+      List<Target> inputs =
+          switch (value.source()) {
+            case SNAPSHOT -> List.of(value.snapshot());
+            case CALCULATION ->
+                formula(assignment, Instant.EPOCH).references().stream()
+                    .map(name -> reference(assignment.target(), name))
+                    .toList();
+            default -> List.of();
+          };
       for (Target input : inputs) {
         if (input.detailId() == null) {
           checkDependency(form, approved, currentRows, input, null, earlierValues, policy);
@@ -201,63 +272,95 @@ final class FormWritebackMapping {
     }
     for (var detail : detailUpdates.entrySet()) {
       var updates = detail.getValue();
-      values.put(detail.getKey(), currentRows.rows(detail.getKey()).stream()
-          .map(row -> Map.of("id", row.id(), "version", row.version(),
-              "values", updates.getOrDefault(row.id(), Map.of()))).toList());
+      values.put(
+          detail.getKey(),
+          currentRows.rows(detail.getKey()).stream()
+              .map(
+                  row ->
+                      Map.of(
+                          "id",
+                          row.id(),
+                          "version",
+                          row.version(),
+                          "values",
+                          updates.getOrDefault(row.id(), Map.of())))
+              .toList());
     }
     return new Mutation(Collections.unmodifiableMap(values), List.copyOf(applied));
   }
 
-  private static void checkDependency(PublishedApplicationForm form, ApplicationFormRecordView approved,
-      DetailRows current, Target input, DetailRow row, Map<Cell, Object> earlier,
+  private static void checkDependency(
+      PublishedApplicationForm form,
+      ApplicationFormRecordView approved,
+      DetailRows current,
+      Target input,
+      DetailRow row,
+      Map<Cell, Object> earlier,
       Map<String, String> policy) {
     var field = slot(form, input);
     var id = row == null ? null : row.id();
-    Object expected = earlier.getOrDefault(new Cell(input, id), read(field, approved.values(), row, policy));
+    Object expected =
+        earlier.getOrDefault(new Cell(input, id), read(field, approved.values(), row, policy));
     var live = id == null ? null : current.require(input.detailId(), id);
     requireUnchanged(field.field(), expected, read(field, current.record.values(), live, policy));
   }
 
   private static void requireUnchanged(FormFieldDefinition field, Object expected, Object actual) {
-    if (!Objects.equals(wire(field, expected), wire(field, actual))) throw changed();
+    if (!Objects.equals(wire(field, expected), wire(field, actual))) {
+      throw changed();
+    }
   }
 
   private static Object receipt(Assignment assignment, Signal signal, FormFieldDefinition target) {
     var value = signal.receipt();
-    if (value == null) throw invalid("The preceding business receipt is unavailable");
-    Object result = switch (assignment.value().receipt()) {
-      case OPERATION_ID -> value.operationId();
-      case RECORD_ID -> value.recordId();
-      case RESULT -> value.result();
-      case REASON -> value.reason();
-      case COMPLETED_AT -> instant(value.completedAt(), target);
-      case OUTPUT -> {
-        var external = value.outputs().get(assignment.value().output());
-        if (external == null) throw invalid("The selected external output is absent");
-        yield constant(external, target);
-      }
-    };
-    if (result == null && assignment.value().receipt() != org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.ReceiptField.OUTPUT) {
+    if (value == null) {
+      throw invalid("The preceding business receipt is unavailable");
+    }
+    Object result =
+        switch (assignment.value().receipt()) {
+          case OPERATION_ID -> value.operationId();
+          case RECORD_ID -> value.recordId();
+          case RESULT -> value.result();
+          case REASON -> value.reason();
+          case COMPLETED_AT -> instant(value.completedAt(), target);
+          case OUTPUT -> {
+            var external = value.outputs().get(assignment.value().output());
+            if (external == null) {
+              throw invalid("The selected external output is absent");
+            }
+            yield constant(external, target);
+          }
+        };
+    if (result == null
+        && assignment.value().receipt()
+            != org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.ReceiptField.OUTPUT) {
       throw invalid("The selected business receipt field is absent");
     }
     return result;
   }
 
   private static Object instant(Instant instant, FormFieldDefinition target) {
-    if (instant == null) return null;
+    if (instant == null) {
+      return null;
+    }
     var at = instant.truncatedTo(ChronoUnit.MICROS);
-    return target.type() == FormFieldType.DATE ? at.atOffset(ZoneOffset.UTC).toLocalDate().toString() : at.toString();
+    return target.type() == FormFieldType.DATE
+        ? at.atOffset(ZoneOffset.UTC).toLocalDate().toString()
+        : at.toString();
   }
 
   private static Target reference(Target target, String name) {
-    if (name.startsWith("parent.")) return new Target(null, name.substring("parent.".length()));
+    if (name.startsWith("parent.")) {
+      return new Target(null, name.substring("parent.".length()));
+    }
     if (name.startsWith("row.") && target.detailId() != null) {
       return new Target(target.detailId(), name.substring("row.".length()));
     }
     return new Target(target.detailId(), name);
   }
 
-  private static FormulaEngine.CompiledFormula formula(Assignment assignment, Instant decisionTime) {
+  private static FormulaEngine.CompiledFormula formula(
+      Assignment assignment, Instant decisionTime) {
     try {
       return new FormulaEngine(StandardFunctions.all(), Clock.fixed(decisionTime, ZoneOffset.UTC))
           .compile(assignment.value().calculation().expression());
@@ -266,13 +369,20 @@ final class FormWritebackMapping {
     }
   }
 
-  private static Object evaluate(PublishedApplicationForm form, ApplicationFormRecordView approved,
-      DetailRow row, Target target, FormulaEngine.CompiledFormula formula, Map<String, String> policy) {
+  private static Object evaluate(
+      PublishedApplicationForm form,
+      ApplicationFormRecordView approved,
+      DetailRow row,
+      Target target,
+      FormulaEngine.CompiledFormula formula,
+      Map<String, String> policy) {
     try {
-      return formula.evaluate(name -> {
-        var source = slot(form, reference(target, name));
-        return FormCalculationValues.typed(source.field(), read(source, approved.values(), row, policy));
-      });
+      return formula.evaluate(
+          name -> {
+            var source = slot(form, reference(target, name));
+            return FormCalculationValues.typed(
+                source.field(), read(source, approved.values(), row, policy));
+          });
     } catch (FormulaException failure) {
       throw invalid("Writeback calculation failed");
     }
@@ -280,22 +390,6 @@ final class FormWritebackMapping {
 
   private static Object constant(Assignment assignment, FormFieldDefinition field) {
     return constant(assignment.value().constant(), field);
-  }
-
-  static void validateExternalOutput(PublishedApplicationForm form, Target target, FormValue value) {
-    constant(value, slot(form, target).field());
-  }
-
-  static FormValueKind externalOutputKind(PublishedApplicationForm form, Target target) {
-    return kind(slot(form, target).field().type());
-  }
-
-  private static FormValueKind kind(FormFieldType type) {
-    return switch (type) {
-      case STRING, TEXT -> FormValueKind.STRING;
-      case INT32, INT64 -> FormValueKind.INTEGER;
-      default -> FormValueKind.valueOf(type.name());
-    };
   }
 
   private static Object constant(FormValue constant, FormFieldDefinition field) {
@@ -314,6 +408,23 @@ final class FormWritebackMapping {
     }
   }
 
+  static void validateExternalOutput(
+      PublishedApplicationForm form, Target target, FormValue value) {
+    constant(value, slot(form, target).field());
+  }
+
+  static FormValueKind externalOutputKind(PublishedApplicationForm form, Target target) {
+    return kind(slot(form, target).field().type());
+  }
+
+  private static FormValueKind kind(FormFieldType type) {
+    return switch (type) {
+      case STRING, TEXT -> FormValueKind.STRING;
+      case INT32, INT64 -> FormValueKind.INTEGER;
+      default -> FormValueKind.valueOf(type.name());
+    };
+  }
+
   private static Object wire(FormFieldDefinition field, Object value) {
     try {
       return FormCalculationValues.wire(field, FormCalculationValues.typed(field, value));
@@ -322,38 +433,55 @@ final class FormWritebackMapping {
     }
   }
 
-  private static Object read(Slot slot, Map<String, Object> parent, DetailRow row, Map<String, String> policy) {
+  private static Object read(
+      Slot slot, Map<String, Object> parent, DetailRow row, Map<String, String> policy) {
     requireReadable(slot, policy);
-    var values = slot.detail() == null ? parent : row == null ? Map.<String, Object>of() : row.values();
-    if (!values.containsKey(slot.field().fieldId())) throw denied();
+    var values =
+        slot.detail() == null ? parent : row == null ? Map.<String, Object>of() : row.values();
+    if (!values.containsKey(slot.field().fieldId())) {
+      throw denied();
+    }
     return values.get(slot.field().fieldId());
   }
 
   private static Slot slot(PublishedApplicationForm form, Target target) {
-    var detail = target.detailId() == null ? null : FormApprovalMapping.detail(form, target.detailId());
+    var detail =
+        target.detailId() == null ? null : FormApprovalMapping.detail(form, target.detailId());
     var fields = detail == null ? form.document().fields() : detail.fields();
-    var field = fields.stream().filter(candidate -> candidate.fieldId().equals(target.fieldId())
-        && candidate.persistent()).findFirst().orElseThrow(() -> invalid("Unknown persisted writeback field"));
-    var model = detail == null ? form.physicalModelId()
-        : FormDetailRecordCoordinator.reference(form, detail.detailId()).physicalModelId();
+    var field =
+        fields.stream()
+            .filter(
+                candidate -> candidate.fieldId().equals(target.fieldId()) && candidate.persistent())
+            .findFirst()
+            .orElseThrow(() -> invalid("Unknown persisted writeback field"));
+    var model =
+        detail == null
+            ? form.physicalModelId()
+            : FormDetailRecordCoordinator.reference(form, detail.detailId()).physicalModelId();
     return new Slot(target.detailId(), model, field);
   }
 
   static boolean writable(FormFieldDefinition field, String access) {
-    return field.persistent() && field.allowsWrite(FormRecordState.SUBMITTED)
+    return field.persistent()
+        && field.allowsWrite(FormRecordState.SUBMITTED)
         && (access == null || "EDITABLE".equals(access));
   }
 
   private static void requireWritable(Slot slot, Map<String, String> policy) {
-    if (!writable(slot.field(), access(slot, policy))) throw denied();
+    if (!writable(slot.field(), access(slot, policy))) {
+      throw denied();
+    }
   }
 
   private static void requireReadable(Slot slot, Map<String, String> policy) {
-    if (!FormExecutionFields.readable(access(slot, policy))) throw denied();
+    if (!FormExecutionFields.readable(access(slot, policy))) {
+      throw denied();
+    }
   }
 
   private static String access(Slot slot, Map<String, String> policy) {
-    return RecordPermissionModel.access(policy, slot.model(), slot.field().fieldId(), slot.field().storageCode());
+    return RecordPermissionModel.access(
+        policy, slot.model(), slot.field().fieldId(), slot.field().storageCode());
   }
 
   private static void requireText(FormFieldDefinition field) {
@@ -373,12 +501,14 @@ final class FormWritebackMapping {
   }
 
   private static ApplicationFormException changed() {
-    return new ApplicationFormException(ApplicationFormErrorCode.RECORD_CONFLICT,
+    return new ApplicationFormException(
+        ApplicationFormErrorCode.RECORD_CONFLICT,
         "Original record changed after its approval baseline");
   }
 
   private static ApplicationFormException denied() {
-    return new ApplicationFormException(ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED,
+    return new ApplicationFormException(
+        ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED,
         "A writeback field is outside the current authorization");
   }
 
@@ -400,20 +530,31 @@ final class FormWritebackMapping {
     }
 
     List<DetailRow> rows(String detail) {
-      return collections.computeIfAbsent(detail, key -> {
-        if (!record.values().containsKey(key)) throw denied();
-        return FormDetailRecordCoordinator.parseRows(record.values().get(key));
-      });
+      return collections.computeIfAbsent(
+          detail,
+          key -> {
+            if (!record.values().containsKey(key)) {
+              throw denied();
+            }
+            return FormDetailRecordCoordinator.parseRows(record.values().get(key));
+          });
     }
 
     DetailRow require(String detail, String id) {
-      var index = identities.computeIfAbsent(detail, key -> {
-        Map<String, DetailRow> rowsById = new HashMap<>();
-        for (DetailRow row : rows(key)) rowsById.put(row.id(), row);
-        return rowsById;
-      });
+      var index =
+          identities.computeIfAbsent(
+              detail,
+              key -> {
+                Map<String, DetailRow> rowsById = new HashMap<>();
+                for (DetailRow row : rows(key)) {
+                  rowsById.put(row.id(), row);
+                }
+                return rowsById;
+              });
       var row = index.get(id);
-      if (row == null) throw changed();
+      if (row == null) {
+        throw changed();
+      }
       return row;
     }
   }

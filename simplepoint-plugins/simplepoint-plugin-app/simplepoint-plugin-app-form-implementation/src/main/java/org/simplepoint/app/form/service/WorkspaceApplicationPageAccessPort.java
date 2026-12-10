@@ -34,7 +34,8 @@ public class WorkspaceApplicationPageAccessPort implements ApplicationPageAccess
       final String tenantId, final String applicationId, final String pageId) {
     WorkspaceApplication application = requireApplication(tenantId, applicationId);
     if ("DELETING".equals(application.getStatus())) {
-      throw new ApplicationFormException(ApplicationFormErrorCode.APPLICATION_DELETE_BLOCKED,
+      throw new ApplicationFormException(
+          ApplicationFormErrorCode.APPLICATION_DELETE_BLOCKED,
           "Application removal is in progress");
     }
     WorkspaceApplicationPage page = requirePage(tenantId, applicationId, pageId);
@@ -43,20 +44,38 @@ public class WorkspaceApplicationPageAccessPort implements ApplicationPageAccess
           ApplicationFormErrorCode.PAGE_BINDING_CONFLICT,
           "Wait for resource offline participants to complete before publishing");
     }
-    if (application.getNavigationPending() != null) throw new ApplicationFormException(
-        ApplicationFormErrorCode.PAGE_BINDING_CONFLICT, "Navigation update must complete before publication");
-    String root = null, parent = null; Long revision = null;
+    if (application.getNavigationPending() != null) {
+      throw new ApplicationFormException(
+          ApplicationFormErrorCode.PAGE_BINDING_CONFLICT,
+          "Navigation update must complete before publication");
+    }
+    String root = null;
+    String parent = null;
+    Long revision = null;
     int sort = page.getSortOrder();
     if (application.getNavigationDefinition() != null) {
       try {
-        var navigation = new com.fasterxml.jackson.databind.ObjectMapper().readValue(application.getNavigationDefinition(),
-            org.simplepoint.plugin.app.form.api.model.ApplicationNavigation.class);
+        var navigation =
+            new com.fasterxml.jackson.databind.ObjectMapper()
+                .readValue(
+                    application.getNavigationDefinition(),
+                    org.simplepoint.plugin.app.form.api.model.ApplicationNavigation.class);
         root = org.simplepoint.app.catalog.service.ApplicationNavigationState.root(applicationId);
         revision = application.getNavigationRevision();
-        var placement = navigation.pages().stream().filter(item -> item.id().equals(pageId)).findFirst().orElse(null);
-        parent = org.simplepoint.app.catalog.service.ApplicationNavigationState.key(applicationId, placement == null ? null : placement.directoryId());
-        if (placement != null && placement.sort() != null) sort = placement.sort();
-      } catch (com.fasterxml.jackson.core.JsonProcessingException failure) {throw new IllegalStateException("Invalid application navigation", failure);}
+        var placement =
+            navigation.pages().stream()
+                .filter(item -> item.id().equals(pageId))
+                .findFirst()
+                .orElse(null);
+        parent =
+            org.simplepoint.app.catalog.service.ApplicationNavigationState.key(
+                applicationId, placement == null ? null : placement.directoryId());
+        if (placement != null && placement.sort() != null) {
+          sort = placement.sort();
+        }
+      } catch (com.fasterxml.jackson.core.JsonProcessingException failure) {
+        throw new IllegalStateException("Invalid application navigation", failure);
+      }
     }
     return new ApplicationPageTarget(
         page.getId(),
@@ -64,7 +83,8 @@ public class WorkspaceApplicationPageAccessPort implements ApplicationPageAccess
         page.getDescription(),
         sort,
         application.isNavigationGroup() ? application.getName() : null,
-        new org.simplepoint.plugin.app.form.api.model.PageResourcePresentation(page.getNameLocalization(), application.getNameLocalization(), root, revision, parent),
+        new org.simplepoint.plugin.app.form.api.model.PageResourcePresentation(
+            page.getNameLocalization(), application.getNameLocalization(), root, revision, parent),
         page.getPublicationGeneration());
   }
 
@@ -96,7 +116,7 @@ public class WorkspaceApplicationPageAccessPort implements ApplicationPageAccess
   @Override
   public void offlineBinding(
       String tenantId, String applicationId, String pageId, boolean completed) {
-    WorkspaceApplication application = requireApplication(tenantId, applicationId);
+    final WorkspaceApplication application = requireApplication(tenantId, applicationId);
     WorkspaceApplicationPage page = requirePage(tenantId, applicationId, pageId);
     if (!"PUBLISHED".equals(page.getStatus())
         && !"OFFLINING".equals(page.getStatus())
@@ -108,12 +128,17 @@ public class WorkspaceApplicationPageAccessPort implements ApplicationPageAccess
     Instant changedAt = clock.instant();
     page.setStatus(completed ? "OFFLINE" : "OFFLINING");
     page.setUpdatedAt(changedAt);
-    var siblingStates = entityManager.createQuery(
-            "select distinct p.status from WorkspaceApplicationPage p where p.tenantId = :tenant"
-                + " and p.applicationId = :app and p.id <> :page and p.status in ('PUBLISHED', 'OFFLINING')",
-            String.class)
-        .setParameter("tenant", tenantId).setParameter("app", applicationId)
-        .setParameter("page", pageId).getResultList();
+    var siblingStates =
+        entityManager
+            .createQuery(
+                "select distinct p.status from WorkspaceApplicationPage p where p.tenantId ="
+                    + " :tenant and p.applicationId = :app and p.id <> :page and p.status in"
+                    + " ('PUBLISHED', 'OFFLINING')",
+                String.class)
+            .setParameter("tenant", tenantId)
+            .setParameter("app", applicationId)
+            .setParameter("page", pageId)
+            .getResultList();
     if (siblingStates.contains("PUBLISHED")) {
       application.setStatus("PUBLISHED");
     } else {

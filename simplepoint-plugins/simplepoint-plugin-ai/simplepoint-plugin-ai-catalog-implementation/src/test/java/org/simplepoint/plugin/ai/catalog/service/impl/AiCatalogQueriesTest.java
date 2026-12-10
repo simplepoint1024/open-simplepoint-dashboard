@@ -167,7 +167,9 @@ class AiCatalogQueriesTest {
   @Test
   void scopeIsMandatoryEvenWithOrFiltersAndPlatformScopeDoesNotSeeTenantServers() {
     String filter =
-        "{\"version\":1,\"where\":{\"op\":\"or\",\"children\":[{\"field\":\"title\",\"op\":\"like\",\"value\":\"foreign\"},{\"field\":\"source\",\"op\":\"equals\",\"value\":\"INTERNAL\"}]}}";
+        "{\"version\":1,\"where\":{\"op\":\"or\",\"children\":["
+            + "{\"field\":\"title\",\"op\":\"like\",\"value\":\"foreign\"},"
+            + "{\"field\":\"source\",\"op\":\"equals\",\"value\":\"INTERNAL\"}]}}";
     assertThat(queries.page(Map.of("$query", filter), PageRequest.of(0, 100)).getTotalElements())
         .isEqualTo(20);
     when(policy.currentManagementScope())

@@ -23,27 +23,30 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Organization controller.
- */
+/** Organization controller. */
 @RestController
 @RequestMapping({"/organizations", "/platform/organizations"})
 @Tag(name = "组织机构管理", description = "用于管理当前租户下的组织机构")
-public class OrganizationController extends BaseController<OrganizationService, Organization, String> {
+public class OrganizationController
+    extends BaseController<OrganizationService, Organization, String> {
 
-  /**
-   * Organization Controller.
-   */
+  /** Organization Controller. */
   public OrganizationController(OrganizationService service) {
     super(service);
   }
 
-  /** Reads one draft selection side; POST carries bounded draft IDs and never changes permissions. */
+  /**
+   * Reads one draft selection side; POST carries bounded draft IDs and never changes permissions.
+   */
   @PostMapping("/selection")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('organizations.view')")
   public Response<Page<Map<String, Object>>> selection(
-      @RequestBody org.simplepoint.plugin.rbac.tenant.api.vo.OrganizationSelection draft, Pageable pageable) {
-    return ok(service.selection(draft, pageable).map(org.simplepoint.plugin.rbac.tenant.api.vo.OrganizationSelectionRow::project));
+      @RequestBody org.simplepoint.plugin.rbac.tenant.api.vo.OrganizationSelection draft,
+      Pageable pageable) {
+    return ok(
+        service
+            .selection(draft, pageable)
+            .map(org.simplepoint.plugin.rbac.tenant.api.vo.OrganizationSelectionRow::project));
   }
 
   /** Uses the same tenant and field permissions as the read-only draft query. */
@@ -53,6 +56,7 @@ public class OrganizationController extends BaseController<OrganizationService, 
     return ok(service.selectionSchema());
   }
 
+  /** Returns full details for the specified organization. */
   @GetMapping("/{id}")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('organizations.view')")
   public Response<org.simplepoint.plugin.rbac.tenant.api.vo.OrganizationDetails> details(
@@ -66,7 +70,8 @@ public class OrganizationController extends BaseController<OrganizationService, 
   @GetMapping
   @PreAuthorize("hasRole('Administrator') or hasAuthority('organizations.view')")
   @Operation(summary = "分页查询组织机构", description = "根据提供的属性和分页参数，检索组织机构的分页列表")
-  public Response<Page<Organization>> limit(@RequestParam Map<String, String> attributes, Pageable pageable) {
+  public Response<Page<Organization>> limit(
+      @RequestParam Map<String, String> attributes, Pageable pageable) {
     return limit(service.limit(attributes, pageable), Organization.class);
   }
 
@@ -94,9 +99,7 @@ public class OrganizationController extends BaseController<OrganizationService, 
     return org.simplepoint.core.jackson.FieldPermissionPolicy.project(Organization.class, fields);
   }
 
-  /**
-   * Loads organizations for the shared lazy organization selector.
-   */
+  /** Loads organizations for the shared lazy organization selector. */
   @GetMapping("/options")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('organizations.view')")
   @Operation(summary = "查询组织选择项", description = "按层级或关键词分页查询轻量组织选择项，不执行全量统计")
@@ -106,11 +109,19 @@ public class OrganizationController extends BaseController<OrganizationService, 
       @RequestParam(value = "ids", required = false) String ids,
       @RequestParam(value = "excludeId", required = false) String excludeId,
       @RequestParam(value = "flat", defaultValue = "false") boolean flat,
-      Pageable pageable
-  ) {
-    OrganizationOptionPage page = service.options(keyword, parentId, ids, excludeId, flat, pageable);
-    return ok(Map.of("content", page.content().stream().map(OrganizationOptionVo::project).toList(),
-        "number", page.number(), "size", page.size(), "hasNext", page.hasNext()));
+      Pageable pageable) {
+    OrganizationOptionPage page =
+        service.options(keyword, parentId, ids, excludeId, flat, pageable);
+    return ok(
+        Map.of(
+            "content",
+            page.content().stream().map(OrganizationOptionVo::project).toList(),
+            "number",
+            page.number(),
+            "size",
+            page.size(),
+            "hasNext",
+            page.hasNext()));
   }
 
   /**

@@ -1,6 +1,10 @@
 package org.simplepoint.plugin.dna.runtime.api.context;
 
-import static org.simplepoint.plugin.dna.runtime.api.context.DnaPolicyValues.*;
+import static org.simplepoint.plugin.dna.runtime.api.context.DnaPolicyValues.normalizeSet;
+import static org.simplepoint.plugin.dna.runtime.api.context.DnaPolicyValues.optional;
+import static org.simplepoint.plugin.dna.runtime.api.context.DnaPolicyValues.policy;
+import static org.simplepoint.plugin.dna.runtime.api.context.DnaPolicyValues.required;
+import static org.simplepoint.plugin.dna.runtime.api.context.DnaPolicyValues.validateStrings;
 
 import java.util.List;
 import java.util.Map;
@@ -67,8 +71,9 @@ public record DnaInvocationContext(
     fieldPermissions = policy.fields();
     Map<String, DnaResourcePolicy> policies = new java.util.TreeMap<>();
     if (additionalResourcePolicies != null) {
-      if (additionalResourcePolicies.size() > 50)
+      if (additionalResourcePolicies.size() > 50) {
         throw new IllegalArgumentException("Related resource policy budget exceeded");
+      }
       for (var entry : additionalResourcePolicies.entrySet()) {
         String code = required(entry.getKey(), "related resource", 200);
         if (code.equals(resourceCode)
@@ -79,8 +84,9 @@ public record DnaInvocationContext(
         }
       }
     }
-    if (!policies.isEmpty() && resourceCode == null)
+    if (!policies.isEmpty() && resourceCode == null) {
       throw new IllegalArgumentException("Related policies require a source resource");
+    }
     long fields = fieldPermissions.size();
     long expressions = dataScopeExpressions.size();
     long departments = departmentIds.size();

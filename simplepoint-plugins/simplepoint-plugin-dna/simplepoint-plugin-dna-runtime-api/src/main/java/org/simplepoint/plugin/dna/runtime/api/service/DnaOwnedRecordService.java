@@ -7,12 +7,12 @@ import org.simplepoint.plugin.dna.runtime.api.record.CollectionRecordObservation
 import org.simplepoint.plugin.dna.runtime.api.record.CollectionRecordObservationView;
 import org.simplepoint.plugin.dna.runtime.api.record.CollectionRecordPageQuery;
 import org.simplepoint.plugin.dna.runtime.api.record.CollectionRecordResult;
-import org.simplepoint.plugin.dna.runtime.api.record.RecordPageView;
 import org.simplepoint.plugin.dna.runtime.api.record.OwnedRecordCommand;
 import org.simplepoint.plugin.dna.runtime.api.record.OwnedRecordPreview;
 import org.simplepoint.plugin.dna.runtime.api.record.OwnedRecordQuery;
 import org.simplepoint.plugin.dna.runtime.api.record.OwnedRecordView;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordCommandResult;
+import org.simplepoint.plugin.dna.runtime.api.record.RecordPageView;
 import org.simplepoint.remoting.RemoteContract;
 
 /** Same-datasource aggregate boundary; never permits independent child-row access. */
@@ -109,15 +109,22 @@ public interface DnaOwnedRecordService {
   /** Commits the parent and child mutations, receipt and optional snapshot atomically. */
   RecordCommandResult execute(DnaInvocationContext context, OwnedRecordCommand command);
 
+  /** Pages authorized records linked through an installed collection relation. */
   @org.simplepoint.remoting.RemoteOperation(idempotent = true)
   RecordPageView pageCollection(DnaInvocationContext context, CollectionRecordPageQuery request);
 
+  /** Observes current endpoint and edge revisions for bounded collection targets. */
   @org.simplepoint.remoting.RemoteOperation(idempotent = true)
-  CollectionRecordObservationView observeCollection(DnaInvocationContext context, CollectionRecordObservationQuery request);
+  CollectionRecordObservationView observeCollection(
+      DnaInvocationContext context, CollectionRecordObservationQuery request);
 
+  /** Commits collection edge mutations atomically with idempotent receipt tracking. */
   @org.simplepoint.remoting.RemoteOperation(idempotent = true)
-  CollectionRecordResult executeCollection(DnaInvocationContext context, CollectionRecordCommand request);
+  CollectionRecordResult executeCollection(
+      DnaInvocationContext context, CollectionRecordCommand request);
 
+  /** Returns the recorded receipt for an exact collection mutation command. */
   @org.simplepoint.remoting.RemoteOperation(idempotent = true)
-  CollectionRecordResult findCollectionResult(DnaInvocationContext context, CollectionRecordCommand request);
+  CollectionRecordResult findCollectionResult(
+      DnaInvocationContext context, CollectionRecordCommand request);
 }

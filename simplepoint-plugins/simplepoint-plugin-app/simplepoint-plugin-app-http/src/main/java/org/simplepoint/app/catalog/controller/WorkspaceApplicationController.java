@@ -45,8 +45,8 @@ public class WorkspaceApplicationController {
   private final ObjectProvider<WorkspaceApplicationRemoval> removal;
 
   /** Creates the workspace application controller. */
-  public WorkspaceApplicationController(WorkspaceApplicationCatalog catalog,
-      ObjectProvider<WorkspaceApplicationRemoval> removal) {
+  public WorkspaceApplicationController(
+      WorkspaceApplicationCatalog catalog, ObjectProvider<WorkspaceApplicationRemoval> removal) {
     this.catalog = catalog;
     this.removal = removal;
   }
@@ -79,6 +79,7 @@ public class WorkspaceApplicationController {
     return Response.okay(catalog.detail(id));
   }
 
+  /** Deletes an unpublished application draft after checking its expected timestamp. */
   @DeleteMapping("/{id}")
   @PreAuthorize(ApplicationWorkbenchResources.CAN_DELETE_APPLICATION)
   @Operation(summary = "删除未发布的应用草稿")
@@ -88,50 +89,64 @@ public class WorkspaceApplicationController {
     return org.springframework.http.ResponseEntity.noContent().build();
   }
 
+  /** Deletes multiple unpublished application drafts in a single batch. */
   @DeleteMapping
   @PreAuthorize(ApplicationWorkbenchResources.CAN_DELETE_APPLICATION)
   @Operation(summary = "批量删除应用草稿")
-  public org.springframework.http.ResponseEntity<Void> deleteApplications(@RequestBody List<CatalogRevision> selection) {
+  public org.springframework.http.ResponseEntity<Void> deleteApplications(
+      @RequestBody List<CatalogRevision> selection) {
     catalog.deleteApplications(selection);
     return org.springframework.http.ResponseEntity.noContent().build();
   }
 
+  /** Returns whether offline application removal is enabled for the current caller. */
   @GetMapping("/removals/capability")
   public Response<Map<String, Boolean>> removalCapability() {
-    return Response.okay(Map.of("enabled",
-        ApplicationWorkbenchAccess.allowed(ApplicationWorkbenchResources.DELETE_APPLICATION)
-            && removal.getIfAvailable() != null));
+    return Response.okay(
+        Map.of(
+            "enabled",
+            ApplicationWorkbenchAccess.allowed(ApplicationWorkbenchResources.DELETE_APPLICATION)
+                && removal.getIfAvailable() != null));
   }
 
+  /** Requests durable removal of offline applications. */
   @PostMapping("/removals")
   @PreAuthorize(ApplicationWorkbenchResources.CAN_DELETE_APPLICATION)
   public Response<List<Progress>> removeApplications(@RequestBody List<Selection> selection) {
     return Response.okay(requireRemoval().request(selection));
   }
 
+  /** Returns durable removal progress for the requested applications. */
   @GetMapping("/removals")
   @PreAuthorize(ApplicationWorkbenchResources.CAN_DELETE_APPLICATION)
-  public Response<List<Progress>> removalProgress(@RequestParam("applicationIds") List<String> applicationIds) {
+  public Response<List<Progress>> removalProgress(
+      @RequestParam("applicationIds") List<String> applicationIds) {
     return Response.okay(requireRemoval().progress(applicationIds));
   }
 
   private WorkspaceApplicationRemoval requireRemoval() {
     var available = removal.getIfAvailable();
-    if (available == null) throw new ApplicationFormException(ApplicationFormErrorCode.APPLICATION_DELETE_BLOCKED,
-        "Offline application removal is unavailable");
+    if (available == null) {
+      throw new ApplicationFormException(
+          ApplicationFormErrorCode.APPLICATION_DELETE_BLOCKED,
+          "Offline application removal is unavailable");
+    }
     return available;
   }
 
+  /** Deletes an unpublished auxiliary page after checking its expected timestamp. */
   @DeleteMapping("/{id}/pages/{pageId}")
   @PreAuthorize(ApplicationWorkbenchResources.CAN_DELETE_PAGE)
   @Operation(summary = "删除未发布的附属页面")
   public org.springframework.http.ResponseEntity<Void> deletePage(
-      @PathVariable("id") String id, @PathVariable("pageId") String pageId,
+      @PathVariable("id") String id,
+      @PathVariable("pageId") String pageId,
       @RequestParam("expectedUpdatedAt") Instant expectedUpdatedAt) {
     catalog.deletePage(id, pageId, expectedUpdatedAt);
     return org.springframework.http.ResponseEntity.noContent().build();
   }
 
+  /** Deletes multiple unpublished auxiliary pages in a single batch. */
   @DeleteMapping("/{id}/pages")
   @PreAuthorize(ApplicationWorkbenchResources.CAN_DELETE_PAGE)
   @Operation(summary = "批量删除未发布的附属页面")

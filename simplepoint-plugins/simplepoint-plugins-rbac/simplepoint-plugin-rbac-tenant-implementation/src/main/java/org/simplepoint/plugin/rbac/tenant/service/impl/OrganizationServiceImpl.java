@@ -58,7 +58,8 @@ public class OrganizationServiceImpl
       org.simplepoint.plugin.rbac.tenant.api.service.ResourceAuthorizationVersionService
           authorizationVersions,
       OrganizationSelectionQuery selectionQuery,
-      OrganizationScopedReadQuery scopedReadQuery, OrganizationLeaderPolicy leaders) {
+      OrganizationScopedReadQuery scopedReadQuery,
+      OrganizationLeaderPolicy leaders) {
     super(repository, detailsProviderService);
     this.organizationRepository = repository;
     this.dictionaryItemRepository = dictionaryItemRepository;
@@ -68,15 +69,21 @@ public class OrganizationServiceImpl
     this.leaders = leaders;
   }
 
-
   @Override
   @Transactional(readOnly = true)
   public org.simplepoint.plugin.rbac.tenant.api.vo.OrganizationDetails details(String id) {
     String tenant = selectionTenant();
-    if (!QueryCapabilities.readable(Organization.class, "id")) throw new org.springframework.security.access.AccessDeniedException("Organization identity is unavailable");
-    var organization = super.findById(requireId(id))
-        .filter(row -> tenant.equals(row.getTenantId()))
-        .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Organization is unavailable"));
+    if (!QueryCapabilities.readable(Organization.class, "id")) {
+      throw new org.springframework.security.access.AccessDeniedException(
+          "Organization identity is unavailable");
+    }
+    var organization =
+        super.findById(requireId(id))
+            .filter(row -> tenant.equals(row.getTenantId()))
+            .orElseThrow(
+                () ->
+                    new org.springframework.security.access.AccessDeniedException(
+                        "Organization is unavailable"));
     Map<String, Object> values = new java.util.LinkedHashMap<>();
     values.put("id", organization.getId());
     values.put("name", organization.getName());
@@ -88,23 +95,32 @@ public class OrganizationServiceImpl
     values.put("sort", organization.getSort());
     values.put("enabled", organization.getEnabled());
     Map<String, Map<String, String>> references = new java.util.LinkedHashMap<>();
-    if (QueryCapabilities.readable(Organization.class, "leaderId") && organization.getLeaderId() != null) {
+    if (QueryCapabilities.readable(Organization.class, "leaderId")
+        && organization.getLeaderId() != null) {
       String label = leaders.label(tenant, organization.getLeaderId());
       references.put("leaderId", reference(organization.getLeaderId(), label));
     }
-    if (QueryCapabilities.readable(Organization.class, "parentId") && organization.getParentId() != null) {
-      String label = QueryCapabilities.readable(Organization.class, "name")
-          ? super.findById(organization.getParentId()).filter(row -> tenant.equals(row.getTenantId()))
-              .map(Organization::getName).orElse(null) : null;
+    if (QueryCapabilities.readable(Organization.class, "parentId")
+        && organization.getParentId() != null) {
+      String label =
+          QueryCapabilities.readable(Organization.class, "name")
+              ? super.findById(organization.getParentId())
+                  .filter(row -> tenant.equals(row.getTenantId()))
+                  .map(Organization::getName)
+                  .orElse(null)
+              : null;
       references.put("parentId", reference(organization.getParentId(), label));
     }
     return new org.simplepoint.plugin.rbac.tenant.api.vo.OrganizationDetails(
-        org.simplepoint.core.jackson.FieldPermissionPolicy.project(Organization.class, values), references);
+        org.simplepoint.core.jackson.FieldPermissionPolicy.project(Organization.class, values),
+        references);
   }
 
   private Map<String, String> reference(String id, String label) {
     Map<String, String> value = new java.util.LinkedHashMap<>();
-    value.put("id", id); value.put("label", label); return value;
+    value.put("id", id);
+    value.put("label", label);
+    return value;
   }
 
   @Override
@@ -328,8 +344,13 @@ public class OrganizationServiceImpl
     normalizeEntity(entity);
     validateUniqueCode(tenantId, entity.getCode(), null);
     validateParent(tenantId, entity.getParentId(), null);
-    if (!org.simplepoint.core.jackson.FieldPermissionPolicy.writable(Organization.class, "leaderId")) entity.setLeaderId(null);
-    if (entity.getLeaderId() != null) leaders.validate(tenantId, entity.getLeaderId());
+    if (!org.simplepoint.core.jackson.FieldPermissionPolicy.writable(
+        Organization.class, "leaderId")) {
+      entity.setLeaderId(null);
+    }
+    if (entity.getLeaderId() != null) {
+      leaders.validate(tenantId, entity.getLeaderId());
+    }
     entity.setTenantId(tenantId);
     if (entity.getEnabled() == null) {
       entity.setEnabled(true);
@@ -354,9 +375,14 @@ public class OrganizationServiceImpl
             .findByIdAndTenantId(requireId(entity.getId()), tenantId)
             .orElseThrow(() -> new IllegalArgumentException("组织机构不存在"));
     assertAccessible(current);
-    if (!entity.hasLeaderIdInput() || !org.simplepoint.core.jackson.FieldPermissionPolicy.writable(Organization.class, "leaderId"))
+    if (!entity.hasLeaderIdInput()
+        || !org.simplepoint.core.jackson.FieldPermissionPolicy.writable(
+            Organization.class, "leaderId")) {
       entity.setLeaderId(current.getLeaderId());
-    if (!Objects.equals(entity.getLeaderId(), current.getLeaderId())) leaders.validate(tenantId, entity.getLeaderId());
+    }
+    if (!Objects.equals(entity.getLeaderId(), current.getLeaderId())) {
+      leaders.validate(tenantId, entity.getLeaderId());
+    }
     normalizeEntity(entity);
     validateUniqueCode(tenantId, entity.getCode(), current.getId());
     validateParent(tenantId, entity.getParentId(), current.getId());

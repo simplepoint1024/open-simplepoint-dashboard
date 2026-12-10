@@ -33,7 +33,9 @@ class QueryDocumentTest {
   void rejectsDepthNodeAndWireSizeAbuse() {
     String leaf = "{\"field\":\"a\",\"op\":\"equals\",\"value\":1}";
     String deep = leaf;
-    for (int i = 0; i < 6; i++) deep = "{\"op\":\"not\",\"children\":[" + deep + "]}";
+    for (int i = 0; i < 6; i++) {
+      deep = "{\"op\":\"not\",\"children\":[" + deep + "]}";
+    }
     String json = "{\"version\":1,\"where\":" + deep + "}";
     assertThatThrownBy(() -> QueryDocument.parse(json)).isInstanceOf(InvalidQueryException.class);
     String many =

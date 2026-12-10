@@ -228,9 +228,9 @@ class DnaModuleMigrationPostgresTest {
           () -> jdbc.update("update simpoint_dna_resource_projections set generation=1"));
       jdbc.update(
           """
-update simpoint_dna_resource_projections
-   set owner_key='app-page', generation=1, physical_model_id='model', formally_offline=true
-""");
+          update simpoint_dna_resource_projections
+             set owner_key='app-page', generation=1, physical_model_id='model', formally_offline=true
+          """);
       assertThrows(
           DataIntegrityViolationException.class,
           () -> jdbc.update("update simpoint_dna_resource_projections set tenant_id='tenant-b'"));
@@ -262,10 +262,10 @@ update simpoint_dna_resource_projections
   private static void seedModel(JdbcTemplate jdbc) {
     jdbc.update(
         """
-insert into simpoint_dna_physical_models
-  (id, tenant_id, app_id, form_id, display_name, status, latest_version, created_at, updated_at)
-values ('model', 'tenant-a', 'app', 'form', '客户模型', 'DRAFT', 1, now(), now())
-""");
+        insert into simpoint_dna_physical_models
+          (id, tenant_id, app_id, form_id, display_name, status, latest_version, created_at, updated_at)
+        values ('model', 'tenant-a', 'app', 'form', '客户模型', 'DRAFT', 1, now(), now())
+        """);
   }
 
   @Configuration(proxyBeanMethods = false)

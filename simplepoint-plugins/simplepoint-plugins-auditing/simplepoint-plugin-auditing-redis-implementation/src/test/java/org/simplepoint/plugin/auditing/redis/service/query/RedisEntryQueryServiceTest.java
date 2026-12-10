@@ -35,7 +35,9 @@ class RedisEntryQueryServiceTest {
   private RedisEntryQueryService service;
 
   private void setup(int maxKeys, long maxBytes, RedisMetadataScanner scanner) {
-    if (service != null) service.destroy();
+    if (service != null) {
+      service.destroy();
+    }
     worker = new ManualWorker();
     service =
         new RedisEntryQueryService(
@@ -61,7 +63,9 @@ class RedisEntryQueryServiceTest {
   @AfterEach
   void cleanup() {
     RequestContextHolder.clearContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY);
-    if (service != null) service.destroy();
+    if (service != null) {
+      service.destroy();
+    }
   }
 
   @Test
@@ -70,7 +74,9 @@ class RedisEntryQueryServiceTest {
         1000,
         1000000,
         (pattern, accept, checkpoint) -> {
-          for (int i = 0; i < 520; i++) accept.accept(row("key-" + String.format("%03d", i), i));
+          for (int i = 0; i < 520; i++) {
+            accept.accept(row("key-" + String.format("%03d", i), i));
+          }
         });
     var started = query(null, false);
     assertThat(started.status()).isEqualTo(Status.BUILDING);
@@ -248,7 +254,7 @@ class RedisEntryQueryServiceTest {
   @Test
   void eachRequestRechecksFieldPolicyWithoutMutatingOrFilteringTheSharedSnapshot() {
     setup(10, 10000, (pattern, accept, checkpoint) -> accept.accept(row("a", 7)));
-    String token = query(null, false).snapshotId();
+    final String token = query(null, false).snapshotId();
     worker.runNext();
     var context = new AuthorizationContext();
     context.setFieldPermissions(
@@ -360,7 +366,9 @@ class RedisEntryQueryServiceTest {
     var callers = java.util.concurrent.Executors.newFixedThreadPool(8);
     try {
       List<java.util.concurrent.Future<RedisQueryResult>> results = new java.util.ArrayList<>();
-      for (int i = 0; i < 20; i++) results.add(callers.submit(() -> query(null, false)));
+      for (int i = 0; i < 20; i++) {
+        results.add(callers.submit(() -> query(null, false)));
+      }
       java.util.Set<String> tokens = new java.util.HashSet<>();
       for (var result : results) {
         var response = result.get(2, TimeUnit.SECONDS);

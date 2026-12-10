@@ -185,25 +185,40 @@ public class TenantResourceCatalogImpl implements TenantResourceCatalog {
 
   @SuppressWarnings("unchecked")
   private static void appendLocalizedNameSchema(Map<String, Object> result) {
-    String access = org.simplepoint.core.jackson.FieldPermissionPolicy.access(TenantResource.class, "name");
-    if (org.simplepoint.core.jackson.FieldPermissionPolicy.hidden(access) || "MASKED".equals(access)) return;
+    String access =
+        org.simplepoint.core.jackson.FieldPermissionPolicy.access(TenantResource.class, "name");
+    if (org.simplepoint.core.jackson.FieldPermissionPolicy.hidden(access)
+        || "MASKED".equals(access)) {
+      return;
+    }
     try {
-      var declaration = TenantResource.class.getDeclaredField("nameLocalization")
-          .getAnnotation(org.simplepoint.api.schema.LocalizedField.class);
-      var field = new java.util.LinkedHashMap<>(org.simplepoint.api.schema.LocalizedFieldSchema.describe(declaration));
+      var declaration =
+          TenantResource.class
+              .getDeclaredField("nameLocalization")
+              .getAnnotation(org.simplepoint.api.schema.LocalizedField.class);
+      var field =
+          new java.util.LinkedHashMap<>(
+              org.simplepoint.api.schema.LocalizedFieldSchema.describe(declaration));
       field.put("title", "i18n:tenant.resources.name");
       field.put("x-ui", Map.of("ui:field", "LocalizedText", "x-list-visible", false));
-      if (access != null) { field.put("x-field-access", access); field.put("readOnly", !"EDITABLE".equals(access)); }
+      if (access != null) {
+        field.put("x-field-access", access);
+        field.put("readOnly", !"EDITABLE".equals(access));
+      }
       var schema = (Map<String, Object>) result.get("schema");
       ((Map<String, Object>) schema.get("properties")).put("nameLocalization", field);
-    } catch (NoSuchFieldException error) { throw new IllegalStateException(error); }
+    } catch (NoSuchFieldException error) {
+      throw new IllegalStateException(error);
+    }
   }
 
   @Override
   public Page<TenantResource> query(
       Map<String, String> parameters, String parentId, boolean rootsOnly, Pageable pageable) {
     final Tenant tenant = managerTenant();
-    if (pageable == null || pageable.isUnpaged() || pageable.getPageSize() > TablePagination.MAX_PAGE_SIZE) {
+    if (pageable == null
+        || pageable.isUnpaged()
+        || pageable.getPageSize() > TablePagination.MAX_PAGE_SIZE) {
       throw badRequest("每页最多 100 条资源");
     }
     var filters =
@@ -573,23 +588,38 @@ public class TenantResourceCatalogImpl implements TenantResourceCatalog {
     }
     entry.setParentId(parentId);
     if (mutation.nameLocalization() != null) {
-      var localized = org.simplepoint.api.locale.LocalizedTexts.validate(mutation.nameLocalization(), 100, 32);
-      boolean neutralLegacyValue = entry.getNameLocalization() == null
-          && localized.translations().isEmpty() && Objects.equals(entry.getName(), localized.defaultValue());
+      var localized =
+          org.simplepoint.api.locale.LocalizedTexts.validate(mutation.nameLocalization(), 100, 32);
+      boolean neutralLegacyValue =
+          entry.getNameLocalization() == null
+              && localized.translations().isEmpty()
+              && Objects.equals(entry.getName(), localized.defaultValue());
       if (!neutralLegacyValue && !Objects.equals(entry.getNameLocalization(), localized)) {
-        org.simplepoint.core.jackson.FieldPermissionPolicy.requireWritable(TenantResource.class, "name");
+        org.simplepoint.core.jackson.FieldPermissionPolicy.requireWritable(
+            TenantResource.class, "name");
       }
-      if (!neutralLegacyValue) entry.setNameLocalization(localized);
+      if (!neutralLegacyValue) {
+        entry.setNameLocalization(localized);
+      }
       entry.setName(localized.defaultValue());
     } else {
       if (!Objects.equals(entry.getName(), mutation.name().trim())) {
-        org.simplepoint.core.jackson.FieldPermissionPolicy.requireWritable(TenantResource.class, "name");
+        org.simplepoint.core.jackson.FieldPermissionPolicy.requireWritable(
+            TenantResource.class, "name");
         String locale = org.simplepoint.core.locale.I18nContextHolder.getLocale().toLanguageTag();
-        var translations = new java.util.LinkedHashMap<String, String>(entry.getNameLocalization() == null
-            ? Map.of() : entry.getNameLocalization().translations());
-        translations.put(org.simplepoint.api.locale.LocalizedTexts.locale(locale), mutation.name().trim());
-        entry.setNameLocalization(org.simplepoint.api.locale.LocalizedTexts.validate(
-            new org.simplepoint.api.locale.LocalizedText(mutation.name().trim(), locale, translations), 100, 32));
+        var translations =
+            new java.util.LinkedHashMap<String, String>(
+                entry.getNameLocalization() == null
+                    ? Map.of()
+                    : entry.getNameLocalization().translations());
+        translations.put(
+            org.simplepoint.api.locale.LocalizedTexts.locale(locale), mutation.name().trim());
+        entry.setNameLocalization(
+            org.simplepoint.api.locale.LocalizedTexts.validate(
+                new org.simplepoint.api.locale.LocalizedText(
+                    mutation.name().trim(), locale, translations),
+                100,
+                32));
       }
       entry.setName(mutation.name().trim());
     }
@@ -666,8 +696,12 @@ public class TenantResourceCatalogImpl implements TenantResourceCatalog {
     }
     if (mutation.nameLocalization() != null) {
       try {
-        var value = org.simplepoint.api.locale.LocalizedTexts.validate(mutation.nameLocalization(), 100, 32);
-        if (!value.defaultValue().equals(mutation.name())) throw new IllegalArgumentException();
+        var value =
+            org.simplepoint.api.locale.LocalizedTexts.validate(
+                mutation.nameLocalization(), 100, 32);
+        if (!value.defaultValue().equals(mutation.name())) {
+          throw new IllegalArgumentException();
+        }
       } catch (IllegalArgumentException error) {
         throw new org.simplepoint.plugin.rbac.tenant.api.error.LocalizedResourceNameException();
       }

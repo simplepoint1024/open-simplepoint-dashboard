@@ -74,17 +74,28 @@ final class PhysicalObjectClaims {
     }
   }
 
-  static void retire(Connection connection, PhysicalNamespace namespace, UUID identity,
-      String table, PhysicalObjectOwner marker) throws SQLException {
-    try (var statement = connection.prepareStatement("UPDATE " + namespace.directory()
-        + " SET owner_module=?, owner_tenant=?, owner_resource=? WHERE entry_key=? AND namespace_id=?")) {
+  static void retire(
+      Connection connection,
+      PhysicalNamespace namespace,
+      UUID identity,
+      String table,
+      PhysicalObjectOwner marker)
+      throws SQLException {
+    try (var statement =
+        connection.prepareStatement(
+            "UPDATE "
+                + namespace.directory()
+                + " SET owner_module=?, owner_tenant=?, owner_resource=? WHERE entry_key=? AND"
+                + " namespace_id=?")) {
       statement.setQueryTimeout(10);
       statement.setString(1, marker.moduleId());
       statement.setString(2, marker.tenantId());
       statement.setString(3, marker.resourceId());
       statement.setString(4, key(table));
       statement.setString(5, identity.toString());
-      if (statement.executeUpdate() != 1) throw OwnershipSchema.invalid();
+      if (statement.executeUpdate() != 1) {
+        throw OwnershipSchema.invalid();
+      }
     }
   }
 

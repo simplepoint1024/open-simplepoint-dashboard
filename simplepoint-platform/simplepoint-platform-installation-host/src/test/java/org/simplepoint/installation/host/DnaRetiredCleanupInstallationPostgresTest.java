@@ -58,7 +58,7 @@ class DnaRetiredCleanupInstallationPostgresTest {
       String checksum =
           java.util.HexFormat.of()
               .formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(evidence));
-      var binding =
+      final var binding =
           new PhysicalBindingInventory.Binding(
               original.bindingId(),
               original.modelId(),

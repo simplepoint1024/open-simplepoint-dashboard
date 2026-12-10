@@ -12,12 +12,19 @@ public record RecordPageQuery(
     List<String> fields,
     RecordFilter filter,
     List<RecordSort> sorts,
-    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-    RecordValueCondition condition
-) {
+    @com.fasterxml.jackson.annotation.JsonInclude(
+            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        RecordValueCondition condition) {
 
-  public RecordPageQuery(String physicalModelId, RecordSchemaReference schemaReference, int page, int size,
-      List<String> fields, RecordFilter filter, List<RecordSort> sorts) {
+  /** Creates a page query without an additional value condition. */
+  public RecordPageQuery(
+      String physicalModelId,
+      RecordSchemaReference schemaReference,
+      int page,
+      int size,
+      List<String> fields,
+      RecordFilter filter,
+      List<RecordSort> sorts) {
     this(physicalModelId, schemaReference, page, size, fields, filter, sorts, null);
   }
 

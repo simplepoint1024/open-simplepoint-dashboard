@@ -9,16 +9,24 @@ import org.springframework.data.domain.Sort;
 
 class DefaultTableOrderTest {
   record Ordinary(String id, Instant createdAt, Instant updatedAt) {}
+
   record Ordered(String id, Integer sort, Instant createdAt) {}
 
-  @Test void creationNotModificationDeterminesNewest() {
-    assertThat(DefaultTableOrder.forModel(Ordinary.class, name -> DefaultTableOrder.exists(Ordinary.class, name)))
+  @Test
+  void creationNotModificationDeterminesNewest() {
+    assertThat(
+            DefaultTableOrder.forModel(
+                Ordinary.class, name -> DefaultTableOrder.exists(Ordinary.class, name)))
         .isEqualTo(Sort.by(Sort.Direction.DESC, "createdAt"));
   }
 
-  @Test void OrdinalAndAuthorizationTakePrecedence() {
-    assertThat(DefaultTableOrder.forModel(Ordered.class, name -> DefaultTableOrder.exists(Ordered.class, name)))
+  @Test
+  void ordinalAndAuthorizationTakePrecedence() {
+    assertThat(
+            DefaultTableOrder.forModel(
+                Ordered.class, name -> DefaultTableOrder.exists(Ordered.class, name)))
         .isEqualTo(Sort.by("sort"));
-    assertThat(DefaultTableOrder.forModel(Ordered.class, name -> Set.of("id").contains(name))).isEqualTo(Sort.unsorted());
+    assertThat(DefaultTableOrder.forModel(Ordered.class, name -> Set.of("id").contains(name)))
+        .isEqualTo(Sort.unsorted());
   }
 }

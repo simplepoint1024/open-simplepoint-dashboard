@@ -7,6 +7,7 @@ import org.simplepoint.data.calcite.core.query.CalciteQueryResult;
 import org.simplepoint.plugin.dna.runtime.api.audit.DnaRuntimeAuditEventType;
 import org.simplepoint.plugin.dna.runtime.api.error.DnaRuntimeErrorCode;
 import org.simplepoint.plugin.dna.runtime.api.error.DnaRuntimeException;
+import org.simplepoint.plugin.dna.runtime.api.record.OwnedRecordDeleteTransaction;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordCommandResult;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordCreateCommand;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordCreateMutation;
@@ -15,7 +16,6 @@ import org.simplepoint.plugin.dna.runtime.api.record.RecordMutation;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordMutationResult;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordMutationType;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordTransactionCommand;
-import org.simplepoint.plugin.dna.runtime.api.record.OwnedRecordDeleteTransaction;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordTransactionResult;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordUpdateMutation;
 import org.simplepoint.plugin.dna.runtime.api.service.RecordTransactionService;
@@ -127,17 +127,25 @@ public class RecordTransactionServiceImpl implements RecordTransactionService {
     var prepared = prepare(request.parent());
     var details = new java.util.LinkedHashMap<>(prepared.calculationChildren());
     for (var reference : request.details()) {
-      var child = modelResolver.resolve(prepared.access().actor(), reference.physicalModelId(),
-          reference.schemaReference());
+      var child =
+          modelResolver.resolve(
+              prepared.access().actor(), reference.physicalModelId(), reference.schemaReference());
       OwnedRecordBinding.parentCode(prepared.model(), child);
-      details.put(child.physicalModelId(),
-          new RecordCalculationWriteSupport.Scope(child,
-              accessPolicy.owned(prepared.access().actor(), child, prepared.access())));
+      details.put(
+          child.physicalModelId(),
+          new RecordCalculationWriteSupport.Scope(
+              child, accessPolicy.owned(prepared.access().actor(), child, prepared.access())));
     }
-    var owned = new PreparedRecordTransaction(prepared.command(), prepared.model(), prepared.access(),
-        prepared.calculation(), details);
-    var operation = RecordOperationIdentity.of(prepared.access().actor(), request.parent(),
-        fingerprints.of(request));
+    var owned =
+        new PreparedRecordTransaction(
+            prepared.command(),
+            prepared.model(),
+            prepared.access(),
+            prepared.calculation(),
+            details);
+    var operation =
+        RecordOperationIdentity.of(
+            prepared.access().actor(), request.parent(), fingerprints.of(request));
     return executeAuthorized(owned, startedAt, null, null, operation);
   }
 
@@ -195,9 +203,7 @@ public class RecordTransactionServiceImpl implements RecordTransactionService {
 
   /** Uses a separate operation identity while preserving the legacy deterministic record ID. */
   RecordOperationIdentity createOperation(
-      PreparedRecordTransaction prepared,
-      RecordCreateCommand command,
-      String fingerprint) {
+      PreparedRecordTransaction prepared, RecordCreateCommand command, String fingerprint) {
     if (prepared.model().activeSchema().references().isEmpty()) {
       return null;
     }
@@ -205,7 +211,10 @@ public class RecordTransactionServiceImpl implements RecordTransactionService {
     return new RecordOperationIdentity(
         RecordRequestFingerprint.deterministicCreateOperationId(
             actor.tenantId(), command.physicalModelId(), command.idempotencyKey()),
-        actor.tenantId(), actor.actorId(), command.physicalModelId(), command.idempotencyKey(),
+        actor.tenantId(),
+        actor.actorId(),
+        command.physicalModelId(),
+        command.idempotencyKey(),
         fingerprint);
   }
 
@@ -228,7 +237,9 @@ public class RecordTransactionServiceImpl implements RecordTransactionService {
 
   /** Executes one already authorized create with a durable server-derived identity. */
   RecordCommandResult executePreparedCreate(
-      final PreparedRecordTransaction prepared, final String recordId, final Instant operationAt,
+      final PreparedRecordTransaction prepared,
+      final String recordId,
+      final Instant operationAt,
       final RecordOperationIdentity operation) {
     requireSingleCreate(prepared);
     return executeAuthorized(prepared, System.nanoTime(), recordId, operationAt, operation)
@@ -260,8 +271,7 @@ public class RecordTransactionServiceImpl implements RecordTransactionService {
     RuntimeRecordModel model = prepared.model();
     RecordAccessContext access = prepared.access();
     try (RecordAdmissionController.Permit ignored = admission.enter(access.actor().tenantId())) {
-      return executeAdmitted(
-          prepared, startedAt, createRecordId, operationAt, createOperation);
+      return executeAdmitted(prepared, startedAt, createRecordId, operationAt, createOperation);
     } catch (DnaRuntimeException exception) {
       if (exception.errorCode() == DnaRuntimeErrorCode.RECORD_RATE_LIMITED) {
         audit.failure(
@@ -419,12 +429,13 @@ public class RecordTransactionServiceImpl implements RecordTransactionService {
     }
   }
 
-  private static void verifyCalculation(PreparedRecordTransaction prepared,
-      RecordCalculationStore.Installed installed) {
+  private static void verifyCalculation(
+      PreparedRecordTransaction prepared, RecordCalculationStore.Installed installed) {
     if (prepared.calculation() != null) {
       prepared.calculation().verify(installed);
     } else if (installed != null && !installed.policy().definition().isEmpty()) {
-      throw new DnaRuntimeException(DnaRuntimeErrorCode.RECORD_COMMAND_INVALID,
+      throw new DnaRuntimeException(
+          DnaRuntimeErrorCode.RECORD_COMMAND_INVALID,
           "Calculation metadata changed during record transaction preparation");
     }
   }

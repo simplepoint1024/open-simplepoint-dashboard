@@ -1,10 +1,6 @@
 package org.simplepoint.plugin.app.form.service;
 
 import java.util.HashMap;
-import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
-import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
-import org.simplepoint.security.context.AuthorizationContextRejection;
-import org.simplepoint.security.context.AuthorizationContextService;
 import java.util.Map;
 import java.util.Set;
 import org.simplepoint.core.AuthorizationContext;
@@ -13,8 +9,12 @@ import org.simplepoint.core.AuthorizationScopeType;
 import org.simplepoint.core.RequestContextHolder;
 import org.simplepoint.core.ResourceDataScope;
 import org.simplepoint.core.ResourcePolicyContext;
+import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
+import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.dna.runtime.api.context.DnaInvocationContext;
 import org.simplepoint.plugin.workflow.api.model.WorkflowInvocationContext;
+import org.simplepoint.security.context.AuthorizationContextRejection;
+import org.simplepoint.security.context.AuthorizationContextService;
 
 /**
  * An accepted intent carries bounded authority, never an access token or arbitrary serialized
@@ -55,15 +55,27 @@ final class FormSubmissionAuthorization implements AutoCloseable {
     context.setDataScopeIncludeSelf(data.dataScopeIncludeSelf());
     Map<String, Map<String, String>> fields = new HashMap<>();
     Map<String, ResourceDataScope> scopes = new HashMap<>();
-    data.additionalResourcePolicies().forEach((resource, policy) -> {
-      fields.put(resource, policy.fieldPermissions());
-      scopes.put(resource, new ResourceDataScope(policy.dataScopeType(), policy.departmentIds(),
-          policy.dataScopeIncludeSelf(), policy.dataScopeExpressions()));
-    });
+    data.additionalResourcePolicies()
+        .forEach(
+            (resource, policy) -> {
+              fields.put(resource, policy.fieldPermissions());
+              scopes.put(
+                  resource,
+                  new ResourceDataScope(
+                      policy.dataScopeType(),
+                      policy.departmentIds(),
+                      policy.dataScopeIncludeSelf(),
+                      policy.dataScopeExpressions()));
+            });
     fields.put(data.resourceCode(), data.fieldPermissions());
     if (data.dataScopeType() != null) {
-      scopes.put(data.resourceCode(), new ResourceDataScope(data.dataScopeType(), data.departmentIds(),
-          data.dataScopeIncludeSelf(), data.dataScopeExpressions()));
+      scopes.put(
+          data.resourceCode(),
+          new ResourceDataScope(
+              data.dataScopeType(),
+              data.departmentIds(),
+              data.dataScopeIncludeSelf(),
+              data.dataScopeExpressions()));
     }
     context.setResourceFieldPermissions(fields);
     context.setResourceDataScopes(scopes);
@@ -71,28 +83,39 @@ final class FormSubmissionAuthorization implements AutoCloseable {
     ResourcePolicyContext.set(data.resourceCode());
   }
 
-  static AuthorizationContext current(AuthorizationContextService authorization, AcceptedFormSubmission accepted) {
-    return current(authorization, accepted.form().tenantId(), accepted.dataAuthority().actorId(), accepted.roleId());
+  static AuthorizationContext current(
+      AuthorizationContextService authorization, AcceptedFormSubmission accepted) {
+    return current(
+        authorization,
+        accepted.form().tenantId(),
+        accepted.dataAuthority().actorId(),
+        accepted.roleId());
   }
 
-  static AuthorizationContext current(AuthorizationContextService authorization, String tenant, String actor, String role) {
+  static AuthorizationContext current(
+      AuthorizationContextService authorization, String tenant, String actor, String role) {
     var attributes = new HashMap<>(Map.of("X-Tenant-Id", tenant, "X-User-Id", actor));
-    if (role != null) attributes.put("X-Role-Id", role);
+    if (role != null) {
+      attributes.put("X-Role-Id", role);
+    }
     final AuthorizationContext current;
     try {
       current = authorization.checkedCalculate(tenant, actor, null, attributes);
     } catch (AuthorizationContextRejection denied) {
       throw accessDenied();
     }
-    if (current == null || current.getScopeType() != AuthorizationScopeType.TENANT
-        || !tenant.equals(current.getAttribute("X-Tenant-Id")) || !actor.equals(current.getUserId())) {
+    if (current == null
+        || current.getScopeType() != AuthorizationScopeType.TENANT
+        || !tenant.equals(current.getAttribute("X-Tenant-Id"))
+        || !actor.equals(current.getUserId())) {
       throw accessDenied();
     }
     return current;
   }
 
   private static ApplicationFormException accessDenied() {
-    return new ApplicationFormException(ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED,
+    return new ApplicationFormException(
+        ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED,
         "Current authorization is unavailable for the submission actor");
   }
 

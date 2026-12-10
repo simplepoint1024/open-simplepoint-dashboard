@@ -45,8 +45,7 @@ class BaseServiceImplTest {
 
   static class StubEntity implements BaseEntity<String> {
     private boolean active;
-    @Serial
-    private static final long serialVersionUID = 1L;
+    @Serial private static final long serialVersionUID = 1L;
     private String id;
     private Instant createdAt;
     private Instant updatedAt;
@@ -55,15 +54,29 @@ class BaseServiceImplTest {
     private String updatedBy;
     private String createOrgDeptId;
     private String orgId;
+
     @io.swagger.v3.oas.annotations.media.Schema(minLength = 2, maxLength = 10, pattern = "^[A-Z]+$")
     @jakarta.validation.constraints.Pattern(regexp = "[A-Z]+")
     private String formCode;
-    public String getFormCode() { return formCode; }
-    public void setFormCode(String value) { formCode = value; }
+
+    public String getFormCode() {
+      return formCode;
+    }
+
+    public void setFormCode(String value) {
+      formCode = value;
+    }
+
     @jakarta.persistence.Column(precision = 19, scale = 2)
     private java.math.BigDecimal amount;
-    public java.math.BigDecimal getAmount() {return amount;}
-    public void setAmount(java.math.BigDecimal value) {amount = value;}
+
+    public java.math.BigDecimal getAmount() {
+      return amount;
+    }
+
+    public void setAmount(java.math.BigDecimal value) {
+      amount = value;
+    }
 
     @Override
     public String getId() {
@@ -162,10 +175,8 @@ class BaseServiceImplTest {
 
   // ---- Concrete service under test ----------------------------------------
 
-  static class TestServiceImpl extends BaseServiceImpl<
-      BaseRepository<StubEntity, String>,
-      StubEntity,
-      String> {
+  static class TestServiceImpl
+      extends BaseServiceImpl<BaseRepository<StubEntity, String>, StubEntity, String> {
 
     AuthorizationContext injectedContext;
 
@@ -199,21 +210,36 @@ class BaseServiceImplTest {
   @Test
   void declarativeRulesRejectCreateBatchAndEditBeforePersistenceOrAuditing() {
     try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
-      org.springframework.test.util.ReflectionTestUtils.setField(service, "formValidator", factory.getValidator());
+      org.springframework.test.util.ReflectionTestUtils.setField(
+          service, "formValidator", factory.getValidator());
       var om = new com.fasterxml.jackson.databind.ObjectMapper();
       setupSchemaGeneratorMocks(StubEntity.class, om);
-      detailsProviderService.getDialect(JsonSchemaGenerator.class).generateSchema(StubEntity.class)
-          .withObject("/properties").putObject("formCode").put("type", "string");
-      var before = new StubEntity(); before.setId("existing"); before.setFormCode("VALID");
-      var incoming = new StubEntity(); incoming.setId("existing"); incoming.setFormCode("invalid-secret");
+      detailsProviderService
+          .getDialect(JsonSchemaGenerator.class)
+          .generateSchema(StubEntity.class)
+          .withObject("/properties")
+          .putObject("formCode")
+          .put("type", "string");
+      var before = new StubEntity();
+      before.setId("existing");
+      before.setFormCode("VALID");
+      var incoming = new StubEntity();
+      incoming.setId("existing");
+      incoming.setFormCode("invalid-secret");
       when(repository.findById("existing")).thenReturn(Optional.of(before));
       var audit = mock(ModifyDataAuditingService.class);
-      when(detailsProviderService.getDialects(ModifyDataAuditingService.class)).thenReturn(Set.of(audit));
-      assertThatThrownBy(() -> service.create(incoming)).isInstanceOf(org.simplepoint.core.validation.InvalidFormException.class);
-      assertThatThrownBy(() -> service.create(List.of(before, incoming))).isInstanceOf(org.simplepoint.core.validation.InvalidFormException.class);
-      assertThatThrownBy(() -> service.modifyById(incoming)).isInstanceOf(org.simplepoint.core.validation.InvalidFormException.class);
+      when(detailsProviderService.getDialects(ModifyDataAuditingService.class))
+          .thenReturn(Set.of(audit));
+      assertThatThrownBy(() -> service.create(incoming))
+          .isInstanceOf(org.simplepoint.core.validation.InvalidFormException.class);
+      assertThatThrownBy(() -> service.create(List.of(before, incoming)))
+          .isInstanceOf(org.simplepoint.core.validation.InvalidFormException.class);
+      assertThatThrownBy(() -> service.modifyById(incoming))
+          .isInstanceOf(org.simplepoint.core.validation.InvalidFormException.class);
       assertThat(before.getFormCode()).isEqualTo("VALID");
-      verify(repository, never()).save(any()); verify(repository, never()).saveAll(any()); verify(repository, never()).updateById(any());
+      verify(repository, never()).save(any());
+      verify(repository, never()).saveAll(any());
+      verify(repository, never()).updateById(any());
       org.mockito.Mockito.verifyNoInteractions(audit);
     }
   }
@@ -232,7 +258,8 @@ class BaseServiceImplTest {
     service.injectedContext = null;
     when(repository.findById("row")).thenReturn(Optional.of(new StubEntity()));
     assertThat(service.findById("row")).isEmpty();
-    assertThatThrownBy(() -> service.create(new StubEntity())).isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> service.create(new StubEntity()))
+        .isInstanceOf(AccessDeniedException.class);
     verify(repository, never()).save(any());
   }
 
@@ -501,10 +528,11 @@ class BaseServiceImplTest {
     Page<StubEntity> result = service.limit(Map.of(), PageRequest.of(0, 10));
 
     assertThat(result).isSameAs(page);
-    verify(repository).limit(
-        org.mockito.ArgumentMatchers.argThat(attributes -> "is:null".equals(attributes.get("deletedAt"))),
-        any()
-    );
+    verify(repository)
+        .limit(
+            org.mockito.ArgumentMatchers.argThat(
+                attributes -> "is:null".equals(attributes.get("deletedAt"))),
+            any());
   }
 
   // ---- Tests: getCopyOptions ---------------------------------------------
@@ -519,16 +547,14 @@ class BaseServiceImplTest {
 
   @Test
   void modifyById_throwsNpe_whenEntityNull() {
-    assertThatThrownBy(() -> service.modifyById(null))
-        .isInstanceOf(NullPointerException.class);
+    assertThatThrownBy(() -> service.modifyById(null)).isInstanceOf(NullPointerException.class);
   }
 
   @Test
   void modifyById_throwsNpe_whenEntityIdNull() {
     StubEntity entity = new StubEntity();
 
-    assertThatThrownBy(() -> service.modifyById(entity))
-        .isInstanceOf(NullPointerException.class);
+    assertThatThrownBy(() -> service.modifyById(entity)).isInstanceOf(NullPointerException.class);
   }
 
   @Test
@@ -545,13 +571,12 @@ class BaseServiceImplTest {
   // ---- Tests: schema + getJsonSchema + getButtonDeclarationsSchema --------
 
   @ButtonDeclarations({
-      @org.simplepoint.core.annotation.ButtonDeclaration(
-          key = "add", authority = "test:add",
-          type = org.simplepoint.core.enums.ButtonType.PRIMARY
-      )
+    @org.simplepoint.core.annotation.ButtonDeclaration(
+        key = "add",
+        authority = "test:add",
+        type = org.simplepoint.core.enums.ButtonType.PRIMARY)
   })
-  static class AnnotatedEntity extends StubEntity {
-  }
+  static class AnnotatedEntity extends StubEntity {}
 
   @Test
   void schema_returnsSchemaAndEmptyButtons_forEntityWithoutButtonDeclarations() {
@@ -566,7 +591,8 @@ class BaseServiceImplTest {
 
   @Test
   void schema_returnsButtons_whenAdministratorAndClassHasButtonDeclarations() {
-    com.fasterxml.jackson.databind.ObjectMapper om = new com.fasterxml.jackson.databind.ObjectMapper();
+    com.fasterxml.jackson.databind.ObjectMapper om =
+        new com.fasterxml.jackson.databind.ObjectMapper();
     setupSchemaGeneratorMocks(AnnotatedEntity.class, om);
     AuthorizationContext ctx = new AuthorizationContext();
     ctx.setIsAdministrator(true);
@@ -580,15 +606,16 @@ class BaseServiceImplTest {
 
   @Test
   void getButtonDeclarationsSchema_returnsButton_whenPermissionMatches() {
-    com.fasterxml.jackson.databind.ObjectMapper om = new com.fasterxml.jackson.databind.ObjectMapper();
+    com.fasterxml.jackson.databind.ObjectMapper om =
+        new com.fasterxml.jackson.databind.ObjectMapper();
     setupSchemaGeneratorMocks(AnnotatedEntity.class, om);
     AuthorizationContext ctx = new AuthorizationContext();
     ctx.setIsAdministrator(false);
     ctx.setResources(Set.of("test:add"));
     service.injectedContext = ctx;
 
-    Set<Map<String, Object>> result = service.getButtonDeclarationsSchema(
-        (Class<StubEntity>) (Class<?>) AnnotatedEntity.class);
+    Set<Map<String, Object>> result =
+        service.getButtonDeclarationsSchema((Class<StubEntity>) (Class<?>) AnnotatedEntity.class);
 
     assertThat(result).isNotEmpty();
     assertThat(result.iterator().next()).containsEntry("key", "add");
@@ -596,23 +623,26 @@ class BaseServiceImplTest {
 
   @Test
   void getButtonDeclarationsSchema_returnsEmpty_whenNoPermissionAndNotAdmin() {
-    com.fasterxml.jackson.databind.ObjectMapper om = new com.fasterxml.jackson.databind.ObjectMapper();
+    com.fasterxml.jackson.databind.ObjectMapper om =
+        new com.fasterxml.jackson.databind.ObjectMapper();
     setupSchemaGeneratorMocks(AnnotatedEntity.class, om);
     AuthorizationContext ctx = new AuthorizationContext();
     ctx.setIsAdministrator(false);
     ctx.setResources(java.util.Collections.emptySet());
     service.injectedContext = ctx;
 
-    Set<Map<String, Object>> result = service.getButtonDeclarationsSchema(
-        (Class<StubEntity>) (Class<?>) AnnotatedEntity.class);
+    Set<Map<String, Object>> result =
+        service.getButtonDeclarationsSchema((Class<StubEntity>) (Class<?>) AnnotatedEntity.class);
 
     assertThat(result).isEmpty();
   }
 
   @Test
   void extractAnnotationAttributes_returnsAnnotationValues() {
-    org.simplepoint.core.annotation.ButtonDeclaration decl = AnnotatedEntity.class
-        .getAnnotation(org.simplepoint.core.annotation.ButtonDeclarations.class).value()[0];
+    org.simplepoint.core.annotation.ButtonDeclaration decl =
+        AnnotatedEntity.class.getAnnotation(
+                org.simplepoint.core.annotation.ButtonDeclarations.class)
+            .value()[0];
 
     Map<String, Object> attrs = service.extractAnnotationAttributes(decl);
 
@@ -622,7 +652,8 @@ class BaseServiceImplTest {
 
   @Test
   void getAllFieldNames_returnsFieldsFromSchema() {
-    com.fasterxml.jackson.databind.ObjectMapper om = new com.fasterxml.jackson.databind.ObjectMapper();
+    com.fasterxml.jackson.databind.ObjectMapper om =
+        new com.fasterxml.jackson.databind.ObjectMapper();
     setupSchemaGeneratorMocks(StubEntity.class, om);
     service.injectedContext = new AuthorizationContext();
     service.injectedContext.setDataScopeType("ALL");
@@ -646,17 +677,19 @@ class BaseServiceImplTest {
         .isInstanceOf(RuntimeException.class);
   }
 
-  private void setupSchemaGeneratorMocks(Class<? extends StubEntity> domainClass,
-      com.fasterxml.jackson.databind.ObjectMapper om) {
+  private void setupSchemaGeneratorMocks(
+      Class<? extends StubEntity> domainClass, com.fasterxml.jackson.databind.ObjectMapper om) {
     var jss = mock(JsonSchemaDetailsService.class);
     var jsg = mock(org.simplepoint.api.security.generator.JsonSchemaGenerator.class);
     when(detailsProviderService.getDialect(JsonSchemaDetailsService.class)).thenReturn(jss);
-    when(detailsProviderService.getDialect(org.simplepoint.api.security.generator.JsonSchemaGenerator.class))
+    when(detailsProviderService.getDialect(
+            org.simplepoint.api.security.generator.JsonSchemaGenerator.class))
         .thenReturn(jsg);
     when(repository.getDomainClass()).thenReturn((Class) domainClass);
     com.fasterxml.jackson.databind.node.ObjectNode schemaNode = om.createObjectNode();
     com.fasterxml.jackson.databind.node.ObjectNode propsNode = om.createObjectNode();
-    // Two properties: one with x-order (covers null != null branch), one without (covers null branch)
+    // Two properties: one with x-order (covers null != null branch), one without (covers null
+    // branch)
     propsNode.set("name", om.createObjectNode().put("x-order", 1));
     propsNode.set("code", om.createObjectNode());
     schemaNode.set("properties", propsNode);
@@ -665,7 +698,8 @@ class BaseServiceImplTest {
 
   @Test
   void modifyById_whenEntityFound_copiesRestrictedFields() {
-    com.fasterxml.jackson.databind.ObjectMapper om = new com.fasterxml.jackson.databind.ObjectMapper();
+    com.fasterxml.jackson.databind.ObjectMapper om =
+        new com.fasterxml.jackson.databind.ObjectMapper();
     setupSchemaGeneratorMocks(StubEntity.class, om);
     service.injectedContext = new AuthorizationContext();
     service.injectedContext.setDataScopeType("ALL");
@@ -680,7 +714,8 @@ class BaseServiceImplTest {
     when(repository.findById("id-1")).thenReturn(Optional.of(existing));
     when(repository.updateById(incoming)).thenReturn(incoming);
     when(detailsProviderService.getDialects(
-        org.simplepoint.api.base.audit.ModifyDataAuditingService.class)).thenReturn(Set.of());
+            org.simplepoint.api.base.audit.ModifyDataAuditingService.class))
+        .thenReturn(Set.of());
 
     StubEntity result = service.modifyById(incoming);
 
@@ -693,18 +728,32 @@ class BaseServiceImplTest {
     var om = new com.fasterxml.jackson.databind.ObjectMapper();
     setupSchemaGeneratorMocks(StubEntity.class, om);
     var generator = detailsProviderService.getDialect(JsonSchemaGenerator.class);
-    generator.generateSchema(StubEntity.class).withObject("/properties").putObject("amount").put("type", "string");
-    var before = new StubEntity(); before.setId("exact-price"); before.setAmount(new java.math.BigDecimal("99999999999999999.99"));
-    var incoming = new StubEntity(); incoming.setId(before.getId()); incoming.setAmount(new java.math.BigDecimal("0.001"));
+    generator
+        .generateSchema(StubEntity.class)
+        .withObject("/properties")
+        .putObject("amount")
+        .put("type", "string");
+    var before = new StubEntity();
+    before.setId("exact-price");
+    before.setAmount(new java.math.BigDecimal("99999999999999999.99"));
+    var incoming = new StubEntity();
+    incoming.setId(before.getId());
+    incoming.setAmount(new java.math.BigDecimal("0.001"));
     when(repository.findById(before.getId())).thenReturn(Optional.of(before));
     var audit = mock(ModifyDataAuditingService.class);
-    when(detailsProviderService.getDialects(ModifyDataAuditingService.class)).thenReturn(Set.of(audit));
-    assertThatThrownBy(() -> service.modifyById(incoming)).isInstanceOf(org.simplepoint.core.base.InvalidDecimalValueException.class);
+    when(detailsProviderService.getDialects(ModifyDataAuditingService.class))
+        .thenReturn(Set.of(audit));
+    assertThatThrownBy(() -> service.modifyById(incoming))
+        .isInstanceOf(org.simplepoint.core.base.InvalidDecimalValueException.class);
     assertThat(before.getAmount()).isEqualByComparingTo("99999999999999999.99");
-    verify(repository, never()).updateById(any()); verify(audit, never()).modify(any(), any(), any());
-    assertThatThrownBy(() -> service.create(incoming)).isInstanceOf(org.simplepoint.core.base.InvalidDecimalValueException.class);
-    assertThatThrownBy(() -> service.create(List.of(incoming))).isInstanceOf(org.simplepoint.core.base.InvalidDecimalValueException.class);
-    verify(repository, never()).save(any()); verify(repository, never()).saveAll(any());
+    verify(repository, never()).updateById(any());
+    verify(audit, never()).modify(any(), any(), any());
+    assertThatThrownBy(() -> service.create(incoming))
+        .isInstanceOf(org.simplepoint.core.base.InvalidDecimalValueException.class);
+    assertThatThrownBy(() -> service.create(List.of(incoming)))
+        .isInstanceOf(org.simplepoint.core.base.InvalidDecimalValueException.class);
+    verify(repository, never()).save(any());
+    verify(repository, never()).saveAll(any());
   }
 
   @Test
@@ -715,7 +764,7 @@ class BaseServiceImplTest {
     org.simplepoint.api.base.audit.ModifyDataAuditingService auditor =
         mock(org.simplepoint.api.base.audit.ModifyDataAuditingService.class);
     when(detailsProviderService.getDialects(
-        org.simplepoint.api.base.audit.ModifyDataAuditingService.class))
+            org.simplepoint.api.base.audit.ModifyDataAuditingService.class))
         .thenReturn(Set.of(auditor));
 
     service.removeByIds(List.of("del-1"));
@@ -776,8 +825,7 @@ class BaseServiceImplTest {
     entity.setCreatedBy("user-2");
     when(repository.findById("id-1")).thenReturn(Optional.of(entity));
 
-    assertThatThrownBy(() -> service.removeById("id-1"))
-        .isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> service.removeById("id-1")).isInstanceOf(AccessDeniedException.class);
     verify(repository, never()).deleteById("id-1");
   }
 
@@ -836,29 +884,43 @@ class BaseServiceImplTest {
   @Test
   void explicitPageScopeOverridesInheritedAspectMappingAndAdministratorShortcut() {
     when(repository.getDomainClass()).thenReturn(StubEntity.class);
-    TestServiceImpl mapped = new TestServiceImpl(repository, detailsProviderService) {
-      @Override protected String dataScopeDeptField() { return "orgId"; }
-      @Override protected boolean isDataScopeApplicable() { return false; }
-    };
+    TestServiceImpl mapped =
+        new TestServiceImpl(repository, detailsProviderService) {
+          @Override
+          protected String dataScopeDeptField() {
+            return "orgId";
+          }
+
+          @Override
+          protected boolean isDataScopeApplicable() {
+            return false;
+          }
+        };
     mapped.injectedContext = new AuthorizationContext();
     mapped.injectedContext.setUserId("reader");
     mapped.injectedContext.setIsAdministrator(true);
-    mapped.injectedContext.setResourceDataScopes(Map.of("test.page",
-        new org.simplepoint.core.ResourceDataScope("CUSTOM", Set.of("org-a"), false)));
-    var previous = new org.simplepoint.core.datascopeannotation.DataScopeCondition(
-        "ALL", "createOrgDeptId", "createdBy", "reader", Set.of());
+    mapped.injectedContext.setResourceDataScopes(
+        Map.of(
+            "test.page",
+            new org.simplepoint.core.ResourceDataScope("CUSTOM", Set.of("org-a"), false)));
+    var previous =
+        new org.simplepoint.core.datascopeannotation.DataScopeCondition(
+            "ALL", "createOrgDeptId", "createdBy", "reader", Set.of());
     ResourcePolicyContext.set("test.page");
     org.simplepoint.core.datascopeannotation.DataScopeContext.set(previous);
-    when(repository.limit(any(), any())).thenAnswer(call -> {
-      var active = org.simplepoint.core.datascopeannotation.DataScopeContext.get();
-      assertThat(active.getScopeType()).isEqualTo("CUSTOM");
-      assertThat(active.getDeptField()).isEqualTo("orgId");
-      assertThat(active.getDeptIds()).containsExactly("org-a");
-      return Page.empty();
-    });
+    when(repository.limit(any(), any()))
+        .thenAnswer(
+            call -> {
+              var active = org.simplepoint.core.datascopeannotation.DataScopeContext.get();
+              assertThat(active.getScopeType()).isEqualTo("CUSTOM");
+              assertThat(active.getDeptField()).isEqualTo("orgId");
+              assertThat(active.getDeptIds()).containsExactly("org-a");
+              return Page.empty();
+            });
     try {
       mapped.limit(Map.of(), PageRequest.of(0, 10));
-      assertThat(org.simplepoint.core.datascopeannotation.DataScopeContext.get()).isSameAs(previous);
+      assertThat(org.simplepoint.core.datascopeannotation.DataScopeContext.get())
+          .isSameAs(previous);
     } finally {
       ResourcePolicyContext.clear();
       org.simplepoint.core.datascopeannotation.DataScopeContext.clear();
@@ -869,20 +931,26 @@ class BaseServiceImplTest {
   void pageRestrictionCannotBeBypassedByInheritedAllScopeDuringBulkDeletion() {
     service.injectedContext = new AuthorizationContext();
     service.injectedContext.setUserId("reader");
-    service.injectedContext.setResourceDataScopes(Map.of("test.page",
-        new org.simplepoint.core.ResourceDataScope("SELF", Set.of(), false)));
-    var other = new StubEntity(); other.setId("other"); other.setCreatedBy("someone-else");
+    service.injectedContext.setResourceDataScopes(
+        Map.of("test.page", new org.simplepoint.core.ResourceDataScope("SELF", Set.of(), false)));
+    var other = new StubEntity();
+    other.setId("other");
+    other.setCreatedBy("someone-else");
     when(repository.findAllByIds(List.of("other"))).thenReturn(List.of(other));
     ResourcePolicyContext.set("test.page");
     org.simplepoint.core.datascopeannotation.DataScopeContext.set(
-        new org.simplepoint.core.datascopeannotation.DataScopeCondition("ALL", "createOrgDeptId", "createdBy", "reader", Set.of()));
+        new org.simplepoint.core.datascopeannotation.DataScopeCondition(
+            "ALL", "createOrgDeptId", "createdBy", "reader", Set.of()));
     try {
-      assertThatThrownBy(() -> service.removeByIds(List.of("other"))).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
-      assertThatThrownBy(service::removeAll).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+      assertThatThrownBy(() -> service.removeByIds(List.of("other")))
+          .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+      assertThatThrownBy(service::removeAll)
+          .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
       verify(repository, never()).deleteAll();
       verify(repository, never()).deleteByIds(any());
     } finally {
-      ResourcePolicyContext.clear(); org.simplepoint.core.datascopeannotation.DataScopeContext.clear();
+      ResourcePolicyContext.clear();
+      org.simplepoint.core.datascopeannotation.DataScopeContext.clear();
     }
   }
 

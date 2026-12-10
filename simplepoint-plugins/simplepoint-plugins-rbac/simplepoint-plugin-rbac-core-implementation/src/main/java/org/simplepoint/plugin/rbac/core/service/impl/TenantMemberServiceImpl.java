@@ -29,9 +29,7 @@ import org.simplepoint.security.identity.UserDisplayName;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -218,8 +216,11 @@ public class TenantMemberServiceImpl implements TenantMemberService {
             memberPageScope(data, result, tenantId, orgId, search, subtree, subtreeIds, scope)));
     var fields = result.fields();
     var orders = input.orders(cb, fields, result.member().get("id"));
-    if (page.getSort().isUnsorted() && org.simplepoint.core.query.QueryCapabilities.readable(TenantMemberView.class, "createdAt"))
+    if (page.getSort().isUnsorted()
+        && org.simplepoint.core.query.QueryCapabilities.readable(
+            TenantMemberView.class, "createdAt")) {
       orders.addFirst(cb.desc(result.member().get("createdAt")));
+    }
     data.select(
             cb.construct(
                 TenantMemberView.class,
@@ -552,8 +553,7 @@ public class TenantMemberServiceImpl implements TenantMemberService {
           case "enabled" -> member.getEnabled();
           case "userType" -> member.getUserType();
           case "email" -> account == null ? null : account.getEmail();
-          case "name" ->
-              UserDisplayName.display(account);
+          case "name" -> UserDisplayName.display(account);
           case "orgName" -> {
             var org =
                 member.getOrgId() == null

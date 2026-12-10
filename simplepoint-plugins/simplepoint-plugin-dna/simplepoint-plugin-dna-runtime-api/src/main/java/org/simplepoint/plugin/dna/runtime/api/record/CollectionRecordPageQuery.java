@@ -11,11 +11,13 @@ public record CollectionRecordPageQuery(
     String anchorRecordId,
     RecordPageQuery records,
     boolean candidates) {
+  /** Traversal direction from the fixed anchor record. */
   public enum Direction {
     FROM_SOURCE,
     FROM_TARGET
   }
 
+  /** Validates identifiers, traversal direction, and record page settings. */
   public CollectionRecordPageQuery {
     sourceModelId = RecordQueryLimits.modelId(sourceModelId);
     Objects.requireNonNull(sourceSchema, "sourceSchema");

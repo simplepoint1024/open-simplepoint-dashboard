@@ -43,17 +43,26 @@ public final class FieldPermissionPolicy {
     Class<?> resource = resourceType(type);
     field = logicalField(resource, field);
     Map<String, String> permissions = context.activeFieldPermissions();
-    if (permissions == null) permissions = context.getFieldPermissions();
-    if (permissions == null) return null;
+    if (permissions == null) {
+      permissions = context.getFieldPermissions();
+    }
+    if (permissions == null) {
+      return null;
+    }
     String canonical = permissions.get(resource.getName() + "#" + field);
     String legacy = permissions.get(resource.getSimpleName() + "#" + field);
     // An existing restrictive legacy policy must not be weakened by a second alias.
     String result = rank(canonical) >= rank(legacy) ? canonical : legacy;
-    // A class alias governs ordinary fields, but derived-field annotations still belong to the original DTO.
-    for (Class<?> current = type; current != null && current != Object.class; current = current.getSuperclass()) {
+    // A class alias governs ordinary fields, but derived-field annotations still belong to the
+    // original DTO.
+    for (Class<?> current = type;
+        current != null && current != Object.class;
+        current = current.getSuperclass()) {
       try {
-        var projection = current.getDeclaredField(field)
-            .getAnnotation(org.simplepoint.core.annotation.PermissionFields.class);
+        var projection =
+            current
+                .getDeclaredField(field)
+                .getAnnotation(org.simplepoint.core.annotation.PermissionFields.class);
         if (projection != null) {
           for (String source : projection.value()) {
             String inherited;
@@ -61,10 +70,14 @@ public final class FieldPermissionPolicy {
               inherited = access(context, projection.resource(), source);
             } else {
               String owner = projection.resourceName();
-              String simple = owner.substring(Math.max(owner.lastIndexOf('.'), owner.lastIndexOf('$')) + 1);
+              String simple =
+                  owner.substring(Math.max(owner.lastIndexOf('.'), owner.lastIndexOf('$')) + 1);
               String qualified = permissions.get(owner + "#" + source);
               String unqualified = permissions.get(simple + "#" + source);
-              inherited = owner.isBlank() ? "HIDDEN" : rank(qualified) >= rank(unqualified) ? qualified : unqualified;
+              inherited =
+                  owner.isBlank()
+                      ? "HIDDEN"
+                      : rank(qualified) >= rank(unqualified) ? qualified : unqualified;
             }
             if (rank(inherited) > rank(result)) {
               result = inherited;
@@ -122,7 +135,9 @@ public final class FieldPermissionPolicy {
     return access == null || "EDITABLE".equals(access);
   }
 
-  /** Validates user-supplied input before converting it to another stored field (e.g. encryption). */
+  /**
+   * Validates user-supplied input before converting it to another stored field (e.g. encryption).
+   */
   public static void requireWritable(Class<?> type, String field) {
     if (!writable(type, field)) {
       throw new org.springframework.security.access.AccessDeniedException("当前字段权限不允许修改该内容");
@@ -169,7 +184,9 @@ public final class FieldPermissionPolicy {
         }
         if ("MASKED".equals(access)) {
           definition.remove(java.util.List.of("default", "examples", "example", "enum", "const"));
-          if (definition.has("x-decimal")) definition.put("pattern", "^\\*+$");
+          if (definition.has("x-decimal")) {
+            definition.put("pattern", "^\\*+$");
+          }
         }
       }
     }

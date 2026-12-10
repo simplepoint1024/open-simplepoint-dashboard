@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+  /** Handles bean validation errors on request bodies and returns a structured bad request. */
   @ExceptionHandler(org.springframework.web.bind.MethodArgumentNotValidException.class)
   public ResponseEntity<Map<String, Object>> invalidRequestBody(
       org.springframework.web.bind.MethodArgumentNotValidException error) {
@@ -43,6 +44,7 @@ public class GlobalExceptionHandler {
     return invalidForm(new org.simplepoint.core.validation.InvalidFormException(violations));
   }
 
+  /** Handles declarative form validation failures with a bad request error envelope. */
   @ExceptionHandler(org.simplepoint.core.validation.InvalidFormException.class)
   public ResponseEntity<Map<String, Object>> invalidForm(
       org.simplepoint.core.validation.InvalidFormException error) {
@@ -57,6 +59,7 @@ public class GlobalExceptionHandler {
                 error.getViolations()));
   }
 
+  /** Handles Jakarta constraint violations and converts them to a form validation response. */
   @ExceptionHandler(jakarta.validation.ConstraintViolationException.class)
   public ResponseEntity<Map<String, Object>> constraintViolation(
       jakarta.validation.ConstraintViolationException error) {
@@ -68,6 +71,7 @@ public class GlobalExceptionHandler {
                 .toList()));
   }
 
+  /** Handles decimal precision and range violations with a bad request error response. */
   @ExceptionHandler(org.simplepoint.core.base.InvalidDecimalValueException.class)
   public ResponseEntity<Map<String, String>> invalidDecimalValue(
       org.simplepoint.core.base.InvalidDecimalValueException error) {
@@ -75,6 +79,7 @@ public class GlobalExceptionHandler {
         .body(Map.of("code", "INVALID_DECIMAL_VALUE", "message", error.getMessage()));
   }
 
+  /** Handles invalid permission policy errors with a bad request error response. */
   @ExceptionHandler(org.simplepoint.core.permission.InvalidPermissionPolicyException.class)
   public ResponseEntity<Map<String, String>> invalidPermissionPolicy(
       org.simplepoint.core.permission.InvalidPermissionPolicyException error) {

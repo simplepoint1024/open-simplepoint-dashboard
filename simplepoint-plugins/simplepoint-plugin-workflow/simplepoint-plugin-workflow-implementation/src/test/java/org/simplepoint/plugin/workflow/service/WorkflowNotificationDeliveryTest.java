@@ -1,7 +1,5 @@
 package org.simplepoint.plugin.workflow.service;
 
-import org.simplepoint.plugin.workflow.api.model.WorkflowLinks;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -22,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.simplepoint.plugin.notification.api.service.NotificationDeliveryService;
 import org.simplepoint.plugin.notification.api.vo.NotificationDeliveryCommand;
+import org.simplepoint.plugin.workflow.api.model.WorkflowLinks;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.CreateDefinitionCommand;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.PublishDefinitionCommand;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.StartProcessCommand;

@@ -17,10 +17,16 @@ import org.springframework.stereotype.Component;
 public class FormExternalActionIngress implements EventIngressProvider {
   private final List<EventHandler> handlers;
 
-  public FormExternalActionIngress(FormIntegrationChannels channels, FormExternalInvocationJournal invocations,
+  /** Creates the external action ingress provider for configured external channels. */
+  public FormExternalActionIngress(
+      FormIntegrationChannels channels,
+      FormExternalInvocationJournal invocations,
       FormExternalResultService results) {
-    this.handlers = channels.channels().stream().filter(channel -> channel.externalProducer() != null)
-        .<EventHandler>map(channel -> new Handler(channel, invocations, results)).toList();
+    this.handlers =
+        channels.channels().stream()
+            .filter(channel -> channel.externalProducer() != null)
+            .<EventHandler>map(channel -> new Handler(channel, invocations, results))
+            .toList();
   }
 
   @Override
@@ -28,8 +34,9 @@ public class FormExternalActionIngress implements EventIngressProvider {
     return handlers;
   }
 
-  private record Handler(Channel channel, FormExternalInvocationJournal invocations,
-      FormExternalResultService results) implements EventHandler {
+  private record Handler(
+      Channel channel, FormExternalInvocationJournal invocations, FormExternalResultService results)
+      implements EventHandler {
     @Override
     public EventSubscription subscription() {
       return FormExternalActionEvents.subscription(channel.externalProducer(), channel.tenantId());
@@ -40,7 +47,8 @@ public class FormExternalActionIngress implements EventIngressProvider {
       subscription().validate(event);
       String kind = event.payload().path("kind").asText();
       switch (kind) {
-        case "INVOKE" -> invocations.accept(channel, event, FormExternalActionEvents.readInvoke(event));
+        case "INVOKE" ->
+            invocations.accept(channel, event, FormExternalActionEvents.readInvoke(event));
         case "REPORT" -> results.report(channel, event, FormExternalActionEvents.readReport(event));
         default -> throw new IllegalArgumentException("Invalid external form event kind");
       }

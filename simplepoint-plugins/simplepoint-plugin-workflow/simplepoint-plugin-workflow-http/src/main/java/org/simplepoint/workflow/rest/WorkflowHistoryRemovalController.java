@@ -25,22 +25,27 @@ import org.springframework.web.bind.annotation.RestController;
 public class WorkflowHistoryRemovalController {
   private final ObjectProvider<WorkflowHistoryRemovalService> service;
 
+  /** Creates the administrative history removal HTTP adapter. */
   public WorkflowHistoryRemovalController(ObjectProvider<WorkflowHistoryRemovalService> service) {
     this.service = service;
   }
 
+  /** Returns the caller's maximum batch selection limit for history removal. */
   @GetMapping("/capability")
   @PreAuthorize(WorkflowResourceCodes.CAN_VIEW_INSTANCES)
   public Response<Map<String, Integer>> capability() {
     var available = service.getIfAvailable();
-    return Response.okay(Map.of("maxSelection", available == null ? 0 : available.maximumSelection()));
+    return Response.okay(
+        Map.of("maxSelection", available == null ? 0 : available.maximumSelection()));
   }
 
+  /** Requests administrative removal of the selected completed instances. */
   @PostMapping
   public Response<Progress> remove(@RequestBody Request request) {
     return Response.okay(requireService().request(request));
   }
 
+  /** Returns the current completion progress for a removal batch. */
   @GetMapping("/{id}")
   public Response<Progress> progress(@PathVariable("id") UUID id) {
     return Response.okay(requireService().progress(id));
@@ -49,7 +54,8 @@ public class WorkflowHistoryRemovalController {
   private WorkflowHistoryRemovalService requireService() {
     var available = service.getIfAvailable();
     if (available == null) {
-      throw new WorkflowException(WorkflowException.Code.HISTORY_REMOVAL_BLOCKED,
+      throw new WorkflowException(
+          WorkflowException.Code.HISTORY_REMOVAL_BLOCKED,
           "Workflow history removal is unavailable");
     }
     return available;

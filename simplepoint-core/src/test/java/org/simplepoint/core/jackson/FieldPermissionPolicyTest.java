@@ -1,6 +1,7 @@
 package org.simplepoint.core.jackson;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Map;
@@ -14,8 +15,10 @@ import org.simplepoint.core.annotation.PermissionResource;
 class FieldPermissionPolicyTest {
   static class Person {
     public String name = "Alice";
+
     @JsonProperty("phone_number")
     public String phone = "13812345678";
+
     public String secret = "never disclose";
   }
 
@@ -27,50 +30,74 @@ class FieldPermissionPolicyTest {
   }
 
   static class JoinedView {
-    @org.simplepoint.core.annotation.PermissionFields(resource = Person.class, value = {"name", "phone"})
+    @org.simplepoint.core.annotation.PermissionFields(
+        resource = Person.class,
+        value = {"name", "phone"})
     String display;
-    @org.simplepoint.core.annotation.PermissionFields(resourceName = "org.simplepoint.core.jackson.FieldPermissionPolicyTest$Person", value = "secret")
+
+    @org.simplepoint.core.annotation.PermissionFields(
+        resourceName = "org.simplepoint.core.jackson.FieldPermissionPolicyTest$Person",
+        value = "secret")
     String protectedValue;
   }
 
   @PermissionResource(Person.class)
   static class AliasedJoinedView {
-    @org.simplepoint.core.annotation.PermissionFields(resource = Person.class, value = {"name", "phone"})
+    @org.simplepoint.core.annotation.PermissionFields(
+        resource = Person.class,
+        value = {"name", "phone"})
     public String display = "never disclose phone";
+
     @org.simplepoint.core.annotation.PermissionFields(resource = Person.class, value = "secret")
     public String protectedValue = "never disclose secret";
   }
 
-  @Test void projectionAnnotationsAreNotLostWhenTheirDtoAlsoAliasesTheOwningEntity() throws Exception {
+  @Test
+  void projectionAnnotationsAreNotLostWhenTheirDtoAlsoAliasesTheOwningEntity() throws Exception {
     scope();
-    assertThat(FieldPermissionPolicy.access(AliasedJoinedView.class, "display")).isEqualTo("MASKED");
-    assertThat(FieldPermissionPolicy.access(AliasedJoinedView.class, "protectedValue")).isEqualTo("HIDDEN");
+    assertThat(FieldPermissionPolicy.access(AliasedJoinedView.class, "display"))
+        .isEqualTo("MASKED");
+    assertThat(FieldPermissionPolicy.access(AliasedJoinedView.class, "protectedValue"))
+        .isEqualTo("HIDDEN");
     var legacy = mapper.readTree(mapper.writeValueAsString(new AliasedJoinedView()));
-    var modernMapper = tools.jackson.databind.json.JsonMapper.builder().addModule(new FieldScopeJackson3Module()).build();
+    var modernMapper =
+        tools.jackson.databind.json.JsonMapper.builder()
+            .addModule(new FieldScopeJackson3Module())
+            .build();
     var modern = modernMapper.readTree(modernMapper.writeValueAsString(new AliasedJoinedView()));
-    assertThat(legacy.path("display").asText()).isEqualTo("***"); assertThat(legacy.has("protectedValue")).isFalse();
-    assertThat(modern.path("display").asText()).isEqualTo("***"); assertThat(modern.has("protectedValue")).isFalse();
+    assertThat(legacy.path("display").asText()).isEqualTo("***");
+    assertThat(legacy.has("protectedValue")).isFalse();
+    assertThat(modern.path("display").asText()).isEqualTo("***");
+    assertThat(modern.has("protectedValue")).isFalse();
   }
 
   @Test
   void computedProjectionsInheritTheStrictestSourcePolicy() {
     scope();
     assertThat(FieldPermissionPolicy.access(JoinedView.class, "display")).isEqualTo("MASKED");
-    // Named bindings use canonical or simple entity names without introducing API dependency cycles.
+    // Named bindings use canonical or simple entity names without introducing API dependency
+    // cycles.
     var context = new AuthorizationContext();
-    context.setFieldPermissions(Map.of(Person.class.getName() + "#secret", "HIDDEN",
-        Person.class.getName() + "#phone", "MASKED"));
+    context.setFieldPermissions(
+        Map.of(
+            Person.class.getName() + "#secret",
+            "HIDDEN",
+            Person.class.getName() + "#phone",
+            "MASKED"));
     RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
-    assertThat(FieldPermissionPolicy.project(JoinedView.class, Map.of("display", "sensitive", "protectedValue", "secret")))
+    assertThat(
+            FieldPermissionPolicy.project(
+                JoinedView.class, Map.of("display", "sensitive", "protectedValue", "secret")))
         .containsExactlyEntriesOf(Map.of("display", "***"));
   }
 
-  private final ObjectMapper mapper = new ObjectMapper().registerModule(new FieldScopeJacksonModule());
+  private final ObjectMapper mapper =
+      new ObjectMapper().registerModule(new FieldScopeJacksonModule());
 
   private void scope() {
     AuthorizationContext context = new AuthorizationContext();
-    context.setFieldPermissions(Map.of(
-        "Person#name", "VISIBLE", "Person#phone", "MASKED", "Person#secret", "HIDDEN"));
+    context.setFieldPermissions(
+        Map.of("Person#name", "VISIBLE", "Person#phone", "MASKED", "Person#secret", "HIDDEN"));
     RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
   }
 
@@ -111,13 +138,18 @@ class FieldPermissionPolicyTest {
   void externalExtensionModelsCannotBypassEitherJsonConverter() throws Exception {
     var type = com.example.permission.ExtensionRecord.class;
     var context = new AuthorizationContext();
-    context.setResourceFieldPermissions(Map.of("extension.view", Map.of(
-        type.getName() + "#secret", "HIDDEN", type.getName() + "#name", "MASKED")));
+    context.setResourceFieldPermissions(
+        Map.of(
+            "extension.view",
+            Map.of(type.getName() + "#secret", "HIDDEN", type.getName() + "#name", "MASKED")));
     RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
     ResourcePolicyContext.set("extension.view");
     var record = new com.example.permission.ExtensionRecord("private", "secret");
     var legacy = mapper.readTree(mapper.writeValueAsString(record));
-    var modernMapper = tools.jackson.databind.json.JsonMapper.builder().addModule(new FieldScopeJackson3Module()).build();
+    var modernMapper =
+        tools.jackson.databind.json.JsonMapper.builder()
+            .addModule(new FieldScopeJackson3Module())
+            .build();
     var modern = modernMapper.readTree(modernMapper.writeValueAsString(record));
     assertThat(legacy.has("secret")).isFalse();
     assertThat(modern.has("secret")).isFalse();
@@ -128,14 +160,18 @@ class FieldPermissionPolicyTest {
   @Test
   void schemaAndExplicitMapProjectionSharePolicy() throws Exception {
     scope();
-    var schema = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(
-        "{\"properties\":{\"secret\":{},\"phone\":{\"default\":\"sensitive\"},\"name\":{}},\"required\":[\"secret\",\"name\"]}");
+    var schema =
+        (com.fasterxml.jackson.databind.node.ObjectNode)
+            mapper.readTree(
+                "{\"properties\":{\"secret\":{},\"phone\":{\"default\":\"sensitive\"},\"name\":{}},\"required\":[\"secret\",\"name\"]}");
     FieldPermissionPolicy.applySchema(Person.class, schema);
     assertThat(schema.path("properties").has("secret")).isFalse();
     assertThat(schema.path("properties").path("phone").path("readOnly").asBoolean()).isTrue();
     assertThat(schema.path("properties").path("phone").has("default")).isFalse();
     assertThat(schema.path("required").toString()).isEqualTo("[\"name\"]");
-    assertThat(FieldPermissionPolicy.project(Person.class, Map.of("secret", "raw", "phone", "123456", "name", "Alice")))
+    assertThat(
+            FieldPermissionPolicy.project(
+                Person.class, Map.of("secret", "raw", "phone", "123456", "name", "Alice")))
         .containsExactlyInAnyOrderEntriesOf(Map.of("phone", "***", "name", "Alice"));
   }
 
@@ -143,7 +179,8 @@ class FieldPermissionPolicyTest {
   void serializersEvaluateCurrentRequestRatherThanCachedPermissions() throws Exception {
     assertThat(mapper.writeValueAsString(new Person())).contains("never disclose");
     scope();
-    assertThat(mapper.writeValueAsString(new Person())).doesNotContain("never disclose", "13812345678");
+    assertThat(mapper.writeValueAsString(new Person()))
+        .doesNotContain("never disclose", "13812345678");
     cleanup();
     assertThat(mapper.writeValueAsString(new Person())).contains("never disclose");
   }

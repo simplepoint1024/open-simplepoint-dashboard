@@ -7,6 +7,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.simplepoint.events.api.EventPublisher;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView;
@@ -15,10 +17,8 @@ import org.simplepoint.plugin.app.form.api.model.FormEventSubscription.Kind;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormSubmissionEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationRemovedSubmissionEntity;
-import org.simplepoint.events.api.EventPublisher;
 import org.simplepoint.plugin.workflow.api.event.WorkflowSubmissionEvents;
 import org.simplepoint.plugin.workflow.api.event.WorkflowSubmissionEvents.Outcome;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,8 +37,12 @@ public class FormSubmissionJournal {
 
   /** Creates the coordinator with explicit persistence, policy and service dependencies. */
   public FormSubmissionJournal(
-      EntityManager entityManager, FormSubmissionCodec codec, Clock clock,
-      @Nullable EventPublisher events, FormApprovalExecutionJournal approvals, FormExecutionRuleStore rules,
+      EntityManager entityManager,
+      FormSubmissionCodec codec,
+      Clock clock,
+      @Nullable EventPublisher events,
+      FormApprovalExecutionJournal approvals,
+      FormExecutionRuleStore rules,
       FormEventSubscriptionStore integrations) {
     this.entityManager = entityManager;
     this.codec = codec;
@@ -54,8 +58,8 @@ public class FormSubmissionJournal {
       String id, String fingerprint, AcceptedFormSubmission accepted) {
     var form = accepted.form();
     if (events == null) {
-      throw new ApplicationFormException(ApplicationFormErrorCode.RUNTIME_UNAVAILABLE,
-          "Reliable workflow events are unavailable");
+      throw new ApplicationFormException(
+          ApplicationFormErrorCode.RUNTIME_UNAVAILABLE, "Reliable workflow events are unavailable");
     }
     var owner =
         entityManager.find(
@@ -104,7 +108,9 @@ public class FormSubmissionJournal {
   public ApplicationFormSubmissionView findExact(
       String id, String tenant, String actor, String fingerprint) {
     var row = entityManager.find(ApplicationFormSubmissionEntity.class, id);
-    if (row != null) return checked(row, tenant, actor, fingerprint);
+    if (row != null) {
+      return checked(row, tenant, actor, fingerprint);
+    }
     requireNotRemoved(id, tenant);
     return null;
   }
@@ -112,7 +118,8 @@ public class FormSubmissionJournal {
   private void requireNotRemoved(String id, String tenant) {
     var receipt = entityManager.find(ApplicationRemovedSubmissionEntity.class, id);
     if (receipt != null && tenant.equals(receipt.getTenantId())) {
-      throw new ApplicationFormException(ApplicationFormErrorCode.RECORD_NOT_FOUND, "Submission is unavailable");
+      throw new ApplicationFormException(
+          ApplicationFormErrorCode.RECORD_NOT_FOUND, "Submission is unavailable");
     }
   }
 
@@ -161,16 +168,26 @@ public class FormSubmissionJournal {
   /** A committed or still recoverable later intent fences field-level merges on a newer version. */
   @Transactional(readOnly = true)
   public void requireCurrentAttempt(Snapshot snapshot) {
-    var newer = entityManager.createQuery("""
+    var newer =
+        entityManager
+            .createQuery(
+                """
         select s.id from ApplicationFormSubmissionEntity s where s.tenantId = :tenant
           and s.formId = :form and s.recordId = :record and s.id <> :submission
           and (s.recordVersion > :version
             or (s.recordVersion = :version and s.snapshotJson is null and s.status <> 'FAILED'))
-        """, String.class).setParameter("tenant", snapshot.accepted().form().tenantId())
-        .setParameter("form", snapshot.accepted().form().formId())
-        .setParameter("record", snapshot.record().id()).setParameter("submission", snapshot.view().id())
-        .setParameter("version", snapshot.record().version()).setMaxResults(1).getResultList();
-    if (!newer.isEmpty()) throw conflict("A later approval attempt is already bound to this record");
+        """,
+                String.class)
+            .setParameter("tenant", snapshot.accepted().form().tenantId())
+            .setParameter("form", snapshot.accepted().form().formId())
+            .setParameter("record", snapshot.record().id())
+            .setParameter("submission", snapshot.view().id())
+            .setParameter("version", snapshot.record().version())
+            .setMaxResults(1)
+            .getResultList();
+    if (!newer.isEmpty()) {
+      throw conflict("A later approval attempt is already bound to this record");
+    }
   }
 
   /** Claims at most one bounded operation. A crashed worker is replaced after its lease expires. */
@@ -217,8 +234,9 @@ public class FormSubmissionJournal {
     row.setRecordVersion(snapshot.version());
     row.setStep("DATA_COMMITTED");
     ready(row, "ACCEPTED", clock.instant().plusSeconds(120));
-    events.publish(WorkflowSubmissionEvents.requested(row.getTenantId(), id,
-        row.getDefinitionVersion(), clock.instant()));
+    events.publish(
+        WorkflowSubmissionEvents.requested(
+            row.getTenantId(), id, row.getDefinitionVersion(), clock.instant()));
     integrations.fact(row, Kind.SUBMITTED);
   }
 
@@ -228,20 +246,27 @@ public class FormSubmissionJournal {
     apply(tenant, id, version, outcome, null);
   }
 
+  /** Applies a reconciled workflow outcome under the active worker execution token. */
   public void reconciled(String tenant, String id, int version, String token, Outcome outcome) {
     apply(tenant, id, version, outcome, token);
   }
 
   private void apply(String tenant, String id, int version, Outcome outcome, String token) {
-    var row = entityManager.find(ApplicationFormSubmissionEntity.class, id,
-        LockModeType.PESSIMISTIC_WRITE);
-    if (row == null || token != null && !token.equals(row.getExecutionToken())) return;
-    if (!tenant.equals(row.getTenantId()) || row.getDefinitionVersion() != version
+    var row =
+        entityManager.find(
+            ApplicationFormSubmissionEntity.class, id, LockModeType.PESSIMISTIC_WRITE);
+    if (row == null || token != null && !token.equals(row.getExecutionToken())) {
+      return;
+    }
+    if (!tenant.equals(row.getTenantId())
+        || row.getDefinitionVersion() != version
         || row.getSnapshotJson() == null) {
       throw conflict("Workflow result does not belong to this submission");
     }
     if (outcome == null) {
-      ready(row, "STARTED".equals(row.getStep()) ? "SUCCEEDED" : "ACCEPTED",
+      ready(
+          row,
+          "STARTED".equals(row.getStep()) ? "SUCCEEDED" : "ACCEPTED",
           clock.instant().plusSeconds(120));
       return;
     }
@@ -250,7 +275,8 @@ public class FormSubmissionJournal {
       throw conflict("Workflow result has a different process instance");
     }
     if ("TERMINAL".equals(row.getStep())) {
-      if (row.getProcessStatus() != null && WorkflowSubmissionEvents.terminal(outcome.state())
+      if (row.getProcessStatus() != null
+          && WorkflowSubmissionEvents.terminal(outcome.state())
           && !row.getProcessStatus().equals(outcome.state())) {
         throw conflict("Workflow result conflicts with the terminal outcome");
       }
@@ -267,51 +293,86 @@ public class FormSubmissionJournal {
     row.setStep(WorkflowSubmissionEvents.terminal(outcome.state()) ? "TERMINAL" : "STARTED");
     ready(row, "SUCCEEDED", clock.instant());
     // Workflow can reach its end through an automatic branch without an approval decision.
-    if ("COMPLETED".equals(outcome.state()) && !Boolean.TRUE.equals(outcome.approved())) return;
+    if ("COMPLETED".equals(outcome.state()) && !Boolean.TRUE.equals(outcome.approved())) {
+      return;
+    }
     switch (outcome.state()) {
       case "COMPLETED" -> integrations.fact(row, Kind.APPROVED);
       case "REJECTED" -> integrations.fact(row, Kind.REJECTED);
       case "WITHDRAWN" -> integrations.fact(row, Kind.WITHDRAWN);
-      default -> { }
+      default -> {}
     }
-    var decision = switch (outcome.state()) {
-      case "COMPLETED" -> org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.TriggerKind.APPROVED;
-      case "REJECTED" -> org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.TriggerKind.REJECTED;
-      case "WITHDRAWN" -> org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.TriggerKind.WITHDRAWN;
-      default -> null;
-    };
-    if (decision == null) return;
+    var decision =
+        switch (outcome.state()) {
+          case "COMPLETED" ->
+              org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.TriggerKind.APPROVED;
+          case "REJECTED" ->
+              org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.TriggerKind.REJECTED;
+          case "WITHDRAWN" ->
+              org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.TriggerKind.WITHDRAWN;
+          default -> null;
+        };
+    if (decision == null) {
+      return;
+    }
     var accepted = codec.read(row.getIntentJson(), AcceptedFormSubmission.class);
     if (accepted.executionPlan() != null) {
-      approvals.workflowDecision(row, accepted, decision, null, "terminal", outcome.instanceId(),
-          outcome.decidedAt() == null ? clock.instant() : outcome.decidedAt(), java.util.Map.of());
+      approvals.workflowDecision(
+          row,
+          accepted,
+          decision,
+          null,
+          "terminal",
+          outcome.instanceId(),
+          outcome.decidedAt() == null ? clock.instant() : outcome.decidedAt(),
+          java.util.Map.of());
     }
     if ("COMPLETED".equals(outcome.state())) {
       if (accepted.approvalPlan() != null) {
         approvals.enqueue(row.getTenantId(), row.getId(), accepted.approvalPlan());
       }
       if (accepted.externalClient() != null) {
-        approvals.enqueueExternal(row.getTenantId(), row.getId(), accepted.publishedExecutionVersion());
+        approvals.enqueueExternal(
+            row.getTenantId(), row.getId(), accepted.publishedExecutionVersion());
       }
     }
   }
 
+  /** Projects an intermediate workflow approval node event onto the submission. */
   @Transactional(propagation = Propagation.MANDATORY)
-  public void projectApprovalNode(String tenant, String id, int version,
-      org.simplepoint.plugin.workflow.api.event.WorkflowFormActionEvents.Approval approval, Instant at) {
-    var row = entityManager.find(ApplicationFormSubmissionEntity.class, id, LockModeType.PESSIMISTIC_WRITE);
-    if (row == null) return;
-    if (!tenant.equals(row.getTenantId()) || row.getDefinitionVersion() != version
+  public void projectApprovalNode(
+      String tenant,
+      String id,
+      int version,
+      org.simplepoint.plugin.workflow.api.event.WorkflowFormActionEvents.Approval approval,
+      Instant at) {
+    var row =
+        entityManager.find(
+            ApplicationFormSubmissionEntity.class, id, LockModeType.PESSIMISTIC_WRITE);
+    if (row == null) {
+      return;
+    }
+    if (!tenant.equals(row.getTenantId())
+        || row.getDefinitionVersion() != version
         || row.getSnapshotJson() == null
-        || row.getProcessInstanceId() != null && !row.getProcessInstanceId().equals(approval.instance())) {
+        || row.getProcessInstanceId() != null
+            && !row.getProcessInstanceId().equals(approval.instance())) {
       throw conflict("Approval occurrence does not belong to this submission");
     }
     var accepted = codec.read(row.getIntentJson(), AcceptedFormSubmission.class);
-    if (accepted.executionPlan() == null) return;
+    if (accepted.executionPlan() == null) {
+      return;
+    }
     row.setProcessInstanceId(approval.instance());
-    approvals.workflowDecision(row, accepted,
+    approvals.workflowDecision(
+        row,
+        accepted,
         org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.TriggerKind.APPROVAL_NODE,
-        approval.node(), approval.task(), approval.instance(), at, approval.waits());
+        approval.node(),
+        approval.task(),
+        approval.instance(),
+        at,
+        approval.waits());
   }
 
   /** Uncertain network outcomes remain recoverable; no committed data or process is undone here. */
@@ -368,7 +429,9 @@ public class FormSubmissionJournal {
           ApplicationFormErrorCode.RECORD_NOT_FOUND, "Submission is unavailable");
     }
     if ("TERMINAL".equals(row.getStep())) {
-      if ("COMPLETED".equals(row.getProcessStatus())) approvals.retry(tenant, id);
+      if ("COMPLETED".equals(row.getProcessStatus())) {
+        approvals.retry(tenant, id);
+      }
       return;
     }
     if (row.getLeaseUntil() != null && row.getLeaseUntil().isAfter(clock.instant())) {

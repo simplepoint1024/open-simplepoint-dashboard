@@ -28,7 +28,7 @@ import org.springframework.orm.jpa.SharedEntityManagerCreator;
 class WorkflowRuntimeLifecycleTest extends WorkflowEngineFixture {
 
   @Test
-  void aCandidateCanRejectWithAnExplicitReasonAndBecomesTheRecordedDecisionMaker() {
+  void candidateCanRejectWithAnExplicitReasonAndBecomesTheRecordedDecisionMaker() {
     var instance = start(publish(null, "actor"));
     String task = taskId(instance);
     authorize("actor", "tenant", false, List.of("workflow.tasks.complete"));
@@ -103,7 +103,7 @@ class WorkflowRuntimeLifecycleTest extends WorkflowEngineFixture {
   }
 
   @Test
-  void aMissingReasonDoesNotClaimTheCandidateTaskOrWriteAnAction() {
+  void missingReasonDoesNotClaimTheCandidateTaskOrWriteAnAction() {
     var instance = start(publish(null, "actor"));
     String task = taskId(instance);
     assertThatThrownBy(() -> transaction.execute(status -> service.reject(task, " \t ")))
@@ -191,10 +191,10 @@ class WorkflowRuntimeLifecycleTest extends WorkflowEngineFixture {
                           "<bpmn:sequenceFlow id=\"flow_review_end\" sourceRef=\"review\""
                               + " targetRef=\"end\"/>",
                           """
-<bpmn:sequenceFlow id="flow_review_end" sourceRef="review" targetRef="next"/>
-<bpmn:userTask id="next" name="Next review" flowable:assignee="${nextApprover}"/>
-<bpmn:sequenceFlow id="finish" sourceRef="next" targetRef="end"/>
-""");
+                  <bpmn:sequenceFlow id="flow_review_end" sourceRef="review" targetRef="next"/>
+                  <bpmn:userTask id="next" name="Next review" flowable:assignee="${nextApprover}"/>
+                  <bpmn:sequenceFlow id="finish" sourceRef="next" targetRef="end"/>
+                  """);
               service.updateDraft(
                   initial.definition().id(),
                   new UpdateDraftCommand(1, "Next approval", null, null, xml, null));

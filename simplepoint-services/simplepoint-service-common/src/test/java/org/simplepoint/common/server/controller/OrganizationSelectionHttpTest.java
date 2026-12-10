@@ -136,7 +136,8 @@ class OrganizationSelectionHttpTest {
             null,
             mock(ResourceAuthorizationVersionService.class),
             (OrganizationSelectionQuery) queryProxy.getProxy(),
-            new OrganizationScopedReadQuery(em), new org.simplepoint.plugin.rbac.tenant.service.impl.OrganizationLeaderPolicy(em));
+            new OrganizationScopedReadQuery(em),
+            new org.simplepoint.plugin.rbac.tenant.service.impl.OrganizationLeaderPolicy(em));
     web = new org.springframework.web.context.support.AnnotationConfigWebApplicationContext();
     web.setServletContext(new org.springframework.mock.web.MockServletContext());
     web.register(PluginWebConfiguration.class);
@@ -532,7 +533,9 @@ class OrganizationSelectionHttpTest {
     String ast =
         """
         {"version":1,"where":{"op":"and","children":[
-          {"op":"or","children":[{"field":"name","op":"equals","value":"Organization119"},{"field":"name","op":"equals","value":"Organization239"}]},
+          {"op":"or","children":[
+            {"field":"name","op":"equals","value":"Organization119"},
+            {"field":"name","op":"equals","value":"Organization239"}]},
           {"op":"not","children":[{"field":"enabled","op":"equals","value":true}]}]}}
         """;
     mvc.perform(query(false, selectedIds, Map.of("$query", ast, "description", "like:239")))
@@ -669,29 +672,45 @@ class OrganizationSelectionHttpTest {
   @Test
   void detailsBindTheSelectedIdAndKeepReferenceLabelsInsideFieldAndTenantPolicy() throws Exception {
     var row = rows.getFirst();
-    mvc.perform(get("/platform/organizations/" + row.getId())
-        .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context))
-        .andExpect(status().isOk()).andExpect(jsonPath("$.record.id").value(row.getId()))
+    mvc.perform(
+            get("/platform/organizations/" + row.getId())
+                .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.record.id").value(row.getId()))
         .andExpect(jsonPath("$.record.name").value(row.getName()));
-    row.setLeaderId("protected-leader");em.flush();
+    row.setLeaderId("protected-leader");
+    em.flush();
     for (String access : List.of("MASKED", "HIDDEN")) {
-      authorize(Map.of(Organization.class.getName()+"#leaderId", access), "tenant-a");
-      var result = mvc.perform(get("/platform/organizations/" + row.getId())
-          .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context))
-          .andExpect(status().isOk()).andExpect(jsonPath("$.references.leaderId").doesNotExist());
-      if (access.equals("MASKED")) result.andExpect(jsonPath("$.record.leaderId").value("***"));
-      else result.andExpect(jsonPath("$.record.leaderId").doesNotExist());
+      authorize(Map.of(Organization.class.getName() + "#leaderId", access), "tenant-a");
+      var result =
+          mvc.perform(
+                  get("/platform/organizations/" + row.getId())
+                      .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context))
+              .andExpect(status().isOk())
+              .andExpect(jsonPath("$.references.leaderId").doesNotExist());
+      if (access.equals("MASKED")) {
+        result.andExpect(jsonPath("$.record.leaderId").value("***"));
+      } else {
+        result.andExpect(jsonPath("$.record.leaderId").doesNotExist());
+      }
     }
     authorize(Map.of(), "tenant-a");
-    var foreignTenantError = assertThrows(jakarta.servlet.ServletException.class,
-        () -> mvc.perform(get("/platform/organizations/" + rows.get(243).getId())
-            .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context)));
+    var foreignTenantError =
+        assertThrows(
+            jakarta.servlet.ServletException.class,
+            () ->
+                mvc.perform(
+                    get("/platform/organizations/" + rows.get(243).getId())
+                        .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context)));
     assertInstanceOf(AccessDeniedException.class, foreignTenantError.getCause());
-    authorize(Map.of(Organization.class.getName()+"#id", "HIDDEN"), "tenant-a");
-    var hiddenIdentityError = assertThrows(jakarta.servlet.ServletException.class,
-        () -> mvc.perform(get("/platform/organizations/" + row.getId())
-            .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context)));
+    authorize(Map.of(Organization.class.getName() + "#id", "HIDDEN"), "tenant-a");
+    var hiddenIdentityError =
+        assertThrows(
+            jakarta.servlet.ServletException.class,
+            () ->
+                mvc.perform(
+                    get("/platform/organizations/" + row.getId())
+                        .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context)));
     assertInstanceOf(AccessDeniedException.class, hiddenIdentityError.getCause());
   }
-
 }

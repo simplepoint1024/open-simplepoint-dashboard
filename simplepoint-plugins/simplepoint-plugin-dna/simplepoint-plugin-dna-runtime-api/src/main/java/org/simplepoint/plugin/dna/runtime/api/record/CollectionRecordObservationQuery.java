@@ -10,6 +10,7 @@ public record CollectionRecordObservationQuery(
     String relationId,
     String sourceRecordId,
     List<String> targetRecordIds) {
+  /** Validates identifiers and enforces the distinct target record budget. */
   public CollectionRecordObservationQuery {
     sourceModelId = RecordQueryLimits.modelId(sourceModelId);
     Objects.requireNonNull(sourceSchema, "sourceSchema");

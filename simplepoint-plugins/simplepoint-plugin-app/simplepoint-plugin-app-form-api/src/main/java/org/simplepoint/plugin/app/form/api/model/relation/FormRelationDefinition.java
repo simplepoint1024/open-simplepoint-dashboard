@@ -77,6 +77,7 @@ public record FormRelationDefinition(
         null);
   }
 
+  /** Creates a relation definition without a custom collection label or retirement metadata. */
   public FormRelationDefinition(
       String contractVersion,
       String relationId,
@@ -189,6 +190,7 @@ public record FormRelationDefinition(
     }
   }
 
+  /** Returns whether this relation has been retired by a collection conversion. */
   public boolean retired() {
     return retiredByCollectionId != null;
   }

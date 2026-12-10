@@ -18,7 +18,7 @@ class GlobalExceptionHandlerTest {
   }
 
   @Test
-  void decimalFailureHasAStableSafeClientError() {
+  void decimalFailureHasStableSafeClientError() {
     var response =
         new GlobalExceptionHandler()
             .invalidDecimalValue(new org.simplepoint.core.base.InvalidDecimalValueException());

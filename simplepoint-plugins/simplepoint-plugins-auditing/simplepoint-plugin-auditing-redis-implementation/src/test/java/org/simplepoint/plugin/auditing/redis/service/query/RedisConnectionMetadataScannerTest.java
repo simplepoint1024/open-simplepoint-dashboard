@@ -68,7 +68,7 @@ class RedisConnectionMetadataScannerTest {
     keys.add(bytes("expires-before-metadata"));
     keys.add(bytes("unknown-module-type"));
     var cursor = cursor(keys);
-    var connection = standalone(cursor);
+    final var connection = standalone(cursor);
     when(metadata.closePipeline())
         .thenReturn(first, List.of(List.of(), List.of(bytes("module"), 60L, -1L)));
     List<RedisEntryMetadata> rows = new ArrayList<>();
@@ -95,7 +95,7 @@ class RedisConnectionMetadataScannerTest {
   }
 
   @Test
-  void invalidBinaryIdentityFailsBeforeSendingItAsADifferentUtf8Key() {
+  void invalidBinaryIdentityFailsBeforeSendingItAsDifferentUtf8Key() {
     var cursor = cursor(List.of(new byte[] {(byte) 0xff}));
     var connection = standalone(cursor);
     assertThatThrownBy(() -> scanner.scan("*", row -> {}, () -> {}))
@@ -178,7 +178,7 @@ class RedisConnectionMetadataScannerTest {
   }
 
   @Test
-  void unavailableOrIncompleteClusterCannotBecomeASuccessfulPartialResult() {
+  void unavailableOrIncompleteClusterCannotBecomeSuccessfulPartialResult() {
     var cluster = mock(RedisClusterConnection.class);
     when(factory.getConnection()).thenReturn(cluster, metadata);
     when(cluster.clusterGetNodes()).thenReturn(List.of(node("a", NodeType.MASTER, 0, 8191)));

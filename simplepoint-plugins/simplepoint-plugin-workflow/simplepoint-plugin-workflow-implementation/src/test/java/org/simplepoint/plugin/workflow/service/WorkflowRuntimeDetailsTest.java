@@ -16,7 +16,7 @@ import org.simplepoint.plugin.workflow.api.model.WorkflowProgress.IdentityLabel;
 
 class WorkflowRuntimeDetailsTest extends WorkflowDirectoryFixture {
   @Test
-  void aPriorEngineCanceledExecutionIsNotRewrittenAsALaterWithdrawal() {
+  void priorEngineCanceledExecutionIsNotRewrittenAsLaterWithdrawal() {
     String definition = publish("${initiator}", null);
     var instance = transaction.execute(status -> service.start(definition, null));
     String originalTask =
@@ -101,7 +101,7 @@ class WorkflowRuntimeDetailsTest extends WorkflowDirectoryFixture {
   }
 
   @Test
-  void longRunningLoopsHaveABoundedCanvasAndCompletePagedNodeHistory() {
+  void longRunningLoopsHaveBoundedCanvasAndCompletePagedNodeHistory() {
     var instance =
         transaction.execute(
             status ->
@@ -247,13 +247,13 @@ class WorkflowRuntimeDetailsTest extends WorkflowDirectoryFixture {
                 "<bpmn:sequenceFlow id=\"flow_review_end\" sourceRef=\"review\""
                     + " targetRef=\"end\"/>",
                 """
-<bpmn:sequenceFlow id="flow_review_end" sourceRef="review" targetRef="decision"/>
-<bpmn:exclusiveGateway id="decision" default="finish"/>
-<bpmn:sequenceFlow id="repeat" sourceRef="decision" targetRef="review">
-  <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${repeat}</bpmn:conditionExpression>
-</bpmn:sequenceFlow>
-<bpmn:sequenceFlow id="finish" sourceRef="decision" targetRef="end"/>
-""");
+        <bpmn:sequenceFlow id="flow_review_end" sourceRef="review" targetRef="decision"/>
+        <bpmn:exclusiveGateway id="decision" default="finish"/>
+        <bpmn:sequenceFlow id="repeat" sourceRef="decision" targetRef="review">
+          <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${repeat}</bpmn:conditionExpression>
+        </bpmn:sequenceFlow>
+        <bpmn:sequenceFlow id="finish" sourceRef="decision" targetRef="end"/>
+        """);
     service.updateDraft(
         initial.definition().id(),
         new UpdateDraftCommand(1, "Loop approval", null, null, xml, null));

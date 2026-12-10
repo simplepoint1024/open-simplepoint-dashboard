@@ -91,25 +91,51 @@ class ManagedTenantResourceServiceImplTest {
     String pageId = UUID.randomUUID().toString();
     String managedKey = ApplicationCatalogRemovalEvents.pageKey(pageId);
     String code = "app.runtime.page." + pageId;
-    var declaration = new ManagedTenantResourceCommand(tenant.getId(), managedKey, code, "Owned page",
-        ResourceType.PAGE, null, parent.getCode(), host.getCode(),
-        "/app/runtime/" + application + "/" + pageId, null, 10, null);
+    var declaration =
+        new ManagedTenantResourceCommand(
+            tenant.getId(),
+            managedKey,
+            code,
+            "Owned page",
+            ResourceType.PAGE,
+            null,
+            parent.getCode(),
+            host.getCode(),
+            "/app/runtime/" + application + "/" + pageId,
+            null,
+            10,
+            null);
     var page = service.prepare(declaration);
-    var unrelated = service.prepare(page("Keep this page"));
+    final var unrelated = service.prepare(page("Keep this page"));
     service.activateGeneration(tenant.getId(), managedKey, 1);
-    var request = ApplicationCatalogRemovalEvents.requested(tenant.getId(), application, 0,
-        UUID.randomUUID(), java.util.Set.of(pageId));
+    var request =
+        ApplicationCatalogRemovalEvents.requested(
+            tenant.getId(), application, 0, UUID.randomUUID(), java.util.Set.of(pageId));
     assertThatThrownBy(() -> service.removeApplicationCatalog(request))
         .isInstanceOf(ManagedTenantResourceException.class);
-    service.offlineFromEvent(new org.simplepoint.events.api.EventMessage(UUID.randomUUID(),
-        "resource.offline.requested", 1, "app", tenant.getId(), page.id(), 1, "offline",
-        "trace", java.time.Instant.now(), com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode()
-            .put("managedOwner", "app").put("managedKey", managedKey).put("resourceCode", code)));
+    service.offlineFromEvent(
+        new org.simplepoint.events.api.EventMessage(
+            UUID.randomUUID(),
+            "resource.offline.requested",
+            1,
+            "app",
+            tenant.getId(),
+            page.id(),
+            1,
+            "offline",
+            "trace",
+            java.time.Instant.now(),
+            com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
+                .objectNode()
+                .put("managedOwner", "app")
+                .put("managedKey", managedKey)
+                .put("resourceCode", code)));
     service.removeApplicationCatalog(request);
     service.removeApplicationCatalog(request);
     assertThatThrownBy(() -> service.get(tenant.getId(), managedKey))
         .isInstanceOf(ManagedTenantResourceException.class);
-    assertThatThrownBy(() -> service.prepare(declaration)).isInstanceOf(ManagedTenantResourceException.class);
+    assertThatThrownBy(() -> service.prepare(declaration))
+        .isInstanceOf(ManagedTenantResourceException.class);
     assertThat(service.get(tenant.getId(), "page:page-1").id()).isEqualTo(unrelated.id());
   }
 
@@ -531,23 +557,34 @@ class ManagedTenantResourceServiceImplTest {
                 java.util.Map.of("created_by", field))));
   }
 
-
   @Test
-  void navigationMovesAnOfflinePageWithoutChangingItsIdentityLifecycleOrGrantsAndFencesStalePublication() {
-    var page = service.prepare(page("Orders")); service.prepare(action());
-    var resource = session.find(TenantResource.class, new org.simplepoint.plugin.rbac.tenant.api.entity.TenantResourceKey(tenant.getId(), page.id()));
-    resource.setFormallyOffline(true); resource.setLifecycleGeneration(4);
+  void
+      navigationMovesAnOfflinePageWithoutChangingItsIdentityLifecycleOrGrantsAndFencesStalePublication() {
+    var page = service.prepare(page("Orders"));
+    service.prepare(action());
+    var resource =
+        session.find(
+            TenantResource.class,
+            new org.simplepoint.plugin.rbac.tenant.api.entity.TenantResourceKey(
+                tenant.getId(), page.id()));
+    resource.setFormallyOffline(true);
+    resource.setLifecycleGeneration(4);
     var command = navigation(1, "Orders");
     assertThat(service.applyNavigation(command)).isEqualTo(1);
     assertThat(service.applyNavigation(command)).isEqualTo(1);
     var changed = service.get(tenant.getId(), page.managedKey());
-    assertThat(changed.id()).isEqualTo(page.id()); assertThat(changed.path()).isEqualTo(page.path());
-    assertThat(changed.enabled()).isFalse(); assertThat(resource.isFormallyOffline()).isTrue();
+    assertThat(changed.id()).isEqualTo(page.id());
+    assertThat(changed.path()).isEqualTo(page.path());
+    assertThat(changed.enabled()).isFalse();
+    assertThat(resource.isFormallyOffline()).isTrue();
     assertThat(resource.getLifecycleGeneration()).isEqualTo(4);
     assertThat(resource.getSort()).isEqualTo(12);
-    assertThat(changed.parentId()).isEqualTo(service.get(tenant.getId(), "application:app:directory:child").id());
-    assertThatThrownBy(() -> service.prepare(page("Old publication"))).isInstanceOf(ManagedTenantResourceException.class);
-    assertThatThrownBy(() -> service.applyNavigation(navigation(1, "Changed payload"))).isInstanceOf(ManagedTenantResourceException.class);
+    assertThat(changed.parentId())
+        .isEqualTo(service.get(tenant.getId(), "application:app:directory:child").id());
+    assertThatThrownBy(() -> service.prepare(page("Old publication")))
+        .isInstanceOf(ManagedTenantResourceException.class);
+    assertThatThrownBy(() -> service.applyNavigation(navigation(1, "Changed payload")))
+        .isInstanceOf(ManagedTenantResourceException.class);
     assertThat(service.cancelNavigation(command)).isFalse();
   }
 
@@ -556,7 +593,8 @@ class ManagedTenantResourceServiceImplTest {
     var command = navigation(1, "Orders");
     assertThat(service.cancelNavigation(command)).isTrue();
     assertThat(service.cancelNavigation(command)).isTrue();
-    assertThatThrownBy(() -> service.applyNavigation(command)).isInstanceOf(ManagedTenantResourceException.class);
+    assertThatThrownBy(() -> service.applyNavigation(command))
+        .isInstanceOf(ManagedTenantResourceException.class);
     assertThat(service.applyNavigation(navigation(2, "Orders"))).isEqualTo(2);
     assertThat(service.get(tenant.getId(), "application:app").enabled()).isTrue();
     var next = navigation(3, "Renamed");
@@ -569,21 +607,52 @@ class ManagedTenantResourceServiceImplTest {
   void rejectsCyclicExternalMountAndForeignTenantParent() {
     service.applyNavigation(navigation(1, "Orders"));
     var command = navigation(2, "Orders");
-    var cycle = new org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand(command.tenantId(), command.rootKey(), 2,
-        "app.runtime.group.child", command.directories(), command.pages());
-    assertThatThrownBy(() -> service.applyNavigation(cycle)).isInstanceOf(ManagedTenantResourceException.class);
-    var missing = new org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand(command.tenantId(), command.rootKey(), 2,
-        "foreign.directory", command.directories(), command.pages());
-    assertThatThrownBy(() -> service.applyNavigation(missing)).isInstanceOf(ManagedTenantResourceException.class);
+    var cycle =
+        new org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand(
+            command.tenantId(),
+            command.rootKey(),
+            2,
+            "app.runtime.group.child",
+            command.directories(),
+            command.pages());
+    assertThatThrownBy(() -> service.applyNavigation(cycle))
+        .isInstanceOf(ManagedTenantResourceException.class);
+    var missing =
+        new org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand(
+            command.tenantId(),
+            command.rootKey(),
+            2,
+            "foreign.directory",
+            command.directories(),
+            command.pages());
+    assertThatThrownBy(() -> service.applyNavigation(missing))
+        .isInstanceOf(ManagedTenantResourceException.class);
     assertThat(service.get(tenant.getId(), "application:app").parentId()).isEqualTo(parent.getId());
   }
 
-  private org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand navigation(long revision, String label) {
-    var name = new org.simplepoint.api.locale.LocalizedText(label, "en-US", java.util.Map.of("ja", "注文"));
-    return new org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand(tenant.getId(), "application:app", revision, parent.getCode(), List.of(
-        new org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand.Directory("application:app", "app.runtime.group.app", null, label, name, "FolderOutlined", 0),
-        new org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand.Directory("application:app:directory:child", "app.runtime.group.child", "application:app", label, name, "FolderOutlined", 0)),
-        List.of(new org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand.Page("page:page-1", "application:app:directory:child", label, name, 12)));
+  private org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand navigation(
+      long revision, String label) {
+    var name =
+        new org.simplepoint.api.locale.LocalizedText(label, "en-US", java.util.Map.of("ja", "注文"));
+    return new org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand(
+        tenant.getId(),
+        "application:app",
+        revision,
+        parent.getCode(),
+        List.of(
+            new org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand.Directory(
+                "application:app", "app.runtime.group.app", null, label, name, "FolderOutlined", 0),
+            new org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand.Directory(
+                "application:app:directory:child",
+                "app.runtime.group.child",
+                "application:app",
+                label,
+                name,
+                "FolderOutlined",
+                0)),
+        List.of(
+            new org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand.Page(
+                "page:page-1", "application:app:directory:child", label, name, 12)));
   }
 
   private ManagedTenantResourceCommand page(final String name) {

@@ -19,6 +19,7 @@ public class WorkflowMessageRemovalHandler implements EventHandler {
   private final PersonalRepository repository;
   private final EventPublisher events;
 
+  /** Creates a handler that purges workflow notifications upon history removal. */
   public WorkflowMessageRemovalHandler(PersonalRepository repository, EventPublisher events) {
     this.repository = repository;
     this.events = events;

@@ -64,7 +64,7 @@ public class FormStorageProjectionCompiler {
       final ApplicationFormDocument document,
       final List<FormRelationBinding> bindings,
       final boolean tenantIdentity) {
-    var references = FormRelationPublicationProjection.references(document, bindings, null);
+    final var references = FormRelationPublicationProjection.references(document, bindings, null);
     var retired = FormRelationConversion.retiredFields(document);
     List<FormFieldDefinition> persistentFields =
         document.fields().stream()
@@ -94,16 +94,17 @@ public class FormStorageProjectionCompiler {
                       : logical;
                 })
             .toList());
-    List<LogicalIndexDefinition> indexes = new ArrayList<>(
-        document.indexes().stream()
-            .sorted(Comparator.comparing(FormIndexDefinition::indexId))
-            .map(
-                index ->
-                    new LogicalIndexDefinition(
-                        index.storageCode(),
-                        index.fieldIds().stream().map(fieldCodes::get).toList(),
-                        index.unique()))
-            .toList());
+    List<LogicalIndexDefinition> indexes =
+        new ArrayList<>(
+            document.indexes().stream()
+                .sorted(Comparator.comparing(FormIndexDefinition::indexId))
+                .map(
+                    index ->
+                        new LogicalIndexDefinition(
+                            index.storageCode(),
+                            index.fieldIds().stream().map(fieldCodes::get).toList(),
+                            index.unique()))
+                .toList());
     addSerialIndexes(fields, indexes);
     PhysicalSchemaDefinition schema =
         new PhysicalSchemaDefinition(
@@ -281,10 +282,19 @@ public class FormStorageProjectionCompiler {
     return FormLogicalFields.define(field, compileValue(field, field.defaultValue()));
   }
 
-  private static void addSerialIndexes(List<LogicalFieldDefinition> fields, List<LogicalIndexDefinition> indexes) {
-    fields.stream().filter(field -> field.serialNumber() != null).forEach(field -> indexes.add(
-        new LogicalIndexDefinition("auto_serial_" + checksum(field.fieldId().getBytes(StandardCharsets.UTF_8)).substring(0, 16),
-            List.of(field.code()), true)));
+  private static void addSerialIndexes(
+      List<LogicalFieldDefinition> fields, List<LogicalIndexDefinition> indexes) {
+    fields.stream()
+        .filter(field -> field.serialNumber() != null)
+        .forEach(
+            field ->
+                indexes.add(
+                    new LogicalIndexDefinition(
+                        "auto_serial_"
+                            + checksum(field.fieldId().getBytes(StandardCharsets.UTF_8))
+                                .substring(0, 16),
+                        List.of(field.code()),
+                        true)));
   }
 
   private static LogicalFieldDefinition recordStateField() {

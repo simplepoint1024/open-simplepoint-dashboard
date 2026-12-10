@@ -48,23 +48,29 @@ class WorkflowInboxQueriesTest extends WorkflowDirectoryFixture {
   @Test
   void bulkArchiveChangesOnlyTheCurrentUsersListAndKeepsTasksAvailable() {
     String definition = publish("${initiator}", null);
-    var first = start(definition, "First");
+    final var first = start(definition, "First");
     start(definition, "Second");
     var ids = rows("pending").content().stream().map(WorkflowInboxItem::id).toList();
     assertThat(ids).hasSize(2);
-    assertThatThrownBy(() -> transaction.executeWithoutResult(status ->
-        inbox.archive("pending", List.of(ids.getFirst(), "missing"), true)))
+    assertThatThrownBy(
+            () ->
+                transaction.executeWithoutResult(
+                    status -> inbox.archive("pending", List.of(ids.getFirst(), "missing"), true)))
         .isInstanceOf(WorkflowException.class);
     assertThat(rows("pending").totalElements()).isEqualTo(2);
     for (int attempt = 0; attempt < 2; attempt++) {
       transaction.executeWithoutResult(status -> inbox.archive("pending", ids, true));
     }
     assertThat(rows("pending").totalElements()).isZero();
-    assertThat(transaction.execute(status ->
-        inbox.query("pending", true, Map.of(), PageRequest.of(0, 50))).totalElements()).isEqualTo(2);
+    assertThat(
+            transaction
+                .execute(status -> inbox.query("pending", true, Map.of(), PageRequest.of(0, 50)))
+                .totalElements())
+        .isEqualTo(2);
     assertThat(transaction.execute(status -> inbox.task(task(first))).actionable()).isTrue();
     authorize("reviewer", "tenant", false, List.of("workflow.tasks.view"));
-    assertThatThrownBy(() -> transaction.executeWithoutResult(status -> inbox.archive("pending", ids, false)))
+    assertThatThrownBy(
+            () -> transaction.executeWithoutResult(status -> inbox.archive("pending", ids, false)))
         .isInstanceOf(WorkflowException.class);
     authorize("actor", "tenant", true, List.of());
     transaction.executeWithoutResult(status -> inbox.archive("pending", ids, false));
@@ -173,10 +179,10 @@ class WorkflowInboxQueriesTest extends WorkflowDirectoryFixture {
                           "<bpmn:sequenceFlow id=\"flow_review_end\" sourceRef=\"review\""
                               + " targetRef=\"end\"/>",
                           """
-                          <bpmn:sequenceFlow id="flow_review_end" sourceRef="review" targetRef="next"/>
-                          <bpmn:userTask id="next" name="Next review" flowable:assignee="${initiator}"/>
-                          <bpmn:sequenceFlow id="finish" sourceRef="next" targetRef="end"/>
-                          """);
+                  <bpmn:sequenceFlow id="flow_review_end" sourceRef="review" targetRef="next"/>
+                  <bpmn:userTask id="next" name="Next review" flowable:assignee="${initiator}"/>
+                  <bpmn:sequenceFlow id="finish" sourceRef="next" targetRef="end"/>
+                  """);
               service.updateDraft(
                   initial.definition().id(),
                   new UpdateDraftCommand(1, "Two steps", null, null, xml, null));

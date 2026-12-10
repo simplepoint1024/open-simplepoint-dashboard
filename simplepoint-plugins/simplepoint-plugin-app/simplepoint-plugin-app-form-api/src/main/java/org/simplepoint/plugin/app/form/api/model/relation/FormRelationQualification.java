@@ -9,12 +9,14 @@ import org.simplepoint.plugin.app.form.api.model.FormValueKind;
  * Business admission, independent of a scene's candidate filtering. Fields belong to the target.
  */
 public record FormRelationQualification(FormCondition condition, Recheck recheck) {
+  /** Timing policy determining when relation qualification conditions are rechecked. */
   public enum Recheck {
     ON_CHANGE,
     ON_SUBMIT,
     ALWAYS
   }
 
+  /** Validates the condition, recheck policy, and predicate budget. */
   public FormRelationQualification {
     Objects.requireNonNull(condition, "Relation qualification condition is required");
     Objects.requireNonNull(recheck, "Relation qualification recheck policy is required");

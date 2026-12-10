@@ -310,11 +310,18 @@ public class RuntimeCalciteRecordBackend {
                           || !edge.edge().equals(sources.get(edge.edge().physicalModelId()))) {
                         throw RecordReferenceAdmission.incompatible();
                       }
-                      String sql = handle.runtimeDialect().retireCollectionEdgesSql(
-                          handle.coreDialect(), handle.supportContext(), edge.edge().target(),
-                          edge.sourceColumn(), edge.targetColumn());
+                      String sql =
+                          handle
+                              .runtimeDialect()
+                              .retireCollectionEdgesSql(
+                                  handle.coreDialect(),
+                                  handle.supportContext(),
+                                  edge.edge().target(),
+                                  edge.sourceColumn(),
+                                  edge.targetColumn());
                       try (var update = physical.prepareStatement(sql)) {
-                        update.setQueryTimeout(Math.max(1, (deadline.remainingMillis() + 999) / 1000));
+                        update.setQueryTimeout(
+                            Math.max(1, (deadline.remainingMillis() + 999) / 1000));
                         update.setString(1, retirement.actorId());
                         update.setTimestamp(2, java.sql.Timestamp.from(retirement.clock()));
                         update.setString(3, key.tenantId());
@@ -674,53 +681,76 @@ public class RuntimeCalciteRecordBackend {
                     var installed = policies.get(binding.source().physicalModelId());
                     requireCollectionRule(installed, rule);
                     var sourceFields =
-                        access.resolve(binding.source(), source, installed).apply(binding.source(), source);
+                        access
+                            .resolve(binding.source(), source, installed)
+                            .apply(binding.source(), source);
                     var targetFields =
-                        access.resolveReference(
-                                binding.target(), target, policies.get(binding.target().physicalModelId()))
+                        access
+                            .resolveReference(
+                                binding.target(),
+                                target,
+                                policies.get(binding.target().physicalModelId()))
                             .apply(binding.target(), target);
-                    var observations =
+                    final var observations =
                         new RecordCollectionObservationReader(
                             binding, command, rule, sourceFields, targetFields, compiler);
                     var locks =
                         new RecordRowLocks(
-                            physical, handle, operation.tenantId(), deadline, collectionModels(binding));
-                    var intent = RecordCollectionMutationPlan.locks(binding, command, operation.tenantId(), () -> {});
+                            physical,
+                            handle,
+                            operation.tenantId(),
+                            deadline,
+                            collectionModels(binding));
+                    var intent =
+                        RecordCollectionMutationPlan.locks(
+                            binding, command, operation.tenantId(), () -> {});
                     locks.discover(intent);
                     locks.acquire();
                     existing = receipts.read(operation, command, reader.apply(lookup));
                     if (existing != null) {
                       return existing;
                     }
-                    var at = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+                    var at =
+                        java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
                     var mutation =
                         RecordCollectionMutationPlan.prepare(
-                            binding, command, sourceFields, targetFields, observations.read(reader), at, compiler);
+                            binding,
+                            command,
+                            sourceFields,
+                            targetFields,
+                            observations.read(reader),
+                            at,
+                            compiler);
                     for (var statement : mutation.statements()) {
-                      if (updateInTransaction(statement, catalog, handle, deadline).affectedRows() != 1) {
+                      if (updateInTransaction(statement, catalog, handle, deadline).affectedRows()
+                          != 1) {
                         throw new DnaRuntimeException(
                             DnaRuntimeErrorCode.RECORD_REFERENCE_CONFLICT,
                             "The collection endpoints or observed edges changed");
                       }
                     }
                     var receipt = receipts.insert(operation, command, binding, mutation.result());
-                    if (updateInTransaction(receipt, catalog, handle, deadline).affectedRows() != 1) {
+                    if (updateInTransaction(receipt, catalog, handle, deadline).affectedRows()
+                        != 1) {
                       throw executionFailed("Collection operation receipt was not persisted", null);
                     }
                     return mutation.result();
                   }));
     } catch (DnaRuntimeException failure) {
-      var existing = findCollectionResult(binding.source(), source, operation, command, command.timeoutMs());
+      var existing =
+          findCollectionResult(binding.source(), source, operation, command, command.timeoutMs());
       if (existing != null) {
         return existing;
       }
       if (failure.errorCode() == DnaRuntimeErrorCode.RECORD_REFERENCE_CONFLICT
           || RecordConstraintFailures.integrityViolation(failure)) {
-        var code = failure.errorCode() == DnaRuntimeErrorCode.RECORD_REFERENCE_CONFLICT
-                || RecordConstraintFailures.referenceViolation(failure)
-            ? DnaRuntimeErrorCode.RECORD_REFERENCE_CONFLICT
-            : DnaRuntimeErrorCode.RECORD_OPERATION_REJECTED;
-        return persistCollectionRejection(binding.source(), source, command, operation, receipts, code);
+        var code =
+            failure.errorCode() == DnaRuntimeErrorCode.RECORD_REFERENCE_CONFLICT
+                    || RecordConstraintFailures.referenceViolation(failure)
+                ? DnaRuntimeErrorCode.RECORD_REFERENCE_CONFLICT
+                : DnaRuntimeErrorCode.RECORD_OPERATION_REJECTED;
+        return persistCollectionRejection(
+            binding.source(), source, command, operation, receipts, code);
       }
       throw failure;
     }
@@ -734,7 +764,9 @@ public class RuntimeCalciteRecordBackend {
       RecordCollectionJournal receipts,
       DnaRuntimeErrorCode code) {
     var deadline = new RecordExecutionDeadline(command.timeoutMs());
-    var guard = new RecordResourceGuard(source.physicalModelId(), access.resourceCode(), access.resourceGeneration(), true);
+    var guard =
+        new RecordResourceGuard(
+            source.physicalModelId(), access.resourceCode(), access.resourceGeneration(), true);
     var outcome =
         resourceFence.execute(
             operation.tenantId(),
@@ -745,20 +777,30 @@ public class RuntimeCalciteRecordBackend {
                 return RecordTargetTransaction.execute(
                     handle,
                     physical -> {
-                      var key = new RecordWriteFenceKey(operation.tenantId(), source.physicalModelId());
-                      var admitted = collectionFence(handle, source).lockPublication(physical, key, deadline);
-                      var catalog = catalog(new TransactionConnectionDataSource(physical), handle, source);
+                      var key =
+                          new RecordWriteFenceKey(operation.tenantId(), source.physicalModelId());
+                      var admitted =
+                          collectionFence(handle, source).lockPublication(physical, key, deadline);
+                      var catalog =
+                          catalog(new TransactionConnectionDataSource(physical), handle, source);
                       maintenance.requireAvailable(
-                          key, admitted.revision(), plan -> readInTransaction(plan, catalog, handle, deadline));
+                          key,
+                          admitted.revision(),
+                          plan -> readInTransaction(plan, catalog, handle, deadline));
                       var existing =
                           receipts.read(
-                              operation, command, readInTransaction(receipts.lookup(operation), catalog, handle, deadline));
+                              operation,
+                              command,
+                              readInTransaction(
+                                  receipts.lookup(operation), catalog, handle, deadline));
                       if (existing != null) {
                         return existing;
                       }
                       var rejection = receipts.reject(operation, java.time.Instant.now(), code);
-                      if (updateInTransaction(rejection, catalog, handle, deadline).affectedRows() != 1) {
-                        throw executionFailed("Collection rejection receipt was not persisted", null);
+                      if (updateInTransaction(rejection, catalog, handle, deadline).affectedRows()
+                          != 1) {
+                        throw executionFailed(
+                            "Collection rejection receipt was not persisted", null);
                       }
                       return null;
                     });
@@ -787,14 +829,25 @@ public class RuntimeCalciteRecordBackend {
     return resourceFence.execute(
         source.actor().tenantId(),
         List.of(
-            new RecordResourceGuard(binding.source().physicalModelId(), source.resourceCode(), source.resourceGeneration(), true),
-            new RecordResourceGuard(binding.target().physicalModelId(), target.resourceCode(), target.resourceGeneration(), true)),
+            new RecordResourceGuard(
+                binding.source().physicalModelId(),
+                source.resourceCode(),
+                source.resourceGeneration(),
+                true),
+            new RecordResourceGuard(
+                binding.target().physicalModelId(),
+                target.resourceCode(),
+                target.resourceGeneration(),
+                true)),
         relationScopes(binding.source(), participants),
         operation);
   }
 
   private <T> T collectionTransaction(
-      RecordCollectionBinding binding, String tenant, int timeoutMs, CollectionTransaction<T> work) {
+      RecordCollectionBinding binding,
+      String tenant,
+      int timeoutMs,
+      CollectionTransaction<T> work) {
     var source = binding.source();
     var deadline = new RecordExecutionDeadline(timeoutMs);
     try (var handle = dataSourceProvider.open(source.target())) {
@@ -803,7 +856,11 @@ public class RuntimeCalciteRecordBackend {
           deadline,
           physical -> {
             var catalog =
-                catalog(new TransactionConnectionDataSource(physical), handle, source, collectionParticipants(binding));
+                catalog(
+                    new TransactionConnectionDataSource(physical),
+                    handle,
+                    source,
+                    collectionParticipants(binding));
             Function<RecordSelectPlan, CalciteQueryResult> reader =
                 plan -> readInTransaction(plan, catalog, handle, deadline);
             var fence = collectionFence(handle, source);
@@ -815,20 +872,25 @@ public class RuntimeCalciteRecordBackend {
               var key = new RecordWriteFenceKey(tenant, id);
               long revision = fence.admitRead(physical, key, deadline.remainingMillis()).revision();
               maintenance.requireAvailable(key, revision, reader);
-              policies.put(id, calculations.read(key, revision, reader.apply(calculations.lookup(key, revision))));
+              policies.put(
+                  id,
+                  calculations.read(
+                      key, revision, reader.apply(calculations.lookup(key, revision))));
             }
             T result = work.apply(physical, handle, catalog, deadline, reader, policies);
             deadline.remainingMillis();
             return result;
           });
-    } catch (DnaRuntimeException | org.springframework.security.access.AccessDeniedException failure) {
+    } catch (DnaRuntimeException
+        | org.springframework.security.access.AccessDeniedException failure) {
       throw failure;
     } catch (SQLException | RuntimeException failure) {
       throw executionFailed("Calcite collection transaction failed", failure);
     }
   }
 
-  static RecordCollectionRule collectionRule(RecordCalculationStore.Installed installed, String id) {
+  static RecordCollectionRule collectionRule(
+      RecordCalculationStore.Installed installed, String id) {
     if (installed == null) {
       throw RecordReferenceAdmission.incompatible();
     }
@@ -842,14 +904,17 @@ public class RuntimeCalciteRecordBackend {
       RecordCalculationStore.Installed installed, RecordCollectionRule expected) {
     if (!expected.equals(collectionRule(installed, expected.relationId()))) {
       throw new DnaRuntimeException(
-          DnaRuntimeErrorCode.RECORD_WRITE_POLICY_CONFLICT, "The published collection policy changed");
+          DnaRuntimeErrorCode.RECORD_WRITE_POLICY_CONFLICT,
+          "The published collection policy changed");
     }
   }
 
   private static RecordWriteFence collectionFence(
       ManagedRuntimeDataSource handle, RuntimeRecordModel source) {
     return new RecordWriteFence(
-        handle.runtimeDialect().recordWriteFenceSql(handle.coreDialect(), handle.supportContext(), source.target()));
+        handle
+            .runtimeDialect()
+            .recordWriteFenceSql(handle.coreDialect(), handle.supportContext(), source.target()));
   }
 
   private static Map<String, RuntimeRecordModel> collectionModels(RecordCollectionBinding binding) {
@@ -1361,8 +1426,8 @@ public class RuntimeCalciteRecordBackend {
               }
               receipts.addAll(statements.subList(0, prepared.receiptCount()));
               for (int index = 0; index < statements.size(); index++) {
-                RecordSqlStatement statement = RecordSerialNumbers.resolve(
-                    statements.get(index), physical, handle, deadline);
+                RecordSqlStatement statement =
+                    RecordSerialNumbers.resolve(statements.get(index), physical, handle, deadline);
                 var result = updateInTransaction(statement, catalog, handle, deadline);
                 if (result.affectedRows() != 1) {
                   // Prepared aggregate callers diagnose child/parent races inside their domain

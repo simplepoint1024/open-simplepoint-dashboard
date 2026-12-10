@@ -29,9 +29,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * REST controller for managing {@link DataScope} entities.
- */
+/** REST controller for managing {@link DataScope} entities. */
 @RestController
 @RequestMapping("/data-scopes")
 @Tag(name = "数据范围管理", description = "用于管理系统中的行级数据访问范围策略")
@@ -43,39 +41,58 @@ public class DataScopeController extends BaseController<DataScopeService, DataSc
   @org.springframework.beans.factory.annotation.Autowired
   private org.simplepoint.plugin.rbac.core.service.impl.PermissionPresentationService presentation;
 
+  /** Returns readable permission metadata for the current caller context. */
   @GetMapping("/presentation")
   @PreAuthorize("isAuthenticated()")
-  public Response<Map<String, Object>> presentation() { return ok(presentation.catalog()); }
+  public Response<Map<String, Object>> presentation() {
+    return ok(presentation.catalog());
+  }
 
+  /** Returns expression-capable permission descriptors optionally filtered by resource code. */
   @GetMapping("/expression/catalog")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('data-scope.view')")
-  public Response<Map<String, org.simplepoint.core.permission.PermissionPageDescriptor>> expressionCatalog(
-      @RequestParam(value = "resourceCode", required = false) String resourceCode) {
+  public Response<Map<String, org.simplepoint.core.permission.PermissionPageDescriptor>>
+      expressionCatalog(
+          @RequestParam(value = "resourceCode", required = false) String resourceCode) {
     return ok(expressions.catalog(resourceCode));
   }
 
-  public record ExpressionRequest(String resourceCode, String expression, Map<String, Object> ast) {}
+  /** Request payload for validating a data-scope expression or visual rule tree. */
+  public record ExpressionRequest(
+      String resourceCode, String expression, Map<String, Object> ast) {}
 
+  /** Validates a data-scope expression and returns its canonical expression and AST. */
   @PostMapping("/expression/validate")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('data-scope.view')")
-  public Response<Map<String, Object>> validateExpression(
-      @RequestBody ExpressionRequest request) {
+  public Response<Map<String, Object>> validateExpression(@RequestBody ExpressionRequest request) {
     var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
     org.simplepoint.core.query.QueryDocument.Node ast;
-    try { ast = request.ast() == null ? null : mapper.convertValue(request.ast(), org.simplepoint.core.query.QueryDocument.Node.class); }
-    catch (IllegalArgumentException error) { throw new org.simplepoint.core.permission.InvalidPermissionPolicyException("可视化规则结构无效"); }
+    try {
+      ast =
+          request.ast() == null
+              ? null
+              : mapper.convertValue(
+                  request.ast(), org.simplepoint.core.query.QueryDocument.Node.class);
+    } catch (IllegalArgumentException error) {
+      throw new org.simplepoint.core.permission.InvalidPermissionPolicyException("可视化规则结构无效");
+    }
     var result = expressions.validate(request.resourceCode(), request.expression(), ast);
-    return ok(Map.of("expression", result.expression(), "ast", mapper.convertValue(result.ast(), Map.class)));
+    return ok(
+        Map.of(
+            "expression",
+            result.expression(),
+            "ast",
+            mapper.convertValue(result.ast(), Map.class)));
   }
 
-  /**
-   * Data Scope Controller.
-   */
+  /** Data Scope Controller. */
   public DataScopeController(DataScopeService service) {
     super(service);
   }
 
-  /** Shows only the caller's verified, current effective policy; never impersonates another user. */
+  /**
+   * Shows only the caller's verified, current effective policy; never impersonates another user.
+   */
   @GetMapping("/effective")
   @PreAuthorize("isAuthenticated()")
   public Response<Map<String, Object>> effective() {
@@ -88,8 +105,11 @@ public class DataScopeController extends BaseController<DataScopeService, DataSc
     result.put("tenantId", context.getAttribute("X-Tenant-Id"));
     result.put("roleId", context.getAttribute("X-Role-Id"));
     result.put("version", context.getVersion());
-    result.put("dataScopeType", Boolean.TRUE.equals(context.getIsAdministrator()) ? "ALL"
-        : context.getDataScopeType() == null ? "DENY" : context.getDataScopeType());
+    result.put(
+        "dataScopeType",
+        Boolean.TRUE.equals(context.getIsAdministrator())
+            ? "ALL"
+            : context.getDataScopeType() == null ? "DENY" : context.getDataScopeType());
     result.put("deptIds", context.getDeptIds());
     result.put("includeSelf", Boolean.TRUE.equals(context.getDataScopeIncludeSelf()));
     result.put("fieldPermissions", context.getFieldPermissions());
@@ -104,7 +124,8 @@ public class DataScopeController extends BaseController<DataScopeService, DataSc
   @GetMapping
   @Operation(summary = "分页查询数据范围", description = "根据提供的属性和分页参数检索数据范围列表")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('data-scope.view')")
-  public Response<Page<DataScope>> limit(@RequestParam Map<String, String> attributes, Pageable pageable) {
+  public Response<Page<DataScope>> limit(
+      @RequestParam Map<String, String> attributes, Pageable pageable) {
     return limit(service.limit(attributes, pageable), DataScope.class);
   }
 

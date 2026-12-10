@@ -11,10 +11,10 @@ import org.simplepoint.plugin.personal.api.PersonalModels.ActionInput;
 import org.simplepoint.plugin.personal.api.PersonalModels.EventView;
 import org.simplepoint.plugin.personal.api.PersonalModels.ItemInput;
 import org.simplepoint.plugin.personal.api.PersonalModels.ItemView;
-import org.simplepoint.plugin.personal.api.PersonalModels.MessageView;
 import org.simplepoint.plugin.personal.api.PersonalModels.MessageSelection;
-import org.simplepoint.plugin.personal.api.PersonalModels.RecordRevision;
+import org.simplepoint.plugin.personal.api.PersonalModels.MessageView;
 import org.simplepoint.plugin.personal.api.PersonalModels.Overview;
+import org.simplepoint.plugin.personal.api.PersonalModels.RecordRevision;
 import org.simplepoint.plugin.personal.api.PersonalModels.TodoInput;
 import org.simplepoint.plugin.personal.api.PersonalModels.TodoView;
 import org.simplepoint.plugin.personal.api.PersonalService;
@@ -160,15 +160,17 @@ public class PersonalController {
     return Response.okay(service.todoAction(id, input));
   }
 
+  /** Handles the authenticated delete endpoint /todos/{id}. */
   @DeleteMapping("/todos/{id}")
   @PreAuthorize("hasAuthority('personal.todos.view') and hasAuthority('personal.todos.delete')")
   @Operation(summary = "永久删除当前用户的待办记录")
-  public Response<Map<String, Boolean>> deleteTodo(@PathVariable("id") String id,
-      @RequestParam("expectedVersion") long expectedVersion) {
+  public Response<Map<String, Boolean>> deleteTodo(
+      @PathVariable("id") String id, @RequestParam("expectedVersion") long expectedVersion) {
     service.deleteTodo(id, expectedVersion);
     return Response.okay(Map.of("success", true));
   }
 
+  /** Handles the authenticated batch delete endpoint /todos. */
   @DeleteMapping("/todos")
   @PreAuthorize("hasAuthority('personal.todos.view') and hasAuthority('personal.todos.delete')")
   public Response<Map<String, Boolean>> deleteTodos(@RequestBody List<RecordRevision> records) {
@@ -202,29 +204,36 @@ public class PersonalController {
     return Response.okay(service.messageAction(id, input));
   }
 
+  /** Handles the authenticated delete endpoint /messages/{id}. */
   @DeleteMapping("/messages/{id}")
-  @PreAuthorize("hasAuthority('personal.messages.view') and hasAuthority('personal.messages.delete')")
+  @PreAuthorize(
+      "hasAuthority('personal.messages.view') and hasAuthority('personal.messages.delete')")
   @Operation(summary = "将当前用户的消息移入回收站")
-  public Response<Map<String, Boolean>> deleteMessage(@PathVariable("id") String id,
-      @RequestParam("expectedVersion") long expectedVersion) {
+  public Response<Map<String, Boolean>> deleteMessage(
+      @PathVariable("id") String id, @RequestParam("expectedVersion") long expectedVersion) {
     service.deleteMessage(id, expectedVersion);
     return Response.okay(Map.of("success", true));
   }
 
+  /** Handles the authenticated batch delete endpoint /messages. */
   @DeleteMapping("/messages")
-  @PreAuthorize("hasAuthority('personal.messages.view') and hasAuthority('personal.messages.delete')")
+  @PreAuthorize(
+      "hasAuthority('personal.messages.view') and hasAuthority('personal.messages.delete')")
   public Response<Map<String, Boolean>> deleteMessages(@RequestBody List<RecordRevision> records) {
     service.deleteMessages(records);
     return Response.okay(Map.of("success", true));
   }
 
+  /** Handles the authenticated trash purge endpoint /messages/trash. */
   @DeleteMapping("/messages/trash")
-  @PreAuthorize("hasAuthority('personal.messages.view') and hasAuthority('personal.messages.delete')")
+  @PreAuthorize(
+      "hasAuthority('personal.messages.view') and hasAuthority('personal.messages.delete')")
   public Response<Map<String, Boolean>> purgeMessages(@RequestBody List<RecordRevision> records) {
     service.purgeMessages(records);
     return Response.okay(Map.of("success", true));
   }
 
+  /** Handles the authenticated batch action endpoint /messages/actions/batch. */
   @PostMapping("/messages/actions/batch")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('personal.messages.view')")
   public Response<Map<String, Boolean>> changeMessages(@RequestBody MessageSelection selection) {

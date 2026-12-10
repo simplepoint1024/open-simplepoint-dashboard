@@ -25,18 +25,25 @@ public class WorkflowSubmissionWorker {
   private final WorkflowBusinessRuntimeServiceImpl workflow;
   private final TransactionTemplate transactions;
 
-  public WorkflowSubmissionWorker(WorkflowSubmissionJournal journal, ApplicationFormWorkflowPort forms,
-      WorkflowBusinessRuntimeServiceImpl workflow, PlatformTransactionManager manager) {
+  /** Creates a worker that resolves form inputs and starts accepted workflows. */
+  public WorkflowSubmissionWorker(
+      WorkflowSubmissionJournal journal,
+      ApplicationFormWorkflowPort forms,
+      WorkflowBusinessRuntimeServiceImpl workflow,
+      PlatformTransactionManager manager) {
     this.journal = journal;
     this.forms = forms;
     this.workflow = workflow;
     transactions = new TransactionTemplate(manager);
   }
 
-  @Scheduled(scheduler = "workflowSubmissionScheduler",
+  /** Polls due workflow submission requests and dispatches them for execution. */
+  @Scheduled(
+      scheduler = "workflowSubmissionScheduler",
       fixedDelayString = "${simplepoint.workflow.form-submission-delay:1s}")
   public void dispatch() {
-    for (var start : Objects.requireNonNull(transactions.execute(status -> journal.due(Instant.now())))) {
+    for (var start :
+        Objects.requireNonNull(transactions.execute(status -> journal.due(Instant.now())))) {
       dispatch(start);
     }
   }
@@ -44,27 +51,44 @@ public class WorkflowSubmissionWorker {
   void dispatch(WorkflowSubmissionJournal.Start start) {
     try {
       var input = forms.startInput(start.tenant(), start.id(), start.version());
-      transactions.executeWithoutResult(status -> {
-        var row = journal.lockDue(start);
-        if (row == null) return;
-        var instance = workflow.startAccepted(start, input);
-        if (!input.automationNodes().isEmpty()) row.setAutomationNodes(String.join("\n", input.automationNodes()));
-        journal.finish(row, new Outcome(instance.status(), instance.id(), null, instance.endedAt(),
-            "COMPLETED".equals(instance.status()) ? Boolean.FALSE : null));
-      });
+      transactions.executeWithoutResult(
+          status -> {
+            var row = journal.lockDue(start);
+            if (row == null) {
+              return;
+            }
+            var instance = workflow.startAccepted(start, input);
+            if (!input.automationNodes().isEmpty()) {
+              row.setAutomationNodes(String.join("\n", input.automationNodes()));
+            }
+            journal.finish(
+                row,
+                new Outcome(
+                    instance.status(),
+                    instance.id(),
+                    null,
+                    instance.endedAt(),
+                    "COMPLETED".equals(instance.status()) ? Boolean.FALSE : null));
+          });
     } catch (RuntimeException failure) {
       String rejection = rejection(failure);
-      LOG.warn("Workflow submission deferred or rejected: submission={}, error={}", start.id(),
+      LOG.warn(
+          "Workflow submission deferred or rejected: submission={}, error={}",
+          start.id(),
           rejection == null ? failure.getClass().getSimpleName() : rejection);
-      transactions.executeWithoutResult(status -> {
-        var row = journal.lockDue(start);
-        if (row == null) return;
-        if (rejection == null) {
-          journal.defer(row);
-        } else {
-          journal.finish(row, new Outcome(WorkflowSubmissionEvents.REJECTED_START, null, rejection));
-        }
-      });
+      transactions.executeWithoutResult(
+          status -> {
+            var row = journal.lockDue(start);
+            if (row == null) {
+              return;
+            }
+            if (rejection == null) {
+              journal.defer(row);
+            } else {
+              journal.finish(
+                  row, new Outcome(WorkflowSubmissionEvents.REJECTED_START, null, rejection));
+            }
+          });
     }
   }
 

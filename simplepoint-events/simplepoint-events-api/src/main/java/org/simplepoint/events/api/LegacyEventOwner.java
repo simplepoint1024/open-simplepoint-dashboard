@@ -9,5 +9,6 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.TYPE)
 public @interface LegacyEventOwner {
+  /** Returns the logical event owner identifier hosted alongside the legacy service. */
   String value();
 }

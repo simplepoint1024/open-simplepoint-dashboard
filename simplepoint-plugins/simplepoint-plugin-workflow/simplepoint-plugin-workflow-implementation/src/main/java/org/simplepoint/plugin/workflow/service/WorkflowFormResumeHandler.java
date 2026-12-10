@@ -16,7 +16,10 @@ class WorkflowFormResumeHandler implements EventHandler {
   private final WorkflowCenterServiceImpl engine;
   private final RuntimeService runtime;
 
-  WorkflowFormResumeHandler(WorkflowSubmissionJournal submissions, WorkflowCenterServiceImpl engine, RuntimeService runtime) {
+  WorkflowFormResumeHandler(
+      WorkflowSubmissionJournal submissions,
+      WorkflowCenterServiceImpl engine,
+      RuntimeService runtime) {
     this.submissions = submissions;
     this.engine = engine;
     this.runtime = runtime;
@@ -30,6 +33,8 @@ class WorkflowFormResumeHandler implements EventHandler {
   @Override
   public void handle(EventMessage event) {
     var wait = WorkflowFormActionEvents.wait(event);
-    if (submissions.resume(runtime, event, wait)) engine.synchronizeEngineState(wait.instance());
+    if (submissions.resume(runtime, event, wait)) {
+      engine.synchronizeEngineState(wait.instance());
+    }
   }
 }

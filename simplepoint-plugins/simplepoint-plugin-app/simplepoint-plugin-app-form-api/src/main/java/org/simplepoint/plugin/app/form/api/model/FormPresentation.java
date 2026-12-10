@@ -16,8 +16,9 @@ public record FormPresentation(
     @com.fasterxml.jackson.annotation.JsonInclude(
             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
         List<FormRelatedCalculation> relatedCalculations) {
-  public FormPresentation(List<String> listFieldOrder, Integer labelWidth,
-      List<FormInverseRelationView> inverseViews) {
+  /** Creates form presentation metadata without related calculations. */
+  public FormPresentation(
+      List<String> listFieldOrder, Integer labelWidth, List<FormInverseRelationView> inverseViews) {
     this(listFieldOrder, labelWidth, inverseViews, List.of());
   }
 
@@ -30,7 +31,8 @@ public record FormPresentation(
   public FormPresentation {
     listFieldOrder = listFieldOrder == null ? List.of() : List.copyOf(listFieldOrder);
     inverseViews = inverseViews == null ? List.of() : List.copyOf(inverseViews);
-    relatedCalculations = relatedCalculations == null ? List.of() : List.copyOf(relatedCalculations);
+    relatedCalculations =
+        relatedCalculations == null ? List.of() : List.copyOf(relatedCalculations);
     if (inverseViews.size() > 20
         || new HashSet<>(inverseViews.stream().map(FormInverseRelationView::viewId).toList()).size()
             != inverseViews.size()) {

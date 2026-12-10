@@ -80,8 +80,10 @@ public class WorkflowDefinitionController {
     return Response.okay(service.definition(id));
   }
 
+  /** Deletes a draft or eligible offline process definition. */
   @DeleteMapping("/{id}")
-  @PreAuthorize("hasAuthority('workflow.definitions.view') and hasAuthority('workflow.definitions.delete')")
+  @PreAuthorize(
+      "hasAuthority('workflow.definitions.view') and hasAuthority('workflow.definitions.delete')")
   @Operation(summary = "删除未发布的流程定义草稿")
   public ResponseEntity<Void> deleteDefinition(
       @PathVariable("id") String id, @RequestParam("expectedRevision") long expectedRevision) {
@@ -89,16 +91,21 @@ public class WorkflowDefinitionController {
     return ResponseEntity.noContent().build();
   }
 
+  /** Deletes the selected process definitions in one transaction. */
   @DeleteMapping
-  @PreAuthorize("hasAuthority('workflow.definitions.view') and hasAuthority('workflow.definitions.delete')")
+  @PreAuthorize(
+      "hasAuthority('workflow.definitions.view') and hasAuthority('workflow.definitions.delete')")
   @Operation(summary = "批量删除流程定义")
   public ResponseEntity<Void> deleteDefinitions(@RequestBody List<DefinitionRevision> selection) {
     service.deleteDefinitions(selection);
     return ResponseEntity.noContent().build();
   }
 
+  /** Takes a published process definition offline. */
   @PutMapping("/{id}/offline")
-  @PreAuthorize("hasRole('Administrator') or (hasAuthority('workflow.definitions.view') and hasAuthority('workflow.definitions.offline'))")
+  @PreAuthorize(
+      "hasRole('Administrator') or (hasAuthority('workflow.definitions.view') and"
+          + " hasAuthority('workflow.definitions.offline'))")
   @Operation(summary = "下线流程定义")
   public ResponseEntity<Void> offlineDefinition(
       @PathVariable("id") String id, @RequestParam("expectedVersion") int expectedVersion) {

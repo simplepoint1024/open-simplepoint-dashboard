@@ -18,13 +18,18 @@ import org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.
 import org.simplepoint.plugin.dna.runtime.api.record.RecordPermissionModel;
 
 class FormExecutionSampleTest {
-  private static final Map<String, String> POLICY = Map.of(
-      RecordPermissionModel.key("model") + "#" + RecordPermissionModel.field("secret"), "HIDDEN",
-      RecordPermissionModel.key("items-model") + "#" + RecordPermissionModel.field("secret"), "MASKED");
+  private static final Map<String, String> POLICY =
+      Map.of(
+          RecordPermissionModel.key("model") + "#" + RecordPermissionModel.field("secret"),
+              "HIDDEN",
+          RecordPermissionModel.key("items-model") + "#" + RecordPermissionModel.field("secret"),
+              "MASKED");
 
   @Test
   void normalizesDetailAndParentUsingDistinctProtectedModelIdentities() {
-    var sample = new Sample(Map.of("qty", "9007199254740993.12"), Map.of("items", List.of(Map.of("qty", "12"))));
+    var sample =
+        new Sample(
+            Map.of("qty", "9007199254740993.12"), Map.of("items", List.of(Map.of("qty", "12"))));
     var a = FormExecutionSample.record(form(), sample, POLICY);
     var b = FormExecutionSample.record(form(), sample, POLICY);
     assertThat(a).isEqualTo(b);
@@ -38,28 +43,87 @@ class FormExecutionSampleTest {
 
   @Test
   void rejectsHiddenFieldsForgedSystemAttributesAndOverprecisionBeforeAnyProjection() {
-    for (var sample : List.of(new Sample(Map.of("secret", "x"), null),
-        new Sample(Map.of("recordId", "business-record"), null),
-        new Sample(null, Map.of("items", List.of(Map.of("secret", "x")))),
-        new Sample(null, Map.of("items", List.of(Map.of("id", "existing")))),
-        new Sample(null, Map.of("externalReceipt", List.of())))) {
+    for (var sample :
+        List.of(
+            new Sample(Map.of("secret", "x"), null),
+            new Sample(Map.of("recordId", "business-record"), null),
+            new Sample(null, Map.of("items", List.of(Map.of("secret", "x")))),
+            new Sample(null, Map.of("items", List.of(Map.of("id", "existing")))),
+            new Sample(null, Map.of("externalReceipt", List.of())))) {
       assertThatThrownBy(() -> FormExecutionSample.record(form(), sample, POLICY))
-          .isInstanceOfSatisfying(ApplicationFormException.class,
-              error -> assertThat(error.errorCode()).isEqualTo(ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED));
+          .isInstanceOfSatisfying(
+              ApplicationFormException.class,
+              error ->
+                  assertThat(error.errorCode())
+                      .isEqualTo(ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED));
     }
-    assertThatThrownBy(() -> FormExecutionSample.record(form(), new Sample(Map.of("qty","1.001"), null), POLICY))
-        .isInstanceOfSatisfying(ApplicationFormException.class,
-            error -> assertThat(error.errorCode()).isEqualTo(ApplicationFormErrorCode.RECORD_INVALID));
+    assertThatThrownBy(
+            () ->
+                FormExecutionSample.record(
+                    form(), new Sample(Map.of("qty", "1.001"), null), POLICY))
+        .isInstanceOfSatisfying(
+            ApplicationFormException.class,
+            error ->
+                assertThat(error.errorCode()).isEqualTo(ApplicationFormErrorCode.RECORD_INVALID));
   }
 
   private static PublishedApplicationForm form() {
-    var qty = new FormFieldDefinition("qty", "qty", "Quantity", "Quantity", FormFieldType.DECIMAL,
-        FormStorageMode.STORED, false, false, null, 19, 2, null, List.of());
-    var secret = new FormFieldDefinition("secret", "secret", "Secret", "Secret", FormFieldType.STRING,
-        FormStorageMode.STORED, false, false, 40, null, null, null, List.of());
-    var doc = new ApplicationFormDocument("1", List.of(qty, secret), List.of(), List.of(), List.of(),
-        List.of(new FormDetailDefinition("items", "items", "Items", List.of(qty, secret), List.of())));
-    return new PublishedApplicationForm("tenant", "app", "page", "Page", "form", "Form", 1, "page-resource", "model",
-        1, "a".repeat(64), doc, 1, 0, List.of(new FormDetailBinding("items","items-model",1,"b".repeat(64))), null);
+    var qty =
+        new FormFieldDefinition(
+            "qty",
+            "qty",
+            "Quantity",
+            "Quantity",
+            FormFieldType.DECIMAL,
+            FormStorageMode.STORED,
+            false,
+            false,
+            null,
+            19,
+            2,
+            null,
+            List.of());
+    var secret =
+        new FormFieldDefinition(
+            "secret",
+            "secret",
+            "Secret",
+            "Secret",
+            FormFieldType.STRING,
+            FormStorageMode.STORED,
+            false,
+            false,
+            40,
+            null,
+            null,
+            null,
+            List.of());
+    var doc =
+        new ApplicationFormDocument(
+            "1",
+            List.of(qty, secret),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(
+                new FormDetailDefinition(
+                    "items", "items", "Items", List.of(qty, secret), List.of())));
+    return new PublishedApplicationForm(
+        "tenant",
+        "app",
+        "page",
+        "Page",
+        "form",
+        "Form",
+        1,
+        "page-resource",
+        "model",
+        1,
+        "a".repeat(64),
+        doc,
+        1,
+        0,
+        List.of(new FormDetailBinding("items", "items-model", 1, "b".repeat(64))),
+        null);
   }
 }

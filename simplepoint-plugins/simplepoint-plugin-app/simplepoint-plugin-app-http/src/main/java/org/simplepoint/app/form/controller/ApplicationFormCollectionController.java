@@ -27,10 +27,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class ApplicationFormCollectionController {
   private final ApplicationFormCollectionService collections;
 
+  /** Creates the form collection runtime controller. */
   public ApplicationFormCollectionController(ApplicationFormCollectionService collections) {
     this.collections = collections;
   }
 
+  /** Lists available collection views for a saved form record. */
   @GetMapping
   public Response<List<FormCollectionView>> views(
       @PathVariable("applicationId") String applicationId,
@@ -46,6 +48,7 @@ public class ApplicationFormCollectionController {
             recordId));
   }
 
+  /** Returns the table schema for a collection view or its candidate picker. */
   @GetMapping("/{viewId}/schema")
   public Response<Map<String, Object>> schema(
       @PathVariable("applicationId") String applicationId,
@@ -64,6 +67,7 @@ public class ApplicationFormCollectionController {
             candidates));
   }
 
+  /** Queries a page of associated or candidate records for a collection view. */
   @PostMapping("/{viewId}/query")
   public Response<ApplicationFormRecordPageView> page(
       @PathVariable("applicationId") String applicationId,
@@ -84,6 +88,7 @@ public class ApplicationFormCollectionController {
             query));
   }
 
+  /** Observes the impact of a proposed collection selection before mutation. */
   @PostMapping("/{viewId}/observe")
   public Response<FormCollectionOperation.Observation> observe(
       @PathVariable("applicationId") String applicationId,
@@ -102,6 +107,7 @@ public class ApplicationFormCollectionController {
             selection));
   }
 
+  /** Executes an authorized collection mutation command on the record. */
   @PostMapping("/{viewId}/mutations")
   public Response<Void> execute(
       @PathVariable("applicationId") String applicationId,

@@ -7,8 +7,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -31,9 +31,13 @@ public class RoleResourceConfigurationController {
       org.springframework.web.server.ResponseStatusException.class)
   public org.springframework.http.ResponseEntity<java.util.Map<String, String>> rejected(
       org.springframework.web.server.ResponseStatusException error) {
-    return org.springframework.http.ResponseEntity.status(error.getStatusCode()).body(
-        java.util.Map.of("code", "RESOURCE_CONFIGURATION_REJECTED", "message",
-            error.getReason() == null ? "资源配置请求失败" : error.getReason()));
+    return org.springframework.http.ResponseEntity.status(error.getStatusCode())
+        .body(
+            java.util.Map.of(
+                "code",
+                "RESOURCE_CONFIGURATION_REJECTED",
+                "message",
+                error.getReason() == null ? "资源配置请求失败" : error.getReason()));
   }
 
   /** Returns one page of resources and this role's explicit authorization state. */
@@ -48,10 +52,11 @@ public class RoleResourceConfigurationController {
       @RequestParam(name = "rootsOnly", defaultValue = "false") boolean rootsOnly,
       @RequestParam(name = "navigationOnly", defaultValue = "false") boolean navigationOnly,
       Pageable pageable) {
-    return Response.okay(service.list(roleId, keyword, state, type, parentId,
-        rootsOnly, navigationOnly, pageable));
+    return Response.okay(
+        service.list(roleId, keyword, state, type, parentId, rootsOnly, navigationOnly, pageable));
   }
 
+  /** Pages selectable data or field policy options for the role and resource. */
   @GetMapping("/policy-options")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('roles.config.resource')")
   public Response<Page<RoleResourceConfigurationService.PolicyOption>> policies(
@@ -61,14 +66,16 @@ public class RoleResourceConfigurationController {
       @RequestParam(name = "keyword", defaultValue = "") String keyword,
       @RequestParam(name = "selectedId", required = false) String selectedId,
       Pageable pageable) {
-    return Response.okay(service.policies(roleId, resourceCode, kind, keyword, pageable, selectedId));
+    return Response.okay(
+        service.policies(roleId, resourceCode, kind, keyword, pageable, selectedId));
   }
 
   /** Atomically applies explicit resource changes without replacing off-page grants. */
   @PutMapping("/resource-changes")
   @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
   @PreAuthorize("hasRole('Administrator') or hasAuthority('roles.config.resource')")
-  public void save(@PathVariable("roleId") String roleId,
+  public void save(
+      @PathVariable("roleId") String roleId,
       @RequestBody RoleResourceConfigurationService.Patch patch) {
     service.save(roleId, patch);
   }
@@ -87,8 +94,7 @@ public class RoleResourceConfigurationController {
   @GetMapping("/resource-subtree/resources")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('roles.config.resource')")
   public Response<java.util.List<RoleResourceConfigurationService.Row>> subtreeRows(
-      @PathVariable("roleId") String roleId,
-      @RequestParam("resourceId") String resourceId) {
+      @PathVariable("roleId") String roleId, @RequestParam("resourceId") String resourceId) {
     return Response.okay(service.subtreeRows(roleId, resourceId));
   }
 
@@ -104,7 +110,8 @@ public class RoleResourceConfigurationController {
   @PutMapping("/resource-subtree")
   @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
   @PreAuthorize("hasRole('Administrator') or hasAuthority('roles.config.resource')")
-  public void saveSubtree(@PathVariable("roleId") String roleId,
+  public void saveSubtree(
+      @PathVariable("roleId") String roleId,
       @RequestBody RoleResourceConfigurationService.BulkCommand command) {
     service.saveSubtree(roleId, command);
   }

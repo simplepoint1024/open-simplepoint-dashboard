@@ -1,14 +1,10 @@
 package org.simplepoint.plugin.rbac.tenant.service.impl;
 
-import java.util.Collection;
-import org.simplepoint.events.api.EventMessage;
-import org.simplepoint.platform.resource.ApplicationCatalogRemovalEvents;
-import org.simplepoint.plugin.rbac.tenant.api.entity.RetiredApplicationResource;
+import static org.simplepoint.plugin.rbac.tenant.api.model.ManagedTenantResourceCommand.stableId;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceException;
-import static org.simplepoint.plugin.rbac.tenant.api.model.ManagedTenantResourceCommand.stableId;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -17,6 +13,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.simplepoint.events.api.EventMessage;
+import org.simplepoint.platform.resource.ApplicationCatalogRemovalEvents;
+import org.simplepoint.plugin.rbac.tenant.api.entity.RetiredApplicationResource;
 import org.simplepoint.plugin.rbac.tenant.api.entity.TenantResource;
 import org.simplepoint.plugin.rbac.tenant.api.entity.TenantResourceKey;
 import org.simplepoint.plugin.rbac.tenant.api.error.ManagedTenantResourceErrorCode;
@@ -68,159 +67,349 @@ public class ManagedTenantResourceServiceImpl implements ManagedTenantResourceSe
 
   @Override
   @Transactional(readOnly = true)
-  public org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationDirectoryPage navigationDirectories(
-      String tenantId, String rootKey, String keyword, int offset, int limit) {
+  public org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationDirectoryPage
+      navigationDirectories(
+          String tenantId, String rootKey, String keyword, int offset, int limit) {
     String owner = callerGuard.requireOwner();
     String tenant = required(tenantId, 36, "tenantId");
     requiredKey(rootKey);
-    if (offset < 0 || offset > 100000 || limit < 1 || limit > 100) throw ManagedNavigationPlan.invalid();
+    if (offset < 0 || offset > 100000 || limit < 1 || limit > 100) {
+      throw ManagedNavigationPlan.invalid();
+    }
     String search = optional(keyword, 100, "keyword");
-    String pattern = "%" + (search == null ? "" : search.toLowerCase(java.util.Locale.ROOT)
-        .replace("!", "!!").replace("%", "!%").replace("_", "!_")) + "%";
-    var result = new java.util.ArrayList<org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationDirectory>();
+    String pattern =
+        "%"
+            + (search == null
+                ? ""
+                : search
+                    .toLowerCase(java.util.Locale.ROOT)
+                    .replace("!", "!!")
+                    .replace("%", "!%")
+                    .replace("_", "!_"))
+            + "%";
+    var result =
+        new java.util.ArrayList<
+            org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationDirectory>();
     long eligible = 0;
     // Complete structural-directory selection is bounded. Apply availability before offset/count,
     // so unavailable ancestors cannot create empty pages hiding otherwise eligible directories.
     for (int cursor = 0; cursor <= MAX_SUBTREE_SIZE; cursor += 100) {
-      var candidates = entityManager.createQuery("from TenantResource r where r.tenantId = :tenant"
-          + " and r.type in ('GROUP','MODULE') and (r.managedOwner is null or r.managedOwner <> :owner"
-          + " or (r.managedKey <> :root and (r.navigationRootKey is null or r.navigationRootKey <> :root)))"
-          + " and (lower(r.name) like :pattern escape '!' or r.code = :exact)"
-          + " order by case when r.code = :exact then 0 else 1 end, r.name, r.id", TenantResource.class)
-          .setParameter("tenant", tenant).setParameter("owner", owner).setParameter("root", rootKey)
-          .setParameter("pattern", pattern).setParameter("exact", search == null ? "" : search)
-          .setFirstResult(cursor).setMaxResults(100).getResultList();
-      if (cursor == MAX_SUBTREE_SIZE && !candidates.isEmpty()) throw ManagedNavigationPlan.invalid();
-      var available = new TenantResourceReadQuery(entityManager, tenant).selectedResources(candidates.stream().map(TenantResource::getCode).toList())
-          .stream().map(TenantResource::getId).collect(java.util.stream.Collectors.toSet());
-      for (var item : candidates) if (available.contains(item.getId())) {
-        if (eligible >= offset && result.size() < limit) result.add(new org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationDirectory(
-            item.getId(), item.getCode(), item.getName(), item.getNameLocalization()));
-        eligible++;
+      var candidates =
+          entityManager
+              .createQuery(
+                  "from TenantResource r where r.tenantId = :tenant and r.type in"
+                      + " ('GROUP','MODULE') and (r.managedOwner is null or r.managedOwner <>"
+                      + " :owner or (r.managedKey <> :root and (r.navigationRootKey is null or"
+                      + " r.navigationRootKey <> :root))) and (lower(r.name) like :pattern escape"
+                      + " '!' or r.code = :exact) order by case when r.code = :exact then 0 else 1"
+                      + " end, r.name, r.id",
+                  TenantResource.class)
+              .setParameter("tenant", tenant)
+              .setParameter("owner", owner)
+              .setParameter("root", rootKey)
+              .setParameter("pattern", pattern)
+              .setParameter("exact", search == null ? "" : search)
+              .setFirstResult(cursor)
+              .setMaxResults(100)
+              .getResultList();
+      if (cursor == MAX_SUBTREE_SIZE && !candidates.isEmpty()) {
+        throw ManagedNavigationPlan.invalid();
       }
-      if (candidates.size() < 100) break;
+      var available =
+          new TenantResourceReadQuery(entityManager, tenant)
+              .selectedResources(candidates.stream().map(TenantResource::getCode).toList()).stream()
+                  .map(TenantResource::getId)
+                  .collect(java.util.stream.Collectors.toSet());
+      for (var item : candidates) {
+        if (available.contains(item.getId())) {
+          if (eligible >= offset && result.size() < limit) {
+            result.add(
+                new org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationDirectory(
+                    item.getId(), item.getCode(), item.getName(), item.getNameLocalization()));
+          }
+          eligible++;
+        }
+      }
+      if (candidates.size() < 100) {
+        break;
+      }
     }
-    return new org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationDirectoryPage(result, eligible);
+    return new org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationDirectoryPage(
+        result, eligible);
   }
 
   @Override
   @Transactional
-  public long applyNavigation(org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand command) {
+  public long applyNavigation(
+      org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand command) {
     String owner = callerGuard.requireOwner();
-    var plan = new ManagedNavigationPlan(command);
+    final var plan = new ManagedNavigationPlan(command);
     String tenant = required(command.tenantId(), 36, "tenantId");
     requiredKey(command.rootKey());
     lockTenant(tenant);
     requireManagedKeyAvailable(owner, tenant, command.rootKey());
     var root = find(owner, tenant, command.rootKey(), true);
     long revision = root == null ? 0 : root.getNavigationRevision();
-    if (revision == command.revision() && Objects.equals(root.getNavigationDigest(), plan.digest)) return revision;
-    if (command.revision() != revision + 1) throw failure(ManagedTenantResourceErrorCode.RESOURCE_CONFLICT, "Navigation revision changed");
-    TenantResource mount = command.tenantParentCode() == null ? null : tenantReference(tenant, command.tenantParentCode());
-    if (command.tenantParentCode() != null && (mount == null || !validParent(mount.getType(), ResourceType.GROUP)))
-      throw failure(ManagedTenantResourceErrorCode.PARENT_NOT_FOUND, "Tenant directory is unavailable");
-    // A parent can be a descendant from an older layout; checking only the new graph misses this cycle.
+    if (revision == command.revision() && Objects.equals(root.getNavigationDigest(), plan.digest)) {
+      return revision;
+    }
+    if (command.revision() != revision + 1) {
+      throw failure(
+          ManagedTenantResourceErrorCode.RESOURCE_CONFLICT, "Navigation revision changed");
+    }
+    TenantResource mount =
+        command.tenantParentCode() == null
+            ? null
+            : tenantReference(tenant, command.tenantParentCode());
+    if (command.tenantParentCode() != null
+        && (mount == null || !validParent(mount.getType(), ResourceType.GROUP))) {
+      throw failure(
+          ManagedTenantResourceErrorCode.PARENT_NOT_FOUND, "Tenant directory is unavailable");
+    }
+    // A parent can be a descendant from an older layout; checking only the new graph misses this
+    // cycle.
     TenantResource ancestor = mount;
     var seen = new java.util.HashSet<String>();
     while (ancestor != null) {
-      if (!seen.add(ancestor.getId()) || seen.size() > 64
-          || owner.equals(ancestor.getManagedOwner()) && (command.rootKey().equals(ancestor.getManagedKey())
-          || command.rootKey().equals(ancestor.getNavigationRootKey()))) throw ManagedNavigationPlan.invalid();
-      ancestor = ancestor.getParentId() == null ? null : entityManager.find(TenantResource.class, new TenantResourceKey(tenant, ancestor.getParentId()));
+      if (!seen.add(ancestor.getId())
+          || seen.size() > 64
+          || owner.equals(ancestor.getManagedOwner())
+              && (command.rootKey().equals(ancestor.getManagedKey())
+                  || command.rootKey().equals(ancestor.getNavigationRootKey()))) {
+        throw ManagedNavigationPlan.invalid();
+      }
+      ancestor =
+          ancestor.getParentId() == null
+              ? null
+              : entityManager.find(
+                  TenantResource.class, new TenantResourceKey(tenant, ancestor.getParentId()));
     }
     var nodes = new java.util.LinkedHashMap<String, TenantResource>();
     for (var directory : plan.ordered) {
-      var declaration = validate(owner, new ManagedTenantResourceCommand(tenant, directory.managedKey(), directory.resourceCode(), directory.name(),
-          ResourceType.GROUP, directory.parentKey(), null, null, null, directory.icon(), directory.sort(), null));
+      final var declaration =
+          validate(
+              owner,
+              new ManagedTenantResourceCommand(
+                  tenant,
+                  directory.managedKey(),
+                  directory.resourceCode(),
+                  directory.name(),
+                  ResourceType.GROUP,
+                  directory.parentKey(),
+                  null,
+                  null,
+                  null,
+                  directory.icon(),
+                  directory.sort(),
+                  null));
       var item = find(owner, tenant, directory.managedKey(), true);
       if (item == null) {
         requireCodeAvailable(tenant, directory.resourceCode());
-        item = new TenantResource(); item.setTenantId(tenant); item.setId(stableId(tenant, owner, directory.managedKey()));
-        item.setManagedOwner(owner); item.setManagedKey(directory.managedKey()); item.setCode(directory.resourceCode());
-        item.setType(ResourceType.GROUP); item.setName(directory.name()); item.setEnabled(true); item.setGrantable(false);
+        item = new TenantResource();
+        item.setTenantId(tenant);
+        item.setId(stableId(tenant, owner, directory.managedKey()));
+        item.setManagedOwner(owner);
+        item.setManagedKey(directory.managedKey());
+        item.setCode(directory.resourceCode());
+        item.setType(ResourceType.GROUP);
+        item.setName(directory.name());
+        item.setEnabled(true);
+        item.setGrantable(false);
         entityManager.persist(item);
-      } else if (item.getType() != ResourceType.GROUP || !item.getCode().equals(directory.resourceCode())
-          || item.getNavigationRootKey() != null && !command.rootKey().equals(item.getNavigationRootKey())) throw ManagedNavigationPlan.invalid();
+      } else if (item.getType() != ResourceType.GROUP
+          || !item.getCode().equals(directory.resourceCode())
+          || item.getNavigationRootKey() != null
+              && !command.rootKey().equals(item.getNavigationRootKey())) {
+        throw ManagedNavigationPlan.invalid();
+      }
       // A cancellation before the first registration left a disabled identity reservation only.
-      if (item.getNavigationRootKey() == null && item.getNavigationDigest() != null && item.getNavigationDigest().startsWith("#")
-          && !item.isManualDisabled() && !item.isFormallyOffline()) item.setEnabled(true);
-      item.setParentId(directory.parentKey() == null ? parentId(mount) : nodes.get(directory.parentKey()).getId());
+      if (item.getNavigationRootKey() == null
+          && item.getNavigationDigest() != null
+          && item.getNavigationDigest().startsWith("#")
+          && !item.isManualDisabled()
+          && !item.isFormallyOffline()) {
+        item.setEnabled(true);
+      }
+      item.setParentId(
+          directory.parentKey() == null
+              ? parentId(mount)
+              : nodes.get(directory.parentKey()).getId());
       refreshPresentation(item, null, declaration);
-      item.setNameLocalization(directory.nameLocalization()); item.setNavigationRootKey(command.rootKey());
+      item.setNameLocalization(directory.nameLocalization());
+      item.setNavigationRootKey(command.rootKey());
       nodes.put(directory.managedKey(), item);
     }
     for (var page : command.pages()) {
       requiredKey(page.managedKey());
       var item = find(owner, tenant, page.managedKey(), true);
-      // Unpublished pages are still part of the owner's complete plan. Publication prepares them later.
-      if (item == null) continue;
-      if (item.getType() != ResourceType.PAGE || item.getNavigationRootKey() != null
-          && !command.rootKey().equals(item.getNavigationRootKey())) throw ManagedNavigationPlan.invalid();
-      item.setParentId(nodes.get(page.parentKey()).getId()); item.setName(page.name());
-      if (page.sort() != null) item.setSort(page.sort());
-      item.setNameLocalization(page.nameLocalization()); item.setNavigationRootKey(command.rootKey()); item.setUpdatedAt(Instant.now());
+      // Unpublished pages are still part of the owner's complete plan. Publication prepares them
+      // later.
+      if (item == null) {
+        continue;
+      }
+      if (item.getType() != ResourceType.PAGE
+          || item.getNavigationRootKey() != null
+              && !command.rootKey().equals(item.getNavigationRootKey())) {
+        throw ManagedNavigationPlan.invalid();
+      }
+      item.setParentId(nodes.get(page.parentKey()).getId());
+      item.setName(page.name());
+      if (page.sort() != null) {
+        item.setSort(page.sort());
+      }
+      item.setNameLocalization(page.nameLocalization());
+      item.setNavigationRootKey(command.rootKey());
+      item.setUpdatedAt(Instant.now());
     }
-    var retained = entityManager.createQuery("from TenantResource r where r.tenantId = :tenant and r.managedOwner = :owner"
-        + " and r.navigationRootKey = :root", TenantResource.class).setParameter("tenant", tenant).setParameter("owner", owner)
-        .setParameter("root", command.rootKey()).setMaxResults(MAX_SUBTREE_SIZE + 1).getResultList();
-    var pageKeys = command.pages().stream().map(org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand.Page::managedKey).collect(java.util.stream.Collectors.toSet());
-    if (retained.size() > MAX_SUBTREE_SIZE || retained.stream().anyMatch(item -> item.getType() == ResourceType.PAGE && !pageKeys.contains(item.getManagedKey())))
+    var retained =
+        entityManager
+            .createQuery(
+                "from TenantResource r where r.tenantId = :tenant and r.managedOwner = :owner"
+                    + " and r.navigationRootKey = :root",
+                TenantResource.class)
+            .setParameter("tenant", tenant)
+            .setParameter("owner", owner)
+            .setParameter("root", command.rootKey())
+            .setMaxResults(MAX_SUBTREE_SIZE + 1)
+            .getResultList();
+    var pageKeys =
+        command.pages().stream()
+            .map(
+                org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand.Page
+                    ::managedKey)
+            .collect(java.util.stream.Collectors.toSet());
+    if (retained.size() > MAX_SUBTREE_SIZE
+        || retained.stream()
+            .anyMatch(
+                item ->
+                    item.getType() == ResourceType.PAGE
+                        && !pageKeys.contains(item.getManagedKey()))) {
       throw ManagedNavigationPlan.invalid();
-    var removed = retained.stream().filter(item -> item.getType() == ResourceType.GROUP && !nodes.containsKey(item.getManagedKey())).toList();
-    var removedIds = removed.stream().map(TenantResource::getId).collect(java.util.stream.Collectors.toSet());
+    }
+    var removed =
+        retained.stream()
+            .filter(
+                item ->
+                    item.getType() == ResourceType.GROUP
+                        && !nodes.containsKey(item.getManagedKey()))
+            .toList();
+    var removedIds =
+        removed.stream().map(TenantResource::getId).collect(java.util.stream.Collectors.toSet());
     for (var item : removed) {
-      var children = entityManager.createQuery("select r.id from TenantResource r where r.tenantId = :tenant and r.parentId = :parent", String.class)
-          .setParameter("tenant", tenant).setParameter("parent", item.getId()).getResultList();
-      if (children.stream().anyMatch(id -> !removedIds.contains(id))) throw ManagedNavigationPlan.invalid();
+      var children =
+          entityManager
+              .createQuery(
+                  "select r.id from TenantResource r where r.tenantId = :tenant and r.parentId ="
+                      + " :parent",
+                  String.class)
+              .setParameter("tenant", tenant)
+              .setParameter("parent", item.getId())
+              .getResultList();
+      if (children.stream().anyMatch(id -> !removedIds.contains(id))) {
+        throw ManagedNavigationPlan.invalid();
+      }
       entityManager.remove(item);
     }
-    root = nodes.get(command.rootKey()); root.setNavigationRevision(command.revision()); root.setNavigationDigest(plan.digest);
-    entityManager.flush(); authorizationVersions.refreshTenant(tenant);
+    root = nodes.get(command.rootKey());
+    root.setNavigationRevision(command.revision());
+    root.setNavigationDigest(plan.digest);
+    entityManager.flush();
+    authorizationVersions.refreshTenant(tenant);
     return command.revision();
   }
 
   @Override
   @Transactional
-  public boolean cancelNavigation(org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand command) {
-    String owner = callerGuard.requireOwner(); var plan = new ManagedNavigationPlan(command);
-    String tenant = required(command.tenantId(), 36, "tenantId"); lockTenant(tenant);
+  public boolean cancelNavigation(
+      org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand command) {
+    String owner = callerGuard.requireOwner();
+    final var plan = new ManagedNavigationPlan(command);
+    String tenant = required(command.tenantId(), 36, "tenantId");
+    lockTenant(tenant);
     requireManagedKeyAvailable(owner, tenant, command.rootKey());
     var root = find(owner, tenant, requiredKey(command.rootKey()), true);
     long revision = root == null ? 0 : root.getNavigationRevision();
     // The durable cancellation decision fences requests still in flight at the remote boundary.
     if (revision == command.revision()) {
-      if (Objects.equals(root.getNavigationDigest(), plan.digest)) return false;
-      if (Objects.equals(root.getNavigationDigest(), "!" + plan.digest.substring(1)) || Objects.equals(root.getNavigationDigest(), "#" + plan.digest.substring(1))) return true;
+      if (Objects.equals(root.getNavigationDigest(), plan.digest)) {
+        return false;
+      }
+      if (Objects.equals(root.getNavigationDigest(), "!" + plan.digest.substring(1))
+          || Objects.equals(root.getNavigationDigest(), "#" + plan.digest.substring(1))) {
+        return true;
+      }
     }
-    if (revision + 1 != command.revision()) throw failure(ManagedTenantResourceErrorCode.RESOURCE_CONFLICT, "Navigation revision changed");
+    if (revision + 1 != command.revision()) {
+      throw failure(
+          ManagedTenantResourceErrorCode.RESOURCE_CONFLICT, "Navigation revision changed");
+    }
     boolean placeholder = root == null;
     if (root == null) {
       var declaration = plan.ordered.getFirst();
-      validate(owner, new ManagedTenantResourceCommand(tenant, declaration.managedKey(), declaration.resourceCode(), declaration.name(), ResourceType.GROUP,
-          null, null, null, null, declaration.icon(), declaration.sort(), null));
+      validate(
+          owner,
+          new ManagedTenantResourceCommand(
+              tenant,
+              declaration.managedKey(),
+              declaration.resourceCode(),
+              declaration.name(),
+              ResourceType.GROUP,
+              null,
+              null,
+              null,
+              null,
+              declaration.icon(),
+              declaration.sort(),
+              null));
       requireCodeAvailable(tenant, declaration.resourceCode());
-      root = new TenantResource(); root.setTenantId(tenant); root.setId(stableId(tenant, owner, command.rootKey()));
-      root.setManagedOwner(owner); root.setManagedKey(command.rootKey()); root.setCode(declaration.resourceCode());
-      root.setName(declaration.name()); root.setType(ResourceType.GROUP); root.setEnabled(false); root.setGrantable(false);
+      root = new TenantResource();
+      root.setTenantId(tenant);
+      root.setId(stableId(tenant, owner, command.rootKey()));
+      root.setManagedOwner(owner);
+      root.setManagedKey(command.rootKey());
+      root.setCode(declaration.resourceCode());
+      root.setName(declaration.name());
+      root.setType(ResourceType.GROUP);
+      root.setEnabled(false);
+      root.setGrantable(false);
       entityManager.persist(root);
     }
-    root.setNavigationRevision(command.revision()); root.setNavigationDigest((placeholder ? "#" : "!") + plan.digest.substring(1));
-    entityManager.flush(); return true;
+    root.setNavigationRevision(command.revision());
+    root.setNavigationDigest((placeholder ? "#" : "!") + plan.digest.substring(1));
+    entityManager.flush();
+    return true;
   }
 
-  private void requireNavigationFence(String owner, TenantResource existing, ManagedTenantResourceCommand command) {
+  private void requireNavigationFence(
+      String owner, TenantResource existing, ManagedTenantResourceCommand command) {
     if (command.navigationRootKey() == null) {
-      if (command.navigationRevision() != null || existing != null && existing.getNavigationRootKey() != null)
-        throw failure(ManagedTenantResourceErrorCode.RESOURCE_CONFLICT, "Navigation declaration requires its current revision");
+      if (command.navigationRevision() != null
+          || existing != null && existing.getNavigationRootKey() != null) {
+        throw failure(
+            ManagedTenantResourceErrorCode.RESOURCE_CONFLICT,
+            "Navigation declaration requires its current revision");
+      }
       return;
     }
     var root = find(owner, command.tenantId(), requiredKey(command.navigationRootKey()), true);
-    var parent = command.parentManagedKey() == null ? null : find(owner, command.tenantId(), command.parentManagedKey(), true);
-    if (parent == null || !command.navigationRootKey().equals(parent.getNavigationRootKey()))
-      throw failure(ManagedTenantResourceErrorCode.RESOURCE_CONFLICT, "Navigation parent is outside the owning application");
-    if (root == null || command.navigationRevision() == null || root.getNavigationRevision() != command.navigationRevision()
-        || existing != null && existing.getNavigationRootKey() != null && !existing.getNavigationRootKey().equals(command.navigationRootKey()))
-      throw failure(ManagedTenantResourceErrorCode.RESOURCE_CONFLICT, "Navigation declaration is stale");
+    var parent =
+        command.parentManagedKey() == null
+            ? null
+            : find(owner, command.tenantId(), command.parentManagedKey(), true);
+    if (parent == null || !command.navigationRootKey().equals(parent.getNavigationRootKey())) {
+      throw failure(
+          ManagedTenantResourceErrorCode.RESOURCE_CONFLICT,
+          "Navigation parent is outside the owning application");
+    }
+    if (root == null
+        || command.navigationRevision() == null
+        || root.getNavigationRevision() != command.navigationRevision()
+        || existing != null
+            && existing.getNavigationRootKey() != null
+            && !existing.getNavigationRootKey().equals(command.navigationRootKey())) {
+      throw failure(
+          ManagedTenantResourceErrorCode.RESOURCE_CONFLICT, "Navigation declaration is stale");
+    }
   }
 
   @Override
@@ -238,10 +427,19 @@ public class ManagedTenantResourceServiceImpl implements ManagedTenantResourceSe
     ManagedNavigationPlan.label(command.name(), command.nameLocalization());
     if (existing != null) {
       requireImmutableDeclaration(existing, parent, host, declaration);
-      if (command.nameLocalization() == null && existing.getNameLocalization() != null && !existing.getName().equals(command.name()))
-        throw failure(ManagedTenantResourceErrorCode.RESOURCE_CONFLICT, "Localized resource rename requires its complete metadata");
+      if (command.nameLocalization() == null
+          && existing.getNameLocalization() != null
+          && !existing.getName().equals(command.name())) {
+        throw failure(
+            ManagedTenantResourceErrorCode.RESOURCE_CONFLICT,
+            "Localized resource rename requires its complete metadata");
+      }
       refreshPresentation(existing, host, declaration);
-      if (command.nameLocalization() != null) existing.setNameLocalization(org.simplepoint.api.locale.LocalizedTexts.validate(command.nameLocalization(), 100, 32));
+      if (command.nameLocalization() != null) {
+        existing.setNameLocalization(
+            org.simplepoint.api.locale.LocalizedTexts.validate(
+                command.nameLocalization(), 100, 32));
+      }
       entityManager.flush();
       authorizationVersions.refreshTenant(declaration.tenantId());
       return view(existing);
@@ -460,38 +658,62 @@ public class ManagedTenantResourceServiceImpl implements ManagedTenantResourceSe
     String tenant = event.tenantId();
     String owner = "app";
     String rootKey = ApplicationCatalogRemovalEvents.rootKey(event.resourceId());
-    var pageKeys = pages.stream().map(ApplicationCatalogRemovalEvents::pageKey)
-        .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+    var pageKeys =
+        pages.stream()
+            .map(ApplicationCatalogRemovalEvents::pageKey)
+            .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
     var knownKeys = new LinkedHashSet<>(pageKeys);
     knownKeys.add(rootKey);
     lockTenant(tenant);
-    var receipt = entityManager.find(RetiredApplicationResource.class, stableId(tenant, owner, rootKey));
+    var receipt =
+        entityManager.find(RetiredApplicationResource.class, stableId(tenant, owner, rootKey));
     if (receipt != null) {
-      if (!receipt.getOperationId().equals(event.operationId())) throw removalConflict();
+      if (!receipt.getOperationId().equals(event.operationId())) {
+        throw removalConflict();
+      }
       return;
     }
     var root = find(owner, tenant, rootKey, true);
-    if (root == null ? event.generation() != 0 : root.getNavigationRevision() != event.generation()) {
+    if (root == null
+        ? event.generation() != 0
+        : root.getNavigationRevision() != event.generation()) {
       throw removalConflict();
     }
-    var roots = entityManager.createQuery("from TenantResource r where r.tenantId = :tenant"
-            + " and r.managedOwner = :owner and (r.managedKey in :keys or r.navigationRootKey = :root)",
-            TenantResource.class)
-        .setParameter("tenant", tenant).setParameter("owner", owner).setParameter("keys", knownKeys)
-        .setParameter("root", rootKey).setMaxResults(MAX_SUBTREE_SIZE + 1)
-        .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
-    if (roots.size() > MAX_SUBTREE_SIZE) throw removalConflict();
-    roots.stream().filter(r -> ResourceType.PAGE.equals(r.getType())
-        && rootKey.equals(r.getNavigationRootKey())).map(TenantResource::getManagedKey).forEach(pageKeys::add);
+    var roots =
+        entityManager
+            .createQuery(
+                "from TenantResource r where r.tenantId = :tenant and r.managedOwner = :owner and"
+                    + " (r.managedKey in :keys or r.navigationRootKey = :root)",
+                TenantResource.class)
+            .setParameter("tenant", tenant)
+            .setParameter("owner", owner)
+            .setParameter("keys", knownKeys)
+            .setParameter("root", rootKey)
+            .setMaxResults(MAX_SUBTREE_SIZE + 1)
+            .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+            .getResultList();
+    if (roots.size() > MAX_SUBTREE_SIZE) {
+      throw removalConflict();
+    }
+    roots.stream()
+        .filter(
+            r -> ResourceType.PAGE.equals(r.getType()) && rootKey.equals(r.getNavigationRootKey()))
+        .map(TenantResource::getManagedKey)
+        .forEach(pageKeys::add);
     var resources = subtree(tenant, owner, roots);
     for (var item : resources) {
       String key = item.getManagedKey();
-      if (ResourceType.PAGE.equals(item.getType()) && (!pageKeys.contains(key)
-          || !("/app/runtime/" + event.resourceId() + "/" + key.substring("page:".length())).equals(item.getPath()))) {
+      if (ResourceType.PAGE.equals(item.getType())
+          && (!pageKeys.contains(key)
+              || !("/app/runtime/" + event.resourceId() + "/" + key.substring("page:".length()))
+                  .equals(item.getPath()))) {
         throw removalConflict();
       }
-      if (!(rootKey.equals(key) || rootKey.equals(item.getNavigationRootKey()) || pageKeys.contains(key)
-          || ResourceType.ACTION.equals(item.getType()) && pageKeys.stream().anyMatch(page -> key.startsWith(page + ":")))) {
+      if (!(rootKey.equals(key)
+          || rootKey.equals(item.getNavigationRootKey())
+          || pageKeys.contains(key)
+          || ResourceType.ACTION.equals(item.getType())
+              && pageKeys.stream().anyMatch(page -> key.startsWith(page + ":")))) {
         throw removalConflict();
       }
       if (!ResourceType.GROUP.equals(item.getType())
@@ -501,19 +723,36 @@ public class ManagedTenantResourceServiceImpl implements ManagedTenantResourceSe
       knownKeys.add(key);
     }
     if (!resources.isEmpty()) {
-      var owned = resources.stream().collect(java.util.stream.Collectors.toMap(TenantResource::getId, item -> item));
+      var owned =
+          resources.stream()
+              .collect(java.util.stream.Collectors.toMap(TenantResource::getId, item -> item));
       var ids = owned.keySet();
-      var foreign = entityManager.createQuery("select r.id from TenantResource r where r.tenantId = :tenant"
-              + " and r.id not in :ids and (r.parentId in :ids or r.targetResourceId in :ids"
-              + " or r.managedHostResourceId in :ids)", String.class)
-          .setParameter("tenant", tenant).setParameter("ids", ids).setMaxResults(1).getResultList();
-      if (!foreign.isEmpty()) throw removalConflict();
+      var foreign =
+          entityManager
+              .createQuery(
+                  "select r.id from TenantResource r where r.tenantId = :tenant and r.id not in"
+                      + " :ids and (r.parentId in :ids or r.targetResourceId in :ids or"
+                      + " r.managedHostResourceId in :ids)",
+                  String.class)
+              .setParameter("tenant", tenant)
+              .setParameter("ids", ids)
+              .setMaxResults(1)
+              .getResultList();
+      if (!foreign.isEmpty()) {
+        throw removalConflict();
+      }
       var codes = resources.stream().map(TenantResource::getCode).toList();
-      entityManager.createQuery("delete from RoleResourceGrant g where g.tenantId = :tenant"
-              + " and g.resourceCode in :codes")
-          .setParameter("tenant", tenant).setParameter("codes", codes).executeUpdate();
-      resources.stream().sorted(java.util.Comparator
-              .comparingInt((TenantResource item) -> removalDepth(item, owned)).reversed())
+      entityManager
+          .createQuery(
+              "delete from RoleResourceGrant g where g.tenantId = :tenant"
+                  + " and g.resourceCode in :codes")
+          .setParameter("tenant", tenant)
+          .setParameter("codes", codes)
+          .executeUpdate();
+      resources.stream()
+          .sorted(
+              java.util.Comparator.comparingInt((TenantResource item) -> removalDepth(item, owned))
+                  .reversed())
           .forEach(entityManager::remove);
     }
     for (String key : knownKeys) {
@@ -527,22 +766,29 @@ public class ManagedTenantResourceServiceImpl implements ManagedTenantResourceSe
   }
 
   private void requireManagedKeyAvailable(String owner, String tenant, String key) {
-    if ("app".equals(owner) && entityManager.find(RetiredApplicationResource.class, stableId(tenant, owner, key)) != null) {
+    if ("app".equals(owner)
+        && entityManager.find(RetiredApplicationResource.class, stableId(tenant, owner, key))
+            != null) {
       throw removalConflict();
     }
   }
 
-  private static int removalDepth(TenantResource item, java.util.Map<String, TenantResource> owned) {
+  private static int removalDepth(
+      TenantResource item, java.util.Map<String, TenantResource> owned) {
     int depth = 0;
-    for (var parent = item.getParentId(); parent != null && owned.containsKey(parent);
+    for (var parent = item.getParentId();
+        parent != null && owned.containsKey(parent);
         parent = owned.get(parent).getParentId()) {
-      if (++depth > 64) throw removalConflict();
+      if (++depth > 64) {
+        throw removalConflict();
+      }
     }
     return depth;
   }
 
   private static ManagedTenantResourceException removalConflict() {
-    return failure(ManagedTenantResourceErrorCode.RESOURCE_CONFLICT,
+    return failure(
+        ManagedTenantResourceErrorCode.RESOURCE_CONFLICT,
         "The application catalog has active, changed or shared resources");
   }
 
@@ -617,8 +863,10 @@ public class ManagedTenantResourceServiceImpl implements ManagedTenantResourceSe
   private List<TenantResource> subtree(
       final String tenantId, final String owner, final Collection<TenantResource> roots) {
     List<TenantResource> resources = new ArrayList<>(roots);
-    Set<String> seen = roots.stream().map(TenantResource::getId)
-        .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+    Set<String> seen =
+        roots.stream()
+            .map(TenantResource::getId)
+            .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
     List<String> parents = List.copyOf(seen);
     while (!parents.isEmpty()) {
       List<TenantResource> children = new ArrayList<>();

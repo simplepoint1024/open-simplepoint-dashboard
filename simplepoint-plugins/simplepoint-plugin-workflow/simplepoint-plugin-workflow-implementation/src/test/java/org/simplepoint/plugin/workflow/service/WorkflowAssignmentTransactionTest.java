@@ -144,13 +144,13 @@ class WorkflowAssignmentTransactionTest extends WorkflowEngineFixture {
                           "<bpmn:sequenceFlow id=\"flow_review_end\" sourceRef=\"review\""
                               + " targetRef=\"end\"/>",
                           """
-<bpmn:sequenceFlow id="flow_review_end" sourceRef="review" targetRef="decision"/>
-<bpmn:exclusiveGateway id="decision" default="finish"/>
-<bpmn:sequenceFlow id="repeat" sourceRef="decision" targetRef="review">
-  <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${repeat}</bpmn:conditionExpression>
-</bpmn:sequenceFlow>
-<bpmn:sequenceFlow id="finish" sourceRef="decision" targetRef="end"/>
-""");
+                  <bpmn:sequenceFlow id="flow_review_end" sourceRef="review" targetRef="decision"/>
+                  <bpmn:exclusiveGateway id="decision" default="finish"/>
+                  <bpmn:sequenceFlow id="repeat" sourceRef="decision" targetRef="review">
+                    <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${repeat}</bpmn:conditionExpression>
+                  </bpmn:sequenceFlow>
+                  <bpmn:sequenceFlow id="finish" sourceRef="decision" targetRef="end"/>
+                  """);
               service.updateDraft(
                   initial.definition().id(),
                   new UpdateDraftCommand(1, "Repeat approval", null, null, xml, null));
@@ -187,7 +187,7 @@ class WorkflowAssignmentTransactionTest extends WorkflowEngineFixture {
   }
 
   @Test
-  void aForeignAssigneeResolvedFromLegacyAdvancedVariablesRollsBackEngineInstanceAndOutbox() {
+  void foreignAssigneeResolvedFromLegacyAdvancedVariablesRollsBackEngineInstanceAndOutbox() {
     String id = publish("${approver}", null);
     assertThatThrownBy(
             () ->
@@ -207,7 +207,7 @@ class WorkflowAssignmentTransactionTest extends WorkflowEngineFixture {
   }
 
   @Test
-  void aForeignCandidateUserRollsBackInTheSameTransaction() {
+  void foreignCandidateUserRollsBackInTheSameTransaction() {
     String id = publish(null, "${reviewers}");
     assertThatThrownBy(
             () ->

@@ -35,8 +35,8 @@ import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.security.oauth2.resourceserver.scope.ClasspathResourceScopeRegistry;
 import org.simplepoint.security.oauth2.resourceserver.scope.ResourceScopeHandlerInterceptor;
-import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -185,7 +185,8 @@ class AppHttpCompositionTest {
                           mvc.perform(
                               get("/app/applications/schema")
                                   .requestAttr(
-                                      RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, createPolicy)))
+                                      RequestContextHolder.AUTHORIZATION_CONTEXT_KEY,
+                                      createPolicy)))
                   .hasRootCauseInstanceOf(AccessDeniedException.class);
               mvc.perform(get("/applications/schema")).andExpect(status().isNotFound());
             });
@@ -220,9 +221,13 @@ class AppHttpCompositionTest {
           Class<?> type = Class.forName(bean.getBeanClassName());
           for (var constructor : type.getConstructors()) {
             for (int index = 0; index < constructor.getParameterCount(); index++) {
-              var parameter = org.springframework.core.ResolvableType.forConstructorParameter(constructor, index);
-              dependencies.add(parameter.resolve() == ObjectProvider.class
-                  ? parameter.getGeneric(0).resolve() : parameter.resolve());
+              var parameter =
+                  org.springframework.core.ResolvableType.forConstructorParameter(
+                      constructor, index);
+              dependencies.add(
+                  parameter.resolve() == ObjectProvider.class
+                      ? parameter.getGeneric(0).resolve()
+                      : parameter.resolve());
             }
           }
         } catch (ClassNotFoundException exception) {

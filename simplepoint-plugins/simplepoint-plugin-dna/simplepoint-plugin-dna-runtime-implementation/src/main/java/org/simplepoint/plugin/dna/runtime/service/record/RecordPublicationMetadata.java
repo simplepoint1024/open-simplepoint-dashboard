@@ -110,10 +110,12 @@ public class RecordPublicationMetadata {
     var rebindSource = conversionStorage ? command.rebindSource() : null;
     var rebindDestination = conversionStorage ? command.rebindDestination() : null;
     java.util.stream.Stream.of(conversionRule, rebindSource, rebindDestination)
-        .filter(java.util.Objects::nonNull).forEach(rule -> {
-          participants.add(rule.edgeModelId());
-          participants.add(rule.targetModelId());
-        });
+        .filter(java.util.Objects::nonNull)
+        .forEach(
+            rule -> {
+              participants.add(rule.edgeModelId());
+              participants.add(rule.targetModelId());
+            });
     if (!locked.keySet().equals(participants)) {
       throw invalid("Publication locks do not match its complete model scope");
     }
@@ -395,7 +397,8 @@ public class RecordPublicationMetadata {
       Map<String, RecordPublicationIntent.Binding> collectionBindings,
       Map<String, RuntimeRecordModel> retiringCollections,
       Map<String, RecordPublicationIntent.Binding> retirementBindings,
-      Conversion conversion, Rebind rebind) {
+      Conversion conversion,
+      Rebind rebind) {
     Snapshot(
         Map<String, RecordPublicationPatchCompiler.Resolved> models,
         Map<String, RecordPublicationIntent.Binding> bindings,
@@ -403,10 +406,20 @@ public class RecordPublicationMetadata {
         Map<RecordSchemaReference, RuntimeRecordModel> historical,
         Map<String, RecordPublicationIntent.Binding> collectionBindings,
         Map<String, RuntimeRecordModel> retiringCollections,
-        Map<String, RecordPublicationIntent.Binding> retirementBindings, Conversion conversion) {
-      this(models, bindings, resources, historical, collectionBindings, retiringCollections,
-          retirementBindings, conversion, null);
+        Map<String, RecordPublicationIntent.Binding> retirementBindings,
+        Conversion conversion) {
+      this(
+          models,
+          bindings,
+          resources,
+          historical,
+          collectionBindings,
+          retiringCollections,
+          retirementBindings,
+          conversion,
+          null);
     }
+
     Snapshot(
         Map<String, RecordPublicationPatchCompiler.Resolved> models,
         Map<String, RecordPublicationIntent.Binding> bindings,

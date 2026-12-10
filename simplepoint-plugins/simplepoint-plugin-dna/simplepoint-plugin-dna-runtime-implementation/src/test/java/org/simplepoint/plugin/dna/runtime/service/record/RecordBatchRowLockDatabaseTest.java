@@ -60,7 +60,9 @@ class RecordBatchRowLockDatabaseTest {
               });
       try {
         boolean paused = reached.await(20, TimeUnit.SECONDS);
-        if (!paused && batch.isDone()) batch.get();
+        if (!paused && batch.isDone()) {
+          batch.get();
+        }
         assertThat(paused).isTrue();
         var contender =
             workers.submit(
@@ -87,9 +89,10 @@ class RecordBatchRowLockDatabaseTest {
         release.countDown();
         assertThat(batch.get(30, TimeUnit.SECONDS)).isTrue();
         assertThat(contender.get(30, TimeUnit.SECONDS)).isTrue();
-        for (String id : ids)
+        for (String id : ids) {
           assertThat(((Number) fixture.value(fixture.customer, id, "record_version")).longValue())
               .isEqualTo(1);
+        }
       } finally {
         release.countDown();
       }

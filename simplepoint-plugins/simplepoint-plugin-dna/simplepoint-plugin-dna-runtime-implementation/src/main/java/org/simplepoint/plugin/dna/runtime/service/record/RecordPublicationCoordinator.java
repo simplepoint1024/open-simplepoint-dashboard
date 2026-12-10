@@ -46,7 +46,7 @@ public class RecordPublicationCoordinator {
 
   long inspectReferenceCollection(
       RuntimeActor actor, RecordReferenceCollectionPreflightQuery query) {
-    var deadline = new RecordExecutionDeadline(30_000);
+    final var deadline = new RecordExecutionDeadline(30_000);
     var key = new RecordWriteFenceKey(actor.tenantId(), query.physicalModelId());
     var ids = new LinkedHashSet<String>();
     ids.add(key.modelId());
@@ -160,7 +160,10 @@ public class RecordPublicationCoordinator {
                         ? null
                         : new RecordReferenceCollectionConversion(
                             key, sourceRule, snapshot.conversion().binding());
-                var rebind = command.collectionRebind() == null ? null : batches.rebind(key, command, snapshot.rebind());
+                var rebind =
+                    command.collectionRebind() == null
+                        ? null
+                        : batches.rebind(key, command, snapshot.rebind());
                 if (entry == null) {
                   if (cancel
                       && !validateUnstartedCancellation
@@ -192,11 +195,13 @@ public class RecordPublicationCoordinator {
                               previous.revision(),
                               RecordCalculationStore.policyChecksum(previous.policy()));
                   int intentVersion =
-                      rebind != null ? 6 : conversion != null
-                          ? 5
-                          : !command.retiringCollections().isEmpty()
-                              ? 4
-                              : command.calculation().collectionsOrEmpty().isEmpty() ? 2 : 3;
+                      rebind != null
+                          ? 6
+                          : conversion != null
+                              ? 5
+                              : !command.retiringCollections().isEmpty()
+                                  ? 4
+                                  : command.calculation().collectionsOrEmpty().isEmpty() ? 2 : 3;
                   RecordPublicationIntent.Conversion frozenConversion = null;
                   if (conversion != null) {
                     conversion.inspect(session);
@@ -210,8 +215,12 @@ public class RecordPublicationCoordinator {
                   if (rebind != null) {
                     RecordCollectionRebind.requireInstalled(command, previous);
                     var scope = snapshot.rebind();
-                    frozenRebind = new RecordPublicationIntent.Rebind(scope.source().target(),
-                        scope.destination().target(), scope.destination().entrance(), rebind.inspect(session));
+                    frozenRebind =
+                        new RecordPublicationIntent.Rebind(
+                            scope.source().target(),
+                            scope.destination().target(),
+                            scope.destination().entrance(),
+                            rebind.inspect(session));
                   }
                   var intent =
                       new RecordPublicationIntent(
@@ -232,7 +241,8 @@ public class RecordPublicationCoordinator {
                           command.retiringCollections().isEmpty()
                               ? null
                               : snapshot.retirementBindings(),
-                          frozenConversion, frozenRebind);
+                          frozenConversion,
+                          frozenRebind);
                   intent = batches.protect(intent, snapshot.models(), previous);
                   entry = batches.start(intent, snapshot.models(), session, cancellation);
                   // Commit maintenance ownership before any potentially expensive calculation work.
@@ -310,7 +320,8 @@ public class RecordPublicationCoordinator {
                     10,
                     cancellation,
                     session,
-                    conversion, rebind);
+                    conversion,
+                    rebind);
               });
       if (outcome == null && cancel && !validateUnstartedCancellation) {
         return advance(actor, command, true, true, deadline);
@@ -334,16 +345,21 @@ public class RecordPublicationCoordinator {
     }
   }
 
-  private static void requireEmptyRetirements(RecordWritePolicyPublicationCommand command,
-      RecordPublicationMetadata.Snapshot snapshot, RecordWriteFenceKey key, RecordPublicationSession session) {
+  private static void requireEmptyRetirements(
+      RecordWritePolicyPublicationCommand command,
+      RecordPublicationMetadata.Snapshot snapshot,
+      RecordWriteFenceKey key,
+      RecordPublicationSession session) {
     if (command.collectionRebind() == null) {
       RecordCollectionRetirement.requireEmpty(
           key, command.retiringCollections(), snapshot.retiringCollections(), session);
       return;
     }
     String rebindSource = command.collectionRebind().sourceRelationId();
-    var other = command.retiringCollections().stream()
-        .filter(rule -> !rule.relationId().equals(rebindSource)).toList();
+    var other =
+        command.retiringCollections().stream()
+            .filter(rule -> !rule.relationId().equals(rebindSource))
+            .toList();
     var edges = new java.util.HashMap<>(snapshot.retiringCollections());
     edges.remove(rebindSource);
     RecordCollectionRetirement.requireEmpty(key, other, edges, session);
@@ -491,11 +507,14 @@ public class RecordPublicationCoordinator {
               });
     }
     if (includeConversion) {
-      java.util.stream.Stream.of(command.conversionDestination(), command.rebindSource(), command.rebindDestination())
-          .filter(java.util.Objects::nonNull).forEach(rule -> {
-            ids.add(rule.edgeModelId());
-            ids.add(rule.targetModelId());
-          });
+      java.util.stream.Stream.of(
+              command.conversionDestination(), command.rebindSource(), command.rebindDestination())
+          .filter(java.util.Objects::nonNull)
+          .forEach(
+              rule -> {
+                ids.add(rule.edgeModelId());
+                ids.add(rule.targetModelId());
+              });
     }
     return control.execute(
         actor.tenantId(),
@@ -516,9 +535,12 @@ public class RecordPublicationCoordinator {
           if (snapshot.rebind() != null) {
             var source = snapshot.rebind().source().binding();
             var destination = snapshot.rebind().destination().binding();
-            for (var model : List.of(source.edge(), source.target(), destination.edge(), destination.target())) {
-              if (!model.physicalModelId().equals(root.physicalModelId()) && children.stream()
-                  .noneMatch(existing -> existing.physicalModelId().equals(model.physicalModelId()))) {
+            for (var model :
+                List.of(source.edge(), source.target(), destination.edge(), destination.target())) {
+              if (!model.physicalModelId().equals(root.physicalModelId())
+                  && children.stream()
+                      .noneMatch(
+                          existing -> existing.physicalModelId().equals(model.physicalModelId()))) {
                 children.add(model);
               }
             }

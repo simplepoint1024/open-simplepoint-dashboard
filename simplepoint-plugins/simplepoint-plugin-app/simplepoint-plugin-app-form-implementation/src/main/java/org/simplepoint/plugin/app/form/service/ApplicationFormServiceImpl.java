@@ -1,9 +1,9 @@
 package org.simplepoint.plugin.app.form.service;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.TypedQuery;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceException;
+import jakarta.persistence.TypedQuery;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -12,16 +12,16 @@ import org.simplepoint.plugin.app.form.api.ApplicationFormApiVersion;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormDocument;
-import org.simplepoint.plugin.app.form.api.model.ApplicationFormDraftView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormDraftRevision;
+import org.simplepoint.plugin.app.form.api.model.ApplicationFormDraftView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormStatus;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormVersionView;
-import org.simplepoint.plugin.app.form.api.model.FrozenFormRevision;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormView;
 import org.simplepoint.plugin.app.form.api.model.CreateApplicationFormCommand;
 import org.simplepoint.plugin.app.form.api.model.FormComponentDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormSceneDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormSceneType;
+import org.simplepoint.plugin.app.form.api.model.FrozenFormRevision;
 import org.simplepoint.plugin.app.form.api.model.SaveApplicationFormDraftCommand;
 import org.simplepoint.plugin.app.form.api.service.ApplicationAccessPort;
 import org.simplepoint.plugin.app.form.api.service.ApplicationFormService;
@@ -158,7 +158,8 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
   @Override
   @Transactional
   public void deleteDraft(String applicationId, String formId, long expectedRevision) {
-    deleteDrafts(applicationId, List.of(new ApplicationFormDraftRevision(formId, expectedRevision)));
+    deleteDrafts(
+        applicationId, List.of(new ApplicationFormDraftRevision(formId, expectedRevision)));
   }
 
   @Override
@@ -170,17 +171,26 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
     FormActor actor = requestContext.requireActor();
     var revisions = new java.util.TreeMap<String, Long>();
     for (var draft : drafts) {
-      if (draft == null || draft.expectedRevision() == null || draft.expectedRevision() < 0
-          || revisions.putIfAbsent(required(draft.id(), 36, "formId"), draft.expectedRevision()) != null) {
+      if (draft == null
+          || draft.expectedRevision() == null
+          || draft.expectedRevision() < 0
+          || revisions.putIfAbsent(required(draft.id(), 36, "formId"), draft.expectedRevision())
+              != null) {
         throw invalid("Each selected form requires a distinct identity and revision");
       }
     }
-    applicationAccess.requireApplicationForUpdate(actor.tenantId(), required(applicationId, 36, "applicationId"));
-    var forms = revisions.entrySet().stream().map(entry -> {
-      ApplicationFormEntity form = requireForm(actor, applicationId, entry.getKey(), true);
-      requireRemovable(form, entry.getValue());
-      return form;
-    }).toList();
+    applicationAccess.requireApplicationForUpdate(
+        actor.tenantId(), required(applicationId, 36, "applicationId"));
+    var forms =
+        revisions.entrySet().stream()
+            .map(
+                entry -> {
+                  ApplicationFormEntity form =
+                      requireForm(actor, applicationId, entry.getKey(), true);
+                  requireRemovable(form, entry.getValue());
+                  return form;
+                })
+            .toList();
     for (var form : forms) {
       entityManager.remove(requireDraft(actor.tenantId(), form.getId(), true));
       entityManager.remove(form);
@@ -188,12 +198,16 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
   }
 
   private static void requireRemovable(ApplicationFormEntity form, long expectedRevision) {
-    if (form.getStatus() != ApplicationFormStatus.DRAFT || form.getLatestVersion() != 0
+    if (form.getStatus() != ApplicationFormStatus.DRAFT
+        || form.getLatestVersion() != 0
         || form.getPhysicalModelId() != null) {
-      throw new ApplicationFormException(ApplicationFormErrorCode.FORM_DELETE_BLOCKED,
+      throw new ApplicationFormException(
+          ApplicationFormErrorCode.FORM_DELETE_BLOCKED,
           "Only a draft without frozen versions or a physical model can be removed");
     }
-    if (form.getDraftRevision() != expectedRevision) throw revisionConflict();
+    if (form.getDraftRevision() != expectedRevision) {
+      throw revisionConflict();
+    }
   }
 
   @Override
@@ -263,7 +277,7 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
     var current = published == null ? null : codec.decode(published.getDocumentJson());
     FormSerialNumberPolicy.validate(current, document);
     FormCollectionRebinding.validateVersion(document, current);
-    var retired =
+    final var retired =
         FormRelationConversion.freezeRetired(
             document,
             current,
@@ -310,8 +324,10 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
     form.setUpdatedAt(version.getCreatedAt());
     entityManager.persist(version);
     entityManager.flush();
-    entityManager.persist(new FormFreezeReceipt(
-        new FormFreezeReceipt.Key(actor.tenantId(), form.getId(), expectedRevision), version.getVersionNumber()));
+    entityManager.persist(
+        new FormFreezeReceipt(
+            new FormFreezeReceipt.Key(actor.tenantId(), form.getId(), expectedRevision),
+            version.getVersionNumber()));
     return versionView(version);
   }
 
@@ -337,23 +353,32 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
   @Override
   public ApplicationFormVersionView version(String applicationId, String formId, int number) {
     var form = requireForm(requestContext.requireActor(), applicationId, formId, false);
-    return versionQuery(form, number).getResultList().stream().findFirst()
+    return versionQuery(form, number).getResultList().stream()
+        .findFirst()
         .map(this::versionView)
-        .orElseThrow(() -> new ApplicationFormException(
-            ApplicationFormErrorCode.VERSION_NOT_FOUND, "Form version not found"));
+        .orElseThrow(
+            () ->
+                new ApplicationFormException(
+                    ApplicationFormErrorCode.VERSION_NOT_FOUND, "Form version not found"));
   }
 
   @Override
   public FrozenFormRevision frozenRevision(String applicationId, String formId, long revision) {
     var form = requireForm(requestContext.requireActor(), applicationId, formId, false);
-    var receipt = entityManager.createQuery("""
-        select v.formId, v.versionNumber, v.checksum from ApplicationFormVersionEntity v
-        where v.tenantId = :tenant and v.formId = :form and v.versionNumber = (
-          select r.versionNumber from FormFreezeReceipt r where r.id.tenantId = :tenant
-            and r.id.formId = :form and r.id.revision = :revision)
-        """, FrozenFormRevision.class)
-        .setParameter("tenant", form.getTenantId()).setParameter("form", form.getId())
-        .setParameter("revision", revision).getSingleResultOrNull();
+    var receipt =
+        entityManager
+            .createQuery(
+                """
+                select v.formId, v.versionNumber, v.checksum from ApplicationFormVersionEntity v
+                where v.tenantId = :tenant and v.formId = :form and v.versionNumber = (
+                  select r.versionNumber from FormFreezeReceipt r where r.id.tenantId = :tenant
+                    and r.id.formId = :form and r.id.revision = :revision)
+                """,
+                FrozenFormRevision.class)
+            .setParameter("tenant", form.getTenantId())
+            .setParameter("form", form.getId())
+            .setParameter("revision", revision)
+            .getSingleResultOrNull();
     if (receipt == null) {
       throw new ApplicationFormException(
           ApplicationFormErrorCode.VERSION_NOT_FOUND, "Draft revision has no freeze receipt");
@@ -456,12 +481,8 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
     return draftView(draft, publishedDocument(form));
   }
 
-  private ApplicationFormDocument publishedDocument(ApplicationFormEntity form) {
-    var published = publishedVersion(form);
-    return published == null ? null : codec.decode(published.getDocumentJson());
-  }
-
-  private ApplicationFormDraftView draftView(ApplicationFormDraftEntity draft, ApplicationFormDocument installed) {
+  private ApplicationFormDraftView draftView(
+      ApplicationFormDraftEntity draft, ApplicationFormDocument installed) {
     return new ApplicationFormDraftView(
         draft.getFormId(),
         draft.getRevision(),
@@ -472,6 +493,11 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
         installed == null ? List.of() : FormRelationConversion.convertibleSources(installed),
         installed == null ? List.of() : FormCollectionRebinding.publishedCollections(installed),
         FormSerialNumberPolicy.publishedRules(installed));
+  }
+
+  private ApplicationFormDocument publishedDocument(ApplicationFormEntity form) {
+    var published = publishedVersion(form);
+    return published == null ? null : codec.decode(published.getDocumentJson());
   }
 
   private ApplicationFormVersionView versionView(final ApplicationFormVersionEntity version) {

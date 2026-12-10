@@ -34,7 +34,7 @@ final class RecordReferenceMappingRead {
   RecordReferenceMappingView read(RuntimeActor actor, RecordReferenceMappingQuery query) {
     var deadline = new RecordExecutionDeadline(query.timeoutMs());
     var parent = models.resolve(actor, query.physicalModelId(), query.schemaReference());
-    var access = policies.authorize(actor, parent);
+    final var access = policies.authorize(actor, parent);
     var installed =
         backend.calculation(
             parent, actor.tenantId(), query.writePolicyVersion(), deadline.remainingMillis());

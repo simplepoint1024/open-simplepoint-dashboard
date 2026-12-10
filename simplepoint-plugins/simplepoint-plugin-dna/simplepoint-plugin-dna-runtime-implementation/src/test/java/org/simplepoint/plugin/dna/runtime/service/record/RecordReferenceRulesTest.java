@@ -12,8 +12,18 @@ import org.simplepoint.plugin.dna.runtime.api.DnaRuntimeApiVersion;
 import org.simplepoint.plugin.dna.runtime.api.error.DnaRuntimeErrorCode;
 import org.simplepoint.plugin.dna.runtime.api.error.DnaRuntimeException;
 import org.simplepoint.plugin.dna.runtime.api.model.RuntimeMetadataTarget;
-import org.simplepoint.plugin.dna.runtime.api.record.*;
-import org.simplepoint.plugin.dna.runtime.api.schema.*;
+import org.simplepoint.plugin.dna.runtime.api.record.RecordCalculationDefinition;
+import org.simplepoint.plugin.dna.runtime.api.record.RecordReferenceRule;
+import org.simplepoint.plugin.dna.runtime.api.record.RecordValidationCondition;
+import org.simplepoint.plugin.dna.runtime.api.record.RecordValidationField;
+import org.simplepoint.plugin.dna.runtime.api.record.RecordValueCondition;
+import org.simplepoint.plugin.dna.runtime.api.record.RecordValueConditionOperator;
+import org.simplepoint.plugin.dna.runtime.api.schema.LogicalFieldDefinition;
+import org.simplepoint.plugin.dna.runtime.api.schema.LogicalFieldType;
+import org.simplepoint.plugin.dna.runtime.api.schema.LogicalReferenceDefinition;
+import org.simplepoint.plugin.dna.runtime.api.schema.LogicalValue;
+import org.simplepoint.plugin.dna.runtime.api.schema.LogicalValueKind;
+import org.simplepoint.plugin.dna.runtime.api.schema.PhysicalSchemaDefinition;
 import org.simplepoint.plugin.dna.runtime.service.schema.PhysicalSchemaTarget;
 
 class RecordReferenceRulesTest {

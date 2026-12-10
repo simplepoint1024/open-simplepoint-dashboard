@@ -87,10 +87,14 @@ record ResourceRegistrationPlan(List<Entry> entries, Set<String> codes, Set<Stri
         var reference = draft.parentReference();
         requireText(reference.owner(), 128);
         requireText(reference.code(), 120);
-        if (parentCode != null || hasText(parentId)) throw failure(HIERARCHY_CONFLICT);
+        if (parentCode != null || hasText(parentId)) {
+          throw failure(HIERARCHY_CONFLICT);
+        }
         parentCode = reference.code();
         if (owner.equals(reference.owner())) {
-          if (!drafts.containsKey(parentCode)) throw failure(HIERARCHY_CONFLICT);
+          if (!drafts.containsKey(parentCode)) {
+            throw failure(HIERARCHY_CONFLICT);
+          }
         } else {
           Resource parent = byCode.get(parentCode);
           if (parent == null || !reference.owner().equals(parent.getPluginId())) {
@@ -119,7 +123,9 @@ record ResourceRegistrationPlan(List<Entry> entries, Set<String> codes, Set<Stri
       }
       String code = draft.resource().getCode();
       if (parentCode == null || externalParents.containsKey(code)) {
-        if (parentCode != null) parents.put(code, parentCode);
+        if (parentCode != null) {
+          parents.put(code, parentCode);
+        }
         ready.add(code);
       } else {
         parents.put(code, parentCode);
@@ -209,7 +215,9 @@ record ResourceRegistrationPlan(List<Entry> entries, Set<String> codes, Set<Stri
         String parentId = parent == null ? null : parent.getId();
         if (Boolean.TRUE.equals(existing.getSharedDirectory())
             && (!Boolean.TRUE.equals(entry.resource().getSharedDirectory())
-                || !sharedDirectory(entry.resource()))) throw failure(HIERARCHY_CONFLICT);
+                || !sharedDirectory(entry.resource()))) {
+          throw failure(HIERARCHY_CONFLICT);
+        }
         if ((parent != null && parentId == null)
             || !Objects.equals(existing.getParentId(), parentId)
             || !ResourceScopePolicy.effectiveScopes(existing.getScopeTypes())
@@ -284,10 +292,14 @@ record ResourceRegistrationPlan(List<Entry> entries, Set<String> codes, Set<Stri
   private static int ancestorDepth(Resource resource, Map<String, Resource> byId) {
     Set<String> seen = new HashSet<>();
     for (Resource cursor = resource; cursor != null; ) {
-      if (!seen.add(cursor.getId()) || seen.size() > MAX_DEPTH) throw failure(HIERARCHY_CONFLICT);
+      if (!seen.add(cursor.getId()) || seen.size() > MAX_DEPTH) {
+        throw failure(HIERARCHY_CONFLICT);
+      }
       String parent = cursor.getParentId();
       cursor = parent == null ? null : byId.get(parent);
-      if (parent != null && cursor == null) throw failure(HIERARCHY_CONFLICT);
+      if (parent != null && cursor == null) {
+        throw failure(HIERARCHY_CONFLICT);
+      }
     }
     return seen.size();
   }
@@ -305,18 +317,23 @@ record ResourceRegistrationPlan(List<Entry> entries, Set<String> codes, Set<Stri
     for (Resource resource : byId.values()) {
       if (resource.getParentId() != null) {
         Resource parent = byId.get(resource.getParentId());
-        if (parent != null)
+        if (parent != null) {
           parents.put(codesById.get(resource.getId()), codesById.get(parent.getId()));
+        }
       }
     }
     for (Entry entry : entries) {
       parents.remove(entry.resource().getCode());
-      if (entry.parentCode() != null) parents.put(entry.resource().getCode(), entry.parentCode());
+      if (entry.parentCode() != null) {
+        parents.put(entry.resource().getCode(), entry.parentCode());
+      }
     }
     for (Entry entry : entries) {
       Set<String> seen = new HashSet<>();
       for (String code = entry.resource().getCode(); code != null; code = parents.get(code)) {
-        if (!seen.add(code) || seen.size() > MAX_DEPTH) throw failure(HIERARCHY_CONFLICT);
+        if (!seen.add(code) || seen.size() > MAX_DEPTH) {
+          throw failure(HIERARCHY_CONFLICT);
+        }
       }
     }
   }

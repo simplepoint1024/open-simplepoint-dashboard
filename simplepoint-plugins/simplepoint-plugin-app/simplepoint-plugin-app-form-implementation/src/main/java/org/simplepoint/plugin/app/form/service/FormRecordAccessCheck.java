@@ -16,25 +16,33 @@ public class FormRecordAccessCheck {
   private final DnaInvocationContextFactory contexts;
   private final DnaFormRuntimeService dna;
 
-  public FormRecordAccessCheck(PublishedApplicationFormResolver forms,
-      DnaInvocationContextFactory contexts, DnaFormRuntimeService dna) {
+  /** Creates the form record access checker. */
+  public FormRecordAccessCheck(
+      PublishedApplicationFormResolver forms,
+      DnaInvocationContextFactory contexts,
+      DnaFormRuntimeService dna) {
     this.forms = forms;
     this.contexts = contexts;
     this.dna = dna;
   }
 
+  /** Verifies that the current caller can read the specified form record. */
   public void requireReadable(PublishedApplicationForm form, String recordId) {
     forms.requireRead(form);
     try {
       var schema = FormRecordProjection.schema(form);
-      var query = new RecordLookupQuery(form.physicalModelId(), schema, recordId,
-          List.of(FormStorageProjectionCompiler.RECORD_STATE_CODE));
+      var query =
+          new RecordLookupQuery(
+              form.physicalModelId(),
+              schema,
+              recordId,
+              List.of(FormStorageProjectionCompiler.RECORD_STATE_CODE));
       dna.getRecord(contexts.forForm(form), query);
     } catch (DnaRuntimeException failure) {
       throw FormRecordFailures.fromDna(failure);
     } catch (IllegalArgumentException failure) {
-      throw new ApplicationFormException(ApplicationFormErrorCode.RECORD_INVALID,
-          "Record identity is invalid", failure);
+      throw new ApplicationFormException(
+          ApplicationFormErrorCode.RECORD_INVALID, "Record identity is invalid", failure);
     }
   }
 }

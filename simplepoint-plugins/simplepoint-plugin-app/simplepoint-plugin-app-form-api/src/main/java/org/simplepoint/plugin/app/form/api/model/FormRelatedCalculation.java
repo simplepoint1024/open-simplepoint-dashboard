@@ -12,30 +12,56 @@ public record FormRelatedCalculation(String fieldId, FormCalculation formula, Li
   private static final Pattern ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,63}");
   private static final Pattern ALIAS = Pattern.compile("[a-z][a-z0-9_]{0,47}");
 
+  /** Validates field identity, formula presence, and unique bounded inputs. */
   public FormRelatedCalculation {
     requireId(fieldId);
     Objects.requireNonNull(formula, "A related calculation needs a formula");
     inputs = inputs == null ? List.of() : List.copyOf(inputs);
-    if (inputs.isEmpty() || inputs.size() > 6
+    if (inputs.isEmpty()
+        || inputs.size() > 6
         || inputs.stream().map(Input::alias).distinct().count() != inputs.size()) {
       throw new IllegalArgumentException("Invalid related calculation inputs");
     }
   }
 
-  public enum Source { REFERENCE, INVERSE, COLLECTION }
+  /** Relation category providing input values to a related calculation. */
+  public enum Source {
+    REFERENCE,
+    INVERSE,
+    COLLECTION
+  }
 
-  public enum Operation { VALUE, COUNT, SUM, AVERAGE, MIN, MAX }
+  /** Value extraction or aggregation operation applied to related records. */
+  public enum Operation {
+    VALUE,
+    COUNT,
+    SUM,
+    AVERAGE,
+    MIN,
+    MAX
+  }
 
-  public record Input(String alias, Source source, String relationId, Operation operation,
+  /** Named input binding a relation and operation to a formula alias. */
+  public record Input(
+      String alias,
+      Source source,
+      String relationId,
+      Operation operation,
       @JsonInclude(JsonInclude.Include.NON_NULL) String targetFieldId) {
+    /** Validates alias format, source-operation compatibility, and identifiers. */
     public Input {
-      if (alias == null || !ALIAS.matcher(alias).matches() || source == null || operation == null
+      if (alias == null
+          || !ALIAS.matcher(alias).matches()
+          || source == null
+          || operation == null
           || (source == Source.REFERENCE) != (operation == Operation.VALUE)
           || (operation == Operation.COUNT) != (targetFieldId == null)) {
         throw new IllegalArgumentException("Invalid related calculation binding");
       }
       requireId(relationId);
-      if (targetFieldId != null) requireId(targetFieldId);
+      if (targetFieldId != null) {
+        requireId(targetFieldId);
+      }
     }
   }
 

@@ -9,20 +9,21 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.JDBCType;
-import java.sql.Types;
-import org.apache.calcite.avatica.util.ByteString;
 import java.sql.DatabaseMetaData;
+import java.sql.JDBCType;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Types;
+import org.apache.calcite.avatica.util.ByteString;
 import org.junit.jupiter.api.Test;
 import org.simplepoint.plugin.dna.runtime.service.schema.RuntimeSchemaDialect;
 
 class RuntimeJdbcConnectionTest {
   @Test
-  void borrowedResultAndMetadataReferencesCannotCloseOrCommitThePhysicalTransaction() throws Exception {
+  void borrowedResultAndMetadataReferencesCannotCloseOrCommitThePhysicalTransaction()
+      throws Exception {
     Connection physical = mock(Connection.class);
     Statement statement = mock(Statement.class);
     ResultSet rows = mock(ResultSet.class);
@@ -32,7 +33,8 @@ class RuntimeJdbcConnectionTest {
     when(physical.getMetaData()).thenReturn(metadata);
     Connection borrowed = RuntimeJdbcConnection.borrow(physical);
 
-    Connection fromRows = borrowed.createStatement().executeQuery("read").getStatement().getConnection();
+    Connection fromRows =
+        borrowed.createStatement().executeQuery("read").getStatement().getConnection();
     assertThat(fromRows).isSameAs(borrowed);
     assertThat(borrowed.getMetaData().getConnection()).isSameAs(borrowed);
     assertThat(fromRows.unwrap(Connection.class)).isSameAs(borrowed);
@@ -48,7 +50,8 @@ class RuntimeJdbcConnectionTest {
   }
 
   @Test
-  void bindsCalciteBinaryAsBytesWithoutChangingJdbcOverloadsOrTransactionOwnership() throws Exception {
+  void bindsCalciteBinaryAsBytesWithoutChangingJdbcOverloadsOrTransactionOwnership()
+      throws Exception {
     Connection physical = mock(Connection.class);
     PreparedStatement statement = mock(PreparedStatement.class);
     when(physical.prepareStatement("write")).thenReturn(statement);

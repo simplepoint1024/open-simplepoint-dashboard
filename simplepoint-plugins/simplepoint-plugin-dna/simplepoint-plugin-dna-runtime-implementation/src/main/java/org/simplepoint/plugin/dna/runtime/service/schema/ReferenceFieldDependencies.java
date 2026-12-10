@@ -12,6 +12,7 @@ import org.simplepoint.plugin.dna.runtime.api.schema.PhysicalSchemaDefinition;
 public final class ReferenceFieldDependencies {
   private ReferenceFieldDependencies() {}
 
+  /** Verifies that all referenced target fields exist with compatible logical types. */
   public static void requireCompatible(
       LogicalReferenceDefinition reference, PhysicalSchemaDefinition target) {
     var fields =

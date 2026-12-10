@@ -35,20 +35,15 @@ import org.simplepoint.plugin.storage.api.repository.ObjectStorageTenantQuotaRep
 @ExtendWith(MockitoExtension.class)
 class ObjectStorageTenantQuotaServiceImplTest {
 
-  @Mock
-  private ObjectStorageTenantQuotaRepository repository;
+  @Mock private ObjectStorageTenantQuotaRepository repository;
 
-  @Mock
-  private DetailsProviderService detailsProviderService;
+  @Mock private DetailsProviderService detailsProviderService;
 
-  @Mock
-  private ObjectStorageObjectRepository objectRepository;
+  @Mock private ObjectStorageObjectRepository objectRepository;
 
-  @Mock
-  private TenantRepository tenantRepository;
+  @Mock private TenantRepository tenantRepository;
 
-  @InjectMocks
-  private ObjectStorageTenantQuotaServiceImpl service;
+  @InjectMocks private ObjectStorageTenantQuotaServiceImpl service;
 
   // ── create ────────────────────────────────────────────────────────────────
 
@@ -78,7 +73,8 @@ class ObjectStorageTenantQuotaServiceImplTest {
     ObjectStorageTenantQuota quota = new ObjectStorageTenantQuota();
     quota.setTenantId("t1");
     when(tenantRepository.findById("t1")).thenReturn(Optional.of(fakeTenant("t1")));
-    when(repository.findActiveByTenantId("t1")).thenReturn(Optional.of(existingQuota("existing-id")));
+    when(repository.findActiveByTenantId("t1"))
+        .thenReturn(Optional.of(existingQuota("existing-id")));
     assertThrows(IllegalArgumentException.class, () -> service.create(quota));
   }
 
@@ -101,7 +97,8 @@ class ObjectStorageTenantQuotaServiceImplTest {
     when(tenantRepository.findById("t1")).thenReturn(Optional.of(fakeTenant("t1")));
     when(repository.findActiveByTenantId("t1")).thenReturn(Optional.empty());
     when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-    when(objectRepository.sumActiveContentLengthByTenantIds(any())).thenReturn(Collections.emptyList());
+    when(objectRepository.sumActiveContentLengthByTenantIds(any()))
+        .thenReturn(Collections.emptyList());
     when(tenantRepository.findAllByIds(any())).thenReturn(Collections.emptyList());
 
     ObjectStorageTenantQuota saved = service.create(quota);
@@ -120,7 +117,8 @@ class ObjectStorageTenantQuotaServiceImplTest {
     when(tenantRepository.findById("t1")).thenReturn(Optional.of(fakeTenant("t1")));
     when(repository.findActiveByTenantId("t1")).thenReturn(Optional.empty());
     when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-    when(objectRepository.sumActiveContentLengthByTenantIds(any())).thenReturn(Collections.emptyList());
+    when(objectRepository.sumActiveContentLengthByTenantIds(any()))
+        .thenReturn(Collections.emptyList());
     when(tenantRepository.findAllByIds(any())).thenReturn(Collections.emptyList());
 
     ObjectStorageTenantQuota saved = service.create(quota);
@@ -147,7 +145,7 @@ class ObjectStorageTenantQuotaServiceImplTest {
     ObjectStorageTenantQuota update = new ObjectStorageTenantQuota();
     update.setId("q1");
     update.setTenantId("t1");
-    update.setEnabled(false);   // explicitly set to false
+    update.setEnabled(false); // explicitly set to false
 
     when(repository.findActiveById("q1")).thenReturn(Optional.of(current));
     when(repository.findById("q1")).thenReturn(Optional.of(current));
@@ -162,11 +160,14 @@ class ObjectStorageTenantQuotaServiceImplTest {
     schema.set("properties", properties);
     var schemaDetails = mock(JsonSchemaDetailsService.class);
     var schemaGenerator = mock(org.simplepoint.api.security.generator.JsonSchemaGenerator.class);
-    when(detailsProviderService.getDialect(JsonSchemaDetailsService.class)).thenReturn(schemaDetails);
-    when(detailsProviderService.getDialect(org.simplepoint.api.security.generator.JsonSchemaGenerator.class))
+    when(detailsProviderService.getDialect(JsonSchemaDetailsService.class))
+        .thenReturn(schemaDetails);
+    when(detailsProviderService.getDialect(
+            org.simplepoint.api.security.generator.JsonSchemaGenerator.class))
         .thenReturn(schemaGenerator);
     when(schemaGenerator.generateSchema(ObjectStorageTenantQuota.class)).thenReturn(schema);
-    when(objectRepository.sumActiveContentLengthByTenantIds(any())).thenReturn(Collections.emptyList());
+    when(objectRepository.sumActiveContentLengthByTenantIds(any()))
+        .thenReturn(Collections.emptyList());
     when(tenantRepository.findAllByIds(any())).thenReturn(Collections.emptyList());
 
     ObjectStorageTenantQuota result = service.modifyById(update);
@@ -177,13 +178,25 @@ class ObjectStorageTenantQuotaServiceImplTest {
 
   @Test
   void partialEditRetainsHiddenTenantAndQuotaBeforeDomainValidation() {
-    var context = new org.simplepoint.core.AuthorizationContext(); context.setUserId("editor");
-    context.setFieldPermissions(java.util.Map.of(ObjectStorageTenantQuota.class.getName() + "#tenantId", "HIDDEN",
-        ObjectStorageTenantQuota.class.getName() + "#quotaBytes", "HIDDEN"));
-    org.simplepoint.core.RequestContextHolder.setContext(org.simplepoint.core.RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
+    var context = new org.simplepoint.core.AuthorizationContext();
+    context.setUserId("editor");
+    context.setFieldPermissions(
+        java.util.Map.of(
+            ObjectStorageTenantQuota.class.getName() + "#tenantId",
+            "HIDDEN",
+            ObjectStorageTenantQuota.class.getName() + "#quotaBytes",
+            "HIDDEN"));
+    org.simplepoint.core.RequestContextHolder.setContext(
+        org.simplepoint.core.RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
     try {
-      var current = existingQuota("q1"); current.setTenantId("t1"); current.setQuotaBytes(12345L); current.setEnabled(true);
-      var patch = new ObjectStorageTenantQuota(); patch.setId("q1"); patch.setEnabled(true); patch.setDescription("edited note");
+      var current = existingQuota("q1");
+      current.setTenantId("t1");
+      current.setQuotaBytes(12345L);
+      current.setEnabled(true);
+      var patch = new ObjectStorageTenantQuota();
+      patch.setId("q1");
+      patch.setEnabled(true);
+      patch.setDescription("edited note");
       when(repository.findActiveById("q1")).thenReturn(Optional.of(current));
       when(repository.findById("q1")).thenReturn(Optional.of(current));
       when(repository.findActiveByTenantId("t1")).thenReturn(Optional.of(current));
@@ -191,18 +204,25 @@ class ObjectStorageTenantQuotaServiceImplTest {
       when(repository.getDomainClass()).thenReturn(ObjectStorageTenantQuota.class);
       when(repository.updateById(any())).thenAnswer(invocation -> invocation.getArgument(0));
       var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-      var schema = mapper.createObjectNode(); var fields = schema.putObject("properties");
-      for (var field : ObjectStorageTenantQuota.class.getDeclaredFields()) fields.putObject(field.getName());
+      var schema = mapper.createObjectNode();
+      var fields = schema.putObject("properties");
+      for (var field : ObjectStorageTenantQuota.class.getDeclaredFields()) {
+        fields.putObject(field.getName());
+      }
       var generator = mock(org.simplepoint.api.security.generator.JsonSchemaGenerator.class);
-      when(detailsProviderService.getDialect(JsonSchemaDetailsService.class)).thenReturn(mock(JsonSchemaDetailsService.class));
-      when(detailsProviderService.getDialect(org.simplepoint.api.security.generator.JsonSchemaGenerator.class)).thenReturn(generator);
+      when(detailsProviderService.getDialect(JsonSchemaDetailsService.class))
+          .thenReturn(mock(JsonSchemaDetailsService.class));
+      when(detailsProviderService.getDialect(
+              org.simplepoint.api.security.generator.JsonSchemaGenerator.class))
+          .thenReturn(generator);
       when(generator.generateSchema(ObjectStorageTenantQuota.class)).thenReturn(schema);
       var result = service.modifyById(patch);
       assertEquals("edited note", result.getDescription());
       assertEquals("t1", result.getTenantId());
       assertEquals(12345L, result.getQuotaBytes());
     } finally {
-      org.simplepoint.core.RequestContextHolder.clearContext(org.simplepoint.core.RequestContextHolder.AUTHORIZATION_CONTEXT_KEY);
+      org.simplepoint.core.RequestContextHolder.clearContext(
+          org.simplepoint.core.RequestContextHolder.AUTHORIZATION_CONTEXT_KEY);
     }
   }
 
@@ -219,20 +239,22 @@ class ObjectStorageTenantQuotaServiceImplTest {
     quota.setQuotaBytes(500L);
 
     when(repository.findActiveByTenantId("t1")).thenReturn(Optional.of(quota));
-    when(objectRepository.sumActiveContentLengthByTenantIds(any())).thenReturn(
-        Collections.singletonList(new ObjectStorageObjectRepository.TenantStorageUsage() {
-          @Override
-          public String getTenantId() {
-            return "t1";
-          }
+    when(objectRepository.sumActiveContentLengthByTenantIds(any()))
+        .thenReturn(
+            Collections.singletonList(
+                new ObjectStorageObjectRepository.TenantStorageUsage() {
+                  @Override
+                  public String getTenantId() {
+                    return "t1";
+                  }
 
-          @Override
-          public Long getUsedBytes() {
-            return 200L;
-          }
-        })
-    );
-    when(tenantRepository.findAllByIds(any())).thenReturn(Collections.singletonList(fakeTenant("t1")));
+                  @Override
+                  public Long getUsedBytes() {
+                    return 200L;
+                  }
+                }));
+    when(tenantRepository.findAllByIds(any()))
+        .thenReturn(Collections.singletonList(fakeTenant("t1")));
 
     Optional<ObjectStorageTenantQuota> result = service.findActiveByTenantId("t1");
     assertTrue(result.isPresent());

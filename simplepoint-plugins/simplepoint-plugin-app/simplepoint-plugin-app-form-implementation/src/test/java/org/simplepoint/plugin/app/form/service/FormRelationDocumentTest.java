@@ -103,7 +103,9 @@ class FormRelationDocumentTest {
             new FormRelationTarget("app", "supplier-form", "supplier-page"));
     var doc =
         document(
-            List.of(reference("customer")), List.of(detail, returns), List.of(root, child, returned));
+            List.of(reference("customer")),
+            List.of(detail, returns),
+            List.of(root, child, returned));
     validator.validate(doc);
     assertThat(codec.decode(codec.encode(doc).json()).relations())
         .containsExactlyInAnyOrder(root, child, returned);
@@ -172,10 +174,22 @@ class FormRelationDocumentTest {
   }
 
   @Test
-  void businessReferenceCanRequireStorageWithoutAStaticDefault() {
-    var required = new FormFieldDefinition(
-        "customer", "customer", "客户", "客户", FormFieldType.UUID,
-        FormStorageMode.REFERENCE, true, true, null, null, null, null, List.of());
+  void businessReferenceCanRequireStorageWithoutStaticDefault() {
+    var required =
+        new FormFieldDefinition(
+            "customer",
+            "customer",
+            "客户",
+            "客户",
+            FormFieldType.UUID,
+            FormStorageMode.REFERENCE,
+            true,
+            true,
+            null,
+            null,
+            null,
+            null,
+            List.of());
     var root = relation("customer", null, "customer");
     var child = relation("line-customer", "lines", "customer");
     var detail = new FormDetailDefinition("lines", "lines", "明细", List.of(required), List.of());

@@ -24,11 +24,16 @@ public final class EventDispatcher {
   private final EventCodec codec = new EventCodec();
 
   /** Builds an immutable registry and rejects ambiguous subscription ownership. */
-  public EventDispatcher(JdbcEventStore store, EventTransport transport, List<EventHandler> handlers) {
+  public EventDispatcher(
+      JdbcEventStore store, EventTransport transport, List<EventHandler> handlers) {
     this(store, transport, handlers, List.of());
   }
 
-  public EventDispatcher(JdbcEventStore store, EventTransport transport, List<EventHandler> handlers,
+  /** Builds an immutable dispatcher registry with handlers and targeted dispatch policies. */
+  public EventDispatcher(
+      JdbcEventStore store,
+      EventTransport transport,
+      List<EventHandler> handlers,
       List<EventDispatchPolicy> policies) {
     this.store = store;
     this.transport = transport;
@@ -60,14 +65,16 @@ public final class EventDispatcher {
           send(job);
           store.sent(job);
         } else {
-          store.process(job, () -> {
-            EventHandler handler = handlers.get(job.subscription());
-            if (handler == null) {
-              throw new IllegalStateException("Subscription handler unavailable");
-            }
-            handler.subscription().validate(job.event());
-            handler.handle(job.event());
-          });
+          store.process(
+              job,
+              () -> {
+                EventHandler handler = handlers.get(job.subscription());
+                if (handler == null) {
+                  throw new IllegalStateException("Subscription handler unavailable");
+                }
+                handler.subscription().validate(job.event());
+                handler.handle(job.event());
+              });
         }
       } catch (RuntimeException ex) {
         store.failed(job, ex);
@@ -86,12 +93,16 @@ public final class EventDispatcher {
     var event = job.event();
     var policy = policies.get(new EventPublication(event.eventType(), event.schemaVersion()));
     if (policy == null) {
-      if (event.audience() != null) throw new IllegalStateException("Targeted event policy unavailable");
+      if (event.audience() != null) {
+        throw new IllegalStateException("Targeted event policy unavailable");
+      }
       transport.send(event);
       return;
     }
     var projection = policy.prepare(event, codec::fits);
-    if (projection == null) return;
+    if (projection == null) {
+      return;
+    }
     if (!event.withPayload(projection.payload()).equals(projection)) {
       throw new IllegalStateException("Event projection changed its delivery identity");
     }

@@ -11,9 +11,18 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.TYPE)
 public @interface PermissionModel {
+  /** Returns the associated page resource code, or an empty string to use the default. */
   String page() default "";
+
+  /** Returns whether row-level data permissions apply to this model. */
   boolean data() default true;
+
+  /** Returns whether field-level permissions apply to this model. */
   boolean fields() default true;
+
+  /** Returns the entity field name storing the record owner identifier. */
   String owner() default "createdBy";
+
+  /** Returns the entity field name storing the record department identifier. */
   String department() default "createOrgDeptId";
 }

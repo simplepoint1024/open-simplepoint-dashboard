@@ -31,14 +31,14 @@ import org.simplepoint.plugin.workflow.entity.WorkflowCandidateReadModel;
 import org.simplepoint.plugin.workflow.entity.WorkflowDefinitionEntity;
 import org.simplepoint.plugin.workflow.entity.WorkflowDefinitionVersionEntity;
 import org.simplepoint.plugin.workflow.entity.WorkflowEngineSignalEntity;
-import org.simplepoint.plugin.workflow.entity.WorkflowInboxReadModel;
 import org.simplepoint.plugin.workflow.entity.WorkflowHistoryRemovalBatchEntity;
 import org.simplepoint.plugin.workflow.entity.WorkflowHistoryRemovalEntity;
+import org.simplepoint.plugin.workflow.entity.WorkflowInboxReadModel;
 import org.simplepoint.plugin.workflow.entity.WorkflowInstanceEntity;
 import org.simplepoint.plugin.workflow.entity.WorkflowInstanceWatcherEntity;
 import org.simplepoint.plugin.workflow.entity.WorkflowMatterReadModel;
-import org.simplepoint.plugin.workflow.entity.WorkflowPersonalArchiveEntity;
 import org.simplepoint.plugin.workflow.entity.WorkflowNotificationOutboxEntity;
+import org.simplepoint.plugin.workflow.entity.WorkflowPersonalArchiveEntity;
 import org.simplepoint.plugin.workflow.entity.WorkflowStartableReadModel;
 import org.springframework.context.support.StaticApplicationContext;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -110,7 +110,8 @@ abstract class WorkflowEngineFixture {
             .addAnnotatedClass(
                 org.simplepoint.plugin.workflow.entity.WorkflowFormBindingEntity.class)
             .addAnnotatedClass(WorkflowEngineSignalEntity.class)
-            .addAnnotatedClass(org.simplepoint.plugin.workflow.entity.WorkflowSubmissionRequest.class)
+            .addAnnotatedClass(
+                org.simplepoint.plugin.workflow.entity.WorkflowSubmissionRequest.class)
             .addAnnotatedClass(WorkflowInboxReadModel.class)
             .addAnnotatedClass(WorkflowHistoryRemovalBatchEntity.class)
             .addAnnotatedClass(WorkflowHistoryRemovalEntity.class)

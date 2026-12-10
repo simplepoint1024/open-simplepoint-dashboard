@@ -26,14 +26,29 @@ final class FormExecutionRules {
         case NONE -> new PublishedRule(version, null, null, null, spec.plan());
         case CREATE_RECEIPT -> {
           var r = spec.receipt();
-          yield new PublishedRule(version, spec.condition(),
-              new ReceiptPlan(version, form.tenantId(), form.applicationId(), form.pageId(), form.formId(),
-                  form.formVersion(), binding.definitionId(), binding.definitionVersion(), r.targetPageId(),
-                  r.targetFormId(), r.targetFormVersion(), r.sourceRecordField(), r.fields(),
-                  detailMapping(r)), null, null);
+          yield new PublishedRule(
+              version,
+              spec.condition(),
+              new ReceiptPlan(
+                  version,
+                  form.tenantId(),
+                  form.applicationId(),
+                  form.pageId(),
+                  form.formId(),
+                  form.formVersion(),
+                  binding.definitionId(),
+                  binding.definitionVersion(),
+                  r.targetPageId(),
+                  r.targetFormId(),
+                  r.targetFormVersion(),
+                  r.sourceRecordField(),
+                  r.fields(),
+                  detailMapping(r)),
+              null,
+              null);
         }
-        case REQUEST_EXTERNAL_RESULT -> new PublishedRule(version, spec.condition(), null,
-            spec.external().clientId(), null);
+        case REQUEST_EXTERNAL_RESULT ->
+            new PublishedRule(version, spec.condition(), null, spec.external().clientId(), null);
       };
     } catch (IllegalArgumentException | java.time.DateTimeException failure) {
       throw FormApprovalMapping.invalid("Invalid execution action parameters");
@@ -41,20 +56,35 @@ final class FormExecutionRules {
   }
 
   private static ReceiptDetail detailMapping(Receipt receipt) {
-    if (receipt.sourceDetailId() == null && receipt.targetDetailId() == null
-        && receipt.sourceRowField() == null && receipt.detailFields().isEmpty()) return null;
-    return new ReceiptDetail(receipt.sourceDetailId(), receipt.targetDetailId(), receipt.sourceRowField(),
+    if (receipt.sourceDetailId() == null
+        && receipt.targetDetailId() == null
+        && receipt.sourceRowField() == null
+        && receipt.detailFields().isEmpty()) {
+      return null;
+    }
+    return new ReceiptDetail(
+        receipt.sourceDetailId(),
+        receipt.targetDetailId(),
+        receipt.sourceRowField(),
         receipt.detailFields());
   }
 
-  static boolean matches(FormCondition condition, PublishedApplicationForm form,
-      ApplicationFormRecordView record, Map<String, String> policy) {
+  static boolean matches(
+      FormCondition condition,
+      PublishedApplicationForm form,
+      ApplicationFormRecordView record,
+      Map<String, String> policy) {
     return matches(condition, form, record.values(), policy);
   }
 
-  static boolean matches(FormCondition condition, PublishedApplicationForm form,
-      Map<String, Object> projected, Map<String, String> policy) {
-    if (condition == null) return true;
+  static boolean matches(
+      FormCondition condition,
+      PublishedApplicationForm form,
+      Map<String, Object> projected,
+      Map<String, String> policy) {
+    if (condition == null) {
+      return true;
+    }
     var values = new LinkedHashMap<String, Object>();
     var types = new LinkedHashMap<String, FormFieldType>();
     for (String id : fieldIds(condition)) {
@@ -66,21 +96,26 @@ final class FormExecutionRules {
   }
 
   static List<String> fieldIds(FormCondition condition) {
-    if (condition == null) return List.of();
+    if (condition == null) {
+      return List.of();
+    }
     var nodes = new ArrayDeque<FormCondition>();
     var fields = new java.util.LinkedHashSet<String>();
     nodes.add(condition);
     while (!nodes.isEmpty()) {
       var node = nodes.removeFirst();
-      if (node.fieldId() != null) fields.add(node.fieldId());
+      if (node.fieldId() != null) {
+        fields.add(node.fieldId());
+      }
       nodes.addAll(node.children());
     }
     return List.copyOf(fields);
   }
 
   static boolean storedScalar(org.simplepoint.plugin.app.form.api.model.FormFieldDefinition field) {
-    return field.type() != FormFieldType.JSON && (field.storageMode() == FormStorageMode.STORED
-        || field.storageMode() == FormStorageMode.COMPUTED && field.calculation() != null);
+    return field.type() != FormFieldType.JSON
+        && (field.storageMode() == FormStorageMode.STORED
+            || field.storageMode() == FormStorageMode.COMPUTED && field.calculation() != null);
   }
 
   record ReceiptPlan(
@@ -99,39 +134,56 @@ final class FormExecutionRules {
       Map<String, String> fields,
       ReceiptDetail detail) {
     ReceiptPlan {
-      for (String id : new String[] {tenantId, applicationId, sourcePageId, sourceFormId,
-          definitionId, targetPageId, targetFormId, sourceRecordField}) {
+      for (String id :
+          new String[] {
+            tenantId,
+            applicationId,
+            sourcePageId,
+            sourceFormId,
+            definitionId,
+            targetPageId,
+            targetFormId,
+            sourceRecordField
+          }) {
         identifier(id);
       }
-      if (revision < 1 || sourceFormVersion < 1 || definitionVersion < 1 || targetFormVersion < 1
-          || sourcePageId.equals(targetPageId) || sourceFormId.equals(targetFormId)) {
+      if (revision < 1
+          || sourceFormVersion < 1
+          || definitionVersion < 1
+          || targetFormVersion < 1
+          || sourcePageId.equals(targetPageId)
+          || sourceFormId.equals(targetFormId)) {
         throw new IllegalArgumentException("Invalid downstream draft execution binding");
       }
       fields = mapping(fields, sourceRecordField);
     }
   }
 
-  record ReceiptDetail(String sourceId, String targetId, String sourceRowField,
-      Map<String, String> fields) {
+  record ReceiptDetail(
+      String sourceId, String targetId, String sourceRowField, Map<String, String> fields) {
     ReceiptDetail {
       identifier(sourceId);
       identifier(targetId);
       identifier(sourceRowField);
       fields = mapping(fields, sourceRowField);
-      if (fields.isEmpty()) throw new IllegalArgumentException("Downstream detail mapping is empty");
+      if (fields.isEmpty()) {
+        throw new IllegalArgumentException("Downstream detail mapping is empty");
+      }
     }
   }
 
   private static Map<String, String> mapping(Map<String, String> fields, String reserved) {
     var result = fields == null ? Map.<String, String>of() : Map.copyOf(fields);
-    if (result.size() > 32 || result.containsValue(reserved)
+    if (result.size() > 32
+        || result.containsValue(reserved)
         || result.values().stream().distinct().count() != result.size()) {
       throw new IllegalArgumentException("Invalid downstream field mapping");
     }
-    result.forEach((source, target) -> {
-      identifier(source);
-      identifier(target);
-    });
+    result.forEach(
+        (source, target) -> {
+          identifier(source);
+          identifier(target);
+        });
     return result;
   }
 
@@ -141,6 +193,10 @@ final class FormExecutionRules {
     }
   }
 
-  record PublishedRule(int version, FormCondition condition, ReceiptPlan receipt,
-      String externalClient, FormExecutionPlan executionPlan) {}
+  record PublishedRule(
+      int version,
+      FormCondition condition,
+      ReceiptPlan receipt,
+      String externalClient,
+      FormExecutionPlan executionPlan) {}
 }

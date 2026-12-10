@@ -112,7 +112,10 @@ class ApplicationFormWorkflowCatalogTest {
             new org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeCapabilities(
                 false, false, false, true));
     var submissions =
-        new ApplicationFormSubmissionCatalog(session, resolver, new FormRequestContext(),
+        new ApplicationFormSubmissionCatalog(
+            session,
+            resolver,
+            new FormRequestContext(),
             mock(org.simplepoint.plugin.app.form.service.FormRecordAccessCheck.class));
     var page =
         submissions.page(
@@ -146,28 +149,65 @@ class ApplicationFormWorkflowCatalogTest {
     seedSubmission("b", "tenant", "other-actor", "page-visible");
     seedSubmission("c", "other-tenant", "actor", "page-visible");
     seedSubmission("d", "tenant", "actor", "another-page");
-    session.flush(); session.clear();
-    var resolver = mock(org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.class);
-    var form = mock(org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.PublishedApplicationForm.class);
+    session.flush();
+    session.clear();
+    var resolver =
+        mock(org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.class);
+    var form =
+        mock(
+            org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver
+                .PublishedApplicationForm.class);
     when(resolver.resolve("app-visible", "page-visible")).thenReturn(form);
-    when(resolver.capabilities(form)).thenReturn(
-        new org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeCapabilities(false, false, false, true));
+    when(resolver.capabilities(form))
+        .thenReturn(
+            new org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeCapabilities(
+                false, false, false, true));
     var records = mock(org.simplepoint.plugin.app.form.service.FormRecordAccessCheck.class);
-    var submissions = new ApplicationFormSubmissionCatalog(session, resolver, new FormRequestContext(), records);
-    var result = submissions.page("app-visible", "page-visible", "record", Map.of(),
-        org.springframework.data.domain.PageRequest.of(0, 1));
+    var submissions =
+        new ApplicationFormSubmissionCatalog(session, resolver, new FormRequestContext(), records);
+    var result =
+        submissions.page(
+            "app-visible",
+            "page-visible",
+            "record",
+            Map.of(),
+            org.springframework.data.domain.PageRequest.of(0, 1));
     org.mockito.Mockito.verify(records).requireReadable(form, "record");
     assertThat(result.getTotalElements()).isEqualTo(2);
-    var all = submissions.page("app-visible", "page-visible", "record", Map.of(),
-        org.springframework.data.domain.PageRequest.of(0, 10));
-    assertThat(all).filteredOn(row -> row.id().equals("b".repeat(64))).allMatch(row -> !row.canRetry() && !row.canResubmit() && !row.canProgress());
-    org.mockito.Mockito.doThrow(new SecurityException("denied")).when(records).requireReadable(form, "denied");
+    var all =
+        submissions.page(
+            "app-visible",
+            "page-visible",
+            "record",
+            Map.of(),
+            org.springframework.data.domain.PageRequest.of(0, 10));
+    assertThat(all)
+        .filteredOn(row -> row.id().equals("b".repeat(64)))
+        .allMatch(row -> !row.canRetry() && !row.canResubmit() && !row.canProgress());
+    org.mockito.Mockito.doThrow(new SecurityException("denied"))
+        .when(records)
+        .requireReadable(form, "denied");
     statements.clear();
-    assertThatThrownBy(() -> submissions.page("app-visible", "page-visible", "denied", Map.of(),
-        org.springframework.data.domain.PageRequest.of(0, 1))).isInstanceOf(SecurityException.class);
+    assertThatThrownBy(
+            () ->
+                submissions.page(
+                    "app-visible",
+                    "page-visible",
+                    "denied",
+                    Map.of(),
+                    org.springframework.data.domain.PageRequest.of(0, 1)))
+        .isInstanceOf(SecurityException.class);
     assertThat(statements).isEmpty();
-    assertThat(submissions.page("app-visible", "page-visible", "another-record", Map.of(),
-        org.springframework.data.domain.PageRequest.of(0, 1)).getTotalElements()).isZero();
+    assertThat(
+            submissions
+                .page(
+                    "app-visible",
+                    "page-visible",
+                    "another-record",
+                    Map.of(),
+                    org.springframework.data.domain.PageRequest.of(0, 1))
+                .getTotalElements())
+        .isZero();
   }
 
   @Test
@@ -176,7 +216,9 @@ class ApplicationFormWorkflowCatalogTest {
     seedSubmission("b", "tenant", "actor", "page-visible");
     for (String key : List.of("a", "b")) {
       var id = key.repeat(64);
-      var submission = session.find(org.simplepoint.plugin.app.form.entity.ApplicationFormSubmissionEntity.class, id);
+      var submission =
+          session.find(
+              org.simplepoint.plugin.app.form.entity.ApplicationFormSubmissionEntity.class, id);
       submission.setStatus("SUCCEEDED");
       submission.setProcessStatus("COMPLETED");
       var execution = new org.simplepoint.plugin.app.form.entity.FormApprovalExecution();
@@ -186,24 +228,53 @@ class ApplicationFormWorkflowCatalogTest {
       execution.setKind("REQUEST_EXTERNAL_RESULT");
       execution.setState("ATTENTION");
       execution.setErrorCode(key.equals("a") ? "RECORD_INVALID" : "ACTION_RESULT_UNCONFIRMED");
-      if (key.equals("b")) execution.setCommandJson("{}");
+      if (key.equals("b")) {
+        execution.setCommandJson("{}");
+      }
       session.persist(execution);
     }
     session.flush();
     session.clear();
-    var resolver = mock(org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.class);
-    when(resolver.capabilities(null)).thenReturn(
-        new org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeCapabilities(false, false, false, true));
-    var history = new ApplicationFormSubmissionCatalog(session, resolver, new FormRequestContext(),
-        mock(org.simplepoint.plugin.app.form.service.FormRecordAccessCheck.class));
-    var binding = Map.of("definitionId", "equals:workflow", "definitionVersion", "equals:1", "formVersion", "equals:2");
-    var rows = history.page("app-visible", "page-visible", null, binding,
-        org.springframework.data.domain.PageRequest.of(0, 50));
+    var resolver =
+        mock(org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.class);
+    when(resolver.capabilities(null))
+        .thenReturn(
+            new org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeCapabilities(
+                false, false, false, true));
+    var history =
+        new ApplicationFormSubmissionCatalog(
+            session,
+            resolver,
+            new FormRequestContext(),
+            mock(org.simplepoint.plugin.app.form.service.FormRecordAccessCheck.class));
+    var binding =
+        Map.of(
+            "definitionId",
+            "equals:workflow",
+            "definitionVersion",
+            "equals:1",
+            "formVersion",
+            "equals:2");
+    var rows =
+        history.page(
+            "app-visible",
+            "page-visible",
+            null,
+            binding,
+            org.springframework.data.domain.PageRequest.of(0, 50));
     assertThat(rows.getContent()).hasSize(2);
-    assertThat(rows.getContent()).filteredOn(ApplicationFormSubmissionCatalog.SubmissionRow::canRetry)
-        .extracting(ApplicationFormSubmissionCatalog.SubmissionRow::externalReason).containsExactly("RECORD_INVALID");
-    assertThat(history.page("app-visible", "page-visible", null, Map.of("definitionVersion", "equals:2"),
-        org.springframework.data.domain.PageRequest.of(0, 50))).isEmpty();
+    assertThat(rows.getContent())
+        .filteredOn(ApplicationFormSubmissionCatalog.SubmissionRow::canRetry)
+        .extracting(ApplicationFormSubmissionCatalog.SubmissionRow::externalReason)
+        .containsExactly("RECORD_INVALID");
+    assertThat(
+            history.page(
+                "app-visible",
+                "page-visible",
+                null,
+                Map.of("definitionVersion", "equals:2"),
+                org.springframework.data.domain.PageRequest.of(0, 50)))
+        .isEmpty();
   }
 
   @Test

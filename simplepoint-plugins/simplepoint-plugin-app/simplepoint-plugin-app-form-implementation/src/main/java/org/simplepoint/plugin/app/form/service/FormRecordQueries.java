@@ -1,11 +1,19 @@
 package org.simplepoint.plugin.app.form.service;
 
+import static org.simplepoint.plugin.app.form.service.FormRecordProjection.filter;
+import static org.simplepoint.plugin.app.form.service.FormRecordProjection.mapping;
+import static org.simplepoint.plugin.app.form.service.FormRecordProjection.projection;
+import static org.simplepoint.plugin.app.form.service.FormRecordProjection.schema;
+import static org.simplepoint.plugin.app.form.service.FormRecordProjection.sorts;
+import static org.simplepoint.plugin.app.form.service.FormRecordProjection.view;
+
 import java.util.List;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordPageQuery;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordPageView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView;
+import org.simplepoint.plugin.app.form.service.FormRecordProjection.FieldMapping;
 import org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.PublishedApplicationForm;
 import org.simplepoint.plugin.dna.runtime.api.context.DnaInvocationContext;
 import org.simplepoint.plugin.dna.runtime.api.error.DnaRuntimeException;
@@ -14,13 +22,6 @@ import org.simplepoint.plugin.dna.runtime.api.record.RecordPageQuery;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordView;
 import org.simplepoint.plugin.dna.runtime.api.service.DnaFormRuntimeService;
 import org.springframework.stereotype.Service;
-import org.simplepoint.plugin.app.form.service.FormRecordProjection.FieldMapping;
-import static org.simplepoint.plugin.app.form.service.FormRecordProjection.filter;
-import static org.simplepoint.plugin.app.form.service.FormRecordProjection.mapping;
-import static org.simplepoint.plugin.app.form.service.FormRecordProjection.projection;
-import static org.simplepoint.plugin.app.form.service.FormRecordProjection.schema;
-import static org.simplepoint.plugin.app.form.service.FormRecordProjection.sorts;
-import static org.simplepoint.plugin.app.form.service.FormRecordProjection.view;
 
 /** Executes published form reads and preserves the current policy of each relation entrance. */
 @Service
@@ -32,9 +33,13 @@ class FormRecordQueries {
   private final FormRecordIdentityLabels identityLabels;
   private final FormRecordReadAuthority readAuthority;
 
-  FormRecordQueries(PublishedApplicationFormResolver resolver, DnaFormRuntimeService dna,
-      DnaInvocationContextFactory contexts, FormDetailRecordCoordinator details,
-      FormRecordIdentityLabels identityLabels, FormRecordReadAuthority readAuthority) {
+  FormRecordQueries(
+      PublishedApplicationFormResolver resolver,
+      DnaFormRuntimeService dna,
+      DnaInvocationContextFactory contexts,
+      FormDetailRecordCoordinator details,
+      FormRecordIdentityLabels identityLabels,
+      FormRecordReadAuthority readAuthority) {
     this.resolver = resolver;
     this.dna = dna;
     this.contexts = contexts;
@@ -112,20 +117,40 @@ class FormRecordQueries {
   }
 
   ApplicationFormRecordPageView pageCollection(
-      PublishedApplicationForm form, ApplicationFormRecordPageQuery query, DnaInvocationContext context,
+      PublishedApplicationForm form,
+      ApplicationFormRecordPageQuery query,
+      DnaInvocationContext context,
       org.simplepoint.plugin.dna.runtime.api.record.RecordValueCondition condition,
-      java.util.function.Function<RecordPageQuery, org.simplepoint.plugin.dna.runtime.api.record.RecordPageView> select) {
+      java.util.function.Function<
+              RecordPageQuery, org.simplepoint.plugin.dna.runtime.api.record.RecordPageView>
+          select) {
     resolver.requireRead(form);
     try {
       var mapping = mapping(form);
       var fields = projection(query.fieldIds(), mapping, form, context);
       var where = filter(query.filter(), mapping);
       var order = sorts(query.sorts(), mapping);
-      var page = FormRecordProjectionReads.page(fields, batch -> select.apply(new RecordPageQuery(
-          form.physicalModelId(), schema(form), query.page(), query.size(), batch,
-          where, order, condition)));
-      return new ApplicationFormRecordPageView(page.page(), page.size(), page.total(),
-          identityLabels.decorate(form.tenantId(), page.records().stream().map(record -> view(record, mapping)).toList()));
+      var page =
+          FormRecordProjectionReads.page(
+              fields,
+              batch ->
+                  select.apply(
+                      new RecordPageQuery(
+                          form.physicalModelId(),
+                          schema(form),
+                          query.page(),
+                          query.size(),
+                          batch,
+                          where,
+                          order,
+                          condition)));
+      return new ApplicationFormRecordPageView(
+          page.page(),
+          page.size(),
+          page.total(),
+          identityLabels.decorate(
+              form.tenantId(),
+              page.records().stream().map(record -> view(record, mapping)).toList()));
     } catch (DnaRuntimeException failure) {
       throw FormRecordFailures.fromDna(failure);
     } catch (IllegalArgumentException failure) {
@@ -203,7 +228,8 @@ class FormRecordQueries {
                 new RecordLookupQuery(form.physicalModelId(), schema(form), recordId, batch)));
   }
 
-  ApplicationFormRecordView validationView(PublishedApplicationForm form, String recordId, DnaInvocationContext context) {
+  ApplicationFormRecordView validationView(
+      PublishedApplicationForm form, String recordId, DnaInvocationContext context) {
     var mapping = mapping(form);
     return view(loadRecord(form, mapping, recordId, context), mapping);
   }

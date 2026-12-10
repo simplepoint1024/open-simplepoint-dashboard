@@ -10,6 +10,7 @@ public record FormCollectionReplacement(
     String sourceRelationId, Map<String, String> targetRecords) {
   public static final int MAX_TARGET_RECORDS = 16_000;
 
+  /** Validates the source relation identity and canonicalizes the target record map. */
   public FormCollectionReplacement {
     FormRelationIdentity.require(sourceRelationId);
     if (targetRecords == null || targetRecords.size() > MAX_TARGET_RECORDS) {

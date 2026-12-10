@@ -164,29 +164,38 @@ class TenantPackageActivationServiceImplTest {
   @ValueSource(booleans = {false, true})
   void supplementsUseTheExistingPackageAndPreserveActivationEvidence(boolean legacy) {
     definePackage();
-    transaction(() -> {
-      em.createQuery("update Package p set p.durationDays = null where p.code = 'purchased'")
-          .executeUpdate();
-      return null;
-    });
+    transaction(
+        () -> {
+          em.createQuery("update Package p set p.durationDays = null where p.code = 'purchased'")
+              .executeUpdate();
+          return null;
+        });
     platformActor();
-    var assigned = assignmentService()
-        .assign(new TenantPackageAssignment(tenantId, "purchased", UUID.randomUUID().toString()));
+    var assigned =
+        assignmentService()
+            .assign(
+                new TenantPackageAssignment(tenantId, "purchased", UUID.randomUUID().toString()));
     String packageId = assigned.id();
     Instant activatedAt = assigned.assignedAt().plusSeconds(1);
     actor("owner", tenantId);
-    var original = at(activatedAt).activate(packageId);
+    final var original = at(activatedAt).activate(packageId);
     if (legacy) {
-      transaction(() -> {
-        em.createQuery("update TenantPackageInstance i set i.acquisition = 'LEGACY_PACKAGE',"
-                + " i.adoptedAt = i.assignedAt, i.activatedAt = i.assignedAt where i.id = :id")
-            .setParameter("id", packageId).executeUpdate();
-        em.createQuery("update TenantResourceCredit c set c.activatedAt ="
-                + " (select i.assignedAt from TenantPackageInstance i where i.id = :id)"
-                + " where c.instanceId = :id")
-            .setParameter("id", packageId).executeUpdate();
-        return null;
-      });
+      transaction(
+          () -> {
+            em.createQuery(
+                    "update TenantPackageInstance i set i.acquisition = 'LEGACY_PACKAGE',"
+                        + " i.adoptedAt = i.assignedAt, i.activatedAt = i.assignedAt where i.id ="
+                        + " :id")
+                .setParameter("id", packageId)
+                .executeUpdate();
+            em.createQuery(
+                    "update TenantResourceCredit c set c.activatedAt ="
+                        + " (select i.assignedAt from TenantPackageInstance i where i.id = :id)"
+                        + " where c.instanceId = :id")
+                .setParameter("id", packageId)
+                .executeUpdate();
+            return null;
+          });
     }
     defineSupplementaryAction();
     Instant supplementTime = activatedAt.plusSeconds(12);
@@ -195,8 +204,10 @@ class TenantPackageActivationServiceImplTest {
     assertThatThrownBy(() -> supplements.supplement(tenantId, packageId, Set.of("example.delete")))
         .hasMessageContaining("PLATFORM_ADMIN_REQUIRED");
     platformActor();
-    assertThatThrownBy(() -> supplements.supplement(
-            tenantId, packageId, Set.of("example.delete", "example.order")))
+    assertThatThrownBy(
+            () ->
+                supplements.supplement(
+                    tenantId, packageId, Set.of("example.delete", "example.order")))
         .hasMessageContaining("RESOURCE_CONFLICT");
     assertThat(count(TenantResourceCredit.class)).isEqualTo(1);
     supplements.supplement(tenantId, packageId, Set.of("example.delete"));
@@ -213,14 +224,16 @@ class TenantPackageActivationServiceImplTest {
     assertThat(details).hasSize(2);
     assertThat(details.stream().filter(row -> row.supplemental()).toList())
         .singleElement()
-        .satisfies(row -> {
-          assertThat(row.resourceCode()).isEqualTo("example.delete");
-          assertThat(row.activatedAt()).isEqualTo(supplementTime);
-          assertThat(row.currentState().name()).isEqualTo("UNLIMITED");
-        });
+        .satisfies(
+            row -> {
+              assertThat(row.resourceCode()).isEqualTo("example.delete");
+              assertThat(row.activatedAt()).isEqualTo(supplementTime);
+              assertThat(row.currentState().name()).isEqualTo("UNLIMITED");
+            });
     platformActor();
     var revocations = revocationsAt(supplementTime.plusSeconds(1));
-    assertThat(revocations.revoke(tenantId, packageId)).isEqualTo(revocations.revoke(tenantId, packageId));
+    assertThat(revocations.revoke(tenantId, packageId))
+        .isEqualTo(revocations.revoke(tenantId, packageId));
     assertThat(count(TenantResourceEntitlement.class)).isZero();
   }
 
@@ -843,33 +856,36 @@ class TenantPackageActivationServiceImplTest {
   }
 
   private TenantPackageActionSupplementService supplementsAt(Instant instant) {
-    var proxy = new ProxyFactory(new TenantPackageActionSupplementServiceImpl(
-        em, authorization, Clock.fixed(instant, ZoneOffset.UTC)));
+    var proxy =
+        new ProxyFactory(
+            new TenantPackageActionSupplementServiceImpl(
+                em, authorization, Clock.fixed(instant, ZoneOffset.UTC)));
     proxy.addAdvice(
         new TransactionInterceptor(manager, new AnnotationTransactionAttributeSource()));
     return (TenantPackageActionSupplementService) proxy.getProxy();
   }
 
   private void defineSupplementaryAction() {
-    transaction(() -> {
-      var action = new Resource();
-      action.setId("delete");
-      action.setCode("example.delete");
-      action.setName("Delete");
-      action.setType(ResourceType.ACTION);
-      action.setParentId("customer");
-      action.setScopeTypes(Set.of(ResourceScopeType.TENANT));
-      action.setPublicAccess(false);
-      action.setRequireOrgTenant(false);
-      action.setDisabled(false);
-      action.setGrantable(true);
-      em.persist(action);
-      var member = new ApplicationResourceRelevance();
-      member.setApplicationCode("sales");
-      member.setResourceCode(action.getCode());
-      em.persist(member);
-      return null;
-    });
+    transaction(
+        () -> {
+          var action = new Resource();
+          action.setId("delete");
+          action.setCode("example.delete");
+          action.setName("Delete");
+          action.setType(ResourceType.ACTION);
+          action.setParentId("customer");
+          action.setScopeTypes(Set.of(ResourceScopeType.TENANT));
+          action.setPublicAccess(false);
+          action.setRequireOrgTenant(false);
+          action.setDisabled(false);
+          action.setGrantable(true);
+          em.persist(action);
+          var member = new ApplicationResourceRelevance();
+          member.setApplicationCode("sales");
+          member.setResourceCode(action.getCode());
+          em.persist(member);
+          return null;
+        });
   }
 
   private void platformActor() {

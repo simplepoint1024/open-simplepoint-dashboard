@@ -16,10 +16,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class CurrentUserAccessController {
   private final CurrentUserAccessService service;
 
+  /** Creates a controller serving the current authenticated user's access metadata. */
   public CurrentUserAccessController(CurrentUserAccessService service) {
     this.service = service;
   }
 
+  /** Pages resources accessible to the current user in the active context or specified role. */
   @GetMapping("/access/resources")
   @PreAuthorize("isAuthenticated()")
   public Response<Page<CurrentUserAccessService.ResourceAccess>> resources(
@@ -30,6 +32,7 @@ public class CurrentUserAccessController {
     return Response.okay(service.resources(roleId, keyword, type, pageable));
   }
 
+  /** Returns detailed access metadata for the requested page code. */
   @GetMapping("/access/page-detail")
   @PreAuthorize("isAuthenticated()")
   public Response<CurrentUserAccessService.PageAccessDetail> pageDetail(
@@ -38,6 +41,7 @@ public class CurrentUserAccessController {
     return Response.okay(service.pageDetail(roleId, code));
   }
 
+  /** Returns the current user's organization information in the active tenant. */
   @GetMapping("/organization")
   @PreAuthorize("isAuthenticated()")
   public Response<CurrentUserAccessService.OrganizationInfo> organization() {

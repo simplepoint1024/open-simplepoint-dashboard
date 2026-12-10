@@ -6,6 +6,7 @@ import org.simplepoint.plugin.dna.runtime.api.model.PhysicalBindingInventory;
 /** Original removed bindings authenticated by reviewed cleanup evidence, never model history. */
 public record PhysicalRetiredCleanupPlan(
     UUID operation, String evidenceChecksum, PhysicalBindingInventory inventory) {
+  /** Validates the operation identity, evidence checksum, and non-empty binding inventory. */
   public PhysicalRetiredCleanupPlan {
     if (operation == null
         || evidenceChecksum == null

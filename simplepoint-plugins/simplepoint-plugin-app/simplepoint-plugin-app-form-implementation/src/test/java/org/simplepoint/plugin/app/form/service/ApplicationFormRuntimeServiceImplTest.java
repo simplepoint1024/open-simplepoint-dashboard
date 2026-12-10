@@ -50,40 +50,31 @@ class ApplicationFormRuntimeServiceImplTest {
 
   @BeforeEach
   void setUp() {
-    var registry = new StandardServiceRegistryBuilder()
-        .applySetting("hibernate.connection.url", "jdbc:h2:mem:app-runtime-" + UUID.randomUUID())
-        .applySetting("hibernate.hbm2ddl.auto", "create-drop")
-        .build();
-    factory = new MetadataSources(registry)
-        .addAnnotatedClass(ApplicationFormEntity.class)
-        .addAnnotatedClass(ApplicationFormVersionEntity.class)
-        .buildMetadata()
-        .buildSessionFactory();
+    var registry =
+        new StandardServiceRegistryBuilder()
+            .applySetting(
+                "hibernate.connection.url", "jdbc:h2:mem:app-runtime-" + UUID.randomUUID())
+            .applySetting("hibernate.hbm2ddl.auto", "create-drop")
+            .build();
+    factory =
+        new MetadataSources(registry)
+            .addAnnotatedClass(ApplicationFormEntity.class)
+            .addAnnotatedClass(ApplicationFormVersionEntity.class)
+            .buildMetadata()
+            .buildSessionFactory();
     session = factory.openSession();
     pages = mock(ApplicationPageAccessPort.class);
     codec = new FormDocumentCodec(new ObjectMapper().findAndRegisterModules());
-    resolver = new PublishedApplicationFormResolver(
-        session,
-        new FormRequestContext(),
-        pages,
-        codec
-    );
-    runtime = new ApplicationFormRuntimeServiceImpl(
-        resolver,
-        new FormRuntimeDocumentCompiler()
-    );
+    resolver =
+        new PublishedApplicationFormResolver(session, new FormRequestContext(), pages, codec);
+    runtime = new ApplicationFormRuntimeServiceImpl(resolver, new FormRuntimeDocumentCompiler());
     session.beginTransaction();
     persistForm(codec);
     session.getTransaction().commit();
-    when(pages.requireActiveBinding("tenant-a", "app-a", "page-a")).thenReturn(
-        new ApplicationPageBindingTarget(
-            "page-a",
-            "Orders",
-            "form-a",
-            1,
-            "app.runtime.page.one"
-        )
-    );
+    when(pages.requireActiveBinding("tenant-a", "app-a", "page-a"))
+        .thenReturn(
+            new ApplicationPageBindingTarget(
+                "page-a", "Orders", "form-a", 1, "app.runtime.page.one"));
   }
 
   @AfterEach
@@ -107,7 +98,8 @@ class ApplicationFormRuntimeServiceImplTest {
     assertThat(view.formName()).isEqualTo("Order form");
     assertThat(view.formVersion()).isEqualTo(1);
     assertThat(view.sceneId()).isEqualTo("order-main");
-    assertThat(view.document().scenes()).singleElement()
+    assertThat(view.document().scenes())
+        .singleElement()
         .extracting(FormSceneDefinition::sceneId)
         .isEqualTo("order-main");
   }
@@ -130,9 +122,11 @@ class ApplicationFormRuntimeServiceImplTest {
     authorize(Set.of("app.workbench.view"));
 
     assertThatThrownBy(() -> runtime.page("app-a", "page-a"))
-        .isInstanceOfSatisfying(ApplicationFormException.class, exception ->
-            assertThat(exception.errorCode())
-                .isEqualTo(ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED));
+        .isInstanceOfSatisfying(
+            ApplicationFormException.class,
+            exception ->
+                assertThat(exception.errorCode())
+                    .isEqualTo(ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED));
   }
 
   @Test
@@ -144,37 +138,91 @@ class ApplicationFormRuntimeServiceImplTest {
     assertThat(view.formVersion()).isEqualTo(1);
     assertThat(view.writePolicyVersion()).isEqualTo(2);
     assertThat(view.document().fields().getFirst().label()).isEqualTo("Original label");
-    assertThat(view.document().fields().getFirst().writePolicy()).isEqualTo(FormFieldWritePolicy.CREATE_ONLY);
+    assertThat(view.document().fields().getFirst().writePolicy())
+        .isEqualTo(FormFieldWritePolicy.CREATE_ONLY);
     var resolved = resolver.resolve("app-a", "page-a");
     assertThat(resolved.physicalModelVersion()).isEqualTo(1);
     assertThat(resolved.storageChecksum()).isEqualTo("a".repeat(64));
-    assertThatThrownBy(() -> new FormRecordPayloadCompiler().compile(resolved.document(),
-        Map.of("name-field", "Original"), Map.of("name-field", "Changed"), FormRecordState.DRAFT, FormRecordState.DRAFT))
+    assertThatThrownBy(
+            () ->
+                new FormRecordPayloadCompiler()
+                    .compile(
+                        resolved.document(),
+                        Map.of("name-field", "Original"),
+                        Map.of("name-field", "Changed"),
+                        FormRecordState.DRAFT,
+                        FormRecordState.DRAFT))
         .isInstanceOf(ApplicationFormException.class);
-    assertThat(codec.decode(session.find(ApplicationFormVersionEntity.class, "version-a").getDocumentJson())
-        .fields().getFirst().effectiveWritePolicy()).isEqualTo(FormFieldWritePolicy.EDITABLE);
+    assertThat(
+            codec
+                .decode(
+                    session.find(ApplicationFormVersionEntity.class, "version-a").getDocumentJson())
+                .fields()
+                .getFirst()
+                .effectiveWritePolicy())
+        .isEqualTo(FormFieldWritePolicy.EDITABLE);
   }
 
   @Test
-  void historicalResolverRetainsCompleteCurrentCalculationScopeWithoutExposingNewInputs() throws Exception {
+  void historicalResolverRetainsCompleteCurrentCalculationScopeWithoutExposingNewInputs()
+      throws Exception {
     authorize(Set.of("app.runtime.page.one"));
-    var calculated = new FormFieldDefinition("name-field", "name", "New name", "Name", FormFieldType.STRING,
-        FormStorageMode.COMPUTED, false, false, 120, null, null, null, List.of(), null, null, null,
-        new org.simplepoint.plugin.app.form.api.model.FormCalculation("1", "UPPER([new-source])"));
-    var dependency = new FormFieldDefinition("new-source", "source", "Source", "Source", FormFieldType.STRING,
-        FormStorageMode.STORED, false, false, 120, null, null, null, List.of());
+    var calculated =
+        new FormFieldDefinition(
+            "name-field",
+            "name",
+            "New name",
+            "Name",
+            FormFieldType.STRING,
+            FormStorageMode.COMPUTED,
+            false,
+            false,
+            120,
+            null,
+            null,
+            null,
+            List.of(),
+            null,
+            null,
+            null,
+            new org.simplepoint.plugin.app.form.api.model.FormCalculation(
+                "1", "UPPER([new-source])"));
+    var dependency =
+        new FormFieldDefinition(
+            "new-source",
+            "source",
+            "Source",
+            "Source",
+            FormFieldType.STRING,
+            FormStorageMode.STORED,
+            false,
+            false,
+            120,
+            null,
+            null,
+            null,
+            List.of());
     var original = document();
-    var governing = new ApplicationFormDocument("1", List.of(calculated, dependency), List.of(), original.scenes(), List.of());
+    var governing =
+        new ApplicationFormDocument(
+            "1", List.of(calculated, dependency), List.of(), original.scenes(), List.of());
     persistPolicyVersion(2, governing, true);
     session.clear();
     var resolved = resolver.resolve("app-a", "page-a");
     assertThat(resolved.calculationDocument()).isEqualTo(governing);
-    assertThat(resolved.document().fields()).extracting(FormFieldDefinition::fieldId).containsExactly("name-field");
+    assertThat(resolved.document().fields())
+        .extracting(FormFieldDefinition::fieldId)
+        .containsExactly("name-field");
     var view = runtime.page("app-a", "page-a");
-    assertThat(view.document().fields()).singleElement().satisfies(field -> {
-      assertThat(field.fieldId()).isEqualTo("name-field"); assertThat(field.calculated()).isTrue();
-    });
-    assertThat(new ObjectMapper().writeValueAsString(view)).doesNotContain("new-source", "UPPER", "calculationDocument");
+    assertThat(view.document().fields())
+        .singleElement()
+        .satisfies(
+            field -> {
+              assertThat(field.fieldId()).isEqualTo("name-field");
+              assertThat(field.calculated()).isTrue();
+            });
+    assertThat(new ObjectMapper().writeValueAsString(view))
+        .doesNotContain("new-source", "UPPER", "calculationDocument");
   }
 
   @Test
@@ -185,18 +233,30 @@ class ApplicationFormRuntimeServiceImplTest {
       session.find(ApplicationFormEntity.class, "form-a").setPublishedVersion(policyVersion);
       session.getTransaction().commit();
       assertThatThrownBy(() -> runtime.page("app-a", "page-a"))
-          .isInstanceOfSatisfying(ApplicationFormException.class,
-              failure -> assertThat(failure.errorCode()).isEqualTo(ApplicationFormErrorCode.VERSION_NOT_FOUND));
+          .isInstanceOfSatisfying(
+              ApplicationFormException.class,
+              failure ->
+                  assertThat(failure.errorCode())
+                      .isEqualTo(ApplicationFormErrorCode.VERSION_NOT_FOUND));
     }
   }
 
-  private void persistPolicyVersion(final int number, final FormFieldWritePolicy policy, final boolean active) {
+  private void persistPolicyVersion(
+      final int number, final FormFieldWritePolicy policy, final boolean active) {
     var original = document();
-    persistPolicyVersion(number, new ApplicationFormDocument("1", policyFields(policy, "New label"),
-        original.indexes(), original.scenes(), original.rules()), active);
+    persistPolicyVersion(
+        number,
+        new ApplicationFormDocument(
+            "1",
+            policyFields(policy, "New label"),
+            original.indexes(),
+            original.scenes(),
+            original.rules()),
+        active);
   }
 
-  private void persistPolicyVersion(final int number, final ApplicationFormDocument document, final boolean active) {
+  private void persistPolicyVersion(
+      final int number, final ApplicationFormDocument document, final boolean active) {
     session.beginTransaction();
     var version = new ApplicationFormVersionEntity();
     version.setId("version-" + number);
@@ -258,34 +318,47 @@ class ApplicationFormRuntimeServiceImplTest {
         ApplicationFormApiVersion.DOCUMENT_V1,
         policyFields(FormFieldWritePolicy.EDITABLE, "Original label"),
         List.of(),
-        List.of(new FormSceneDefinition(
-            "order-main",
-            "order-main",
-            "Main",
-            FormSceneType.MAIN,
-            null,
-            new FormComponentDefinition(
-                "root",
-                "layout.form",
-                ApplicationFormApiVersion.RENDERER_V1,
+        List.of(
+            new FormSceneDefinition(
+                "order-main",
+                "order-main",
+                "Main",
+                FormSceneType.MAIN,
                 null,
-                24,
-                null,
-                null,
-                null,
-                null,
-                false,
-                Map.of(),
-                List.of()
-            )
-        )),
-        List.of()
-    );
+                new FormComponentDefinition(
+                    "root",
+                    "layout.form",
+                    ApplicationFormApiVersion.RENDERER_V1,
+                    null,
+                    24,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    Map.of(),
+                    List.of()))),
+        List.of());
   }
 
-  private static List<FormFieldDefinition> policyFields(final FormFieldWritePolicy policy, final String label) {
-    return List.of(new FormFieldDefinition("name-field", "name", label, "Name", FormFieldType.STRING,
-        FormStorageMode.STORED, false, false, 120, null, null, null, List.of(), policy));
+  private static List<FormFieldDefinition> policyFields(
+      final FormFieldWritePolicy policy, final String label) {
+    return List.of(
+        new FormFieldDefinition(
+            "name-field",
+            "name",
+            label,
+            "Name",
+            FormFieldType.STRING,
+            FormStorageMode.STORED,
+            false,
+            false,
+            120,
+            null,
+            null,
+            null,
+            List.of(),
+            policy));
   }
 
   private static void authorize(final Set<String> resources) {

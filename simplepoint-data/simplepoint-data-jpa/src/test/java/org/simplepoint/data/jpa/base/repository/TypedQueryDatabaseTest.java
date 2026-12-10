@@ -57,9 +57,9 @@ class TypedQueryDatabaseTest {
   @org.simplepoint.core.query.TableQuery(
       value = {
         @org.simplepoint.core.query.QueryField("title"),
-            @org.simplepoint.core.query.QueryField("amount"),
+        @org.simplepoint.core.query.QueryField("amount"),
         @org.simplepoint.core.query.QueryField("enabled"),
-            @org.simplepoint.core.query.QueryField("dueAt"),
+        @org.simplepoint.core.query.QueryField("dueAt"),
         @org.simplepoint.core.query.QueryField("state"),
         @org.simplepoint.core.query.QueryField("sort")
       },
@@ -95,7 +95,9 @@ class TypedQueryDatabaseTest {
   @BeforeAll
   static void database() {
     String url = System.getenv("QUERY_TEST_DB_URL");
-    if (url != null && url.isBlank()) url = null;
+    if (url != null && url.isBlank()) {
+      url = null;
+    }
     if (url != null && !url.equals("jdbc:postgresql://127.0.0.1:45434/query_test")) {
       throw new IllegalArgumentException(
           "Only the disposable localhost query_test database is allowed");
@@ -178,14 +180,18 @@ class TypedQueryDatabaseTest {
     RequestContextHolder.clearContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY);
     DataScopeContext.clear();
     if (session != null) {
-      if (session.getTransaction().isActive()) session.getTransaction().rollback();
+      if (session.getTransaction().isActive()) {
+        session.getTransaction().rollback();
+      }
       session.close();
     }
   }
 
   @AfterAll
   static void closeDatabase() {
-    if (factory != null) factory.close();
+    if (factory != null) {
+      factory.close();
+    }
   }
 
   private List<Integer> amounts(String field, String condition) {
@@ -203,7 +209,8 @@ class TypedQueryDatabaseTest {
       extends org.simplepoint.data.jpa.base.BaseRepository<Row, String>, RowRepository {}
 
   private ProxyRowRepository springRepository() {
-    var repositories = new org.springframework.data.jpa.repository.support.JpaRepositoryFactory(session);
+    var repositories =
+        new org.springframework.data.jpa.repository.support.JpaRepositoryFactory(session);
     repositories.setRepositoryBaseClass(BaseRepositoryImpl.class);
     return repositories.getRepository(ProxyRowRepository.class);
   }
@@ -211,9 +218,11 @@ class TypedQueryDatabaseTest {
   @Test
   void springDataProxyDispatchesScalarScopeToJpaImplementation() {
     var proxy = springRepository();
-    var page = proxy.<Row>limitScoped(
-        Map.of("enabled", "equals:true", "deletedAt", "is:null"), Map.of("createdBy", "equals:user-a"),
-        PageRequest.of(1, 1, Sort.by("amount")));
+    var page =
+        proxy.<Row>limitScoped(
+            Map.of("enabled", "equals:true", "deletedAt", "is:null"),
+            Map.of("createdBy", "equals:user-a"),
+            PageRequest.of(1, 1, Sort.by("amount")));
     assertThat(page.getTotalElements()).isEqualTo(2);
     assertThat(page.getContent()).extracting(row -> row.amount).containsExactly(100);
   }
@@ -221,43 +230,62 @@ class TypedQueryDatabaseTest {
   @Test
   void springDataProxyDispatchesSetScopeToJpaImplementation() {
     var proxy = springRepository();
-    var page = proxy.<Row>limitInScope(
-        Map.of("amount", "than:greater:2", "deletedAt", "is:null"), "createdBy", List.of("user-a"),
-        PageRequest.of(0, 10));
+    var page =
+        proxy.<Row>limitInScope(
+            Map.of("amount", "than:greater:2", "deletedAt", "is:null"),
+            "createdBy",
+            List.of("user-a"),
+            PageRequest.of(0, 10));
     assertThat(page.getTotalElements()).isEqualTo(1);
     assertThat(page.getContent()).extracting(row -> row.amount).containsExactly(100);
-    assertThat(proxy.limitInScope(Map.of(), "createdBy", List.of(), PageRequest.of(0, 10))
-        .getTotalElements()).isZero();
+    assertThat(
+            proxy
+                .limitInScope(Map.of(), "createdBy", List.of(), PageRequest.of(0, 10))
+                .getTotalElements())
+        .isZero();
   }
 
   @Test
   void springDataProxyDispatchesMembershipScopeToJpaImplementation() {
     var proxy = springRepository();
-    var page = proxy.<Row>limitMemberships(
-        Map.of("deletedAt", "is:null"), List.of(new org.simplepoint.api.base.QueryMembership(
-            "createdBy", List.of("user-a"), false)), PageRequest.of(0, 10));
+    var page =
+        proxy.<Row>limitMemberships(
+            Map.of("deletedAt", "is:null"),
+            List.of(
+                new org.simplepoint.api.base.QueryMembership(
+                    "createdBy", List.of("user-a"), false)),
+            PageRequest.of(0, 10));
     assertThat(page.getTotalElements()).isEqualTo(1);
     assertThat(page.getContent()).extracting(row -> row.amount).containsExactly(10);
   }
 
   @Test
   void serverOwnedRestrictionsRemainOutsideUserOrAndCount() {
-    var scoped = new BaseServiceImpl<BaseRepositoryImpl<Row, String>, Row, String>(repository, null) {
-      org.springframework.data.domain.Page<Row> query(Map<String, String> filters, int page) {
-        return limitScoped(filters, Map.of("createdBy", "equals:user-a"),
-            PageRequest.of(page, 1, Sort.by("amount")));
-      }
-    };
-    var filters = Map.of("$query", """
-        {"version":1,"where":{"op":"or","children":[
-          {"field":"enabled","op":"equals","value":true},
-          {"field":"amount","op":"equals","value":10}]}}
-        """);
+    var scoped =
+        new BaseServiceImpl<BaseRepositoryImpl<Row, String>, Row, String>(repository, null) {
+          org.springframework.data.domain.Page<Row> query(Map<String, String> filters, int page) {
+            return limitScoped(
+                filters,
+                Map.of("createdBy", "equals:user-a"),
+                PageRequest.of(page, 1, Sort.by("amount")));
+          }
+        };
+    var filters =
+        Map.of(
+            "$query",
+            """
+            {"version":1,"where":{"op":"or","children":[
+              {"field":"enabled","op":"equals","value":true},
+              {"field":"amount","op":"equals","value":10}]}}
+            """);
     assertThat(scoped.query(filters, 0).getTotalElements()).isEqualTo(2);
-    assertThat(scoped.query(filters, 1).getContent()).extracting(row -> row.amount).containsExactly(100);
+    assertThat(scoped.query(filters, 1).getContent())
+        .extracting(row -> row.amount)
+        .containsExactly(100);
     assertThatThrownBy(() -> scoped.query(Map.of("createdBy", "equals:user-b"), 0))
         .isInstanceOf(InvalidQueryException.class);
-    assertThatThrownBy(() -> repository.limitScoped(Map.of(), Map.of("$query", "{}"), PageRequest.of(0, 10)))
+    assertThatThrownBy(
+            () -> repository.limitScoped(Map.of(), Map.of("$query", "{}"), PageRequest.of(0, 10)))
         .isInstanceOf(org.springframework.dao.InvalidDataAccessApiUsageException.class)
         .hasCauseInstanceOf(IllegalArgumentException.class);
   }
@@ -268,22 +296,35 @@ class TypedQueryDatabaseTest {
     row("Comma fragment", 8, true, null, State.READY, "tenant-a", "user", false);
     session.flush();
     session.clear();
-    var scoped = new BaseServiceImpl<BaseRepositoryImpl<Row, String>, Row, String>(repository, null) {
-      org.springframework.data.domain.Page<Row> query(Map<String, String> filters, List<String> allowed) {
-        return limitInScope(filters, "createdBy", allowed, PageRequest.of(0, 1, Sort.by("amount")));
-      }
-    };
-    var allowed = new java.util.ArrayList<>(java.util.stream.IntStream.range(0, 150)
-        .mapToObj(i -> "unused-" + i).toList());
+    var scoped =
+        new BaseServiceImpl<BaseRepositoryImpl<Row, String>, Row, String>(repository, null) {
+          org.springframework.data.domain.Page<Row> query(
+              Map<String, String> filters, List<String> allowed) {
+            return limitInScope(
+                filters, "createdBy", allowed, PageRequest.of(0, 1, Sort.by("amount")));
+          }
+        };
+    var allowed =
+        new java.util.ArrayList<>(
+            java.util.stream.IntStream.range(0, 150).mapToObj(i -> "unused-" + i).toList());
     allowed.add("user,a:literal");
-    assertThat(scoped.query(Map.of(), allowed).getContent()).extracting(row -> row.amount).containsExactly(7);
+    assertThat(scoped.query(Map.of(), allowed).getContent())
+        .extracting(row -> row.amount)
+        .containsExactly(7);
     assertThat(scoped.query(Map.of(), allowed).getTotalElements()).isEqualTo(1);
     assertThat(scoped.query(Map.of("amount", "equals:2"), allowed).getTotalElements()).isZero();
     assertThat(scoped.query(Map.of(), List.of()).getTotalElements()).isZero();
-    assertThatThrownBy(() -> scoped.query(Map.of("$query", "{\"version\":1,\"where\":{\"field\":\"createdBy\",\"op\":\"is:null\"}}"),
-        allowed)).isInstanceOf(org.springframework.dao.InvalidDataAccessApiUsageException.class)
+    assertThatThrownBy(
+            () ->
+                scoped.query(
+                    Map.of(
+                        "$query",
+                        "{\"version\":1,\"where\":{\"field\":\"createdBy\",\"op\":\"is:null\"}}"),
+                    allowed))
+        .isInstanceOf(org.springframework.dao.InvalidDataAccessApiUsageException.class)
         .hasCauseInstanceOf(InvalidQueryException.class);
-    assertThatThrownBy(() -> scoped.query(Map.of("amount", "in:" + String.join(",", allowed)), List.of()))
+    assertThatThrownBy(
+            () -> scoped.query(Map.of("amount", "in:" + String.join(",", allowed)), List.of()))
         .isInstanceOf(org.springframework.dao.InvalidDataAccessApiUsageException.class)
         .hasCauseInstanceOf(InvalidQueryException.class);
   }
@@ -434,8 +475,8 @@ class TypedQueryDatabaseTest {
     }
     String json =
         """
-{"version":1,"where":{"op":"exists","field":"labels","where":{"field":"label","op":"equals","value":"match"}}}
-""";
+        {"version":1,"where":{"op":"exists","field":"labels","where":{"field":"label","op":"equals","value":"match"}}}
+        """;
     var page = service.<Row>limit(Map.of("$query", json), PageRequest.of(0, 1));
     assertThat(page.getTotalElements()).isEqualTo(1);
     assertThat(page.getContent()).extracting(r -> r.title).containsExactly("Beta");
@@ -464,14 +505,23 @@ class TypedQueryDatabaseTest {
     assertThat(next.getContent()).extracting(r -> r.title).containsExactly("Gamma");
   }
 
-  static class ReferenceService extends BaseServiceImpl<BaseRepositoryImpl<Row, String>, Row, String> {
-    ReferenceService(BaseRepositoryImpl<Row, String> repository) {super(repository, null);}
+  static class ReferenceService
+      extends BaseServiceImpl<BaseRepositoryImpl<Row, String>, Row, String> {
+    ReferenceService(BaseRepositoryImpl<Row, String> repository) {
+      super(repository, null);
+    }
 
     org.springframework.data.domain.Page<Row> candidates(
-        Map<String, String> filters, boolean included, org.springframework.data.domain.Pageable pageable) {
-      return limitReferencedScoped(filters, Map.of("enabled", "equals:true"), List.of(
-          new org.simplepoint.api.base.QueryReferenceMembership("id", "QueryLabel", "rowId",
-              Map.of("label", "user,1:literal"), included)), pageable);
+        Map<String, String> filters,
+        boolean included,
+        org.springframework.data.domain.Pageable pageable) {
+      return limitReferencedScoped(
+          filters,
+          Map.of("enabled", "equals:true"),
+          List.of(
+              new org.simplepoint.api.base.QueryReferenceMembership(
+                  "id", "QueryLabel", "rowId", Map.of("label", "user,1:literal"), included)),
+          pageable);
     }
   }
 
@@ -491,7 +541,8 @@ class TypedQueryDatabaseTest {
     session.flush();
     session.clear();
     var candidates = new ReferenceService(repository);
-    String broad = """
+    String broad =
+        """
         {"version":1,"where":{"op":"or","children":[
           {"op":"equals","field":"enabled","value":true},
           {"op":"equals","field":"enabled","value":false}]}}
@@ -503,10 +554,13 @@ class TypedQueryDatabaseTest {
     assertThat(selected.getTotalElements()).isEqualTo(1);
     assertThat(selected.getContent()).extracting(row -> row.amount).containsExactly(2);
     scope("SELF");
-    assertThat(candidates.candidates(Map.of(), false, PageRequest.of(0, 1)).getTotalElements()).isEqualTo(1);
+    assertThat(candidates.candidates(Map.of(), false, PageRequest.of(0, 1)).getTotalElements())
+        .isEqualTo(1);
     scope("NONE");
-    assertThat(candidates.candidates(Map.of(), false, PageRequest.of(0, 1)).getTotalElements()).isZero();
-    assertThat(candidates.candidates(Map.of(), true, PageRequest.of(0, 1)).getTotalElements()).isZero();
+    assertThat(candidates.candidates(Map.of(), false, PageRequest.of(0, 1)).getTotalElements())
+        .isZero();
+    assertThat(candidates.candidates(Map.of(), true, PageRequest.of(0, 1)).getTotalElements())
+        .isZero();
   }
 
   @Test
@@ -533,14 +587,20 @@ class TypedQueryDatabaseTest {
     statistics.setStatisticsEnabled(true);
     statistics.clear();
     try {
-      var result = new ReferenceService(repository).candidates(Map.of("amount", "than:greater:500"),
-          false, PageRequest.of(12, 20, Sort.by("amount")));
+      var result =
+          new ReferenceService(repository)
+              .candidates(
+                  Map.of("amount", "than:greater:500"),
+                  false,
+                  PageRequest.of(12, 20, Sort.by("amount")));
       assertThat(result.getTotalElements()).isEqualTo(260);
       assertThat(result.getContent()).hasSize(20);
       assertThat(result.getContent().getLast().amount).isEqualTo(1519);
       assertThat(statistics.getPrepareStatementCount()).isLessThanOrEqualTo(2);
       assertThat(statistics.getEntityLoadCount()).isLessThanOrEqualTo(20);
-    } finally {statistics.setStatisticsEnabled(false);}
+    } finally {
+      statistics.setStatisticsEnabled(false);
+    }
   }
 
   @Test
@@ -616,7 +676,7 @@ class TypedQueryDatabaseTest {
   }
 
   @Test
-  void httpPaginationNeverBecomesAFilterOnTheSameNamedEntityField() throws Exception {
+  void httpPaginationNeverBecomesFilterOnTheSameNamedEntityField() throws Exception {
     row("Home", 11, true, null, State.READY, "tenant-a", "user-a", false);
     row("Home next", 12, true, null, State.READY, "tenant-a", "user-a", false);
     String advanced =

@@ -36,25 +36,33 @@ final class BpmnApprovalActions {
         messageIds.add(message.getAttribute("id"));
       }
     }
-    if (messageIds.isEmpty()) return new WorkflowAutomationTopology(approvals, List.of());
+    if (messageIds.isEmpty()) {
+      return new WorkflowAutomationTopology(approvals, List.of());
+    }
 
     var flows = elements(document, "sequenceFlow");
     var waits = new ArrayList<Wait>();
     for (Element definition : elements(document, "messageEventDefinition")) {
       String reference = definition.getAttribute("messageRef").replaceFirst("^.*:", "");
-      if (!messageIds.contains(reference)) continue;
+      if (!messageIds.contains(reference)) {
+        continue;
+      }
       var wait = (Element) definition.getParentNode();
       var id = wait.getAttribute("id");
-      var incoming = flows.stream().filter(flow -> id.equals(flow.getAttribute("targetRef"))).toList();
-      var approval = incoming.size() == 1 ? tasks.get(incoming.getFirst().getAttribute("sourceRef")) : null;
-      if (!"intermediateCatchEvent".equals(wait.getLocalName()) || !id.matches("[A-Za-z0-9_.:-]{1,128}")
-          || approval == null || approval.getParentNode() != wait.getParentNode()
+      var incoming =
+          flows.stream().filter(flow -> id.equals(flow.getAttribute("targetRef"))).toList();
+      var approval =
+          incoming.size() == 1 ? tasks.get(incoming.getFirst().getAttribute("sourceRef")) : null;
+      if (!"intermediateCatchEvent".equals(wait.getLocalName())
+          || !id.matches("[A-Za-z0-9_.:-]{1,128}")
+          || approval == null
+          || approval.getParentNode() != wait.getParentNode()
           || wait.getElementsByTagNameNS(BPMN, "messageEventDefinition").getLength() != 1
           || "true".equals(wait.getAttributeNS(BpmnDefinitionValidator.FLOWABLE_NAMESPACE, "async"))
-          || approval.getElementsByTagNameNS(BPMN, "multiInstanceLoopCharacteristics").getLength() > 0
+          || approval.getElementsByTagNameNS(BPMN, "multiInstanceLoopCharacteristics").getLength()
+              > 0
           || approval.getElementsByTagNameNS(BPMN, "standardLoopCharacteristics").getLength() > 0) {
-        throw new WorkflowModelingException("approvalReceiptWait",
-            "业务回执等待节点必须紧接一个非循环审批任务", id);
+        throw new WorkflowModelingException("approvalReceiptWait", "业务回执等待节点必须紧接一个非循环审批任务", id);
       }
       waits.add(new Wait(id, label(wait), approval.getAttribute("id")));
     }
@@ -67,7 +75,9 @@ final class BpmnApprovalActions {
   private static List<Element> elements(Document document, String tag) {
     var nodes = document.getElementsByTagNameNS(BPMN, tag);
     var result = new ArrayList<Element>(nodes.getLength());
-    for (int i = 0; i < nodes.getLength(); i++) result.add((Element) nodes.item(i));
+    for (int i = 0; i < nodes.getLength(); i++) {
+      result.add((Element) nodes.item(i));
+    }
     return result;
   }
 

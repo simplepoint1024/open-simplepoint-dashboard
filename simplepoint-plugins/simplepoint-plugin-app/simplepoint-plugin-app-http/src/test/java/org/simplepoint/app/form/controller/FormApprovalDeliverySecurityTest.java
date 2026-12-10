@@ -28,27 +28,34 @@ class FormApprovalDeliverySecurityTest {
     var binding = new FormExecutionRule.Binding(1, "definition", 1);
     var publish = new FormExecutionRule.Publish(binding, 1);
     try (var context = new AnnotationConfigApplicationContext()) {
-      context.register(SecurityConfiguration.class, FormEventIntegrationController.class,
+      context.register(
+          SecurityConfiguration.class,
+          FormEventIntegrationController.class,
           FormExecutionRuleController.class);
       context.registerBean(FormEventIntegrationService.class, () -> integration);
-      context.registerBean(org.simplepoint.plugin.app.form.service.FormExternalResultService.class,
+      context.registerBean(
+          org.simplepoint.plugin.app.form.service.FormExternalResultService.class,
           () -> mock(org.simplepoint.plugin.app.form.service.FormExternalResultService.class));
       context.registerBean(FormExecutionRuleService.class, () -> execution);
       context.refresh();
       var external = context.getBean(FormEventIntegrationController.class);
-      var rules = context.getBean(FormExecutionRuleController.class);
+      final var rules = context.getBean(FormExecutionRuleController.class);
       authenticate("app.workbench.view", "app.workbench.forms.publish");
-      assertThatThrownBy(() -> external.catalog(null, 50)).isInstanceOf(AccessDeniedException.class);
+      assertThatThrownBy(() -> external.catalog(null, 50))
+          .isInstanceOf(AccessDeniedException.class);
       assertThatThrownBy(() -> external.snapshot("id")).isInstanceOf(AccessDeniedException.class);
-      assertThatThrownBy(() -> external.actionInput("id")).isInstanceOf(AccessDeniedException.class);
+      assertThatThrownBy(() -> external.actionInput("id"))
+          .isInstanceOf(AccessDeniedException.class);
       external.management("app", "page");
       rules.publish("app", "page", publish);
       verify(integration).management("app", "page");
       verify(execution).publish("app", "page", publish);
 
       authenticate("SCOPE_service-router.invoke");
-      assertThatThrownBy(() -> external.management("app", "page")).isInstanceOf(AccessDeniedException.class);
-      assertThatThrownBy(() -> rules.publish("app", "page", publish)).isInstanceOf(AccessDeniedException.class);
+      assertThatThrownBy(() -> external.management("app", "page"))
+          .isInstanceOf(AccessDeniedException.class);
+      assertThatThrownBy(() -> rules.publish("app", "page", publish))
+          .isInstanceOf(AccessDeniedException.class);
       external.catalog(null, 50);
       verify(integration).catalog(null, 50);
     } finally {
@@ -57,8 +64,7 @@ class FormApprovalDeliverySecurityTest {
   }
 
   private static void authenticate(String... authorities) {
-    SecurityContextHolder.getContext().setAuthentication(
-        new TestingAuthenticationToken("caller", null, authorities));
+    SecurityContextHolder.getContext()
+        .setAuthentication(new TestingAuthenticationToken("caller", null, authorities));
   }
-
 }

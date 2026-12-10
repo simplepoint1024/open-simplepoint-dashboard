@@ -63,7 +63,7 @@ final class RecordReferenceRules {
               .findFirst()
               .orElseThrow(RecordReferenceRules::incompatible);
       var field = fields.get(rule.source().scope()).get(reference.fieldId());
-      boolean required =
+      final boolean required =
           model.requestedSchema().fields().stream()
               .filter(candidate -> candidate.fieldId().equals(reference.fieldId()))
               .findFirst()

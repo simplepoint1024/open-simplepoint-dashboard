@@ -29,12 +29,12 @@ import org.simplepoint.platform.resource.ApplicationCatalogRemovalEvents;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.service.ApplicationFormService;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormEntity;
-import org.simplepoint.plugin.app.form.entity.WorkspaceApplicationRemovalEntity;
-import org.simplepoint.plugin.app.form.service.ApplicationFormRemoval;
-import org.simplepoint.plugin.app.form.service.FormRequestContext;
 import org.simplepoint.plugin.app.form.entity.WorkspaceApplication;
 import org.simplepoint.plugin.app.form.entity.WorkspaceApplicationPage;
 import org.simplepoint.plugin.app.form.entity.WorkspaceApplicationReadModel;
+import org.simplepoint.plugin.app.form.entity.WorkspaceApplicationRemovalEntity;
+import org.simplepoint.plugin.app.form.service.ApplicationFormRemoval;
+import org.simplepoint.plugin.app.form.service.FormRequestContext;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
@@ -70,8 +70,11 @@ class WorkspaceApplicationQueriesTest {
   void data() {
     session = factory.openSession();
     session.beginTransaction();
-    catalog = new WorkspaceApplicationCatalog(session,
-        org.mockito.Mockito.mock(org.simplepoint.plugin.app.form.api.service.ApplicationFormService.class));
+    catalog =
+        new WorkspaceApplicationCatalog(
+            session,
+            org.mockito.Mockito.mock(
+                org.simplepoint.plugin.app.form.api.service.ApplicationFormService.class));
     context("a", Map.of());
     for (int index = 0; index < 28; index++) {
       var app =
@@ -122,10 +125,15 @@ class WorkspaceApplicationQueriesTest {
   @Test
   void batchApplicationRemovalChecksTenantAndWaitsForAuthorizationCleanup() {
     var outbox = new ArrayList<EventMessage>();
-    var removal = new WorkspaceApplicationRemoval(session, new FormRequestContext(),
-        org.mockito.Mockito.mock(ApplicationFormService.class),
-        org.mockito.Mockito.mock(ApplicationFormRemoval.class), outbox::add,
-        org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class));
+    final var removal =
+        new WorkspaceApplicationRemoval(
+            session,
+            new FormRequestContext(),
+            org.mockito.Mockito.mock(ApplicationFormService.class),
+            org.mockito.Mockito.mock(ApplicationFormRemoval.class),
+            outbox::add,
+            org.mockito.Mockito.mock(
+                org.springframework.transaction.PlatformTransactionManager.class));
     var first = catalog.create(new CreateApplication("First to remove", null, "Main"));
     var second = catalog.create(new CreateApplication("Second to remove", null, "Main"));
     for (var app : List.of(first, second)) {
@@ -135,19 +143,34 @@ class WorkspaceApplicationQueriesTest {
     }
     session.flush();
     session.clear();
-    var selections = List.of(first, second).stream().map(app -> new WorkspaceApplicationRemoval.Selection(
-        app.application().id(), catalog.detail(app.application().id()).application().updatedAt(), UUID.randomUUID())).toList();
-    assertThat(removal.request(selections)).extracting(WorkspaceApplicationRemoval.Progress::phase)
+    var selections =
+        List.of(first, second).stream()
+            .map(
+                app ->
+                    new WorkspaceApplicationRemoval.Selection(
+                        app.application().id(),
+                        catalog.detail(app.application().id()).application().updatedAt(),
+                        UUID.randomUUID()))
+            .toList();
+    assertThat(removal.request(selections))
+        .extracting(WorkspaceApplicationRemoval.Progress::phase)
         .containsExactly("AUTHORIZATION", "AUTHORIZATION");
     assertThat(removal.request(selections)).hasSize(2);
     assertThat(outbox).hasSize(2);
-    assertThatThrownBy(() -> catalog.addPage(first.application().id(), new CreatePage("Late", null)))
+    assertThatThrownBy(
+            () -> catalog.addPage(first.application().id(), new CreatePage("Late", null)))
         .isInstanceOf(ApplicationFormException.class);
-    assertThat(outbox).allSatisfy(event -> assertThat(ApplicationCatalogRemovalEvents.pages(event)).hasSize(1));
+    assertThat(outbox)
+        .allSatisfy(event -> assertThat(ApplicationCatalogRemovalEvents.pages(event)).hasSize(1));
     context("b", Map.of());
-    assertThat(removal.progress(selections.stream().map(WorkspaceApplicationRemoval.Selection::applicationId).toList()))
+    assertThat(
+            removal.progress(
+                selections.stream()
+                    .map(WorkspaceApplicationRemoval.Selection::applicationId)
+                    .toList()))
         .isEmpty();
-    assertThatThrownBy(() -> removal.request(selections)).isInstanceOf(ApplicationFormException.class);
+    assertThatThrownBy(() -> removal.request(selections))
+        .isInstanceOf(ApplicationFormException.class);
     context("a", Map.of());
     for (var event : outbox) {
       var completion = ApplicationCatalogRemovalEvents.completed(event);
@@ -155,11 +178,13 @@ class WorkspaceApplicationQueriesTest {
       removal.handle(completion);
     }
     session.flush();
-    assertThat(removal.request(selections)).extracting(WorkspaceApplicationRemoval.Progress::phase)
+    assertThat(removal.request(selections))
+        .extracting(WorkspaceApplicationRemoval.Progress::phase)
         .containsExactly("COMPLETED", "COMPLETED");
     for (var app : List.of(first, second)) {
       assertThat(session.find(WorkspaceApplication.class, app.application().id())).isNull();
-      assertThat(session.find(WorkspaceApplicationPage.class, app.application().mainPageId())).isNull();
+      assertThat(session.find(WorkspaceApplicationPage.class, app.application().mainPageId()))
+          .isNull();
     }
   }
 

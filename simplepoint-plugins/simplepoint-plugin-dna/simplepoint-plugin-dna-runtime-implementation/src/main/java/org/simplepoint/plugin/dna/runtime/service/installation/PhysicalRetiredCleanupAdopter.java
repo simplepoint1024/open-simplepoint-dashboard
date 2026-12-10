@@ -14,6 +14,7 @@ import org.simplepoint.plugin.dna.runtime.api.model.PhysicalModelStatus;
 public final class PhysicalRetiredCleanupAdopter {
   private final DataSource storage;
 
+  /** Creates an adopter bound to the DNA control data source. */
   public PhysicalRetiredCleanupAdopter(DataSource storage) {
     this.storage = Objects.requireNonNull(storage, "storage");
   }

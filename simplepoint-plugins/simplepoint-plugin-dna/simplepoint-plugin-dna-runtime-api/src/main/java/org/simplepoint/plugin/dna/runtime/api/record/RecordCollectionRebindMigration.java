@@ -7,6 +7,7 @@ public record RecordCollectionRebindMigration(
     String sourceRelationId, String destinationRelationId, Map<String, String> targetRecords) {
   private static final int MAX_MAPPINGS = 16_000;
 
+  /** Validates relation identities and canonical record mappings within budget. */
   public RecordCollectionRebindMigration {
     RecordCalculationDefinition.identity(sourceRelationId);
     RecordCalculationDefinition.identity(destinationRelationId);

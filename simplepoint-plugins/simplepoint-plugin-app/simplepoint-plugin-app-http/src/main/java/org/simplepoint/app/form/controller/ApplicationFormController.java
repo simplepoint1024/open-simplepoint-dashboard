@@ -5,15 +5,15 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import org.simplepoint.core.http.Response;
 import org.simplepoint.plugin.app.form.api.ApplicationWorkbenchResources;
-import org.simplepoint.plugin.app.form.api.model.ApplicationFormDraftView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormDraftRevision;
+import org.simplepoint.plugin.app.form.api.model.ApplicationFormDraftView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormPublicationInspection;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormPublicationView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormReleaseView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormVersionView;
-import org.simplepoint.plugin.app.form.api.model.FrozenFormRevision;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormView;
 import org.simplepoint.plugin.app.form.api.model.CreateApplicationFormCommand;
+import org.simplepoint.plugin.app.form.api.model.FrozenFormRevision;
 import org.simplepoint.plugin.app.form.api.model.PrepareApplicationFormDataCommand;
 import org.simplepoint.plugin.app.form.api.model.PublishApplicationFormCommand;
 import org.simplepoint.plugin.app.form.api.model.SaveApplicationFormDraftCommand;
@@ -78,21 +78,25 @@ public class ApplicationFormController {
     return Response.okay(formService.get(applicationId, formId));
   }
 
+  /** Deletes an unfrozen form draft after checking its expected revision. */
   @DeleteMapping("/{formId}")
   @PreAuthorize(ApplicationWorkbenchResources.CAN_DELETE_FORM)
   @Operation(summary = "删除未冻结版本的表单草稿")
   public org.springframework.http.ResponseEntity<Void> deleteDraft(
-      @PathVariable("applicationId") String applicationId, @PathVariable("formId") String formId,
+      @PathVariable("applicationId") String applicationId,
+      @PathVariable("formId") String formId,
       @RequestParam("expectedRevision") long expectedRevision) {
     formService.deleteDraft(applicationId, formId, expectedRevision);
     return org.springframework.http.ResponseEntity.noContent().build();
   }
 
+  /** Deletes multiple unfrozen form drafts in a single batch. */
   @DeleteMapping
   @PreAuthorize(ApplicationWorkbenchResources.CAN_DELETE_FORM)
   @Operation(summary = "批量删除未冻结版本的表单草稿")
   public org.springframework.http.ResponseEntity<Void> deleteDrafts(
-      @PathVariable("applicationId") String applicationId, @RequestBody List<ApplicationFormDraftRevision> drafts) {
+      @PathVariable("applicationId") String applicationId,
+      @RequestBody List<ApplicationFormDraftRevision> drafts) {
     formService.deleteDrafts(applicationId, drafts);
     return org.springframework.http.ResponseEntity.noContent().build();
   }

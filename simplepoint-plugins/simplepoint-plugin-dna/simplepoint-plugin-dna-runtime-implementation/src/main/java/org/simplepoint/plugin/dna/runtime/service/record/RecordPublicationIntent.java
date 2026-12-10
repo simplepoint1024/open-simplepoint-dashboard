@@ -141,41 +141,65 @@ record RecordPublicationIntent(
     }
     if ((contractVersion == 6) != (rebind != null)
         || (command.collectionRebind() != null) != (rebind != null)) {
-      throw new IllegalArgumentException("Collection replacement requires version six and frozen storage");
+      throw new IllegalArgumentException(
+          "Collection replacement requires version six and frozen storage");
     }
     if (rebind != null) {
       var old = command.rebindSource();
       var next = command.rebindDestination();
       var entrance = rebind.entrance().projection();
-      if (entrance == null || entrance.ownerKey() == null || !next.targetModelId().equals(entrance.physicalModelId())
+      if (entrance == null
+          || entrance.ownerKey() == null
+          || !next.targetModelId().equals(entrance.physicalModelId())
           || !sameTarget(root, rebind.sourceTarget(), old.targetModelId().equals(key.modelId()))
-          || !sameTarget(root, rebind.destinationTarget(), next.targetModelId().equals(key.modelId()))
+          || !sameTarget(
+              root, rebind.destinationTarget(), next.targetModelId().equals(key.modelId()))
           || rebind.sourceTarget().target().equals(rebind.destinationTarget().target())
-          || retiringCollectionBindings.get(old.relationId()).target().equals(rebind.sourceTarget().target())
-          || collectionBindings.get(next.relationId()).target().equals(rebind.destinationTarget().target())) {
-        throw new IllegalArgumentException("Rebind targets differ from the frozen owner or edge storage");
+          || retiringCollectionBindings
+              .get(old.relationId())
+              .target()
+              .equals(rebind.sourceTarget().target())
+          || collectionBindings
+              .get(next.relationId())
+              .target()
+              .equals(rebind.destinationTarget().target())) {
+        throw new IllegalArgumentException(
+            "Rebind targets differ from the frozen owner or edge storage");
       }
     }
   }
 
-  private static boolean sameTarget(Binding root, Binding target, boolean self) {
-    var from = root.target();
-    var to = target.target();
-    return self == from.equals(to) && from.dataSourceId().equals(to.dataSourceId())
-        && Objects.equals(from.catalogName(), to.catalogName())
-        && Objects.equals(from.schemaName(), to.schemaName());
-  }
-
   RecordPublicationIntent(
-      int contractVersion, RecordWriteFenceKey key, RecordWritePolicyPublicationCommand command,
-      String fingerprint, String previousFingerprint, String actorId, String evaluatedAt,
-      Map<String, Binding> bindings, InstalledCalculation previousCalculation,
-      Map<String, Map<String, Resource>> resources, Map<String, Set<String>> queryProtection,
-      Map<String, Binding> collectionBindings, Map<String, Binding> retiringCollectionBindings,
+      int contractVersion,
+      RecordWriteFenceKey key,
+      RecordWritePolicyPublicationCommand command,
+      String fingerprint,
+      String previousFingerprint,
+      String actorId,
+      String evaluatedAt,
+      Map<String, Binding> bindings,
+      InstalledCalculation previousCalculation,
+      Map<String, Map<String, Resource>> resources,
+      Map<String, Set<String>> queryProtection,
+      Map<String, Binding> collectionBindings,
+      Map<String, Binding> retiringCollectionBindings,
       Conversion conversion) {
-    this(contractVersion, key, command, fingerprint, previousFingerprint, actorId, evaluatedAt,
-        bindings, previousCalculation, resources, queryProtection, collectionBindings,
-        retiringCollectionBindings, conversion, null);
+    this(
+        contractVersion,
+        key,
+        command,
+        fingerprint,
+        previousFingerprint,
+        actorId,
+        evaluatedAt,
+        bindings,
+        previousCalculation,
+        resources,
+        queryProtection,
+        collectionBindings,
+        retiringCollectionBindings,
+        conversion,
+        null);
   }
 
   RecordPublicationIntent(
@@ -346,12 +370,15 @@ record RecordPublicationIntent(
     }
   }
 
-  record Rebind(Binding sourceTarget, Binding destinationTarget, Resource entrance, long edgeCount) {
+  record Rebind(
+      Binding sourceTarget, Binding destinationTarget, Resource entrance, long edgeCount) {
     Rebind {
       Objects.requireNonNull(sourceTarget, "sourceTarget");
       Objects.requireNonNull(destinationTarget, "destinationTarget");
       Objects.requireNonNull(entrance, "entrance");
-      if (sourceTarget.resourceGeneration() != 0 || destinationTarget.resourceGeneration() != 0 || edgeCount < 0) {
+      if (sourceTarget.resourceGeneration() != 0
+          || destinationTarget.resourceGeneration() != 0
+          || edgeCount < 0) {
         throw new IllegalArgumentException("Invalid frozen rebind binding or count");
       }
     }
@@ -380,6 +407,15 @@ record RecordPublicationIntent(
         throw new IllegalArgumentException("Invalid publication resource projection");
       }
     }
+  }
+
+  private static boolean sameTarget(Binding root, Binding target, boolean self) {
+    var from = root.target();
+    var to = target.target();
+    return self == from.equals(to)
+        && from.dataSourceId().equals(to.dataSourceId())
+        && Objects.equals(from.catalogName(), to.catalogName())
+        && Objects.equals(from.schemaName(), to.schemaName());
   }
 
   private static boolean identity(final String value, final int maximum) {

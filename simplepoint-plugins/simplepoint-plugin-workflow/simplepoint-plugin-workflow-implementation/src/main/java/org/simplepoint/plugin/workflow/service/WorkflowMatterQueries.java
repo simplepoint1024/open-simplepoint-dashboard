@@ -108,7 +108,9 @@ public class WorkflowMatterQueries {
   public PageResult<WorkflowMatter> query(
       String view, boolean archived, Map<String, String> filters, Pageable page) {
     requireView(view);
-    if (archived && "all".equals(view)) throw new InvalidQueryException("不支持的事项分组");
+    if (archived && "all".equals(view)) {
+      throw new InvalidQueryException("不支持的事项分组");
+    }
     String tenant = WorkflowAccess.tenantId();
     String user = WorkflowAccess.userId();
     return labels.read(
@@ -124,8 +126,12 @@ public class WorkflowMatterQueries {
                 Set.of("title", "definitionName", "businessKey", "starterName"),
                 (cb, query, root) -> {
                   var scope = boundary(cb, query, root, tenant, user, view);
-                  return "all".equals(view) ? scope : cb.and(scope,
-                      WorkflowPersonalArchive.visible(cb, query, root.get("id"), tenant, user, view, archived));
+                  return "all".equals(view)
+                      ? scope
+                      : cb.and(
+                          scope,
+                          WorkflowPersonalArchive.visible(
+                              cb, query, root.get("id"), tenant, user, view, archived));
                 },
                 row -> WorkflowMatterProjection.item(row, row.getStarterName())));
   }
@@ -133,16 +139,31 @@ public class WorkflowMatterQueries {
   /** Moves the caller's own started/copied matter entries into or out of the archive. */
   @Transactional
   public void archive(String view, List<String> ids, boolean archived) {
-    if ("all".equals(view)) throw new InvalidQueryException("不支持的事项分组");
+    if ("all".equals(view)) {
+      throw new InvalidQueryException("不支持的事项分组");
+    }
     requireView(view);
     String tenant = WorkflowAccess.tenantId();
     String user = WorkflowAccess.userId();
-    WorkflowPersonalArchive.change(em, WorkflowMatterReadModel.class, "id", tenant, user,
-        view, ids, archived, (cb, query, root) -> boundary(cb, query, root, tenant, user, view));
+    WorkflowPersonalArchive.change(
+        em,
+        WorkflowMatterReadModel.class,
+        "id",
+        tenant,
+        user,
+        view,
+        ids,
+        archived,
+        (cb, query, root) -> boundary(cb, query, root, tenant, user, view));
   }
 
-  private Predicate boundary(CriteriaBuilder cb, CommonAbstractCriteria query,
-      Root<WorkflowMatterReadModel> root, String tenant, String user, String view) {
+  private Predicate boundary(
+      CriteriaBuilder cb,
+      CommonAbstractCriteria query,
+      Root<WorkflowMatterReadModel> root,
+      String tenant,
+      String user,
+      String view) {
     var scope = cb.equal(root.get("tenantId"), tenant);
     if ("started".equals(view)) {
       return cb.and(scope, cb.equal(root.get("starterId"), user));
@@ -150,9 +171,12 @@ public class WorkflowMatterQueries {
     if ("copied".equals(view)) {
       var watcher = query.subquery(Integer.class);
       var link = watcher.from(WorkflowInstanceWatcherEntity.class);
-      watcher.select(cb.literal(1)).where(
-          cb.equal(link.get("processInstanceId"), root.get("id")),
-          cb.equal(link.get("tenantId"), tenant), cb.equal(link.get("userId"), user));
+      watcher
+          .select(cb.literal(1))
+          .where(
+              cb.equal(link.get("processInstanceId"), root.get("id")),
+              cb.equal(link.get("tenantId"), tenant),
+              cb.equal(link.get("userId"), user));
       return cb.and(scope, cb.exists(watcher));
     }
     return scope;

@@ -14,10 +14,12 @@ public class PersonalMessageRetention {
   private static final Duration RETENTION = Duration.ofDays(30);
   private final PersonalRepository repository;
 
+  /** Creates a retention task backed by the personal repository. */
   public PersonalMessageRetention(PersonalRepository repository) {
     this.repository = repository;
   }
 
+  /** Purges trashed personal messages past the retention window. */
   @Scheduled(fixedDelayString = "${simplepoint.personal.message-trash.cleanup-delay:5m}")
   @Transactional
   public void expire() {

@@ -15,26 +15,24 @@ import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormWorkflowBindingCheck;
-import org.simplepoint.plugin.app.form.api.model.FormWorkflowSubmissionCheck;
 import org.simplepoint.plugin.app.form.api.model.FormWorkflowStartInput;
+import org.simplepoint.plugin.app.form.api.model.FormWorkflowSubmissionCheck;
 import org.simplepoint.plugin.app.form.api.service.ApplicationFormWorkflowPort;
 import org.simplepoint.plugin.app.form.configuration.ApplicationFormWorkflowRemoteProperties;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormSubmissionEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormVersionEntity;
+import org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes;
 import org.simplepoint.plugin.workflow.api.model.WorkflowFormContract;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.RuntimeForm;
-import org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes;
 import org.simplepoint.remoting.RemoteProvider;
 import org.simplepoint.security.context.AuthorizationContextService;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Provides the workflow module with the authorized inputs of an exact captured submission.
- */
+/** Provides the workflow module with the authorized inputs of an exact captured submission. */
 @Service
 @RemoteProvider
 @EnableConfigurationProperties(ApplicationFormWorkflowRemoteProperties.class)
@@ -71,7 +69,8 @@ public class ApplicationFormWorkflowPortImpl implements ApplicationFormWorkflowP
 
   @Override
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
-  public FormWorkflowStartInput startInput(String tenantId, String submissionId, int definitionVersion) {
+  public FormWorkflowStartInput startInput(
+      String tenantId, String submissionId, int definitionVersion) {
     requireCaller();
     var snapshot = journal.snapshot(submissionId, tenantId);
     if (snapshot.view().definitionVersion() != definitionVersion
@@ -84,31 +83,51 @@ public class ApplicationFormWorkflowPortImpl implements ApplicationFormWorkflowP
     var current = FormSubmissionAuthorization.current(authorization, accepted);
     try (var ignored = new FormSubmissionAuthorization(current, form.resourceCode())) {
       var authority = FormSubmissionAuthorization.workflowContext();
-      if (!authority.administrator() && (!authority.resources().contains(form.resourceCode())
-          || !authority.resources().contains(form.resourceCode() + ".process.start")
-          || !authority.resources().contains(WorkflowResourceCodes.INSTANCES_START))) {
+      if (!authority.administrator()
+          && (!authority.resources().contains(form.resourceCode())
+              || !authority.resources().contains(form.resourceCode() + ".process.start")
+              || !authority.resources().contains(WorkflowResourceCodes.INSTANCES_START))) {
         throw deniedStart();
       }
       FormSubmissionMapping.requireBinding(form, accepted.workflow(), contexts.forForm(form));
       var command = accepted.command();
       var values = new LinkedHashMap<>(accepted.workflow().values());
-      values.putAll(FormSubmissionMapping.variables(form, accepted.workflow(),
-          history.read(snapshot).values(), command.variables()));
-      return new FormWorkflowStartInput(command.definitionId(), accepted.previousInstanceId(), actor,
-          command.title(), values, command.ccUserIds(), authority.administrator(),
-          authority.resources(), authority.roles(), accepted.executionPlan() == null ? List.of()
+      values.putAll(
+          FormSubmissionMapping.variables(
+              form, accepted.workflow(), history.read(snapshot).values(), command.variables()));
+      return new FormWorkflowStartInput(
+          command.definitionId(),
+          accepted.previousInstanceId(),
+          actor,
+          command.title(),
+          values,
+          command.ccUserIds(),
+          authority.administrator(),
+          authority.resources(),
+          authority.roles(),
+          accepted.executionPlan() == null
+              ? List.of()
               : accepted.executionPlan().steps().stream()
-                  .filter(step -> step.trigger().kind()
-                      == org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.TriggerKind.APPROVAL_NODE)
-                  .map(step -> step.trigger().reference()).distinct().toList(),
-          accepted.executionPlan() == null ? List.of() : accepted.executionPlan().steps().stream()
-              .map(org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Step::resumeNode)
-              .filter(Objects::nonNull).toList());
+                  .filter(
+                      step ->
+                          step.trigger().kind()
+                              == org.simplepoint.plugin.app.form.api.model.FormExecutionPlan
+                                  .TriggerKind.APPROVAL_NODE)
+                  .map(step -> step.trigger().reference())
+                  .distinct()
+                  .toList(),
+          accepted.executionPlan() == null
+              ? List.of()
+              : accepted.executionPlan().steps().stream()
+                  .map(org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Step::resumeNode)
+                  .filter(Objects::nonNull)
+                  .toList());
     }
   }
 
   private static ApplicationFormException deniedStart() {
-    return new ApplicationFormException(ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED,
+    return new ApplicationFormException(
+        ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED,
         "The submission actor can no longer start this workflow");
   }
 

@@ -1,6 +1,12 @@
 package org.simplepoint.plugin.rbac.tenant.service.impl;
 
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.simplepoint.plugin.rbac.tenant.repository.JpaTenantUserRelevanceRepository;

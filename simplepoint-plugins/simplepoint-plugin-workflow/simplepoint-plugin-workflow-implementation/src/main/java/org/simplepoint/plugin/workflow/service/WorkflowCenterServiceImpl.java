@@ -1,7 +1,7 @@
 package org.simplepoint.plugin.workflow.service;
 
-import org.simplepoint.plugin.workflow.api.model.WorkflowModels.BoundVersion;
 import static org.simplepoint.plugin.workflow.api.model.WorkflowModels.MAX_BOUND_VERSIONS;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -50,6 +50,7 @@ import org.simplepoint.plugin.workflow.api.model.WorkflowFormContext;
 import org.simplepoint.plugin.workflow.api.model.WorkflowFormContract;
 import org.simplepoint.plugin.workflow.api.model.WorkflowLinks;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.ActivityState;
+import org.simplepoint.plugin.workflow.api.model.WorkflowModels.BoundVersion;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.CompleteTaskCommand;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.CreateDefinitionCommand;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.DefinitionDetail;
@@ -221,7 +222,8 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
         allowed(WorkflowResourceCodes.DEFINITIONS_PUBLISH),
         allowed(WorkflowResourceCodes.DEFINITIONS_COPY_VERSION),
         allowed(WorkflowResourceCodes.INSTANCES_START),
-        WorkflowAccess.canDelete(WorkflowResourceCodes.DEFINITIONS_VIEW, WorkflowResourceCodes.DEFINITIONS_DELETE),
+        WorkflowAccess.canDelete(
+            WorkflowResourceCodes.DEFINITIONS_VIEW, WorkflowResourceCodes.DEFINITIONS_DELETE),
         allowed(WorkflowResourceCodes.DEFINITIONS_OFFLINE));
   }
 
@@ -317,26 +319,42 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
   @Override
   @Transactional
   public void deleteDefinition(final String definitionId, final long expectedRevision) {
-    WorkflowAccess.requireDeletion(WorkflowResourceCodes.DEFINITIONS_VIEW, WorkflowResourceCodes.DEFINITIONS_DELETE);
+    WorkflowAccess.requireDeletion(
+        WorkflowResourceCodes.DEFINITIONS_VIEW, WorkflowResourceCodes.DEFINITIONS_DELETE);
     WorkflowDefinitionEntity definition = requireDefinition(definitionId, true);
     if (!"OFFLINE".equals(definition.getStatus())
         && !("DRAFT".equals(definition.getStatus()) && definition.getLatestVersion() == 0)) {
-      throw new WorkflowException(Code.DEFINITION_DELETE_BLOCKED,
+      throw new WorkflowException(
+          Code.DEFINITION_DELETE_BLOCKED,
           "A published definition must be taken offline before deletion");
     }
     requireRevision(definition, expectedRevision);
     if (definition.getLatestVersion() > 0) {
-      var instances = entityManager.createQuery(
-          "select i.processInstanceId from WorkflowInstanceEntity i where i.tenantId = :tenant and i.definitionId = :id",
-          String.class).setParameter("tenant", definition.getTenantId()).setParameter("id", definitionId)
-          .setMaxResults(1).getResultList();
-      var externalForms = entityManager.createQuery(
-          "select b.id from WorkflowFormBindingEntity b where b.tenantId = :tenant and b.definitionId = :id",
-          String.class).setParameter("tenant", definition.getTenantId()).setParameter("id", definitionId)
-          .setMaxResults(1).getResultList();
+      var instances =
+          entityManager
+              .createQuery(
+                  "select i.processInstanceId from WorkflowInstanceEntity i where i.tenantId ="
+                      + " :tenant and i.definitionId = :id",
+                  String.class)
+              .setParameter("tenant", definition.getTenantId())
+              .setParameter("id", definitionId)
+              .setMaxResults(1)
+              .getResultList();
+      var externalForms =
+          entityManager
+              .createQuery(
+                  "select b.id from WorkflowFormBindingEntity b where b.tenantId = :tenant and"
+                      + " b.definitionId = :id",
+                  String.class)
+              .setParameter("tenant", definition.getTenantId())
+              .setParameter("id", definitionId)
+              .setMaxResults(1)
+              .getResultList();
       if (!instances.isEmpty() || !externalForms.isEmpty()) {
-        throw new WorkflowException(Code.DEFINITION_DELETE_BLOCKED,
-            "A definition with process instances or external form bindings needs coordinated deletion");
+        throw new WorkflowException(
+            Code.DEFINITION_DELETE_BLOCKED,
+            "A definition with process instances or external form bindings needs coordinated"
+                + " deletion");
       }
       for (var version : ownedDefinitionVersions(definition)) {
         ProcessDefinition process = requireOwnedProcessDefinition(definition, version);
@@ -353,12 +371,16 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
   @Override
   @Transactional
   public void deleteDefinitions(List<DefinitionRevision> selection) {
-    if (selection == null || selection.isEmpty() || selection.size() > TablePagination.MAX_PAGE_SIZE) {
+    if (selection == null
+        || selection.isEmpty()
+        || selection.size() > TablePagination.MAX_PAGE_SIZE) {
       throw invalid("无效的流程删除范围");
     }
     var revisions = new TreeMap<String, Long>();
     for (var item : selection) {
-      if (item == null || item.id() == null || item.expectedRevision() == null
+      if (item == null
+          || item.id() == null
+          || item.expectedRevision() == null
           || revisions.putIfAbsent(item.id(), item.expectedRevision()) != null) {
         throw invalid("所选流程必须有不同的标识和修订号");
       }
@@ -375,22 +397,33 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
     if (expectedVersion < 1 || definition.getLatestVersion() != expectedVersion) {
       throw conflict("流程发布版本已变更，请刷新后重试");
     }
-    if ("OFFLINE".equals(definition.getStatus())) return;
-    if (!"PUBLISHED".equals(definition.getStatus())) throw conflict("只有已发布流程可以下线");
+    if ("OFFLINE".equals(definition.getStatus())) {
+      return;
+    }
+    if (!"PUBLISHED".equals(definition.getStatus())) {
+      throw conflict("只有已发布流程可以下线");
+    }
     for (var version : ownedDefinitionVersions(definition)) {
       ProcessDefinition process = requireOwnedProcessDefinition(definition, version);
-      if (!process.isSuspended()) repositoryService.suspendProcessDefinitionById(process.getId(), false, null);
+      if (!process.isSuspended()) {
+        repositoryService.suspendProcessDefinitionById(process.getId(), false, null);
+      }
     }
     definition.setStatus("OFFLINE");
     definition.setDraftRevision(definition.getDraftRevision() + 1);
     definition.setUpdatedAt(Instant.now());
   }
 
-  private ProcessDefinition requireOwnedProcessDefinition(WorkflowDefinitionEntity definition,
-      WorkflowDefinitionVersionEntity version) {
-    var definitions = repositoryService.createProcessDefinitionQuery()
-        .deploymentId(version.getFlowableDeploymentId()).listPage(0, 2);
-    if (definitions.size() != 1) throw conflict("流程引擎版本不可用");
+  private ProcessDefinition requireOwnedProcessDefinition(
+      WorkflowDefinitionEntity definition, WorkflowDefinitionVersionEntity version) {
+    var definitions =
+        repositoryService
+            .createProcessDefinitionQuery()
+            .deploymentId(version.getFlowableDeploymentId())
+            .listPage(0, 2);
+    if (definitions.size() != 1) {
+      throw conflict("流程引擎版本不可用");
+    }
     ProcessDefinition process = definitions.getFirst();
     if (!definition.getTenantId().equals(process.getTenantId())
         || !version.getFlowableProcessDefinitionId().equals(process.getId())) {
@@ -399,11 +432,16 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
     return process;
   }
 
-  private List<WorkflowDefinitionVersionEntity> ownedDefinitionVersions(WorkflowDefinitionEntity definition) {
-    return entityManager.createQuery(
-        "from WorkflowDefinitionVersionEntity v where v.tenantId = :tenant and v.definitionId = :id order by v.version",
-        WorkflowDefinitionVersionEntity.class)
-        .setParameter("tenant", definition.getTenantId()).setParameter("id", definition.getId()).getResultList();
+  private List<WorkflowDefinitionVersionEntity> ownedDefinitionVersions(
+      WorkflowDefinitionEntity definition) {
+    return entityManager
+        .createQuery(
+            "from WorkflowDefinitionVersionEntity v where v.tenantId = :tenant and v.definitionId ="
+                + " :id order by v.version",
+            WorkflowDefinitionVersionEntity.class)
+        .setParameter("tenant", definition.getTenantId())
+        .setParameter("id", definition.getId())
+        .getResultList();
   }
 
   @Override
@@ -415,7 +453,9 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
     }
     WorkflowDefinitionEntity definition = requireDefinition(definitionId, true);
     requireRevision(definition, command.expectedRevision());
-    if ("OFFLINE".equals(definition.getStatus())) throw conflict("流程已下线");
+    if ("OFFLINE".equals(definition.getStatus())) {
+      throw conflict("流程已下线");
+    }
     var validated =
         bpmnValidator.validate(
             definition.getDraftXml(),
@@ -566,11 +606,16 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
             : command.version();
     WorkflowDefinitionVersionEntity version = requireVersion(definition, requestedVersion);
     requireExecutableVersion(version);
-    if (version.getBpmnXml().contains(org.simplepoint.plugin.workflow.api.model.WorkflowAutomationTopology.RECEIPT_MESSAGE)) {
-      var topology = BpmnApprovalActions.topology(BpmnDefinitionValidator.parse(version.getBpmnXml()));
-      var waits = topology.waits().stream()
-          .map(org.simplepoint.plugin.workflow.api.model.WorkflowAutomationTopology.Wait::id)
-          .collect(java.util.stream.Collectors.toSet());
+    if (version
+        .getBpmnXml()
+        .contains(
+            org.simplepoint.plugin.workflow.api.model.WorkflowAutomationTopology.RECEIPT_MESSAGE)) {
+      var topology =
+          BpmnApprovalActions.topology(BpmnDefinitionValidator.parse(version.getBpmnXml()));
+      var waits =
+          topology.waits().stream()
+              .map(org.simplepoint.plugin.workflow.api.model.WorkflowAutomationTopology.Wait::id)
+              .collect(java.util.stream.Collectors.toSet());
       if (!waits.equals(WorkflowBusinessSubmissionScope.completionWaits())) {
         throw invalid("业务回执等待节点需要已发布且完整绑定的执行规则");
       }
@@ -738,7 +783,8 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
     if (!WorkflowAccess.canViewPersonalMatters() || !userId().equals(source.getStarterId())) {
       throw forbidden("只有原发起人可以修改并重新发起事项");
     }
-    if (entityManager.find(WorkflowHistoryRemovalEntity.class, source.getProcessInstanceId()) != null) {
+    if (entityManager.find(WorkflowHistoryRemovalEntity.class, source.getProcessInstanceId())
+        != null) {
       throw new WorkflowException(Code.HISTORY_REMOVAL_BLOCKED, "History removal is in progress");
     }
     String state = effectiveInstanceSummary(source).status();
@@ -783,27 +829,30 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
   }
 
   private static final String ACTIVE_FORM_BINDINGS =
-        " from WorkflowDefinitionEntity definition, WorkflowFormBindingEntity binding,"
-            + " WorkflowDefinitionVersionEntity version where definition.tenantId = :tenant and"
-            + " binding.tenantId = :tenant and binding.definitionId = definition.id and"
-            + " binding.definitionVersion = definition.latestVersion and binding.id = version.id"
-            + " and definition.status = 'PUBLISHED' and binding.provider = :provider and"
-            + " binding.formId = :form and binding.formVersion = :version";
+      " from WorkflowDefinitionEntity definition, WorkflowFormBindingEntity binding,"
+          + " WorkflowDefinitionVersionEntity version where definition.tenantId = :tenant and"
+          + " binding.tenantId = :tenant and binding.definitionId = definition.id and"
+          + " binding.definitionVersion = definition.latestVersion and binding.id = version.id"
+          + " and definition.status = 'PUBLISHED' and binding.provider = :provider and"
+          + " binding.formId = :form and binding.formVersion = :version";
 
   @Override
-  public List<BoundVersion> activeFormBindings(
-      String provider, String formId, int formVersion) {
-    if (formVersion < 1) throw invalid("表单版本无效");
-    var rows = entityManager.createQuery("select definition.id, definition.latestVersion" + ACTIVE_FORM_BINDINGS,
-            Object[].class)
-        .setParameter("tenant", tenantId())
-        .setParameter("provider", required(provider, "表单提供方不能为空", 80))
-        .setParameter("form", required(formId, "表单标识不能为空", 160))
-        .setParameter("version", formVersion)
-        .setMaxResults(MAX_BOUND_VERSIONS + 1)
-        .getResultList();
-    return rows.stream().map(row -> new BoundVersion(
-        (String) row[0], (Integer) row[1])).toList();
+  public List<BoundVersion> activeFormBindings(String provider, String formId, int formVersion) {
+    if (formVersion < 1) {
+      throw invalid("表单版本无效");
+    }
+    var rows =
+        entityManager
+            .createQuery(
+                "select definition.id, definition.latestVersion" + ACTIVE_FORM_BINDINGS,
+                Object[].class)
+            .setParameter("tenant", tenantId())
+            .setParameter("provider", required(provider, "表单提供方不能为空", 80))
+            .setParameter("form", required(formId, "表单标识不能为空", 160))
+            .setParameter("version", formVersion)
+            .setMaxResults(MAX_BOUND_VERSIONS + 1)
+            .getResultList();
+    return rows.stream().map(row -> new BoundVersion((String) row[0], (Integer) row[1])).toList();
   }
 
   @Override
@@ -1078,11 +1127,15 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
               instance.getProcessInstanceId(),
               instance.getBusinessKey(),
               formAuthority()));
-      var approval = submissions == null ? null
-          : submissions.beforeApproval(runtimeService, instance, task, version.getBpmnXml());
+      var approval =
+          submissions == null
+              ? null
+              : submissions.beforeApproval(runtimeService, instance, task, version.getBpmnXml());
       taskService.complete(taskId, user, formContracts.engineVariables(contract, variables));
       recordAction(instance, task, "APPROVED", comment);
-      if (submissions != null) submissions.nodeApproved(runtimeService, instance, approval);
+      if (submissions != null) {
+        submissions.nodeApproved(runtimeService, instance, approval);
+      }
     } catch (FlowableException exception) {
       throw new WorkflowException(Code.ENGINE_FAILURE, "任务提交失败", exception);
     }
@@ -2297,7 +2350,9 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
   }
 
   private void publishTerminal(WorkflowInstanceEntity instance) {
-    if (submissions != null) submissions.terminal(instance);
+    if (submissions != null) {
+      submissions.terminal(instance);
+    }
   }
 
   private void enqueueInstanceCompleted(final WorkflowInstanceEntity instance) {

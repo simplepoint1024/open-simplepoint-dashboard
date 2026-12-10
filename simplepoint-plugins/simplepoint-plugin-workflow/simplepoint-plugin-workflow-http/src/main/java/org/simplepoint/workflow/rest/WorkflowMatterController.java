@@ -11,8 +11,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -69,20 +69,27 @@ public class WorkflowMatterController {
     return Response.okay(queries.query(view, filters, pageable));
   }
 
+  /** Queries archived matters inside the selected view's ownership boundary. */
   @GetMapping("/{view:started|copied}/archived")
-  public Response<PageResult<WorkflowMatter>> archived(@PathVariable("view") String view,
-      @RequestParam Map<String, String> filters, Pageable pageable) {
+  public Response<PageResult<WorkflowMatter>> archived(
+      @PathVariable("view") String view,
+      @RequestParam Map<String, String> filters,
+      Pageable pageable) {
     return Response.okay(queries.query(view, true, filters, pageable));
   }
 
+  /** Archives the selected matters for the current user. */
   @PutMapping("/{view:started|copied}/archived")
-  public ResponseEntity<Void> archive(@PathVariable("view") String view, @RequestBody List<String> ids) {
+  public ResponseEntity<Void> archive(
+      @PathVariable("view") String view, @RequestBody List<String> ids) {
     queries.archive(view, ids, true);
     return ResponseEntity.noContent().build();
   }
 
+  /** Restores the selected archived matters for the current user. */
   @DeleteMapping("/{view:started|copied}/archived")
-  public ResponseEntity<Void> unarchive(@PathVariable("view") String view, @RequestBody List<String> ids) {
+  public ResponseEntity<Void> unarchive(
+      @PathVariable("view") String view, @RequestBody List<String> ids) {
     queries.archive(view, ids, false);
     return ResponseEntity.noContent().build();
   }

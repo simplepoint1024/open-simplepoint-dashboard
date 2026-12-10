@@ -12,15 +12,25 @@ public class LocalizedTextConverter implements AttributeConverter<LocalizedText,
 
   @Override
   public String convertToDatabaseColumn(LocalizedText value) {
-    if (value == null) return null;
-    try { return MAPPER.writeValueAsString(value); }
-    catch (Exception e) { throw new IllegalArgumentException("Cannot serialize localized text", e); }
+    if (value == null) {
+      return null;
+    }
+    try {
+      return MAPPER.writeValueAsString(value);
+    } catch (Exception e) {
+      throw new IllegalArgumentException("Cannot serialize localized text", e);
+    }
   }
 
   @Override
   public LocalizedText convertToEntityAttribute(String value) {
-    if (value == null) return null;
-    try { return MAPPER.readValue(value, LocalizedText.class); }
-    catch (Exception e) { throw new IllegalArgumentException("Cannot deserialize localized text", e); }
+    if (value == null) {
+      return null;
+    }
+    try {
+      return MAPPER.readValue(value, LocalizedText.class);
+    } catch (Exception e) {
+      throw new IllegalArgumentException("Cannot deserialize localized text", e);
+    }
   }
 }

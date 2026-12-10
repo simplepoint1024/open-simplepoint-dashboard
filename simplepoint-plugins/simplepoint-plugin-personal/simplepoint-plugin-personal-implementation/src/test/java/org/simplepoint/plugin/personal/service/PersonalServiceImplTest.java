@@ -57,9 +57,12 @@ class PersonalServiceImplTest {
   static void database() {
     factory = new LocalContainerEntityManagerFactoryBean();
     String url = System.getenv("PERSONAL_TEST_DB_URL");
-    if (url != null && url.isBlank()) url = null;
-    if (url != null && !url.endsWith("/personal_test"))
+    if (url != null && url.isBlank()) {
+      url = null;
+    }
+    if (url != null && !url.endsWith("/personal_test")) {
       throw new IllegalArgumentException("Only disposable personal_test database is allowed");
+    }
     factory.setDataSource(
         new DriverManagerDataSource(
             url == null ? "jdbc:h2:mem:personal;DB_CLOSE_DELAY=-1" : url,
@@ -91,8 +94,10 @@ class PersonalServiceImplTest {
     var bean = proxy.getProxy();
     service = (PersonalService) bean;
     gateway = (PersonalInboxGateway) bean;
-    var removalProxy = new ProxyFactory(new WorkflowMessageRemovalHandler(
-        (PersonalRepository) repositoryProxy.getProxy(), workflowAcknowledgements::add));
+    var removalProxy =
+        new ProxyFactory(
+            new WorkflowMessageRemovalHandler(
+                (PersonalRepository) repositoryProxy.getProxy(), workflowAcknowledgements::add));
     removalProxy.setProxyTargetClass(true);
     removalProxy.addAdvice(interceptor);
     workflowRemoval = (WorkflowMessageRemovalHandler) removalProxy.getProxy();
@@ -111,7 +116,9 @@ class PersonalServiceImplTest {
 
   @AfterAll
   static void closeDatabase() {
-    if (factory != null) factory.destroy();
+    if (factory != null) {
+      factory.destroy();
+    }
   }
 
   private void context(String owner, String tenant) {
@@ -127,25 +134,40 @@ class PersonalServiceImplTest {
     String id = UUID.randomUUID().toString();
     var local = new DeliveryTarget(user, "TENANT:tenant-a");
     var foreign = new DeliveryTarget(user, "TENANT:tenant-b");
-    var original = new Delivery("workflow", id + "-first", "Review", "Business context", 1, null,
-        WorkflowLinks.task(id, "task"));
+    var original =
+        new Delivery(
+            "workflow",
+            id + "-first",
+            "Review",
+            "Business context",
+            1,
+            null,
+            WorkflowLinks.task(id, "task"));
     var trashed = gateway.deliverMessage(local, original);
     gateway.deliverMessage(foreign, original);
     var another = new DeliveryTarget(UUID.randomUUID().toString(), "TENANT:tenant-a");
-    gateway.deliverMessage(another, new Delivery("workflow", id + "-copy", "Copy", "", 1, null,
-        WorkflowLinks.copied(id)));
+    gateway.deliverMessage(
+        another,
+        new Delivery("workflow", id + "-copy", "Copy", "", 1, null, WorkflowLinks.copied(id)));
     service.deleteMessages(List.of(new RecordRevision(trashed.id(), trashed.version())));
-    var event = WorkflowHistoryRemovalEvents.requested("tenant-a", id, 1, UUID.randomUUID(), UUID.randomUUID(), null);
+    var event =
+        WorkflowHistoryRemovalEvents.requested(
+            "tenant-a", id, 1, UUID.randomUUID(), UUID.randomUUID(), null);
     workflowAcknowledgements.clear();
     workflowRemoval.handle(event);
-    assertThat(workflowAcknowledgements).singleElement().satisfies(ack -> {
-      WorkflowHistoryRemovalEvents.requireAcknowledgement(ack);
-      assertThat(ack.producer()).isEqualTo("personal");
-    });
-    gateway.deliverMessage(local, new Delivery("workflow", id + "-retry", "Delayed", "", 1, null,
-        WorkflowLinks.matter(id)));
+    assertThat(workflowAcknowledgements)
+        .singleElement()
+        .satisfies(
+            ack -> {
+              WorkflowHistoryRemovalEvents.requireAcknowledgement(ack);
+              assertThat(ack.producer()).isEqualTo("personal");
+            });
+    gateway.deliverMessage(
+        local,
+        new Delivery("workflow", id + "-retry", "Delayed", "", 1, null, WorkflowLinks.matter(id)));
     assertThat(service.messages(null, false, false, PageRequest.of(0, 50))).isEmpty();
-    assertThat(service.messages(null, false, false, true, PageRequest.of(0, 50), Map.of())).isEmpty();
+    assertThat(service.messages(null, false, false, true, PageRequest.of(0, 50), Map.of()))
+        .isEmpty();
     context(another.userId(), "tenant-a");
     assertThat(service.messages(null, false, false, PageRequest.of(0, 50))).isEmpty();
     context(user, "tenant-b");
@@ -301,34 +323,61 @@ class PersonalServiceImplTest {
     var target = new DeliveryTarget(user, "TENANT:tenant-a");
     var firstDelivery = new Delivery("TEST", "delete-1", "First", null, 1, null, null);
     var first = gateway.deliverMessage(target, firstDelivery);
-    var second = gateway.deliverMessage(target, new Delivery("TEST", "delete-2", "Second", null, 1, null, null));
-    var foreign = gateway.deliverMessage(new DeliveryTarget(user, "TENANT:tenant-b"),
-        new Delivery("TEST", "delete-3", "Other", null, 1, null, null));
+    var second =
+        gateway.deliverMessage(
+            target, new Delivery("TEST", "delete-2", "Second", null, 1, null, null));
+    var foreign =
+        gateway.deliverMessage(
+            new DeliveryTarget(user, "TENANT:tenant-b"),
+            new Delivery("TEST", "delete-3", "Other", null, 1, null, null));
     var firstRevision = new RecordRevision(first.id(), first.version());
-    assertThatThrownBy(() -> service.deleteMessages(List.of(firstRevision,
-        new RecordRevision(foreign.id(), foreign.version())))).isInstanceOf(java.util.NoSuchElementException.class);
+    assertThatThrownBy(
+            () ->
+                service.deleteMessages(
+                    List.of(firstRevision, new RecordRevision(foreign.id(), foreign.version()))))
+        .isInstanceOf(java.util.NoSuchElementException.class);
     assertThat(service.message(first.id()).id()).isEqualTo(first.id());
-    assertThatThrownBy(() -> service.deleteMessages(List.of(firstRevision,
-        new RecordRevision(second.id(), second.version() + 1)))).isInstanceOf(OptimisticLockingFailureException.class);
+    assertThatThrownBy(
+            () ->
+                service.deleteMessages(
+                    List.of(firstRevision, new RecordRevision(second.id(), second.version() + 1))))
+        .isInstanceOf(OptimisticLockingFailureException.class);
     assertThatThrownBy(() -> service.purgeMessages(List.of(firstRevision)))
         .isInstanceOf(java.util.NoSuchElementException.class);
-    service.deleteMessages(List.of(firstRevision, new RecordRevision(second.id(), second.version())));
+    service.deleteMessages(
+        List.of(firstRevision, new RecordRevision(second.id(), second.version())));
     assertThat(service.messages(null, false, false, PageRequest.of(0, 50))).isEmpty();
     var trash = service.messages(null, false, false, true, PageRequest.of(0, 50), Map.of());
     assertThat(trash).hasSize(2);
     assertThat(gateway.deliverMessage(target, firstDelivery).deletedAt()).isNotNull();
-    var revisions = trash.stream().map(message -> new RecordRevision(message.id(), message.version())).toList();
-    org.simplepoint.core.AuthorizationContextHolder.getContext().setResources(List.of("personal.messages.RESTORE"));
-    service.changeMessages(new org.simplepoint.plugin.personal.api.PersonalModels.MessageSelection("RESTORE", revisions));
+    var revisions =
+        trash.stream().map(message -> new RecordRevision(message.id(), message.version())).toList();
+    org.simplepoint.core.AuthorizationContextHolder.getContext()
+        .setResources(List.of("personal.messages.RESTORE"));
+    service.changeMessages(
+        new org.simplepoint.plugin.personal.api.PersonalModels.MessageSelection(
+            "RESTORE", revisions));
     assertThat(service.messages(null, false, false, PageRequest.of(0, 50))).hasSize(2);
-    var current = service.messages(null, false, false, PageRequest.of(0, 50)).stream()
-        .map(message -> new RecordRevision(message.id(), message.version())).toList();
+    var current =
+        service.messages(null, false, false, PageRequest.of(0, 50)).stream()
+            .map(message -> new RecordRevision(message.id(), message.version()))
+            .toList();
     service.deleteMessages(current);
-    service.purgeMessages(service.messages(null, false, false, true, PageRequest.of(0, 50), Map.of()).stream()
-        .map(message -> new RecordRevision(message.id(), message.version())).toList());
+    service.purgeMessages(
+        service.messages(null, false, false, true, PageRequest.of(0, 50), Map.of()).stream()
+            .map(message -> new RecordRevision(message.id(), message.version()))
+            .toList());
     try (var em = factory.getObject().createEntityManager()) {
-      assertThat(((Number) em.createNativeQuery("select count(*) from simpoint_personal_messages where id in (:one,:two)")
-          .setParameter("one", first.id()).setParameter("two", second.id()).getSingleResult()).longValue()).isZero();
+      assertThat(
+              ((Number)
+                      em.createNativeQuery(
+                              "select count(*) from simpoint_personal_messages where id in"
+                                  + " (:one,:two)")
+                          .setParameter("one", first.id())
+                          .setParameter("two", second.id())
+                          .getSingleResult())
+                  .longValue())
+          .isZero();
     }
     context(user, "tenant-b");
     assertThat(service.message(foreign.id()).id()).isEqualTo(foreign.id());
@@ -337,21 +386,32 @@ class PersonalServiceImplTest {
   @Test
   void retentionRemovesOnlyExpiredTrash() {
     var target = new DeliveryTarget(user, "TENANT:tenant-a");
-    var expired = gateway.deliverMessage(target, new Delivery("TEST", "expire", "Old", null, 1, null, null));
-    var recent = gateway.deliverMessage(target, new Delivery("TEST", "recent", "Recent", null, 1, null, null));
-    var active = gateway.deliverMessage(target, new Delivery("TEST", "active", "Active", null, 1, null, null));
-    service.deleteMessages(List.of(new RecordRevision(expired.id(), expired.version()),
-        new RecordRevision(recent.id(), recent.version())));
+    var expired =
+        gateway.deliverMessage(target, new Delivery("TEST", "expire", "Old", null, 1, null, null));
+    var recent =
+        gateway.deliverMessage(
+            target, new Delivery("TEST", "recent", "Recent", null, 1, null, null));
+    final var active =
+        gateway.deliverMessage(
+            target, new Delivery("TEST", "active", "Active", null, 1, null, null));
+    service.deleteMessages(
+        List.of(
+            new RecordRevision(expired.id(), expired.version()),
+            new RecordRevision(recent.id(), recent.version())));
     var em = SharedEntityManagerCreator.createSharedEntityManager(factory.getObject());
-    var transaction = new org.springframework.transaction.support.TransactionTemplate(
-        new JpaTransactionManager(factory.getObject()));
-    transaction.executeWithoutResult(status -> {
-      em.createQuery("update PersonalMessage m set m.deletedAt = :when where m.id = :id")
-          .setParameter("when", java.time.Instant.now().minus(java.time.Duration.ofDays(31)))
-          .setParameter("id", expired.id()).executeUpdate();
-      new PersonalMessageRetention(new PersonalRepository(em)).expire();
-    });
-    assertThatThrownBy(() -> service.message(expired.id())).isInstanceOf(java.util.NoSuchElementException.class);
+    var transaction =
+        new org.springframework.transaction.support.TransactionTemplate(
+            new JpaTransactionManager(factory.getObject()));
+    transaction.executeWithoutResult(
+        status -> {
+          em.createQuery("update PersonalMessage m set m.deletedAt = :when where m.id = :id")
+              .setParameter("when", java.time.Instant.now().minus(java.time.Duration.ofDays(31)))
+              .setParameter("id", expired.id())
+              .executeUpdate();
+          new PersonalMessageRetention(new PersonalRepository(em)).expire();
+        });
+    assertThatThrownBy(() -> service.message(expired.id()))
+        .isInstanceOf(java.util.NoSuchElementException.class);
     assertThat(service.message(recent.id()).deletedAt()).isNotNull();
     assertThat(service.message(active.id()).deletedAt()).isNull();
   }

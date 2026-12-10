@@ -62,9 +62,13 @@ public final class ResourceModuleInitializer implements ModuleInitializer {
           throw new ModuleCompositionException("CONFLICTING_RESOURCE_PARENT", reference.code());
         }
       }
-      if (resource.getChildren() != null) queue.addAll(resource.getChildren());
+      if (resource.getChildren() != null) {
+        queue.addAll(resource.getChildren());
+      }
     }
-    if (!parents.isEmpty()) context.requireResourceParents(Map.copyOf(parents));
+    if (!parents.isEmpty()) {
+      context.requireResourceParents(Map.copyOf(parents));
+    }
     enrich(resources, catalog.getIfAvailable());
     var client = context.client(ResourceRegistrationService.class);
     return () -> {

@@ -31,19 +31,19 @@ import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer;
+import org.springframework.beans.factory.InjectionPoint;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration;
 import org.springframework.boot.amqp.autoconfigure.RabbitConnectionDetails;
 import org.springframework.boot.amqp.autoconfigure.RabbitProperties;
-import org.springframework.beans.factory.InjectionPoint;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.SmartLifecycle;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Scope;
-import org.springframework.context.SmartLifecycle;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /** Optional infrastructure adapter; business modules only import the event API. */
@@ -102,32 +102,51 @@ public class EventInfrastructureConfiguration {
   }
 
   @Bean
-  LegacyEventChannels legacyEventChannels(DataSource dataSource, PlatformTransactionManager manager, EventCodec codec,
-      ConnectionFactory factory, ObjectProvider<RabbitProperties> rabbit, ObjectProvider<RabbitConnectionDetails> details,
+  LegacyEventChannels legacyEventChannels(
+      DataSource dataSource,
+      PlatformTransactionManager manager,
+      EventCodec codec,
+      ConnectionFactory factory,
+      ObjectProvider<RabbitProperties> rabbit,
+      ObjectProvider<RabbitConnectionDetails> details,
       EventInfrastructureProperties properties) {
-    return new LegacyEventChannels(dataSource, manager, codec,
-        (owner, secret) -> RabbitEventConnections.isolated(factory, rabbit.getObject(), details.getObject(), owner, secret),
+    return new LegacyEventChannels(
+        dataSource,
+        manager,
+        codec,
+        (owner, secret) ->
+            RabbitEventConnections.isolated(
+                factory, rabbit.getObject(), details.getObject(), owner, secret),
         properties);
   }
 
   @Bean
   @Primary
   @Scope("prototype")
-  EventPublisher legacyEventPublisher(InjectionPoint point, JdbcEventStore defaults, LegacyEventChannels channels) {
+  EventPublisher legacyEventPublisher(
+      InjectionPoint point, JdbcEventStore defaults, LegacyEventChannels channels) {
     return channels.publisher(point.getMember().getDeclaringClass(), defaults)::publish;
   }
 
   @Bean
-  SmartLifecycle additionalEventWorkers(LegacyEventChannels channels, List<EventHandler> handlers,
-      List<EventIngressProvider> ingress, List<EventDispatchPolicy> policies) {
+  SmartLifecycle additionalEventWorkers(
+      LegacyEventChannels channels,
+      List<EventHandler> handlers,
+      List<EventIngressProvider> ingress,
+      List<EventDispatchPolicy> policies) {
     return channels.runtime(handlers, ingress, policies);
   }
 
   @Bean
   EventDispatcher platformEventDispatcher(
-      JdbcEventStore store, RabbitEventTransport transport, DefaultEventHandlers handlers,
+      JdbcEventStore store,
+      RabbitEventTransport transport,
+      DefaultEventHandlers handlers,
       List<EventDispatchPolicy> policies) {
-    return new EventDispatcher(store, transport, handlers.values(),
+    return new EventDispatcher(
+        store,
+        transport,
+        handlers.values(),
         policies.stream().filter(LegacyEventChannels::usesDefaultOwner).toList());
   }
 
@@ -143,7 +162,9 @@ public class EventInfrastructureConfiguration {
     List<org.springframework.amqp.core.Declarable> declarations = new ArrayList<>();
     for (EventHandler handler : handlers.values()) {
       var subscription = handler.subscription();
-      if (subscription.tenantId() != null) continue;
+      if (subscription.tenantId() != null) {
+        continue;
+      }
       DirectExchange exchange =
           new DirectExchange(RabbitEventTransport.exchange(subscription.producer()), true, false);
       Queue queue =
@@ -173,13 +194,21 @@ public class EventInfrastructureConfiguration {
       DefaultEventHandlers handlers,
       EventInfrastructureProperties properties) {
     return listeners(
-        factory, store, codec, handlers.values(), properties.getService(), properties.isDeclareTopology());
+        factory,
+        store,
+        codec,
+        handlers.values(),
+        properties.getService(),
+        properties.isDeclareTopology());
   }
 
   @Bean
-  DefaultEventHandlers defaultEventHandlers(List<EventHandler> handlers, List<EventIngressProvider> ingress) {
-    var selected = new ArrayList<>(handlers.stream().filter(LegacyEventChannels::usesDefaultOwner).toList());
-    ingress.stream().filter(LegacyEventChannels::usesDefaultOwner)
+  DefaultEventHandlers defaultEventHandlers(
+      List<EventHandler> handlers, List<EventIngressProvider> ingress) {
+    var selected =
+        new ArrayList<>(handlers.stream().filter(LegacyEventChannels::usesDefaultOwner).toList());
+    ingress.stream()
+        .filter(LegacyEventChannels::usesDefaultOwner)
         .forEach(provider -> selected.addAll(EventIngressProvider.verified(provider)));
     return new DefaultEventHandlers(List.copyOf(selected));
   }

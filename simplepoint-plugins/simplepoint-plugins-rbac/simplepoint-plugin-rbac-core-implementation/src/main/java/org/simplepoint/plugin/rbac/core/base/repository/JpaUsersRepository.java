@@ -10,10 +10,10 @@ package org.simplepoint.plugin.rbac.core.base.repository;
 
 import static org.simplepoint.security.identity.UserDisplayName.HQL;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.time.Instant;
 import org.simplepoint.core.authority.RoleGrantedAuthority;
 import org.simplepoint.data.jpa.base.BaseRepository;
 import org.simplepoint.plugin.rbac.core.api.pojo.vo.UserPickerItem;
@@ -21,16 +21,16 @@ import org.simplepoint.plugin.rbac.core.api.repository.UserRepository;
 import org.simplepoint.security.entity.User;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 /**
  * Repository interface for managing User entities.
  *
- * <p>This interface extends BaseRepository and provides additional custom query methods
- * for retrieving roles associated with specific users based on their usernames.
+ * <p>This interface extends BaseRepository and provides additional custom query methods for
+ * retrieving roles associated with specific users based on their usernames.
  */
 @Repository
 public interface JpaUsersRepository extends BaseRepository<User, String>, UserRepository {
@@ -41,11 +41,14 @@ public interface JpaUsersRepository extends BaseRepository<User, String>, UserRe
 
   @Override
   @Modifying(flushAutomatically = true, clearAutomatically = true)
-  @Query("""
+  @Query(
+      """
       update User u set u.picture = :picture, u.updatedAt = :updatedAt, u.updatedBy = :userId
       where u.id = :userId and u.deletedAt is null
       """)
-  int updateCurrentPicture(@Param("userId") String userId, @Param("picture") String picture,
+  int updateCurrentPicture(
+      @Param("userId") String userId,
+      @Param("picture") String picture,
       @Param("updatedAt") Instant updatedAt);
 
   @Override
@@ -53,24 +56,27 @@ public interface JpaUsersRepository extends BaseRepository<User, String>, UserRe
   Collection<User> findAllByIdsForAuthorization(@Param("userIds") Collection<String> userIds);
 
   /**
-   * Loads the roles associated with the given username.
-   * This custom query retrieves the role authorities for the specified user.
+   * Loads the roles associated with the given username. This custom query retrieves the role
+   * authorities for the specified user.
    *
    * @param userId the username of the user whose roles are to be loaded
    * @return a list of role authorities associated with the specified username
    */
   @Override
-  @Query("""
+  @Query(
+      """
       select
         new org.simplepoint.core.authority.RoleGrantedAuthority(rl.id,rl.roleName,rl.authority)
       from UserRoleRelevance urr
       join Role rl on urr.roleId=rl.id
       where urr.userId = :userId and urr.tenantId = :tenantId and rl.tenantId = :tenantId
       """)
-  Collection<RoleGrantedAuthority> loadRolesByUserId(@Param("tenantId") String tenantId, @Param("userId") String userId);
+  Collection<RoleGrantedAuthority> loadRolesByUserId(
+      @Param("tenantId") String tenantId, @Param("userId") String userId);
 
   @Override
-  @Query("""
+  @Query(
+      """
       select
         grant.resourceCode
       from RoleResourceGrant grant
@@ -83,39 +89,47 @@ public interface JpaUsersRepository extends BaseRepository<User, String>, UserRe
   Collection<String> authorized(@Param("tenantId") String tenantId, @Param("userId") String userId);
 
   @Override
-  @Query("""
+  @Query(
+      """
       select new org.simplepoint.plugin.rbac.core.api.pojo.vo.UserPickerItem(
         u.id,
-        """ + HQL + """
-          ,
-        u.email,
-        u.phoneNumber,
-        u.picture
-      )
-      from User u
-      where u.enabled = true and u.deletedAt is null
-        and (
-          lower(coalesce(u.email, '')) like concat(lower(replace(replace(replace(:keyword, '!', '!!'), '%', '!%'), '_', '!_')), '%') escape '!'
-          or coalesce(u.phoneNumber, '') like concat(replace(replace(replace(:keyword, '!', '!!'), '%', '!%'), '_', '!_'), '%') escape '!'
-        )
-      order by
-      """ + HQL + """
-          , u.id
-      """)
+      """
+          + HQL
+          + """
+                ,
+              u.email,
+              u.phoneNumber,
+              u.picture
+            )
+            from User u
+            where u.enabled = true and u.deletedAt is null
+              and (
+                lower(coalesce(u.email, '')) like concat(lower(replace(replace(replace(:keyword, '!', '!!'), '%', '!%'), '_', '!_')), '%') escape '!'
+                or coalesce(u.phoneNumber, '') like concat(replace(replace(replace(:keyword, '!', '!!'), '%', '!%'), '_', '!_'), '%') escape '!'
+              )
+            order by
+            """
+          + HQL
+          + """
+              , u.id
+          """)
   Page<UserPickerItem> searchPickerItems(@Param("keyword") String keyword, Pageable pageable);
 
   @Override
-  @Query("""
+  @Query(
+      """
       select new org.simplepoint.plugin.rbac.core.api.pojo.vo.UserPickerItem(
         u.id,
-        """ + HQL + """
-          ,
-        u.email,
-        u.phoneNumber,
-        u.picture
-      )
-      from User u
-      where u.id in :userIds and u.deletedAt is null
-      """)
+      """
+          + HQL
+          + """
+              ,
+            u.email,
+            u.phoneNumber,
+            u.picture
+          )
+          from User u
+          where u.id in :userIds and u.deletedAt is null
+          """)
   Collection<UserPickerItem> findPickerItemsByIds(@Param("userIds") Collection<String> userIds);
 }

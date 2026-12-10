@@ -31,55 +31,67 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * REST controller for managing {@link FieldScope} entities.
- */
+/** REST controller for managing {@link FieldScope} entities. */
 @RestController
 @RequestMapping("/field-scopes")
 @Tag(name = "字段范围管理", description = "用于管理系统中的列级字段访问权限策略")
 public class FieldScopeController extends BaseController<FieldScopeService, FieldScope, String> {
 
-  /**
-   * Field Scope Controller.
-   */
+  /** Field Scope Controller. */
   public FieldScopeController(FieldScopeService service) {
     super(service);
   }
 
+  /** Returns available field keys grouped by resource identifier. */
   @GetMapping("/catalog")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('field-scope.view') or hasAuthority('field-scope.edit')")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('field-scope.view') or"
+          + " hasAuthority('field-scope.edit')")
   public Response<Map<String, java.util.List<String>>> catalog() {
     return ok(service.catalog());
   }
 
+  /** Returns field permission metadata keyed by page resource code. */
   @GetMapping("/page-catalog")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('field-scope.create') or hasAuthority('field-scope.edit')")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('field-scope.create') or"
+          + " hasAuthority('field-scope.edit')")
   public Response<Map<String, FieldScopeService.PageFields>> pageCatalog() {
     return ok(service.pageCatalog());
   }
 
+  /** Pages child resource nodes available for field-scope configuration. */
   @GetMapping("/resources")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('field-scope.create') or hasAuthority('field-scope.edit')")
-  public Response<Page<FieldScopeService.ResourceNode>> resourceNodes(@RequestParam(name = "parentId", required = false) String parentId, Pageable pageable) {
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('field-scope.create') or"
+          + " hasAuthority('field-scope.edit')")
+  public Response<Page<FieldScopeService.ResourceNode>> resourceNodes(
+      @RequestParam(name = "parentId", required = false) String parentId, Pageable pageable) {
     return ok(service.resourceNodes(parentId, pageable));
   }
 
+  /** Returns field permission metadata for the specified page resource code. */
   @GetMapping("/page-fields")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('field-scope.create') or hasAuthority('field-scope.edit')")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('field-scope.create') or"
+          + " hasAuthority('field-scope.edit')")
   public Response<FieldScopeService.PageFields> pageFields(@RequestParam("code") String code) {
     return ok(service.pageFields(code));
   }
 
+  /** Creates a new field scope along with its configured field entries. */
   @PostMapping("/configuration")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('field-scope.create')")
-  public Response<FieldScope> createConfigured(@RequestBody FieldScopeService.Configuration configuration) {
+  public Response<FieldScope> createConfigured(
+      @RequestBody FieldScopeService.Configuration configuration) {
     return ok(service.createConfigured(configuration));
   }
 
+  /** Updates an existing field scope and replaces its configured field entries. */
   @PutMapping("/configuration")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('field-scope.edit')")
-  public Response<FieldScope> updateConfigured(@RequestParam("id") String id,
-      @RequestBody FieldScopeService.Configuration configuration) {
+  public Response<FieldScope> updateConfigured(
+      @RequestParam("id") String id, @RequestBody FieldScopeService.Configuration configuration) {
     return ok(service.updateConfigured(id, configuration));
   }
 
@@ -89,7 +101,8 @@ public class FieldScopeController extends BaseController<FieldScopeService, Fiel
   @GetMapping
   @Operation(summary = "分页查询字段范围", description = "根据提供的属性和分页参数检索字段范围列表")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('field-scope.view')")
-  public Response<Page<FieldScope>> limit(@RequestParam Map<String, String> attributes, Pageable pageable) {
+  public Response<Page<FieldScope>> limit(
+      @RequestParam Map<String, String> attributes, Pageable pageable) {
     return limit(service.limit(attributes, pageable), FieldScope.class);
   }
 

@@ -11,8 +11,8 @@ import org.simplepoint.events.composition.ModuleEventPlan;
 import org.simplepoint.platform.composition.ModuleCatalog;
 import org.simplepoint.platform.composition.ModuleDefaults;
 import org.simplepoint.platform.resource.ResourceLifecycleEvents;
-import org.simplepoint.plugin.app.form.api.event.FormIntegrationEvents;
 import org.simplepoint.plugin.app.form.api.event.FormExternalActionEvents;
+import org.simplepoint.plugin.app.form.api.event.FormIntegrationEvents;
 import org.simplepoint.plugin.workflow.api.event.WorkflowSubmissionEvents;
 
 class PackagedEventDeclarationsTest {
@@ -78,21 +78,35 @@ class PackagedEventDeclarationsTest {
         ModuleDefaults.load(modules, getClass().getClassLoader())
             .get("simplepoint.events.enabled"));
     var app = plan.channels().get("app-form");
-    var workflow = plan.channels().get("workflow");
     assertTrue(app.publications().contains(WorkflowSubmissionEvents.REQUEST));
     assertTrue(app.publications().contains(FormIntegrationEvents.DELIVERY));
     assertTrue(app.publications().contains(FormExternalActionEvents.DELIVERY));
     assertTrue(app.ingress().contains(FormExternalActionEvents.INGRESS));
     assertTrue(app.subscriptions().contains(WorkflowSubmissionEvents.PROJECT));
+    var workflow = plan.channels().get("workflow");
     assertTrue(workflow.publications().contains(WorkflowSubmissionEvents.RESULT));
     assertTrue(workflow.subscriptions().contains(WorkflowSubmissionEvents.START));
-    assertTrue(ResourceLifecycleEvents.REQUIRED_PARTICIPANTS.stream()
-        .map(ResourceLifecycleEvents::completionSubscription).allMatch(app.subscriptions()::contains));
-    assertTrue(plan.channels().get("identity").subscriptions().contains(ResourceLifecycleEvents.GRANTS_SUBSCRIPTION));
-    assertTrue(plan.channels().get("dna-runtime").subscriptions().contains(ResourceLifecycleEvents.PROJECTION_SUBSCRIPTION));
+    assertTrue(
+        ResourceLifecycleEvents.REQUIRED_PARTICIPANTS.stream()
+            .map(ResourceLifecycleEvents::completionSubscription)
+            .allMatch(app.subscriptions()::contains));
+    assertTrue(
+        plan.channels()
+            .get("identity")
+            .subscriptions()
+            .contains(ResourceLifecycleEvents.GRANTS_SUBSCRIPTION));
+    assertTrue(
+        plan.channels()
+            .get("dna-runtime")
+            .subscriptions()
+            .contains(ResourceLifecycleEvents.PROJECTION_SUBSCRIPTION));
     assertEquals(2, plan.channels().get("audit-logging").subscriptions().size());
-    assertTrue(workflow.subscriptions()
-        .contains(org.simplepoint.plugin.rbac.tenant.api.event.MemberLabelEvents.WORKFLOW_SUBSCRIPTION));
+    assertTrue(
+        workflow
+            .subscriptions()
+            .contains(
+                org.simplepoint.plugin.rbac.tenant.api.event.MemberLabelEvents
+                    .WORKFLOW_SUBSCRIPTION));
     org.junit.jupiter.api.Assertions.assertTrue(
         plan.channels()
             .get("identity")

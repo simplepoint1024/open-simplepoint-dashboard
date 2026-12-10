@@ -121,8 +121,11 @@ public final class PhysicalOwnershipSession implements AutoCloseable {
   public synchronized void dropOwnedTables(UUID expectedNamespace, List<OwnedTable> selection)
       throws SQLException {
     verifyExecutionSession();
-    if (!connection.getAutoCommit() || !namespaceId.equals(expectedNamespace)
-        || selection == null || selection.isEmpty() || selection.size() > MAX_DROP_TABLES) {
+    if (!connection.getAutoCommit()
+        || !namespaceId.equals(expectedNamespace)
+        || selection == null
+        || selection.isEmpty()
+        || selection.size() > MAX_DROP_TABLES) {
       throw new PhysicalOwnershipException(SESSION_STATE_INVALID);
     }
     var names = new LinkedHashMap<String, PhysicalObjectOwner>();
@@ -134,21 +137,26 @@ public final class PhysicalOwnershipSession implements AutoCloseable {
         throw new PhysicalOwnershipException(RESERVED_OBJECT);
       }
       var marker = retirementMarker(request.owner());
-      var existing = owner(table, true).orElseThrow(() -> new PhysicalOwnershipException(OWNER_CONFLICT));
+      var existing =
+          owner(table, true).orElseThrow(() -> new PhysicalOwnershipException(OWNER_CONFLICT));
       if (names.putIfAbsent(table, request.owner()) != null
           || !existing.equals(request.owner()) && !existing.equals(marker)) {
         throw new PhysicalOwnershipException(OWNER_CONFLICT);
       }
-      if (!existing.equals(marker)) retirements.put(table, marker);
+      if (!existing.equals(marker)) {
+        retirements.put(table, marker);
+      }
     }
     // The namespace lock fences old workers. A committed marker also fences a worker after
     // a lost DDL result or restart, while allowing an exact retry of the same retired owner.
     for (var entry : retirements.entrySet()) {
-      PhysicalObjectClaims.retire(connection, namespace, namespaceId, entry.getKey(), entry.getValue());
+      PhysicalObjectClaims.retire(
+          connection, namespace, namespaceId, entry.getKey(), entry.getValue());
     }
-    String namesSql = names.keySet().stream()
-        .map(name -> namespace.quote(namespace.name) + "." + namespace.quote(name))
-        .collect(java.util.stream.Collectors.joining(", "));
+    String namesSql =
+        names.keySet().stream()
+            .map(name -> namespace.quote(namespace.name) + "." + namespace.quote(name))
+            .collect(java.util.stream.Collectors.joining(", "));
     try (var statement = connection.createStatement()) {
       statement.setQueryTimeout(30);
       statement.execute("DROP TABLE IF EXISTS " + namesSql);
@@ -156,12 +164,15 @@ public final class PhysicalOwnershipSession implements AutoCloseable {
   }
 
   private static PhysicalObjectOwner retirementMarker(PhysicalObjectOwner owner) {
-    return new PhysicalObjectOwner("retired-ownership", owner.tenantId(),
+    return new PhysicalObjectOwner(
+        "retired-ownership",
+        owner.tenantId(),
         PhysicalNamespace.digest(owner.moduleId() + "\u0000" + owner.resourceId()));
   }
 
   /** Exact registered physical ownership; the owning service resolves the tables. */
   public record OwnedTable(String name, PhysicalObjectOwner owner) {
+    /** Validates that the table name and owner are non-null. */
     public OwnedTable {
       Objects.requireNonNull(name, "name");
       Objects.requireNonNull(owner, "owner");

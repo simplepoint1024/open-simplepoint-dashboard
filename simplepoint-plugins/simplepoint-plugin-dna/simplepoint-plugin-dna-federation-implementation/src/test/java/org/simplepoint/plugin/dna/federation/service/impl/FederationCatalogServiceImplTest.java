@@ -2,8 +2,8 @@ package org.simplepoint.plugin.dna.federation.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -19,21 +19,18 @@ import org.simplepoint.plugin.dna.federation.api.constants.FederationCatalogType
 import org.simplepoint.plugin.dna.federation.api.entity.FederationCatalog;
 import org.simplepoint.plugin.dna.federation.api.repository.FederationCatalogRepository;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 
 @ExtendWith(MockitoExtension.class)
 class FederationCatalogServiceImplTest {
 
-  @Mock
-  private FederationCatalogRepository repository;
+  @Mock private FederationCatalogRepository repository;
 
-  @Mock
-  private DetailsProviderService detailsProviderService;
+  @Mock private DetailsProviderService detailsProviderService;
 
-  @Mock
-  private JdbcDataSourceDefinitionService dataSourceService;
+  @Mock private JdbcDataSourceDefinitionService dataSourceService;
 
   @Test
   void findActiveByCodeShouldResolveGeneratedDataSourceCatalog() {
@@ -57,7 +54,8 @@ class FederationCatalogServiceImplTest {
     virtualCatalog.setCode("demo");
     virtualCatalog.setName("Demo");
     virtualCatalog.setEnabled(true);
-    when(repository.limit(anyMap(), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(virtualCatalog)));
+    when(repository.limit(anyMap(), any(Pageable.class)))
+        .thenReturn(new PageImpl<>(List.of(virtualCatalog)));
     when(dataSourceService.limit(anyMap(), any(Pageable.class)))
         .thenReturn(new PageImpl<>(List.of(enabledDataSource())));
     FederationCatalogServiceImpl service = service();
@@ -68,8 +66,7 @@ class FederationCatalogServiceImplTest {
         .extracting(FederationCatalog::getCode, FederationCatalog::getCatalogType)
         .containsExactly(
             org.assertj.core.groups.Tuple.tuple("PG", FederationCatalogTypes.DATA_SOURCE),
-            org.assertj.core.groups.Tuple.tuple("demo", FederationCatalogTypes.VIRTUAL)
-        );
+            org.assertj.core.groups.Tuple.tuple("demo", FederationCatalogTypes.VIRTUAL));
   }
 
   @Test
@@ -80,7 +77,8 @@ class FederationCatalogServiceImplTest {
     entity.setCatalogType(FederationCatalogTypes.DATA_SOURCE);
     FederationCatalogServiceImpl service = service();
 
-    IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> service.create(entity));
+    IllegalArgumentException exception =
+        assertThrows(IllegalArgumentException.class, () -> service.create(entity));
 
     assertThat(exception.getMessage()).contains("自动生成");
   }

@@ -81,7 +81,7 @@ class TenantRoleRecipientsDatabaseTest {
     var owner = user("Owner");
     var member = user("Member");
     var tenant = tenant("Tenant", owner);
-    var foreign = tenant("Foreign", user("Foreign owner"));
+    final var foreign = tenant("Foreign", user("Foreign owner"));
     var role = role(tenant, "approver");
     var secondRole = role(tenant, "approver");
     assign(tenant, owner, role);
@@ -132,15 +132,29 @@ class TenantRoleRecipientsDatabaseTest {
     membership(departed, member).setEnabled(false);
     membership(retained, member).setEnabled(null);
     em.flush();
-    var workspaceQuery = JpaTenantRepository.class.getMethod("getTenantsByUserId", String.class)
-        .getAnnotation(Query.class).value();
-    var membershipQuery = JpaTenantRepository.class.getMethod("hasUser", String.class, String.class)
-        .getAnnotation(Query.class).value();
-    assertThat(em.createQuery(workspaceQuery, org.simplepoint.plugin.rbac.tenant.api.vo.NamedTenantVo.class)
-        .setParameter("userId", member.getId()).getResultList())
-        .extracting(org.simplepoint.plugin.rbac.tenant.api.vo.NamedTenantVo::tenantId).containsExactly(retained.getId());
-    assertThat(em.createQuery(membershipQuery, Boolean.class).setParameter("tenantId", departed.getId())
-        .setParameter("userId", member.getId()).getSingleResult()).isFalse();
+    var workspaceQuery =
+        JpaTenantRepository.class
+            .getMethod("getTenantsByUserId", String.class)
+            .getAnnotation(Query.class)
+            .value();
+    var membershipQuery =
+        JpaTenantRepository.class
+            .getMethod("hasUser", String.class, String.class)
+            .getAnnotation(Query.class)
+            .value();
+    assertThat(
+            em.createQuery(
+                    workspaceQuery, org.simplepoint.plugin.rbac.tenant.api.vo.NamedTenantVo.class)
+                .setParameter("userId", member.getId())
+                .getResultList())
+        .extracting(org.simplepoint.plugin.rbac.tenant.api.vo.NamedTenantVo::tenantId)
+        .containsExactly(retained.getId());
+    assertThat(
+            em.createQuery(membershipQuery, Boolean.class)
+                .setParameter("tenantId", departed.getId())
+                .setParameter("userId", member.getId())
+                .getSingleResult())
+        .isFalse();
   }
 
   @Test

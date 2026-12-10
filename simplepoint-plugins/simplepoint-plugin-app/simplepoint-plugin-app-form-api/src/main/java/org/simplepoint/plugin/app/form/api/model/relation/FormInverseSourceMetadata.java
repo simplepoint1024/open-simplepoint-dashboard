@@ -19,11 +19,25 @@ public record FormInverseSourceMetadata(
       String detailLabel,
       LocalizedText detailLabelLocalization,
       boolean nullable,
-      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT)
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT)
           boolean collection) {
-    public Relation(String relationId, String label, LocalizedText labelLocalization, String detailLabel,
-        LocalizedText detailLabelLocalization, boolean nullable) {
-      this(relationId, label, labelLocalization, detailLabel, detailLabelLocalization, nullable, false);
+    /** Creates non-collection inverse relation metadata for backward compatibility. */
+    public Relation(
+        String relationId,
+        String label,
+        LocalizedText labelLocalization,
+        String detailLabel,
+        LocalizedText detailLabelLocalization,
+        boolean nullable) {
+      this(
+          relationId,
+          label,
+          labelLocalization,
+          detailLabel,
+          detailLabelLocalization,
+          nullable,
+          false);
     }
   }
 }

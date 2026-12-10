@@ -1,22 +1,21 @@
 package org.simplepoint.plugin.workflow.service;
 
 import java.util.List;
-import org.simplepoint.plugin.workflow.api.model.WorkflowModels.BoundVersion;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
-import org.simplepoint.plugin.app.form.api.model.FormWorkflowStartInput;
-import org.simplepoint.plugin.workflow.api.event.WorkflowSubmissionEvents;
-import org.simplepoint.plugin.workflow.api.event.WorkflowSubmissionEvents.Outcome;
 import org.jspecify.annotations.Nullable;
-import org.springframework.transaction.annotation.Transactional;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.AuthorizationScopeType;
 import org.simplepoint.core.RequestContextHolder;
 import org.simplepoint.core.ResourcePolicyContext;
+import org.simplepoint.plugin.app.form.api.model.FormWorkflowStartInput;
 import org.simplepoint.plugin.workflow.api.WorkflowException;
+import org.simplepoint.plugin.workflow.api.event.WorkflowSubmissionEvents;
+import org.simplepoint.plugin.workflow.api.event.WorkflowSubmissionEvents.Outcome;
 import org.simplepoint.plugin.workflow.api.model.WorkflowInvocationContext;
+import org.simplepoint.plugin.workflow.api.model.WorkflowModels.BoundVersion;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.ProcessInstanceSummary;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.RuntimeForm;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.StartProcessCommand;
@@ -27,6 +26,7 @@ import org.simplepoint.remoting.RemoteProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Restores accepted user authority for one trusted call; never elevates the caller's authority. */
 @Service
@@ -39,7 +39,8 @@ public class WorkflowBusinessRuntimeServiceImpl implements WorkflowBusinessRunti
 
   /** Creates the coordinator with explicit persistence, policy and service dependencies. */
   public WorkflowBusinessRuntimeServiceImpl(
-      WorkflowCenterService workflow, WorkflowBusinessRemoteProperties properties,
+      WorkflowCenterService workflow,
+      WorkflowBusinessRemoteProperties properties,
       @Nullable WorkflowSubmissionJournal submissions) {
     this.workflow = workflow;
     this.submissions = submissions;
@@ -100,17 +101,37 @@ public class WorkflowBusinessRuntimeServiceImpl implements WorkflowBusinessRunti
   @Transactional(readOnly = true)
   public Outcome submissionOutcome(String tenantId, String submissionId, int definitionVersion) {
     requireCaller();
-    return submissions == null ? null : submissions.outcome(tenantId, submissionId, definitionVersion);
+    return submissions == null
+        ? null
+        : submissions.outcome(tenantId, submissionId, definitionVersion);
   }
 
-  ProcessInstanceSummary startAccepted(WorkflowSubmissionJournal.Start start, FormWorkflowStartInput input) {
-    var context = new WorkflowInvocationContext(start.tenant(), input.actorId(), input.administrator(),
-        input.resources(), input.roles());
-    var command = new StartProcessCommand(start.version(), "app-form:" + start.id(), input.title(),
-        input.variables(), input.ccUserIds(), WorkflowSubmissionEvents.operation(start.id()));
-    return asActor(context, () -> WorkflowBusinessSubmissionScope.call(input.completionWaits(), () ->
-        input.previousInstanceId() == null ? workflow.start(input.definitionId(), command)
-            : workflow.resubmit(input.previousInstanceId(), command)));
+  ProcessInstanceSummary startAccepted(
+      WorkflowSubmissionJournal.Start start, FormWorkflowStartInput input) {
+    var context =
+        new WorkflowInvocationContext(
+            start.tenant(),
+            input.actorId(),
+            input.administrator(),
+            input.resources(),
+            input.roles());
+    var command =
+        new StartProcessCommand(
+            start.version(),
+            "app-form:" + start.id(),
+            input.title(),
+            input.variables(),
+            input.ccUserIds(),
+            WorkflowSubmissionEvents.operation(start.id()));
+    return asActor(
+        context,
+        () ->
+            WorkflowBusinessSubmissionScope.call(
+                input.completionWaits(),
+                () ->
+                    input.previousInstanceId() == null
+                        ? workflow.start(input.definitionId(), command)
+                        : workflow.resubmit(input.previousInstanceId(), command)));
   }
 
   @Override

@@ -125,11 +125,14 @@ public class ApplicationFormRecordController {
     return Response.okay();
   }
 
+  /** Soft deletes multiple detail-free form records in a single batch. */
   @DeleteMapping
   @Operation(summary = "批量删除无明细的表单记录")
-  public Response<Void> deleteBatch(@PathVariable("applicationId") String applicationId,
+  public Response<Void> deleteBatch(
+      @PathVariable("applicationId") String applicationId,
       @PathVariable("pageId") String pageId,
-      @RequestBody org.simplepoint.plugin.app.form.api.model.DeleteApplicationFormRecordsCommand command) {
+      @RequestBody
+          org.simplepoint.plugin.app.form.api.model.DeleteApplicationFormRecordsCommand command) {
     records.deleteBatch(applicationId, pageId, command);
     return Response.okay();
   }

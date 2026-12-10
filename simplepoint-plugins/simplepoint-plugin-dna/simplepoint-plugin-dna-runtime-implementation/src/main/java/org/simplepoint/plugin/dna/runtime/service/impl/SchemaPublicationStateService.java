@@ -164,8 +164,10 @@ public class SchemaPublicationStateService {
         requireLockedModel(actor.tenantId(), migration.getPhysicalModelId());
     relations.requireMutable(actor.tenantId(), model.getId(), migrationId);
     requireExpectedVersion(model, expectedLockVersion);
-    boolean canRetry = model.getStatus() == PhysicalModelStatus.FAILED
-        || model.getStatus() == PhysicalModelStatus.ACTIVE && previousVersionCanServe(migration, model);
+    boolean canRetry =
+        model.getStatus() == PhysicalModelStatus.FAILED
+            || model.getStatus() == PhysicalModelStatus.ACTIVE
+                && previousVersionCanServe(migration, model);
     if (migration.getStatus() != SchemaMigrationStatus.FAILED
         || migration.getTargetVersion() != model.getLatestVersion()
         || !canRetry) {
@@ -403,7 +405,7 @@ public class SchemaPublicationStateService {
     }
     final PhysicalModelEntity model =
         requireLockedModel(actor.tenantId(), migration.getPhysicalModelId());
-    PhysicalModelStatus failedStatus = failedModelStatus(migration, model);
+    final PhysicalModelStatus failedStatus = failedModelStatus(migration, model);
     migration.setStatus(SchemaMigrationStatus.FAILED);
     migration.setErrorCode(errorCode.name());
     migration.setFinishedAt(Instant.now());
@@ -456,7 +458,7 @@ public class SchemaPublicationStateService {
     }
 
     DnaRuntimeErrorCode errorCode = DnaRuntimeErrorCode.SCHEMA_PUBLICATION_INTERRUPTED;
-    PhysicalModelStatus failedStatus = failedModelStatus(migration, model);
+    final PhysicalModelStatus failedStatus = failedModelStatus(migration, model);
     migration.setExecutionToken(UUID.randomUUID().toString());
     migration.setStatus(SchemaMigrationStatus.FAILED);
     migration.setErrorCode(errorCode.name());

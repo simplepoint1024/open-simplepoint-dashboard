@@ -374,30 +374,41 @@ public class ApplicationFormPublicationStateService {
     }
   }
 
-  static boolean hasOpenStoragePublication(EntityManager entities, String tenantId, String formId,
-      Integer excludedVersion) {
+  static boolean hasOpenStoragePublication(
+      EntityManager entities, String tenantId, String formId, Integer excludedVersion) {
     // A cancelled release can leave a reusable DATA_READY schema. It is pending only
     // when the version has no cancelled release yet or still has a live release.
-    var query = entities.createQuery(
-        "select publication.id from ApplicationFormPublicationEntity publication"
-            + " where publication.tenantId = :tenant and publication.formId = :form"
-            + (excludedVersion == null ? "" : " and publication.formVersion <> :excludedVersion")
-            + " and publication.status in :states"
-            + " and (publication.status <> :ready or not exists (select cancelled.id"
-            + " from ApplicationFormPageBindingEntity cancelled where"
-            + " cancelled.tenantId = publication.tenantId and cancelled.formId = publication.formId"
-            + " and cancelled.formVersion = publication.formVersion and cancelled.status = :cancelled)"
-            + " or exists (select live.id from ApplicationFormPageBindingEntity live where"
-            + " live.tenantId = publication.tenantId and live.formId = publication.formId"
-            + " and live.formVersion = publication.formVersion and live.status not in :closed))", String.class)
-        .setParameter("tenant", tenantId)
-        .setParameter("form", formId)
-        .setParameter("states", OPEN_STATES)
-        .setParameter("ready", ApplicationFormPublicationStatus.DATA_READY)
-        .setParameter("cancelled", ApplicationFormPageBindingStatus.CANCELLED)
-        .setParameter("closed", Set.of(ApplicationFormPageBindingStatus.CANCELLED,
-            ApplicationFormPageBindingStatus.RETIRED));
-    if (excludedVersion != null) query.setParameter("excludedVersion", excludedVersion);
+    var query =
+        entities
+            .createQuery(
+                "select publication.id from ApplicationFormPublicationEntity publication"
+                    + " where publication.tenantId = :tenant and publication.formId = :form"
+                    + (excludedVersion == null
+                        ? ""
+                        : " and publication.formVersion <> :excludedVersion")
+                    + " and publication.status in :states and (publication.status <> :ready or not"
+                    + " exists (select cancelled.id from ApplicationFormPageBindingEntity cancelled"
+                    + " where cancelled.tenantId = publication.tenantId and cancelled.formId ="
+                    + " publication.formId and cancelled.formVersion = publication.formVersion and"
+                    + " cancelled.status = :cancelled) or exists (select live.id from"
+                    + " ApplicationFormPageBindingEntity live where live.tenantId ="
+                    + " publication.tenantId and live.formId = publication.formId and"
+                    + " live.formVersion = publication.formVersion and live.status not in"
+                    + " :closed))",
+                String.class)
+            .setParameter("tenant", tenantId)
+            .setParameter("form", formId)
+            .setParameter("states", OPEN_STATES)
+            .setParameter("ready", ApplicationFormPublicationStatus.DATA_READY)
+            .setParameter("cancelled", ApplicationFormPageBindingStatus.CANCELLED)
+            .setParameter(
+                "closed",
+                Set.of(
+                    ApplicationFormPageBindingStatus.CANCELLED,
+                    ApplicationFormPageBindingStatus.RETIRED));
+    if (excludedVersion != null) {
+      query.setParameter("excludedVersion", excludedVersion);
+    }
     return !query.setMaxResults(1).getResultList().isEmpty();
   }
 

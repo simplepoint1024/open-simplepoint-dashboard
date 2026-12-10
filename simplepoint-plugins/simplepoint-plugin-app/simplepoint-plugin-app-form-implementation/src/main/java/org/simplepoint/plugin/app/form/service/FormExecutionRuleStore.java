@@ -1,6 +1,5 @@
 package org.simplepoint.plugin.app.form.service;
 
-import org.simplepoint.plugin.workflow.api.model.WorkflowModels.BoundVersion;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.time.Clock;
@@ -18,11 +17,14 @@ import org.simplepoint.plugin.app.form.api.service.ApplicationPageAccessPort;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormEntity;
 import org.simplepoint.plugin.app.form.entity.FormExecutionRuleEntity;
 import org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.PublishedApplicationForm;
+import org.simplepoint.plugin.workflow.api.model.WorkflowModels.BoundVersion;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Owns draft fencing and immutable activation. Submission acceptance locks the same source form. */
+/**
+ * Owns draft fencing and immutable activation. Submission acceptance locks the same source form.
+ */
 @Service
 @Transactional(readOnly = true)
 public class FormExecutionRuleStore {
@@ -33,8 +35,13 @@ public class FormExecutionRuleStore {
   private final FormSubmissionCodec codec;
   private final Clock clock;
 
-  public FormExecutionRuleStore(EntityManager entities, ApplicationAccessPort applications,
-      ApplicationPageAccessPort pages, FormSubmissionCodec codec, Clock clock) {
+  /** Creates the form execution rule store. */
+  public FormExecutionRuleStore(
+      EntityManager entities,
+      ApplicationAccessPort applications,
+      ApplicationPageAccessPort pages,
+      FormSubmissionCodec codec,
+      Clock clock) {
     this.entities = entities;
     this.applications = applications;
     this.pages = pages;
@@ -42,23 +49,36 @@ public class FormExecutionRuleStore {
     this.clock = clock;
   }
 
+  /** Loads the draft revision and recent published rule versions for the binding scope. */
   public Workspace workspace(Scope scope) {
     String key = key(scope);
     var draft = entities.find(FormExecutionRuleEntity.class, id(key, 0));
-    var versions = entities.createQuery("from FormExecutionRuleEntity r where r.bindingId = :binding"
-            + " and r.version > 0 order by r.version desc", FormExecutionRuleEntity.class)
-        .setParameter("binding", key).setMaxResults(20).getResultList().stream()
-        .map(this::version).toList();
-    return new Workspace(draft == null ? 0 : draft.getDraftRevision(),
-        draft == null ? null : spec(draft), versions);
+    var versions =
+        entities
+            .createQuery(
+                "from FormExecutionRuleEntity r where r.bindingId = :binding"
+                    + " and r.version > 0 order by r.version desc",
+                FormExecutionRuleEntity.class)
+            .setParameter("binding", key)
+            .setMaxResults(20)
+            .getResultList()
+            .stream()
+            .map(this::version)
+            .toList();
+    return new Workspace(
+        draft == null ? 0 : draft.getDraftRevision(), draft == null ? null : spec(draft), versions);
   }
 
+  /** Loads the draft rule specification and verifies its expected revision. */
   public Spec requireDraft(Scope scope, long expectedRevision) {
     var draft = entities.find(FormExecutionRuleEntity.class, id(key(scope), 0));
-    if (draft == null || draft.getDraftRevision() != expectedRevision) throw changed();
+    if (draft == null || draft.getDraftRevision() != expectedRevision) {
+      throw changed();
+    }
     return spec(draft);
   }
 
+  /** Persists an updated execution rule draft after fencing its binding and revision. */
   @Transactional
   public long save(Scope scope, String actor, long expectedRevision, Spec spec) {
     lock(scope, spec);
@@ -72,7 +92,9 @@ public class FormExecutionRuleStore {
     if (draft != null && json.equals(draft.getSpecJson()) && expectedRevision == revision - 1) {
       return revision;
     }
-    if (revision != expectedRevision) throw changed();
+    if (revision != expectedRevision) {
+      throw changed();
+    }
     if (draft == null) {
       if (countBindings(scope.form()) >= MAX_APPLICATION_BINDINGS) {
         throw FormApprovalMapping.invalid("The application has reached its execution rule limit");
@@ -86,27 +108,40 @@ public class FormExecutionRuleStore {
     return draft.getDraftRevision();
   }
 
+  /** Publishes a validated execution rule draft as the next immutable rule version. */
   @Transactional
   public Version publish(Scope scope, String actor, long expectedRevision, Spec validated) {
     lock(scope, validated);
     String key = key(scope);
     var draft = entities.find(FormExecutionRuleEntity.class, id(key, 0));
-    if (draft == null || draft.getDraftRevision() != expectedRevision
-        || !draft.getSpecJson().equals(codec.write(validated))) throw changed();
+    if (draft == null
+        || draft.getDraftRevision() != expectedRevision
+        || !draft.getSpecJson().equals(codec.write(validated))) {
+      throw changed();
+    }
     var previous = latest(key);
-    if (previous != null && previous.getDraftRevision() == expectedRevision) return version(previous);
+    if (previous != null && previous.getDraftRevision() == expectedRevision) {
+      return version(previous);
+    }
     requireAcyclic(scope, key, validated);
-    var published = row(scope, key, previous == null ? 1 : Math.incrementExact(previous.getVersion()));
+    var published =
+        row(scope, key, previous == null ? 1 : Math.incrementExact(previous.getVersion()));
     update(published, actor, expectedRevision, draft.getSpecJson());
     entities.persist(published);
     return version(published);
   }
 
+  /** Freezes the latest published execution rule onto an accepted form submission. */
   @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
   public AcceptedFormSubmission freeze(AcceptedFormSubmission accepted) {
     var command = accepted.command();
-    var scope = new Scope(accepted.form(),
-        new Binding(accepted.form().formVersion(), command.definitionId(), command.definitionVersion()));
+    var scope =
+        new Scope(
+            accepted.form(),
+            new Binding(
+                accepted.form().formVersion(),
+                command.definitionId(),
+                command.definitionVersion()));
     var published = latest(key(scope));
     if (published != null) {
       return accepted.withPublishedRule(
@@ -115,38 +150,71 @@ public class FormExecutionRuleStore {
     return accepted;
   }
 
-  public List<Spec> publishedFor(PublishedApplicationForm form,
-      List<BoundVersion> definitions) {
-    if (definitions.isEmpty()) return List.of();
-    var keys = definitions.stream().map(definition -> key(new Scope(form,
-        new Binding(form.formVersion(), definition.id(), definition.version())))).distinct().toList();
-    return entities.createQuery("from FormExecutionRuleEntity r where r.bindingId in :bindings and r.version > 0"
-            + " and r.version = (select max(v.version) from FormExecutionRuleEntity v where v.bindingId = r.bindingId)",
+  /** Loads the latest published execution rule specifications for the given workflow definitions. */
+  public List<Spec> publishedFor(PublishedApplicationForm form, List<BoundVersion> definitions) {
+    if (definitions.isEmpty()) {
+      return List.of();
+    }
+    var keys =
+        definitions.stream()
+            .map(
+                definition ->
+                    key(
+                        new Scope(
+                            form,
+                            new Binding(
+                                form.formVersion(), definition.id(), definition.version()))))
+            .distinct()
+            .toList();
+    return entities
+        .createQuery(
+            "from FormExecutionRuleEntity r where r.bindingId in :bindings and r.version > 0 and"
+                + " r.version = (select max(v.version) from FormExecutionRuleEntity v where"
+                + " v.bindingId = r.bindingId)",
             FormExecutionRuleEntity.class)
-        .setParameter("bindings", keys).getResultList().stream().map(this::spec).toList();
+        .setParameter("bindings", keys)
+        .getResultList()
+        .stream()
+        .map(this::spec)
+        .toList();
   }
 
   private long countBindings(PublishedApplicationForm form) {
-    return entities.createQuery("select count(r) from FormExecutionRuleEntity r where"
-            + " r.tenantId = :tenant and r.applicationId = :app and r.version = 0", Long.class)
-        .setParameter("tenant", form.tenantId()).setParameter("app", form.applicationId())
+    return entities
+        .createQuery(
+            "select count(r) from FormExecutionRuleEntity r where"
+                + " r.tenantId = :tenant and r.applicationId = :app and r.version = 0",
+            Long.class)
+        .setParameter("tenant", form.tenantId())
+        .setParameter("app", form.applicationId())
         .getSingleResult();
   }
 
   private void requireAcyclic(Scope scope, String key, Spec proposed) {
     var targets = receipts(proposed);
-    if (targets.isEmpty()) return;
+    if (targets.isEmpty()) {
+      return;
+    }
     var form = scope.form();
-    var active = entities.createQuery("from FormExecutionRuleEntity r where r.tenantId = :tenant"
-            + " and r.applicationId = :app and r.bindingId <> :binding and r.version > 0"
-            + " and r.version = (select max(v.version) from FormExecutionRuleEntity v"
-            + " where v.bindingId = r.bindingId)", FormExecutionRuleEntity.class)
-        .setParameter("tenant", form.tenantId()).setParameter("app", form.applicationId())
-        .setParameter("binding", key).setMaxResults(MAX_APPLICATION_BINDINGS + 1).getResultList();
+    var active =
+        entities
+            .createQuery(
+                "from FormExecutionRuleEntity r where r.tenantId = :tenant"
+                    + " and r.applicationId = :app and r.bindingId <> :binding and r.version > 0"
+                    + " and r.version = (select max(v.version) from FormExecutionRuleEntity v"
+                    + " where v.bindingId = r.bindingId)",
+                FormExecutionRuleEntity.class)
+            .setParameter("tenant", form.tenantId())
+            .setParameter("app", form.applicationId())
+            .setParameter("binding", key)
+            .setMaxResults(MAX_APPLICATION_BINDINGS + 1)
+            .getResultList();
     if (active.size() > MAX_APPLICATION_BINDINGS) {
       throw FormApprovalMapping.invalid("Too many active execution rules");
     }
-    var byPage = active.stream().collect(java.util.stream.Collectors.groupingBy(FormExecutionRuleEntity::getPageId));
+    var byPage =
+        active.stream()
+            .collect(java.util.stream.Collectors.groupingBy(FormExecutionRuleEntity::getPageId));
     var pending = new ArrayDeque<String>();
     var visited = new HashSet<String>();
     targets.forEach(receipt -> pending.add(receipt.targetPageId()));
@@ -155,48 +223,79 @@ public class FormExecutionRuleStore {
       if (form.pageId().equals(page)) {
         throw FormApprovalMapping.invalid("Execution rule would create a cycle");
       }
-      if (!visited.add(page)) continue;
+      if (!visited.add(page)) {
+        continue;
+      }
       for (var binding : byPage.getOrDefault(page, List.of())) {
         receipts(spec(binding)).forEach(receipt -> pending.add(receipt.targetPageId()));
       }
     }
   }
 
-  private static List<org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Receipt> receipts(Spec spec) {
-    if (spec.receipt() != null) return List.of(spec.receipt());
-    if (spec.plan() == null) return List.of();
-    return spec.plan().steps().stream().filter(step -> step.action() != null && step.action().receipt() != null)
-        .map(step -> step.action().receipt()).toList();
+  private static List<org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Receipt> receipts(
+      Spec spec) {
+    if (spec.receipt() != null) {
+      return List.of(spec.receipt());
+    }
+    if (spec.plan() == null) {
+      return List.of();
+    }
+    return spec.plan().steps().stream()
+        .filter(step -> step.action() != null && step.action().receipt() != null)
+        .map(step -> step.action().receipt())
+        .toList();
   }
 
   private void lock(Scope scope, Spec spec) {
     var form = scope.form();
     applications.requireApplicationForUpdate(form.tenantId(), form.applicationId());
-    var owner = entities.find(ApplicationFormEntity.class, form.formId(), LockModeType.PESSIMISTIC_WRITE);
-    if (owner == null || !owner.getTenantId().equals(form.tenantId())
-        || !owner.getApplicationId().equals(form.applicationId())) throw changed();
+    var owner =
+        entities.find(ApplicationFormEntity.class, form.formId(), LockModeType.PESSIMISTIC_WRITE);
+    if (owner == null
+        || !owner.getTenantId().equals(form.tenantId())
+        || !owner.getApplicationId().equals(form.applicationId())) {
+      throw changed();
+    }
     requireBinding(form, form.pageId(), form.formId(), form.formVersion());
     for (var target : receipts(spec)) {
-      requireBinding(form, target.targetPageId(), target.targetFormId(), target.targetFormVersion());
+      requireBinding(
+          form, target.targetPageId(), target.targetFormId(), target.targetFormVersion());
     }
   }
 
-  private void requireBinding(PublishedApplicationForm scope, String page, String form, int version) {
+  private void requireBinding(
+      PublishedApplicationForm scope, String page, String form, int version) {
     FormResourceLifecycleGuard.requireAvailable(entities, scope.tenantId(), page);
     var active = pages.requireActiveBinding(scope.tenantId(), scope.applicationId(), page);
-    if (!form.equals(active.formId()) || version != active.formVersion()) throw changed();
+    if (!form.equals(active.formId()) || version != active.formVersion()) {
+      throw changed();
+    }
   }
 
   private FormExecutionRuleEntity latest(String key) {
-    return entities.createQuery("from FormExecutionRuleEntity r where r.bindingId = :binding"
-            + " and r.version > 0 order by r.version desc", FormExecutionRuleEntity.class)
-        .setParameter("binding", key).setMaxResults(1).getResultList().stream().findFirst().orElse(null);
+    return entities
+        .createQuery(
+            "from FormExecutionRuleEntity r where r.bindingId = :binding"
+                + " and r.version > 0 order by r.version desc",
+            FormExecutionRuleEntity.class)
+        .setParameter("binding", key)
+        .setMaxResults(1)
+        .getResultList()
+        .stream()
+        .findFirst()
+        .orElse(null);
   }
 
   private String key(Scope scope) {
     var form = scope.form();
-    return codec.fingerprint(List.of("app.form.execution.v1", form.tenantId(), form.applicationId(),
-        form.pageId(), form.formId(), scope.binding()));
+    return codec.fingerprint(
+        List.of(
+            "app.form.execution.v1",
+            form.tenantId(),
+            form.applicationId(),
+            form.pageId(),
+            form.formId(),
+            scope.binding()));
   }
 
   private String id(String key, int version) {
@@ -216,8 +315,7 @@ public class FormExecutionRuleStore {
     return row;
   }
 
-  private void update(FormExecutionRuleEntity row, String actor, long draftRevision,
-      String json) {
+  private void update(FormExecutionRuleEntity row, String actor, long draftRevision, String json) {
     row.setDraftRevision(draftRevision);
     row.setSpecJson(json);
     row.setModifiedAt(clock.instant());
@@ -233,7 +331,8 @@ public class FormExecutionRuleStore {
   }
 
   static ApplicationFormException changed() {
-    return new ApplicationFormException(ApplicationFormErrorCode.DRAFT_REVISION_CONFLICT,
+    return new ApplicationFormException(
+        ApplicationFormErrorCode.DRAFT_REVISION_CONFLICT,
         "The execution draft or its binding has changed");
   }
 

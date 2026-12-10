@@ -26,28 +26,21 @@ import org.springframework.context.ApplicationEventPublisher;
 
 class NotificationManagementServiceImplTest {
 
-  private final SystemNotificationRepository repository =
-      mock(SystemNotificationRepository.class);
+  private final SystemNotificationRepository repository = mock(SystemNotificationRepository.class);
 
-  private final DetailsProviderService detailsProviderService =
-      mock(DetailsProviderService.class);
+  private final DetailsProviderService detailsProviderService = mock(DetailsProviderService.class);
 
-  private final ApplicationEventPublisher eventPublisher =
-      mock(ApplicationEventPublisher.class);
+  private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
 
   private NotificationManagementServiceImpl service;
 
   @BeforeEach
   void setUp() {
-    when(detailsProviderService.getDialects(ModifyDataAuditingService.class))
-        .thenReturn(List.of());
+    when(detailsProviderService.getDialects(ModifyDataAuditingService.class)).thenReturn(List.of());
     when(repository.save(any(SystemNotification.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
-    service = new NotificationManagementServiceImpl(
-        repository,
-        detailsProviderService,
-        eventPublisher
-    );
+    service =
+        new NotificationManagementServiceImpl(repository, detailsProviderService, eventPublisher);
   }
 
   @Test
@@ -83,8 +76,7 @@ class NotificationManagementServiceImplTest {
     notification.setId("notification-1");
     notification.setAudienceType(NotificationAudienceType.TENANT);
     notification.setAudienceId("tenant-1");
-    when(repository.findActiveById("notification-1"))
-        .thenReturn(Optional.of(notification));
+    when(repository.findActiveById("notification-1")).thenReturn(Optional.of(notification));
 
     SystemNotification saved = service.publish("notification-1");
 
@@ -103,8 +95,7 @@ class NotificationManagementServiceImplTest {
     SystemNotification notification = draft();
     notification.setId("notification-1");
     notification.setStatus(NotificationStatus.PUBLISHED);
-    when(repository.findActiveById("notification-1"))
-        .thenReturn(Optional.of(notification));
+    when(repository.findActiveById("notification-1")).thenReturn(Optional.of(notification));
 
     assertThatThrownBy(() -> service.modifyById(notification))
         .isInstanceOf(IllegalStateException.class)
@@ -147,11 +138,13 @@ class NotificationManagementServiceImplTest {
 
   @Test
   void publishRetryAfterCommittedSuccessDoesNotRepublishOrEmitAnotherEvent() {
-    SystemNotification notification = draft(); notification.setId("notification-retry");
+    SystemNotification notification = draft();
+    notification.setId("notification-retry");
     when(repository.findActiveById(notification.getId())).thenReturn(Optional.of(notification));
     service.publish(notification.getId());
     Instant publishedAt = notification.getPublishedAt();
-    assertThatThrownBy(() -> service.publish(notification.getId())).isInstanceOf(IllegalStateException.class)
+    assertThatThrownBy(() -> service.publish(notification.getId()))
+        .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("草稿");
     assertThat(notification.getPublishedAt()).isEqualTo(publishedAt);
     verify(repository).save(notification);
@@ -160,17 +153,22 @@ class NotificationManagementServiceImplTest {
 
   @Test
   void duplicateRetainsFutureExpiryAndAudienceButNeverChangesItsRevokedSource() {
-    SystemNotification source = draft(); source.setId("notification-source"); source.setStatus(NotificationStatus.REVOKED);
-    source.setAudienceType(NotificationAudienceType.USER); source.setAudienceId("actual-user");
+    SystemNotification source = draft();
+    source.setId("notification-source");
+    source.setStatus(NotificationStatus.REVOKED);
+    source.setAudienceType(NotificationAudienceType.USER);
+    source.setAudienceId("actual-user");
     source.setExpireAt(Instant.now().plus(java.time.Duration.ofDays(7)));
-    source.setPublishedAt(Instant.parse("2026-01-01T00:00:00Z")); source.setPublishAt(source.getPublishedAt());
+    source.setPublishedAt(Instant.parse("2026-01-01T00:00:00Z"));
+    source.setPublishAt(source.getPublishedAt());
     when(repository.findActiveById(source.getId())).thenReturn(Optional.of(source));
     SystemNotification duplicate = service.duplicateAsDraft(source.getId());
     assertThat(duplicate.getAudienceType()).isEqualTo(NotificationAudienceType.USER);
     assertThat(duplicate.getAudienceId()).isEqualTo("actual-user");
     assertThat(duplicate.getExpireAt()).isEqualTo(source.getExpireAt());
     assertThat(duplicate.getStatus()).isEqualTo(NotificationStatus.DRAFT);
-    assertThat(duplicate.getPublishAt()).isNull(); assertThat(duplicate.getPublishedAt()).isNull();
+    assertThat(duplicate.getPublishAt()).isNull();
+    assertThat(duplicate.getPublishedAt()).isNull();
     assertThat(source.getStatus()).isEqualTo(NotificationStatus.REVOKED);
     assertThat(source.getTitle()).isEqualTo("  System maintenance  ");
     assertThat(source.getPublishAt()).isEqualTo(Instant.parse("2026-01-01T00:00:00Z"));
@@ -179,13 +177,20 @@ class NotificationManagementServiceImplTest {
 
   @Test
   void targetedAudienceAndExpiryAreValidatedBeforeAnyNotificationPersistence() {
-    for (NotificationAudienceType type : List.of(NotificationAudienceType.USER, NotificationAudienceType.TENANT)) {
-      SystemNotification notification = draft(); notification.setAudienceType(type); notification.setAudienceId("  ");
-      assertThatThrownBy(() -> service.create(notification)).isInstanceOf(IllegalArgumentException.class)
+    for (NotificationAudienceType type :
+        List.of(NotificationAudienceType.USER, NotificationAudienceType.TENANT)) {
+      SystemNotification notification = draft();
+      notification.setAudienceType(type);
+      notification.setAudienceId("  ");
+      assertThatThrownBy(() -> service.create(notification))
+          .isInstanceOf(IllegalArgumentException.class)
           .hasMessageContaining("目标 ID");
     }
-    SystemNotification expired = draft(); expired.setExpireAt(Instant.now().minusSeconds(1));
-    assertThatThrownBy(() -> service.create(expired)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("当前时间");
+    SystemNotification expired = draft();
+    expired.setExpireAt(Instant.now().minusSeconds(1));
+    assertThatThrownBy(() -> service.create(expired))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("当前时间");
     verify(repository, never()).save(any());
   }
 

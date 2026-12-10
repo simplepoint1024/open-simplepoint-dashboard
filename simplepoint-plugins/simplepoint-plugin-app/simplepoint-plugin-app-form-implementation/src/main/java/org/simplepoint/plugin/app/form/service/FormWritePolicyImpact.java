@@ -36,6 +36,7 @@ public record FormWritePolicyImpact(
     }
   }
 
+  /** Retains the observation contract without a collection rebinding check. */
   public FormWritePolicyImpact(
       final long expectedVersion,
       final int governingVersion,

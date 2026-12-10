@@ -44,8 +44,10 @@ public class ApplicationFormWorkflowSnapshotController {
       @PathVariable(name = "id") String id) {
     return Response.okay(snapshots.owned(applicationId, pageId, id));
   }
+
   /** Reads immutable evidence after authorizing the exact current business record. */
-  @GetMapping("/runtime/applications/{applicationId}/pages/{pageId}/records/{recordId}/submissions/{id}/snapshot")
+  @GetMapping(
+      "/runtime/applications/{applicationId}/pages/{pageId}/records/{recordId}/submissions/{id}/snapshot")
   public Response<ApplicationFormSubmissionSnapshot> record(
       @PathVariable(name = "applicationId") String applicationId,
       @PathVariable(name = "pageId") String pageId,
@@ -53,5 +55,4 @@ public class ApplicationFormWorkflowSnapshotController {
       @PathVariable(name = "id") String id) {
     return Response.okay(snapshots.forRecord(applicationId, pageId, recordId, id));
   }
-
 }

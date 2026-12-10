@@ -10,8 +10,8 @@ import org.simplepoint.core.AuthorizationScopeType;
 import org.simplepoint.plugin.app.form.api.ApplicationWorkbenchResources;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
-import org.simplepoint.plugin.app.form.api.model.FormExecutionRule;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan;
+import org.simplepoint.plugin.app.form.api.model.FormExecutionRule;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Action;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Binding;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Spec;
@@ -39,10 +39,17 @@ public class FormExecutionRuleService {
   private final FormSubmissionHistory history;
   private final FormExternalResultService external;
 
-  public FormExecutionRuleService(FormRequestContext actors, ApplicationAccessPort applications,
-      PublishedApplicationFormResolver forms, DnaInvocationContextFactory contexts,
-      FormWorkflowGateway workflow, FormExecutionRuleStore store, FormSubmissionJournal submissions,
-      FormSubmissionHistory history, FormExternalResultService external) {
+  /** Creates the form execution rule service. */
+  public FormExecutionRuleService(
+      FormRequestContext actors,
+      ApplicationAccessPort applications,
+      PublishedApplicationFormResolver forms,
+      DnaInvocationContextFactory contexts,
+      FormWorkflowGateway workflow,
+      FormExecutionRuleStore store,
+      FormSubmissionJournal submissions,
+      FormSubmissionHistory history,
+      FormExternalResultService external) {
     this.actors = actors;
     this.applications = applications;
     this.forms = forms;
@@ -54,33 +61,51 @@ public class FormExecutionRuleService {
     this.external = external;
   }
 
+  /** Returns authorized field, action, and writeback metadata for configuring execution rules. */
   public FormExecutionRule.Page metadata(String app, String page) {
     var form = authorized(app, page, ApplicationWorkbenchResources.PUBLISH_FORM);
     var policy = contexts.forForm(form).fieldPermissions();
     var capabilities = forms.capabilities(form);
     var fields = FormExecutionFields.project(form, policy, capabilities, false);
-    var references = form.document().fields().stream()
-        .filter(FormApprovalMapping::referenceField)
-        .filter(field -> FormRelationDocumentValidator.isReference(form.document(), null, field.fieldId()))
-        .filter(field -> FormExecutionFields.readable(RecordPermissionModel.access(
-            policy, form.physicalModelId(), field.fieldId(), field.storageCode())))
-        .map(field -> FormExecutionRule.Field.from(field, false, false)).toList();
+    final var references =
+        form.document().fields().stream()
+            .filter(FormApprovalMapping::referenceField)
+            .filter(
+                field ->
+                    FormRelationDocumentValidator.isReference(
+                        form.document(), null, field.fieldId()))
+            .filter(
+                field ->
+                    FormExecutionFields.readable(
+                        RecordPermissionModel.access(
+                            policy, form.physicalModelId(), field.fieldId(), field.storageCode())))
+            .map(field -> FormExecutionRule.Field.from(field, false, false))
+            .toList();
     var clients = external.clients(form);
     var actions = new ArrayList<Action>();
     actions.add(Action.NONE);
     actions.add(Action.CREATE_RECEIPT);
-    if (!clients.isEmpty()) actions.add(Action.REQUEST_EXTERNAL_RESULT);
-    return new FormExecutionRule.Page(form.formId(), form.formVersion(), fields.fields(), references, fields.details(),
-        List.copyOf(actions), clients,
+    if (!clients.isEmpty()) {
+      actions.add(Action.REQUEST_EXTERNAL_RESULT);
+    }
+    return new FormExecutionRule.Page(
+        form.formId(),
+        form.formVersion(),
+        fields.fields(),
+        references,
+        fields.details(),
+        List.copyOf(actions),
+        clients,
         FormWritebackMapping.catalog(form, policy, capabilities.canEdit()));
   }
 
+  /** Returns the execution rule draft and published versions for the workflow binding. */
   public FormExecutionRule.Workspace workspace(String app, String page, Binding binding) {
     return store.workspace(scope(app, page, binding, ApplicationWorkbenchResources.PUBLISH_FORM));
   }
 
-  public WorkflowAutomationTopology workflowNodes(String app,
-      String page, Binding binding) {
+  /** Returns the automation topology nodes for the bound workflow version. */
+  public WorkflowAutomationTopology workflowNodes(String app, String page, Binding binding) {
     var scope = scope(app, page, binding, ApplicationWorkbenchResources.PUBLISH_FORM);
     return workflowNodes(scope, contexts.forForm(scope.form()));
   }
@@ -90,26 +115,39 @@ public class FormExecutionRuleService {
     var context = FormSubmissionAuthorization.workflowContext();
     var starter = workflow.startForm(context, binding.definitionId(), binding.definitionVersion());
     FormSubmissionMapping.requireBinding(scope.form(), starter, policy);
-    return workflow.automationTopology(context, binding.definitionId(), binding.definitionVersion());
+    return workflow.automationTopology(
+        context, binding.definitionId(), binding.definitionVersion());
   }
 
+  /** Validates and saves an execution rule draft revision. */
   public long save(String app, String page, FormExecutionRule.Save command) {
-    if (command == null || command.spec() == null) throw invalid("Execution draft is required");
+    if (command == null || command.spec() == null) {
+      throw invalid("Execution draft is required");
+    }
     var scope = scope(app, page, command.binding(), ApplicationWorkbenchResources.EDIT_FORM);
     validate(scope, command.spec());
-    return store.save(scope, actors.requireActor().actorId(), command.expectedRevision(), command.spec());
+    return store.save(
+        scope, actors.requireActor().actorId(), command.expectedRevision(), command.spec());
   }
 
-  public FormExecutionRule.Version publish(String app, String page, FormExecutionRule.Publish command) {
-    if (command == null) throw invalid("Execution publication is required");
+  /** Validates and publishes the current execution rule draft as an immutable version. */
+  public FormExecutionRule.Version publish(
+      String app, String page, FormExecutionRule.Publish command) {
+    if (command == null) {
+      throw invalid("Execution publication is required");
+    }
     var scope = scope(app, page, command.binding(), ApplicationWorkbenchResources.PUBLISH_FORM);
     var draft = store.requireDraft(scope, command.expectedRevision());
     validate(scope, draft);
     return store.publish(scope, actors.requireActor().actorId(), command.expectedRevision(), draft);
   }
 
-  public FormExecutionRule.Preview preview(String app, String page, FormExecutionRule.DryRun command) {
-    if (command == null || command.spec() == null || (command.submissionId() == null) == (command.sample() == null)) {
+  /** Simulates execution rule matching and outputs against a submission or sample record. */
+  public FormExecutionRule.Preview preview(
+      String app, String page, FormExecutionRule.DryRun command) {
+    if (command == null
+        || command.spec() == null
+        || (command.submissionId() == null) == (command.sample() == null)) {
       throw invalid("Choose one submission snapshot or one manual sample for simulation");
     }
     var scope = scope(app, page, command.binding(), ApplicationWorkbenchResources.PUBLISH_FORM);
@@ -117,30 +155,45 @@ public class FormExecutionRuleService {
     var form = scope.form();
     var policy = contexts.forForm(form).fieldPermissions();
     var sample = command.sample() != null;
-    var data = sample
-        ? new PreviewData(FormExecutionSample.record(form, command.sample(), policy), java.time.Instant.now())
-        : submitted(scope, command.submissionId());
+    var data =
+        sample
+            ? new PreviewData(
+                FormExecutionSample.record(form, command.sample(), policy), java.time.Instant.now())
+            : submitted(scope, command.submissionId());
     if (command.spec().plan() != null) {
-      return new FormExecutionRule.Preview(Action.NONE, true, Map.of("steps",
-          previewPlan(form, command.spec().plan(), data, validated.steps(), policy, sample)));
+      return new FormExecutionRule.Preview(
+          Action.NONE,
+          true,
+          Map.of(
+              "steps",
+              previewPlan(form, command.spec().plan(), data, validated.steps(), policy, sample)));
     }
-    boolean matched = command.spec().action() != Action.NONE
-        && FormExecutionRules.matches(validated.rule().condition(), form, data.record(), policy);
-    return new FormExecutionRule.Preview(command.spec().action(), matched,
+    boolean matched =
+        command.spec().action() != Action.NONE
+            && FormExecutionRules.matches(
+                validated.rule().condition(), form, data.record(), policy);
+    return new FormExecutionRule.Preview(
+        command.spec().action(),
+        matched,
         matched ? previewInput(form, validated, data.record(), policy) : Map.of());
   }
 
-  private record PreviewData(org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView record,
+  private record PreviewData(
+      org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView record,
       java.time.Instant decidedAt) {}
 
   private PreviewData submitted(Scope scope, String submissionId) {
-    if (!submissionId.matches("[0-9a-f]{64}")) throw invalid("Invalid submission reference");
+    if (!submissionId.matches("[0-9a-f]{64}")) {
+      throw invalid("Invalid submission reference");
+    }
     var actor = actors.requireActor();
     submissions.getOwned(submissionId, actor.tenantId(), actor.actorId());
     var snapshot = submissions.snapshot(submissionId, actor.tenantId());
     var form = scope.form();
-    if (!form.pageId().equals(snapshot.view().pageId()) || !form.applicationId().equals(snapshot.view().applicationId())
-        || !form.formId().equals(snapshot.view().formId()) || form.formVersion() != snapshot.view().formVersion()
+    if (!form.pageId().equals(snapshot.view().pageId())
+        || !form.applicationId().equals(snapshot.view().applicationId())
+        || !form.formId().equals(snapshot.view().formId())
+        || form.formVersion() != snapshot.view().formVersion()
         || !scope.binding().definitionId().equals(snapshot.view().definitionId())
         || scope.binding().definitionVersion() != snapshot.view().definitionVersion()) {
       throw invalid("The submission does not match this execution rule");
@@ -148,10 +201,14 @@ public class FormExecutionRuleService {
     return new PreviewData(history.read(snapshot), snapshot.view().updatedAt());
   }
 
-  private Map<String, Object> previewInput(PublishedApplicationForm form, Validation validated,
-      org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView record, Map<String, String> policy) {
+  private Map<String, Object> previewInput(
+      PublishedApplicationForm form,
+      Validation validated,
+      org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView record,
+      Map<String, String> policy) {
     if (validated.rule().receipt() != null) {
-      return FormApprovalMapping.create(validated.rule().receipt(), form, validated.target(), record, policy);
+      return FormApprovalMapping.create(
+          validated.rule().receipt(), form, validated.target(), record, policy);
     }
     if (validated.rule().externalClient() != null) {
       return Map.of("clientId", validated.rule().externalClient());
@@ -188,26 +245,36 @@ public class FormExecutionRuleService {
     topology.waits().forEach(wait -> waits.put(wait.id(), wait.approvalNode()));
     var steps = plan == null ? List.<FormExecutionPlan.Step>of() : plan.steps();
     var byKey = steps.stream().collect(Collectors.toMap(FormExecutionPlan.Step::key, step -> step));
-    var approvals = topology.approvals().stream().map(WorkflowAutomationTopology.Node::id).collect(Collectors.toSet());
+    var approvals =
+        topology.approvals().stream()
+            .map(WorkflowAutomationTopology.Node::id)
+            .collect(Collectors.toSet());
     for (var step : steps) {
       if (step.trigger().kind() == FormExecutionPlan.TriggerKind.APPROVAL_NODE
           && !approvals.contains(step.trigger().reference())) {
         throw invalid("The selected approval node is outside the published workflow");
       }
-      if (step.resumeNode() != null && !waitApproval(step, byKey).equals(waits.remove(step.resumeNode()))) {
+      if (step.resumeNode() != null
+          && !waitApproval(step, byKey).equals(waits.remove(step.resumeNode()))) {
         throw invalid("The selected wait must follow this step's approval node");
       }
     }
-    if (!waits.isEmpty()) throw invalid("Each business wait needs a successful execution step");
+    if (!waits.isEmpty()) {
+      throw invalid("Each business wait needs a successful execution step");
+    }
   }
 
-  private static String waitApproval(FormExecutionPlan.Step step, Map<String, FormExecutionPlan.Step> byKey) {
+  private static String waitApproval(
+      FormExecutionPlan.Step step, Map<String, FormExecutionPlan.Step> byKey) {
     while (true) {
-      var condition = step.action() == null ? step.writeback().condition() : step.action().condition();
+      var condition =
+          step.action() == null ? step.writeback().condition() : step.action().condition();
       if (condition != null || step.trigger().kind() == FormExecutionPlan.TriggerKind.STEP_FAILED) {
         throw invalid("A workflow wait needs an unconditional chain of successful steps");
       }
-      if (!step.trigger().receipt()) return step.trigger().reference();
+      if (!step.trigger().receipt()) {
+        return step.trigger().reference();
+      }
       step = byKey.get(step.trigger().reference());
     }
   }
@@ -216,133 +283,229 @@ public class FormExecutionRuleService {
     var form = scope.form();
     var rule = FormExecutionRules.compile(scope, spec, 1);
     if (rule.condition() != null) {
-      FormDocumentValidator.validateRelationCondition(rule.condition(),
+      FormDocumentValidator.validateRelationCondition(
+          rule.condition(),
           form.document().fields().stream().filter(FormExecutionRules::storedScalar).toList());
-      FormExecutionRules.fieldIds(rule.condition()).forEach(id -> requireReadable(
-          form.document().fields(), form.physicalModelId(), id, policy));
+      FormExecutionRules.fieldIds(rule.condition())
+          .forEach(
+              id -> requireReadable(form.document().fields(), form.physicalModelId(), id, policy));
     }
-    if (rule.externalClient() != null) external.grant(form, rule.externalClient());
+    if (rule.externalClient() != null) {
+      external.grant(form, rule.externalClient());
+    }
     var target = rule.receipt() == null ? null : validateReceipt(form, rule.receipt(), policy);
     return new Validation(rule, target, Map.of());
   }
 
-  private List<PlanPreview> previewPlan(PublishedApplicationForm form, FormExecutionPlan plan,
-      PreviewData data, Map<String, Validation> actions, Map<String, String> policy, boolean sample) {
+  private List<PlanPreview> previewPlan(
+      PublishedApplicationForm form,
+      FormExecutionPlan plan,
+      PreviewData data,
+      Map<String, Validation> actions,
+      Map<String, String> policy,
+      boolean sample) {
     var record = data.record();
     var previews = new ArrayList<PlanPreview>();
-    var matches = plan.steps().stream().collect(Collectors.toMap(FormExecutionPlan.Step::key, step -> {
-      var condition = step.writeback() == null ? step.action().condition() : step.writeback().condition();
-      return FormExecutionRules.matches(condition, form, record, policy);
-    }));
-    var byKey = plan.steps().stream().collect(Collectors.toMap(FormExecutionPlan.Step::key, step -> step));
+    var matches =
+        plan.steps().stream()
+            .collect(
+                Collectors.toMap(
+                    FormExecutionPlan.Step::key,
+                    step -> {
+                      var condition =
+                          step.writeback() == null
+                              ? step.action().condition()
+                              : step.writeback().condition();
+                      return FormExecutionRules.matches(condition, form, record, policy);
+                    }));
+    var byKey =
+        plan.steps().stream().collect(Collectors.toMap(FormExecutionPlan.Step::key, step -> step));
     for (var step : plan.steps()) {
       var trigger = step.trigger();
       boolean matched = matches.get(step.key());
       String skippedBy = skippedPredecessor(step, byKey, matches);
       List<FormWritebackMapping.Change> changes = List.of();
       if (matched && step.writeback() != null && !trigger.receipt()) {
-        var decision = trigger.kind() == FormExecutionPlan.TriggerKind.APPROVAL_NODE
-            ? FormExecutionPlan.TriggerKind.APPROVED : trigger.kind();
-        changes = FormWritebackMapping.changes(form, step.writeback(), record,
-            new FormExecutionPlanJournal.Signal("preview", decision, data.decidedAt(), null, null), policy);
+        var decision =
+            trigger.kind() == FormExecutionPlan.TriggerKind.APPROVAL_NODE
+                ? FormExecutionPlan.TriggerKind.APPROVED
+                : trigger.kind();
+        changes =
+            FormWritebackMapping.changes(
+                form,
+                step.writeback(),
+                record,
+                new FormExecutionPlanJournal.Signal(
+                    "preview", decision, data.decidedAt(), null, null),
+                policy);
       }
-      previews.add(new PlanPreview(step.key(), step.label(), trigger, matched, skippedBy,
-          step.writeback() == null ? List.of() : step.writeback().assignments(), changes,
-          sample && matched && step.action() != null && !trigger.receipt()
-              ? previewInput(form, actions.get(step.key()), record, policy) : null));
+      previews.add(
+          new PlanPreview(
+              step.key(),
+              step.label(),
+              trigger,
+              matched,
+              skippedBy,
+              step.writeback() == null ? List.of() : step.writeback().assignments(),
+              changes,
+              sample && matched && step.action() != null && !trigger.receipt()
+                  ? previewInput(form, actions.get(step.key()), record, policy)
+                  : null));
     }
     return List.copyOf(previews);
   }
 
-  /** A skipped step emits neither a success nor a failure receipt. Plans already guarantee an acyclic graph. */
-  static String skippedPredecessor(FormExecutionPlan.Step step, Map<String, FormExecutionPlan.Step> byKey,
+  /**
+   * A skipped step emits neither a success nor a failure receipt. Plans already guarantee an
+   * acyclic graph.
+   */
+  static String skippedPredecessor(
+      FormExecutionPlan.Step step,
+      Map<String, FormExecutionPlan.Step> byKey,
       Map<String, Boolean> matches) {
     while (step.trigger().receipt()) {
       step = byKey.get(step.trigger().reference());
-      if (!matches.get(step.key())) return step.key();
+      if (!matches.get(step.key())) {
+        return step.key();
+      }
     }
     return null;
   }
 
-  private record PlanPreview(String step, String label, FormExecutionPlan.Trigger trigger,
-      boolean matched, @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-      String skippedBy, List<FormExecutionPlan.Assignment> assignments, List<FormWritebackMapping.Change> changes,
-      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-      Map<String, Object> input) {}
+  private record PlanPreview(
+      String step,
+      String label,
+      FormExecutionPlan.Trigger trigger,
+      boolean matched,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          String skippedBy,
+      List<FormExecutionPlan.Assignment> assignments,
+      List<FormWritebackMapping.Change> changes,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          Map<String, Object> input) {}
 
-  private PublishedApplicationForm validateReceipt(PublishedApplicationForm source,
-      ReceiptPlan plan, Map<String, String> sourcePolicy) {
+  private PublishedApplicationForm validateReceipt(
+      PublishedApplicationForm source, ReceiptPlan plan, Map<String, String> sourcePolicy) {
     var target = forms.resolve(source.applicationId(), plan.targetPageId());
-    if (!target.formId().equals(plan.targetFormId()) || target.formVersion() != plan.targetFormVersion()) {
+    if (!target.formId().equals(plan.targetFormId())
+        || target.formVersion() != plan.targetFormVersion()) {
       throw FormExecutionRuleStore.changed();
     }
     forms.requireAction(target, "records.create");
     var targetPolicy = contexts.forForm(target).fieldPermissions();
     FormApprovalMapping.requireRecordIdTarget(
-        requireWritable(target.document().fields(), target.physicalModelId(), plan.sourceRecordField(), targetPolicy));
-    validateMap(plan.fields(), source.document().fields(), source.physicalModelId(), sourcePolicy,
-        target.document().fields(), target.physicalModelId(), targetPolicy);
-    if (plan.detail() == null) return target;
+        requireWritable(
+            target.document().fields(),
+            target.physicalModelId(),
+            plan.sourceRecordField(),
+            targetPolicy));
+    validateMap(
+        plan.fields(),
+        source.document().fields(),
+        source.physicalModelId(),
+        sourcePolicy,
+        target.document().fields(),
+        target.physicalModelId(),
+        targetPolicy);
+    if (plan.detail() == null) {
+      return target;
+    }
     var sourceDetail = FormApprovalMapping.detail(source, plan.detail().sourceId());
     var targetDetail = FormApprovalMapping.detail(target, plan.detail().targetId());
-    String from = FormDetailRecordCoordinator.reference(source, sourceDetail.detailId()).physicalModelId();
-    String to = FormDetailRecordCoordinator.reference(target, targetDetail.detailId()).physicalModelId();
+    String from =
+        FormDetailRecordCoordinator.reference(source, sourceDetail.detailId()).physicalModelId();
+    String to =
+        FormDetailRecordCoordinator.reference(target, targetDetail.detailId()).physicalModelId();
     FormApprovalMapping.requireRecordIdTarget(
         requireWritable(targetDetail.fields(), to, plan.detail().sourceRowField(), targetPolicy));
-    validateMap(plan.detail().fields(), sourceDetail.fields(), from, sourcePolicy,
-        targetDetail.fields(), to, targetPolicy);
+    validateMap(
+        plan.detail().fields(),
+        sourceDetail.fields(),
+        from,
+        sourcePolicy,
+        targetDetail.fields(),
+        to,
+        targetPolicy);
     return target;
   }
 
-  private static void validateMap(Map<String, String> mapping, List<FormFieldDefinition> from,
-      String sourceModel, Map<String, String> sourcePolicy, List<FormFieldDefinition> to,
-      String targetModel, Map<String, String> targetPolicy) {
-    mapping.forEach((source, target) -> {
-      var input = requireReadable(from, sourceModel, source, sourcePolicy);
-      var output = requireWritable(to, targetModel, target, targetPolicy);
-      if (!FormExecutionFields.assignable(input, output)) {
-        throw invalid("Execution field mappings must preserve type, length and precision");
-      }
-    });
+  private static void validateMap(
+      Map<String, String> mapping,
+      List<FormFieldDefinition> from,
+      String sourceModel,
+      Map<String, String> sourcePolicy,
+      List<FormFieldDefinition> to,
+      String targetModel,
+      Map<String, String> targetPolicy) {
+    mapping.forEach(
+        (source, target) -> {
+          var input = requireReadable(from, sourceModel, source, sourcePolicy);
+          var output = requireWritable(to, targetModel, target, targetPolicy);
+          if (!FormExecutionFields.assignable(input, output)) {
+            throw invalid("Execution field mappings must preserve type, length and precision");
+          }
+        });
   }
 
   private Scope scope(String app, String page, Binding binding, String permission) {
-    if (binding == null) throw invalid("An execution rule binding is required");
+    if (binding == null) {
+      throw invalid("An execution rule binding is required");
+    }
     var form = authorized(app, page, permission);
-    if (form.formVersion() != binding.formVersion()) throw FormExecutionRuleStore.changed();
+    if (form.formVersion() != binding.formVersion()) {
+      throw FormExecutionRuleStore.changed();
+    }
     return new Scope(form, binding);
   }
 
   private PublishedApplicationForm authorized(String app, String page, String permission) {
     var context = AuthorizationContextHolder.getContext();
-    if (context == null || context.getScopeType() != AuthorizationScopeType.TENANT
-        || context.getResources() == null || !context.getResources().containsAll(
-            List.of(ApplicationWorkbenchResources.VIEW, permission))) throw denied();
+    if (context == null
+        || context.getScopeType() != AuthorizationScopeType.TENANT
+        || context.getResources() == null
+        || !context
+            .getResources()
+            .containsAll(List.of(ApplicationWorkbenchResources.VIEW, permission))) {
+      throw denied();
+    }
     applications.requireApplication(actors.requireActor().tenantId(), app);
     return forms.resolve(app, page);
   }
 
-  static FormFieldDefinition requireReadable(List<FormFieldDefinition> fields, String model,
-      String id, Map<String, String> policy) {
+  static FormFieldDefinition requireReadable(
+      List<FormFieldDefinition> fields, String model, String id, Map<String, String> policy) {
     var field = FormApprovalMapping.field(fields, id);
-    if (!FormExecutionFields.readable(RecordPermissionModel.access(policy, model, id, field.storageCode()))) throw denied();
+    if (!FormExecutionFields.readable(
+        RecordPermissionModel.access(policy, model, id, field.storageCode()))) {
+      throw denied();
+    }
     return field;
   }
 
-  static void requireReadableReference(PublishedApplicationForm form, String id, Map<String, String> policy) {
+  static void requireReadableReference(
+      PublishedApplicationForm form, String id, Map<String, String> policy) {
     var field = FormApprovalMapping.referenceField(form, id);
-    if (!FormExecutionFields.readable(RecordPermissionModel.access(policy, form.physicalModelId(), id, field.storageCode()))) throw denied();
+    if (!FormExecutionFields.readable(
+        RecordPermissionModel.access(policy, form.physicalModelId(), id, field.storageCode()))) {
+      throw denied();
+    }
   }
 
-  static FormFieldDefinition requireWritable(List<FormFieldDefinition> fields, String model,
-      String id, Map<String, String> policy) {
+  static FormFieldDefinition requireWritable(
+      List<FormFieldDefinition> fields, String model, String id, Map<String, String> policy) {
     var field = FormApprovalMapping.field(fields, id);
-    if (!FormExecutionFields.writable(field, RecordPermissionModel.access(policy, model, id, field.storageCode()))) throw denied();
+    if (!FormExecutionFields.writable(
+        field, RecordPermissionModel.access(policy, model, id, field.storageCode()))) {
+      throw denied();
+    }
     return field;
   }
 
   private static ApplicationFormException denied() {
-    return new ApplicationFormException(ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED,
+    return new ApplicationFormException(
+        ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED,
         "The requested execution rule or field is outside the current policy");
   }
 
@@ -350,5 +513,6 @@ public class FormExecutionRuleService {
     return FormApprovalMapping.invalid(message);
   }
 
-  private record Validation(PublishedRule rule, PublishedApplicationForm target, Map<String, Validation> steps) {}
+  private record Validation(
+      PublishedRule rule, PublishedApplicationForm target, Map<String, Validation> steps) {}
 }

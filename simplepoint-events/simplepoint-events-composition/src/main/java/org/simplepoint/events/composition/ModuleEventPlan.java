@@ -34,7 +34,8 @@ public record ModuleEventPlan(Map<String, Channel> channels) {
                 module.id(),
                 manifest.identity(),
                 manifest.publications(),
-                manifest.subscriptions(), manifest.ingress());
+                manifest.subscriptions(),
+                manifest.ingress());
         if (identities.putIfAbsent(channel.identity(), channel) != null) {
           throw failure("DUPLICATE_EVENT_IDENTITY", channel.identity());
         }
@@ -65,24 +66,33 @@ public record ModuleEventPlan(Map<String, Channel> channels) {
       List<EventPublication> publications,
       List<EventSubscription> subscriptions,
       List<EventPublication> ingress) {
-    public Channel(String module, String identity, List<EventPublication> publications,
+    /** Creates a module event channel declaration without external ingress contracts. */
+    public Channel(
+        String module,
+        String identity,
+        List<EventPublication> publications,
         List<EventSubscription> subscriptions) {
       this(module, identity, publications, subscriptions, List.of());
     }
+
     /** Copies contracts and rejects duplicate declarations before runtime effects. */
     public Channel {
       EventMessage.token(identity, "event identity");
       publications = List.copyOf(publications);
       subscriptions = List.copyOf(subscriptions);
       ingress = List.copyOf(ingress);
-      if (identity.startsWith("ext-")) throw failure("RESERVED_EVENT_IDENTITY", identity);
+      if (identity.startsWith("ext-")) {
+        throw failure("RESERVED_EVENT_IDENTITY", identity);
+      }
       if (publications.isEmpty() && subscriptions.isEmpty() && ingress.isEmpty()) {
         throw failure("EMPTY_EVENT_MANIFEST", module);
       }
       if (Set.copyOf(publications).size() != publications.size()
           || Set.copyOf(ingress).size() != ingress.size()
-          || subscriptions.stream().anyMatch(subscription -> subscription.tenantId() != null
-              || subscription.producer().startsWith("ext-"))
+          || subscriptions.stream()
+              .anyMatch(
+                  subscription ->
+                      subscription.tenantId() != null || subscription.producer().startsWith("ext-"))
           || subscriptions.stream().map(EventSubscription::id).distinct().count()
               != subscriptions.size()) {
         throw failure("DUPLICATE_EVENT_DECLARATION", module);

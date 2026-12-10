@@ -31,10 +31,16 @@ public class FormExternalInvocationWorker {
   private final ApplicationFormRecordServiceImpl records;
   private final ApplicationFormSubmissionService submissions;
 
-  public FormExternalInvocationWorker(FormExternalInvocationJournal journal, FormEventSubscriptionStore grants,
-      FormIntegrationChannels channels, AuthorizationContextService authorization,
-      PublishedApplicationFormResolver forms, DnaInvocationContextFactory contexts,
-      ApplicationFormRecordServiceImpl records, ApplicationFormSubmissionService submissions) {
+  /** Creates the external invocation worker. */
+  public FormExternalInvocationWorker(
+      FormExternalInvocationJournal journal,
+      FormEventSubscriptionStore grants,
+      FormIntegrationChannels channels,
+      AuthorizationContextService authorization,
+      PublishedApplicationFormResolver forms,
+      DnaInvocationContextFactory contexts,
+      ApplicationFormRecordServiceImpl records,
+      ApplicationFormSubmissionService submissions) {
     this.journal = journal;
     this.grants = grants;
     this.channels = channels;
@@ -45,29 +51,43 @@ public class FormExternalInvocationWorker {
     this.submissions = submissions;
   }
 
-  @Scheduled(scheduler = "formApprovalScheduler",
+  /** Claims and executes due external form invocations. */
+  @Scheduled(
+      scheduler = "formApprovalScheduler",
       fixedDelayString = "${simplepoint.app.form.integration.delay:2s}")
   public void dispatch() {
     for (String id : journal.due()) {
       var work = journal.claim(id);
-      if (work != null) execute(work);
+      if (work != null) {
+        execute(work);
+      }
     }
   }
 
   private void execute(FormExternalInvocationJournal.Work work) {
-    Channel channel = channels.producer(work.producer()).filter(item ->
-        item.tenantId().equals(work.tenant()) && item.clientId().equals(work.client())).orElse(null);
+    Channel channel =
+        channels
+            .producer(work.producer())
+            .filter(
+                item ->
+                    item.tenantId().equals(work.tenant()) && item.clientId().equals(work.client()))
+            .orElse(null);
     try {
-      if (channel == null) throw FormEventSubscriptionStore.denied();
+      if (channel == null) {
+        throw FormEventSubscriptionStore.denied();
+      }
       var grant = grants.findInbound(channel, work.grant(), work.revision(), work.page());
       if (grant == null || grant.authority().inbound().invocation() == null) {
         throw FormEventSubscriptionStore.denied();
       }
       var authority = grant.authority();
       var invocation = authority.inbound().invocation();
-      var current = FormSubmissionAuthorization.current(authorization, work.tenant(), authority.actor(),
-          authority.role());
-      if (!FormEventIntegrationService.tenantManager(current)) throw FormEventSubscriptionStore.denied();
+      var current =
+          FormSubmissionAuthorization.current(
+              authorization, work.tenant(), authority.actor(), authority.role());
+      if (!FormEventIntegrationService.tenantManager(current)) {
+        throw FormEventSubscriptionStore.denied();
+      }
       try (var ignored = new FormSubmissionAuthorization(current, null)) {
         var form = forms.resolve(grant.application(), grant.page());
         if (!grant.form().equals(form.formId()) || grant.version() != form.formVersion()) {
@@ -79,37 +99,77 @@ public class FormExternalInvocationWorker {
           var value = work.command().values();
           var runtime = new ApplicationFormRuntimeIdentity(form.formId(), form.formVersion());
           if (authority.condition() != null || !submit) {
-            var prospective = records.preview(form, new PreviewApplicationFormRecordCommand(runtime,
-                null, null, submit ? FormRecordState.SUBMITTED : FormRecordState.DRAFT, value));
+            var prospective =
+                records.preview(
+                    form,
+                    new PreviewApplicationFormRecordCommand(
+                        runtime,
+                        null,
+                        null,
+                        submit ? FormRecordState.SUBMITTED : FormRecordState.DRAFT,
+                        value));
             if (authority.condition() != null) {
-              FormExternalInvocationInput.requireScope(authority.condition(), form, prospective.values(),
+              FormExternalInvocationInput.requireScope(
+                  authority.condition(),
+                  form,
+                  prospective.values(),
                   contexts.forWrite(form).fieldPermissions());
             }
           }
-          if (!journal.markStarted(work, channel)) return;
+          if (!journal.markStarted(work, channel)) {
+            return;
+          }
           String key = "external:" + work.id();
           if (submit) {
-            var view = submissions.submit(form.applicationId(), form.pageId(), new SubmitApplicationFormCommand(
-                runtime, key, null, null, invocation.definitionId(), invocation.definitionVersion(),
-                null, work.command().title(), value, Map.of(), null));
+            var view =
+                submissions.submit(
+                    form.applicationId(),
+                    form.pageId(),
+                    new SubmitApplicationFormCommand(
+                        runtime,
+                        key,
+                        null,
+                        null,
+                        invocation.definitionId(),
+                        invocation.definitionVersion(),
+                        null,
+                        work.command().title(),
+                        value,
+                        Map.of(),
+                        null));
             journal.complete(work, channel, "ACCEPTED", view.id());
           } else {
-            var view = records.captureCreate(form, new CreateApplicationFormRecordCommand(
-                runtime, key, FormRecordState.DRAFT, value));
+            var view =
+                records.captureCreate(
+                    form,
+                    new CreateApplicationFormRecordCommand(
+                        runtime, key, FormRecordState.DRAFT, value));
             journal.complete(work, channel, "CREATED", view.id());
           }
         }
       }
     } catch (RuntimeException failure) {
-      var code = failure instanceof ApplicationFormException domain
-          ? domain.errorCode() : ApplicationFormErrorCode.RUNTIME_UNAVAILABLE;
+      var code =
+          failure instanceof ApplicationFormException domain
+              ? domain.errorCode()
+              : ApplicationFormErrorCode.RUNTIME_UNAVAILABLE;
       LOG.warn("External form invocation deferred: id={}, code={}", work.id(), code);
-      boolean definite = switch (code) {
-        case RECORD_INVALID, RESOURCE_ACCESS_DENIED, RECORD_NOT_FOUND, PAGE_NOT_PUBLISHED,
-            RECORD_OPERATION_REJECTED, RECORD_REFERENCE_CONFLICT, RECORD_CONFLICT,
-            FORM_NOT_FOUND, PAGE_NOT_FOUND, VERSION_NOT_FOUND, PAGE_BINDING_CONFLICT -> true;
-        default -> false;
-      };
+      boolean definite =
+          switch (code) {
+            case RECORD_INVALID,
+                RESOURCE_ACCESS_DENIED,
+                RECORD_NOT_FOUND,
+                PAGE_NOT_PUBLISHED,
+                RECORD_OPERATION_REJECTED,
+                RECORD_REFERENCE_CONFLICT,
+                RECORD_CONFLICT,
+                FORM_NOT_FOUND,
+                PAGE_NOT_FOUND,
+                VERSION_NOT_FOUND,
+                PAGE_BINDING_CONFLICT ->
+                true;
+            default -> false;
+          };
       journal.failed(work, channel, code.name(), definite);
     }
   }

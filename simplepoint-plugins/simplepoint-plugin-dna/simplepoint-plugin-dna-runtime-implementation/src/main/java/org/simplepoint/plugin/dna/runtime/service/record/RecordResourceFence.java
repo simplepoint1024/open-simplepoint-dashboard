@@ -45,7 +45,9 @@ public class RecordResourceFence {
     if (projections.isEmpty()) {
       return 0;
     }
-    if (projections.size() != 1) throw unavailable();
+    if (projections.size() != 1) {
+      throw unavailable();
+    }
     var projection = projections.getFirst();
     if (projection.isFormallyOffline()
         || projection.getOwnerKey() != null && !model.equals(projection.getPhysicalModelId())) {
@@ -93,7 +95,9 @@ public class RecordResourceFence {
     return transactions.execute(
         status -> {
           relations.admit(tenant, scopes);
-          for (var resource : ordered) requireActive(tenant, resource);
+          for (var resource : ordered) {
+            requireActive(tenant, resource);
+          }
           return operation.get();
         });
   }
@@ -110,11 +114,15 @@ public class RecordResourceFence {
             .setMaxResults(2)
             .getResultList();
     if (projections.isEmpty()) {
-      if (guard.managed() || guard.generation() != 0) throw unavailable();
+      if (guard.managed() || guard.generation() != 0) {
+        throw unavailable();
+      }
       return; // Ordinary legacy bindings have no managed generation; authorization checked their
-              // binding.
+      // binding.
     }
-    if (projections.size() != 1) throw unavailable();
+    if (projections.size() != 1) {
+      throw unavailable();
+    }
     var projection = projections.getFirst();
     if (projection.isFormallyOffline()
         || projection.getGeneration() != guard.generation()
@@ -135,7 +143,9 @@ public class RecordResourceFence {
               .setParameter("resource", guard.resourceCode())
               .setParameter("model", guard.modelId())
               .getSingleResult();
-      if (bindings != 1) throw unavailable();
+      if (bindings != 1) {
+        throw unavailable();
+      }
     }
   }
 

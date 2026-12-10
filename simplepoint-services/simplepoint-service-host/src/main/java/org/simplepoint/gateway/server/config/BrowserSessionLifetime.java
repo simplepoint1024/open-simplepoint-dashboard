@@ -25,26 +25,33 @@ public final class BrowserSessionLifetime implements WebFilter {
   private final RedirectServerAuthenticationSuccessHandler delegate =
       new RedirectServerAuthenticationSuccessHandler();
 
+  /** Creates a browser session lifetime filter using the given CSRF token repository. */
   public BrowserSessionLifetime(ServerCsrfTokenRepository csrfTokens) {
     this.csrfTokens = Objects.requireNonNull(csrfTokens);
   }
 
-  /** Completes session fixation protection before redirecting to the concurrent browser workload. */
+  /**
+   * Completes session fixation protection before redirecting to the concurrent browser workload.
+   */
   public Mono<Void> authenticated(WebFilterExchange exchange, Authentication authentication) {
     var webExchange = exchange.getExchange();
     // The WebSession CSRF repository rotates the session ID on save. Deferring this until the
     // first /csrf request deletes the Redis session still used by parallel schema/data requests.
     // Always replace a pre-login token and retain the framework's session rotation and masking.
-    return csrfTokens.generateToken(webExchange)
+    return csrfTokens
+        .generateToken(webExchange)
         .flatMap(token -> csrfTokens.saveToken(webExchange, token))
         .then(
             Mono.defer(
-                () -> webExchange.getSession()
-                    .doOnNext(session -> {
-                      session.getAttributes().put(COMPLETED_AT, Instant.now());
-                      session.setMaxIdleTime(Duration.ofMinutes(30));
-                    })
-                    .then()))
+                () ->
+                    webExchange
+                        .getSession()
+                        .doOnNext(
+                            session -> {
+                              session.getAttributes().put(COMPLETED_AT, Instant.now());
+                              session.setMaxIdleTime(Duration.ofMinutes(30));
+                            })
+                        .then()))
         .then(Mono.defer(() -> delegate.onAuthenticationSuccess(exchange, authentication)));
   }
 

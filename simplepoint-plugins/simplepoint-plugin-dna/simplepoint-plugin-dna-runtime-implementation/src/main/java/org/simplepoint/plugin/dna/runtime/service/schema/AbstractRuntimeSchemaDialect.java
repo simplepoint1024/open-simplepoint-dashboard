@@ -45,48 +45,37 @@ import org.simplepoint.plugin.dna.runtime.api.schema.PhysicalTableSnapshot;
 /** Shared strict planner and JDBC metadata normalizer for supported Runtime dialects. */
 abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
   @Override
-  public final String recordSerialNumberCounterTable(JdbcDatabaseDialect core,
-      JdbcDatabaseDialect.SupportContext context, PhysicalSchemaTarget model) {
+  public final String recordSerialNumberCounterTable(
+      JdbcDatabaseDialect core,
+      JdbcDatabaseDialect.SupportContext context,
+      PhysicalSchemaTarget model) {
     return qualifiedTable(core, context, RuntimeInfrastructureTable.SERIAL_COUNTERS.target(model));
   }
 
   // A reserved logical key outside the public business-index naming grammar.
   private static final String TENANT_IDENTITY_INDEX = "__tenant_record_identity__";
 
-  private static final List<ColumnSpec> SYSTEM_COLUMNS = List.of(
-      system("id", PhysicalStorageType.UUID, false, null, "平台记录标识"),
-      system("tenant_id", PhysicalStorageType.STRING, false, null, "平台租户标识", 255),
-      system(
-          "record_version",
-          PhysicalStorageType.INT64,
-          false,
-          "INTEGER:0",
-          "记录乐观锁版本"
-      ),
-      system("created_by", PhysicalStorageType.STRING, false, null, "创建人", 64),
-      system(
-          "created_org_dept_id",
-          PhysicalStorageType.STRING,
-          true,
-          null,
-          "创建组织",
-          255
-      ),
-      system("created_at", PhysicalStorageType.DATETIME, false, null, "创建时间"),
-      system("updated_by", PhysicalStorageType.STRING, false, null, "最后更新人", 64),
-      system("updated_at", PhysicalStorageType.DATETIME, false, null, "最后更新时间"),
-      system("deleted_at", PhysicalStorageType.DATETIME, true, null, "软删除时间")
-  );
+  private static final List<ColumnSpec> SYSTEM_COLUMNS =
+      List.of(
+          system("id", PhysicalStorageType.UUID, false, null, "平台记录标识"),
+          system("tenant_id", PhysicalStorageType.STRING, false, null, "平台租户标识", 255),
+          system("record_version", PhysicalStorageType.INT64, false, "INTEGER:0", "记录乐观锁版本"),
+          system("created_by", PhysicalStorageType.STRING, false, null, "创建人", 64),
+          system("created_org_dept_id", PhysicalStorageType.STRING, true, null, "创建组织", 255),
+          system("created_at", PhysicalStorageType.DATETIME, false, null, "创建时间"),
+          system("updated_by", PhysicalStorageType.STRING, false, null, "最后更新人", 64),
+          system("updated_at", PhysicalStorageType.DATETIME, false, null, "最后更新时间"),
+          system("deleted_at", PhysicalStorageType.DATETIME, true, null, "软删除时间"));
 
-  private static final Set<DialectOperation> INITIAL_OPERATIONS = Set.of(
-      DialectOperation.CREATE_TABLE,
-      DialectOperation.ADD_PRIMARY_KEY,
-      DialectOperation.CREATE_INDEX,
-      DialectOperation.COMMENT_TABLE,
-      DialectOperation.COMMENT_COLUMN,
-      DialectOperation.TYPE_MAPPING,
-      DialectOperation.IDENTIFIER_RULES
-  );
+  private static final Set<DialectOperation> INITIAL_OPERATIONS =
+      Set.of(
+          DialectOperation.CREATE_TABLE,
+          DialectOperation.ADD_PRIMARY_KEY,
+          DialectOperation.CREATE_INDEX,
+          DialectOperation.COMMENT_TABLE,
+          DialectOperation.COMMENT_COLUMN,
+          DialectOperation.TYPE_MAPPING,
+          DialectOperation.IDENTIFIER_RULES);
 
   final PhysicalSchemaSnapshotCodec snapshotCodec;
 
@@ -102,27 +91,29 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       final DatabaseIdentity database,
       final PhysicalSchemaTarget target,
       final String tableComment,
-      final PhysicalSchemaDefinition schema
-  ) throws SQLException {
+      final PhysicalSchemaDefinition schema)
+      throws SQLException {
     DialectCapabilityDescriptor descriptor = describe(database);
     INITIAL_OPERATIONS.forEach(descriptor::requireSupported);
     validateVersion(database);
     validateSchema(schema);
     validateIdentifierLimits(connection.getMetaData(), target, schema);
     List<ColumnSpec> columns = compileColumns(schema);
-    String qualifiedTable = qualifiedTable(coreDialect, context, target);
+    final String qualifiedTable = qualifiedTable(coreDialect, context, target);
     List<PhysicalIndexSnapshot> expectedIndexes = expectedIndexes(target, schema);
-    PhysicalTableSnapshot expected = snapshotCodec.snapshot(
-        true,
-        columns.stream().map(ColumnSpec::snapshot).toList(),
-        expectedIndexes,
-        normalize(tableComment),
-        SchemaReferenceSupport.expected(this, target, schema, coreDialect, context)
-    );
-    SchemaReferenceSupport.validateTargets(this, connection, coreDialect, context, target, schema, expected);
+    PhysicalTableSnapshot expected =
+        snapshotCodec.snapshot(
+            true,
+            columns.stream().map(ColumnSpec::snapshot).toList(),
+            expectedIndexes,
+            normalize(tableComment),
+            SchemaReferenceSupport.expected(this, target, schema, coreDialect, context));
+    SchemaReferenceSupport.validateTargets(
+        this, connection, coreDialect, context, target, schema, expected);
     PhysicalTableSnapshot actual = inspect(connection, coreDialect, context, target);
     validateExistingBase(actual, expected);
-    SchemaReferenceSupport.validateExistingRows(this, connection, coreDialect, context, target, null, schema, actual);
+    SchemaReferenceSupport.validateExistingRows(
+        this, connection, coreDialect, context, target, null, schema, actual);
 
     List<PlannedSchemaStep> steps = new ArrayList<>();
     addStep(
@@ -130,34 +121,45 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
         SchemaMigrationOperation.CREATE_TABLE,
         "__table__",
         "__table__",
-        buildCreateTableSql(coreDialect, context, qualifiedTable, columns)
-    );
+        buildCreateTableSql(coreDialect, context, qualifiedTable, columns));
     for (LogicalIndexDefinition index : schema.indexes()) {
-      PhysicalIndexSnapshot expectedIndex = expectedIndexes.stream()
-          .filter(value -> value.name().equals(indexName(target, index.code())))
-          .findFirst()
-          .orElseThrow();
+      PhysicalIndexSnapshot expectedIndex =
+          expectedIndexes.stream()
+              .filter(value -> value.name().equals(indexName(target, index.code())))
+              .findFirst()
+              .orElseThrow();
       addStep(
           steps,
           SchemaMigrationOperation.CREATE_INDEX,
           index.code(),
           expectedIndex.name(),
-          buildCreateIndexSql(coreDialect, context, qualifiedTable, expectedIndex)
-      );
+          buildCreateIndexSql(coreDialect, context, qualifiedTable, expectedIndex));
     }
     if (Boolean.TRUE.equals(schema.tenantRecordIdentity())) {
       var identity = tenantIdentityIndex(target);
-      addStep(steps, SchemaMigrationOperation.CREATE_INDEX, TENANT_IDENTITY_INDEX, identity.name(),
+      addStep(
+          steps,
+          SchemaMigrationOperation.CREATE_INDEX,
+          TENANT_IDENTITY_INDEX,
+          identity.name(),
           buildCreateIndexSql(coreDialect, context, qualifiedTable, identity));
     }
     for (var reference : schema.references()) {
       var index = referenceIndex(target, schema, reference);
-      addStep(steps, SchemaMigrationOperation.CREATE_INDEX, reference.relationId(), index.name(),
+      addStep(
+          steps,
+          SchemaMigrationOperation.CREATE_INDEX,
+          reference.relationId(),
+          index.name(),
           buildCreateIndexSql(coreDialect, context, qualifiedTable, index));
     }
     for (var foreignKey : expected.foreignKeys()) {
       descriptor.requireSupported(DialectOperation.ADD_FOREIGN_KEY);
-      addStep(steps, SchemaMigrationOperation.ADD_FOREIGN_KEY, foreignKey.name(), foreignKey.name(),
+      addStep(
+          steps,
+          SchemaMigrationOperation.ADD_FOREIGN_KEY,
+          foreignKey.name(),
+          foreignKey.name(),
           SchemaReferenceSupport.addSql(this, coreDialect, context, qualifiedTable, foreignKey));
     }
     if (normalize(tableComment) != null) {
@@ -166,8 +168,7 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
           SchemaMigrationOperation.COMMENT_TABLE,
           "__table__",
           "__table__",
-          buildTableCommentSql(qualifiedTable, tableComment)
-      );
+          buildTableCommentSql(qualifiedTable, tableComment));
     }
     for (ColumnSpec column : columns) {
       if (column.snapshot().comment() != null) {
@@ -176,23 +177,15 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
             SchemaMigrationOperation.COMMENT_COLUMN,
             column.snapshot().name(),
             column.snapshot().name(),
-            buildColumnCommentSql(
-                coreDialect,
-                context,
-                qualifiedTable,
-                column
-            )
-        );
+            buildColumnCommentSql(coreDialect, context, qualifiedTable, column));
       }
     }
-    return SchemaPlanCheckpoints.attach(new InitialSchemaPlan(
-        dialectId(),
-        database,
-        actual,
-        expected,
-        SchemaMigrationRisk.SAFE,
-        steps
-    ), null, alterIncludesColumnComment(), snapshotCodec);
+    return SchemaPlanCheckpoints.attach(
+        new InitialSchemaPlan(
+            dialectId(), database, actual, expected, SchemaMigrationRisk.SAFE, steps),
+        null,
+        alterIncludesColumnComment(),
+        snapshotCodec);
   }
 
   @Override
@@ -204,38 +197,43 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       final PhysicalSchemaTarget target,
       final String tableComment,
       final PhysicalSchemaDefinition currentSchema,
-      final PhysicalSchemaDefinition targetSchema
-  ) throws SQLException {
+      final PhysicalSchemaDefinition targetSchema)
+      throws SQLException {
     validateVersion(database);
     if (Boolean.TRUE.equals(currentSchema.tenantRecordIdentity())
         && !Boolean.TRUE.equals(targetSchema.tenantRecordIdentity())) {
-      throw new DnaRuntimeException(DnaRuntimeErrorCode.SCHEMA_INVALID,
+      throw new DnaRuntimeException(
+          DnaRuntimeErrorCode.SCHEMA_INVALID,
           "Tenant-qualified record identity cannot be removed by ordinary schema evolution");
     }
     SchemaReferenceSupport.validateEvolution(currentSchema, targetSchema);
     RecordSerialNumberSchema.validateEvolution(currentSchema, targetSchema);
     validateSchema(targetSchema);
     validateIdentifierLimits(connection.getMetaData(), target, targetSchema);
-    String qualifiedTable = qualifiedTable(coreDialect, context, target);
+    final String qualifiedTable = qualifiedTable(coreDialect, context, target);
     PhysicalTableSnapshot actual = inspect(connection, coreDialect, context, target);
-    PhysicalTableSnapshot current = expectedSnapshot(target, tableComment, currentSchema, coreDialect, context);
+    PhysicalTableSnapshot current =
+        expectedSnapshot(target, tableComment, currentSchema, coreDialect, context);
     if (!actual.checksum().equals(current.checksum())) {
       throw new DnaRuntimeException(
           DnaRuntimeErrorCode.SCHEMA_DRIFT_DETECTED,
-          "The live table no longer matches the active model version"
-      );
+          "The live table no longer matches the active model version");
     }
-    PhysicalTableSnapshot expected = expectedSnapshot(target, tableComment, targetSchema, coreDialect, context);
+    PhysicalTableSnapshot expected =
+        expectedSnapshot(target, tableComment, targetSchema, coreDialect, context);
     List<PlannedSchemaStep> steps = new ArrayList<>();
     List<DialectOperation> requiredCapabilities = new ArrayList<>();
-    SchemaReferenceSupport.validateTargets(this, connection, coreDialect, context, target, targetSchema, expected);
-    SchemaReferenceSupport.validateExistingRows(this, connection, coreDialect, context, target, currentSchema, targetSchema, actual);
+    SchemaReferenceSupport.validateTargets(
+        this, connection, coreDialect, context, target, targetSchema, expected);
+    SchemaReferenceSupport.validateExistingRows(
+        this, connection, coreDialect, context, target, currentSchema, targetSchema, actual);
     // A foreign key can depend on its generated index. Recreate the key around that index change.
-    var replacedReferenceIndexes = currentSchema.references().stream()
-        .map(reference -> referenceIndex(target, currentSchema, reference))
-        .filter(index -> !expected.indexes().contains(index))
-        .map(PhysicalIndexSnapshot::columns)
-        .collect(java.util.stream.Collectors.toSet());
+    var replacedReferenceIndexes =
+        currentSchema.references().stream()
+            .map(reference -> referenceIndex(target, currentSchema, reference))
+            .filter(index -> !expected.indexes().contains(index))
+            .map(PhysicalIndexSnapshot::columns)
+            .collect(java.util.stream.Collectors.toSet());
     var removedKeys = new java.util.HashSet<String>();
     for (var key : current.foreignKeys()) {
       boolean columnAltered =
@@ -254,8 +252,14 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
           || columnAltered
           || replacedReferenceIndexes.contains(key.columns())) {
         removedKeys.add(key.name());
-        addEvolutionStep(steps, requiredCapabilities, SchemaMigrationOperation.DROP_FOREIGN_KEY,
-            DialectOperation.DROP_FOREIGN_KEY, key.name(), key.name(), SchemaMigrationRisk.CONDITIONAL,
+        addEvolutionStep(
+            steps,
+            requiredCapabilities,
+            SchemaMigrationOperation.DROP_FOREIGN_KEY,
+            DialectOperation.DROP_FOREIGN_KEY,
+            key.name(),
+            key.name(),
+            SchemaMigrationRisk.CONDITIONAL,
             buildDropForeignKeySql(coreDialect, context, qualifiedTable, key.name()));
       }
     }
@@ -267,8 +271,7 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
         expected,
         qualifiedTable,
         steps,
-        requiredCapabilities
-    );
+        requiredCapabilities);
     planFieldChanges(
         connection,
         coreDialect,
@@ -278,8 +281,7 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
         targetSchema,
         qualifiedTable,
         steps,
-        requiredCapabilities
-    );
+        requiredCapabilities);
     planIndexCreates(
         coreDialect,
         context,
@@ -288,12 +290,17 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
         expected,
         qualifiedTable,
         steps,
-        requiredCapabilities
-    );
+        requiredCapabilities);
     for (var key : expected.foreignKeys()) {
       if (removedKeys.contains(key.name()) || !current.foreignKeys().contains(key)) {
-        addEvolutionStep(steps, requiredCapabilities, SchemaMigrationOperation.ADD_FOREIGN_KEY,
-            DialectOperation.ADD_FOREIGN_KEY, key.name(), key.name(), SchemaMigrationRisk.CONDITIONAL,
+        addEvolutionStep(
+            steps,
+            requiredCapabilities,
+            SchemaMigrationOperation.ADD_FOREIGN_KEY,
+            DialectOperation.ADD_FOREIGN_KEY,
+            key.name(),
+            key.name(),
+            SchemaMigrationRisk.CONDITIONAL,
             SchemaReferenceSupport.addSql(this, coreDialect, context, qualifiedTable, key));
       }
     }
@@ -306,21 +313,20 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
           "__table__",
           "__table__",
           SchemaMigrationRisk.SAFE,
-          buildTableCommentSql(qualifiedTable, tableComment)
-      );
+          buildTableCommentSql(qualifiedTable, tableComment));
     }
-    SchemaMigrationRisk risk = steps.stream().map(PlannedSchemaStep::risk)
-        .max(java.util.Comparator.naturalOrder()).orElse(SchemaMigrationRisk.SAFE);
+    SchemaMigrationRisk risk =
+        steps.stream()
+            .map(PlannedSchemaStep::risk)
+            .max(java.util.Comparator.naturalOrder())
+            .orElse(SchemaMigrationRisk.SAFE);
     DialectCapabilityDescriptor descriptor = describe(database);
     requiredCapabilities.forEach(descriptor::requireSupported);
-    return SchemaPlanCheckpoints.attach(new InitialSchemaPlan(
-        dialectId(),
-        database,
-        actual,
-        expected,
-        risk,
-        steps
-    ), currentSchema, alterIncludesColumnComment(), snapshotCodec);
+    return SchemaPlanCheckpoints.attach(
+        new InitialSchemaPlan(dialectId(), database, actual, expected, risk, steps),
+        currentSchema,
+        alterIncludesColumnComment(),
+        snapshotCodec);
   }
 
   @Override
@@ -328,8 +334,8 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       final Connection connection,
       final JdbcDatabaseDialect coreDialect,
       final JdbcDatabaseDialect.SupportContext context,
-      final PhysicalSchemaTarget target
-  ) throws SQLException {
+      final PhysicalSchemaTarget target)
+      throws SQLException {
     DatabaseMetaData metadata = connection.getMetaData();
     String catalog = metadataCatalog(coreDialect, context, target);
     String schema = metadataSchema(coreDialect, context, target);
@@ -338,50 +344,76 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
     if (table == null) {
       return snapshotCodec.snapshot(false, List.of(), List.of(), null);
     }
-    List<PhysicalColumnSnapshot> columns = loadColumns(
-        metadata,
-        table.catalog(),
-        table.schema(),
-        table.name()
-    );
-    List<PhysicalIndexSnapshot> indexes = loadIndexes(
-        metadata,
-        table.catalog(),
-        table.schema(),
-        table.name()
-    );
-    return snapshotCodec.snapshot(true, columns, indexes, table.comment(),
+    List<PhysicalColumnSnapshot> columns =
+        loadColumns(metadata, table.catalog(), table.schema(), table.name());
+    List<PhysicalIndexSnapshot> indexes =
+        loadIndexes(metadata, table.catalog(), table.schema(), table.name());
+    return snapshotCodec.snapshot(
+        true,
+        columns,
+        indexes,
+        table.comment(),
         JdbcForeignKeyInspector.inspect(metadata, table.catalog(), table.schema(), table.name()));
   }
 
   @Override
-  public final void verifyReferenceData(Connection connection, JdbcDatabaseDialect core,
-      JdbcDatabaseDialect.SupportContext context, PhysicalSchemaTarget target,
-      PhysicalSchemaDefinition schema, PhysicalTableSnapshot actual) throws SQLException {
-    SchemaReferenceSupport.validateExistingRows(this, connection, core, context, target, schema, schema, actual);
+  public final void verifyReferenceData(
+      Connection connection,
+      JdbcDatabaseDialect core,
+      JdbcDatabaseDialect.SupportContext context,
+      PhysicalSchemaTarget target,
+      PhysicalSchemaDefinition schema,
+      PhysicalTableSnapshot actual)
+      throws SQLException {
+    SchemaReferenceSupport.validateExistingRows(
+        this, connection, core, context, target, schema, schema, actual);
   }
 
   @Override
-  public final RecordReferenceSql recordReferenceSql(JdbcDatabaseDialect core,
-      JdbcDatabaseDialect.SupportContext context, PhysicalSchemaTarget target, String column) {
-    return RecordReferenceSql.compile(qualifiedTable(core, context, target), column,
+  public final RecordReferenceSql recordReferenceSql(
+      JdbcDatabaseDialect core,
+      JdbcDatabaseDialect.SupportContext context,
+      PhysicalSchemaTarget target,
+      String column) {
+    return RecordReferenceSql.compile(
+        qualifiedTable(core, context, target),
+        column,
         identifier -> core.quoteIdentifier(identifier, context));
   }
 
   @Override
-  public final String retireCollectionEdgesSql(JdbcDatabaseDialect core,
-      JdbcDatabaseDialect.SupportContext context, PhysicalSchemaTarget edge,
-      String sourceColumn, String targetColumn) {
+  public final String retireCollectionEdgesSql(
+      JdbcDatabaseDialect core,
+      JdbcDatabaseDialect.SupportContext context,
+      PhysicalSchemaTarget edge,
+      String sourceColumn,
+      String targetColumn) {
     String source = core.quoteIdentifier(sourceColumn, context);
     String target = core.quoteIdentifier(targetColumn, context);
     String version = core.quoteIdentifier("record_version", context);
-    return "UPDATE " + qualifiedTable(core, context, edge)
-        + " SET " + source + " = NULL, " + target + " = NULL, " + version + " = " + version + " + 1, "
-        + core.quoteIdentifier("updated_by", context) + " = ?, "
-        + core.quoteIdentifier("updated_at", context) + " = ? WHERE "
-        + core.quoteIdentifier("tenant_id", context) + " = ? AND "
-        + source + " IS NOT NULL AND " + target + " IS NOT NULL AND "
-        + core.quoteIdentifier("deleted_at", context) + " IS NULL";
+    return "UPDATE "
+        + qualifiedTable(core, context, edge)
+        + " SET "
+        + source
+        + " = NULL, "
+        + target
+        + " = NULL, "
+        + version
+        + " = "
+        + version
+        + " + 1, "
+        + core.quoteIdentifier("updated_by", context)
+        + " = ?, "
+        + core.quoteIdentifier("updated_at", context)
+        + " = ? WHERE "
+        + core.quoteIdentifier("tenant_id", context)
+        + " = ? AND "
+        + source
+        + " IS NOT NULL AND "
+        + target
+        + " IS NOT NULL AND "
+        + core.quoteIdentifier("deleted_at", context)
+        + " IS NULL";
   }
 
   @Override
@@ -402,9 +434,7 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
         limited(
             CapabilityConstraintType.MAX_IDENTIFIER_LENGTH,
             CapabilityConstraintOperator.LESS_THAN_OR_EQUAL,
-            maxIdentifierLength()
-        )
-    );
+            maxIdentifierLength()));
     capabilities.put(
         DialectOperation.TYPE_MAPPING,
         limited(
@@ -413,34 +443,28 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
             java.util.Arrays.stream(LogicalFieldType.values())
                 .map(Enum::name)
                 .sorted()
-                .collect(java.util.stream.Collectors.joining(","))
-        )
-    );
+                .collect(java.util.stream.Collectors.joining(","))));
     capabilities.put(
         DialectOperation.DML_BATCH,
         limited(
             CapabilityConstraintType.MAX_PARAMETER_COUNT,
             CapabilityConstraintOperator.LESS_THAN_OR_EQUAL,
-            maxParameterCount()
-        )
-    );
+            maxParameterCount()));
     declareAdditionalCapabilities(capabilities);
     return new DialectCapabilityDescriptor(
-        dialectId(),
-        database,
-        DialectSupportTier.SUPPORTED,
-        capabilities
-    );
+        dialectId(), database, DialectSupportTier.SUPPORTED, capabilities);
   }
 
   void declareAdditionalCapabilities(
-      final EnumMap<DialectOperation, DialectCapability> capabilities
-  ) {
+      final EnumMap<DialectOperation, DialectCapability> capabilities) {
     // Initial publication intentionally declares only evidence-backed capabilities.
   }
 
-  String buildDropForeignKeySql(JdbcDatabaseDialect core, JdbcDatabaseDialect.SupportContext context,
-      String table, String name) {
+  String buildDropForeignKeySql(
+      JdbcDatabaseDialect core,
+      JdbcDatabaseDialect.SupportContext context,
+      String table,
+      String name) {
     return "ALTER TABLE " + table + " DROP CONSTRAINT " + core.quoteIdentifier(name, context);
   }
 
@@ -458,8 +482,7 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
   abstract String qualifiedTable(
       JdbcDatabaseDialect coreDialect,
       JdbcDatabaseDialect.SupportContext context,
-      PhysicalSchemaTarget target
-  );
+      PhysicalSchemaTarget target);
 
   abstract String nativeType(PhysicalColumnSnapshot column);
 
@@ -471,52 +494,45 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       JdbcDatabaseDialect coreDialect,
       JdbcDatabaseDialect.SupportContext context,
       String qualifiedTable,
-      ColumnSpec column
-  );
+      ColumnSpec column);
 
   abstract String buildAddColumnSql(
       JdbcDatabaseDialect coreDialect,
       JdbcDatabaseDialect.SupportContext context,
       String qualifiedTable,
-      ColumnSpec column
-  );
+      ColumnSpec column);
 
   abstract String buildRenameColumnSql(
       JdbcDatabaseDialect coreDialect,
       JdbcDatabaseDialect.SupportContext context,
       String qualifiedTable,
       String oldName,
-      String newName
-  );
+      String newName);
 
   abstract String buildAlterColumnSql(
       JdbcDatabaseDialect coreDialect,
       JdbcDatabaseDialect.SupportContext context,
       String qualifiedTable,
-      ColumnSpec column
-  );
+      ColumnSpec column);
 
   abstract String buildDropColumnSql(
       JdbcDatabaseDialect coreDialect,
       JdbcDatabaseDialect.SupportContext context,
       String qualifiedTable,
-      String columnName
-  );
+      String columnName);
 
   abstract String buildDropIndexSql(
       JdbcDatabaseDialect coreDialect,
       JdbcDatabaseDialect.SupportContext context,
       PhysicalSchemaTarget target,
       String qualifiedTable,
-      String indexName
-  );
+      String indexName);
 
   String buildCreateTableSql(
       final JdbcDatabaseDialect coreDialect,
       final JdbcDatabaseDialect.SupportContext context,
       final String qualifiedTable,
-      final List<ColumnSpec> columns
-  ) {
+      final List<ColumnSpec> columns) {
     List<String> definitions = new ArrayList<>();
     columns.forEach(column -> definitions.add(columnDefinition(coreDialect, context, column)));
     definitions.add("PRIMARY KEY (" + coreDialect.quoteIdentifier("id", context) + ")");
@@ -527,25 +543,31 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       final JdbcDatabaseDialect coreDialect,
       final JdbcDatabaseDialect.SupportContext context,
       final String qualifiedTable,
-      final PhysicalIndexSnapshot index
-  ) {
-    String columns = index.columns().stream()
-        .map(value -> coreDialect.quoteIdentifier(value, context))
-        .collect(java.util.stream.Collectors.joining(", "));
-    return "CREATE " + (index.unique() ? "UNIQUE " : "") + "INDEX "
-        + coreDialect.quoteIdentifier(index.name(), context) + " ON "
-        + qualifiedTable + " (" + columns + ")";
+      final PhysicalIndexSnapshot index) {
+    String columns =
+        index.columns().stream()
+            .map(value -> coreDialect.quoteIdentifier(value, context))
+            .collect(java.util.stream.Collectors.joining(", "));
+    return "CREATE "
+        + (index.unique() ? "UNIQUE " : "")
+        + "INDEX "
+        + coreDialect.quoteIdentifier(index.name(), context)
+        + " ON "
+        + qualifiedTable
+        + " ("
+        + columns
+        + ")";
   }
 
   final String columnDefinition(
       final JdbcDatabaseDialect coreDialect,
       final JdbcDatabaseDialect.SupportContext context,
-      final ColumnSpec column
-  ) {
-    StringBuilder sql = new StringBuilder()
-        .append(coreDialect.quoteIdentifier(column.snapshot().name(), context))
-        .append(' ')
-        .append(nativeType(column.snapshot()));
+      final ColumnSpec column) {
+    StringBuilder sql =
+        new StringBuilder()
+            .append(coreDialect.quoteIdentifier(column.snapshot().name(), context))
+            .append(' ')
+            .append(nativeType(column.snapshot()));
     if (!column.snapshot().nullable()) {
       sql.append(" NOT NULL");
     }
@@ -566,9 +588,8 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
     return switch (value.kind()) {
       case STRING, DATE, TIME, DATETIME, UUID, JSON -> quoteLiteral(value.canonicalValue());
       case BOOLEAN, INTEGER, DECIMAL -> value.canonicalValue();
-      case BINARY -> "X'" + HexFormat.of().formatHex(
-          Base64.getDecoder().decode(value.canonicalValue())
-      ) + "'";
+      case BINARY ->
+          "X'" + HexFormat.of().formatHex(Base64.getDecoder().decode(value.canonicalValue())) + "'";
       case NULL -> null;
     };
   }
@@ -577,10 +598,7 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
     return renderPortableDefault(field.defaultValue());
   }
 
-  String canonicalActualDefault(
-      final PhysicalStorageType storageType,
-      final String rawDefault
-  ) {
+  String canonicalActualDefault(final PhysicalStorageType storageType, final String rawDefault) {
     String value = normalize(rawDefault);
     if (value == null || "null".equalsIgnoreCase(value)) {
       return null;
@@ -606,23 +624,22 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
   }
 
   private List<ColumnSpec> compileColumns(final PhysicalSchemaDefinition schema) {
-    List<ColumnSpec> columns = new ArrayList<>(
-        SYSTEM_COLUMNS.stream().map(this::adaptSystemColumn).toList()
-    );
+    List<ColumnSpec> columns =
+        new ArrayList<>(SYSTEM_COLUMNS.stream().map(this::adaptSystemColumn).toList());
     for (LogicalFieldDefinition field : schema.fields()) {
       validateDefaultSupport(field);
       PhysicalStorageType storageType = expectedStorageType(field);
       String canonicalDefault = canonicalLogicalDefault(storageType, field.defaultValue());
-      PhysicalColumnSnapshot snapshot = new PhysicalColumnSnapshot(
-          field.code(),
-          storageType,
-          expectedLength(field, storageType),
-          field.type() == LogicalFieldType.DECIMAL ? field.precision() : null,
-          field.type() == LogicalFieldType.DECIMAL ? field.scale() : null,
-          field.nullable(),
-          canonicalDefault,
-          field.displayName()
-      );
+      PhysicalColumnSnapshot snapshot =
+          new PhysicalColumnSnapshot(
+              field.code(),
+              storageType,
+              expectedLength(field, storageType),
+              field.type() == LogicalFieldType.DECIMAL ? field.precision() : null,
+              field.type() == LogicalFieldType.DECIMAL ? field.scale() : null,
+              field.nullable(),
+              canonicalDefault,
+              field.displayName());
       columns.add(new ColumnSpec(snapshot, renderDefault(field)));
     }
     return List.copyOf(columns);
@@ -633,15 +650,13 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       final String tableComment,
       final PhysicalSchemaDefinition schema,
       final JdbcDatabaseDialect coreDialect,
-      final JdbcDatabaseDialect.SupportContext context
-  ) {
+      final JdbcDatabaseDialect.SupportContext context) {
     return snapshotCodec.snapshot(
         true,
         compileColumns(schema).stream().map(ColumnSpec::snapshot).toList(),
         expectedIndexes(target, schema),
         normalize(tableComment),
-        SchemaReferenceSupport.expected(this, target, schema, coreDialect, context)
-    );
+        SchemaReferenceSupport.expected(this, target, schema, coreDialect, context));
   }
 
   private void planFieldChanges(
@@ -653,23 +668,23 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       final PhysicalSchemaDefinition targetSchema,
       final String qualifiedTable,
       final List<PlannedSchemaStep> steps,
-      final List<DialectOperation> requiredCapabilities
-  ) throws SQLException {
-    Map<String, LogicalFieldDefinition> currentById = currentSchema.fields().stream()
-        .collect(java.util.stream.Collectors.toUnmodifiableMap(
-            LogicalFieldDefinition::fieldId,
-            java.util.function.Function.identity()
-        ));
-    Map<String, LogicalFieldDefinition> targetById = targetSchema.fields().stream()
-        .collect(java.util.stream.Collectors.toUnmodifiableMap(
-            LogicalFieldDefinition::fieldId,
-            java.util.function.Function.identity()
-        ));
-    Map<String, ColumnSpec> targetColumns = compileColumns(targetSchema).stream()
-        .collect(java.util.stream.Collectors.toUnmodifiableMap(
-            column -> column.snapshot().name(),
-            java.util.function.Function.identity()
-        ));
+      final List<DialectOperation> requiredCapabilities)
+      throws SQLException {
+    Map<String, LogicalFieldDefinition> currentById =
+        currentSchema.fields().stream()
+            .collect(
+                java.util.stream.Collectors.toUnmodifiableMap(
+                    LogicalFieldDefinition::fieldId, java.util.function.Function.identity()));
+    Map<String, LogicalFieldDefinition> targetById =
+        targetSchema.fields().stream()
+            .collect(
+                java.util.stream.Collectors.toUnmodifiableMap(
+                    LogicalFieldDefinition::fieldId, java.util.function.Function.identity()));
+    Map<String, ColumnSpec> targetColumns =
+        compileColumns(targetSchema).stream()
+            .collect(
+                java.util.stream.Collectors.toUnmodifiableMap(
+                    column -> column.snapshot().name(), java.util.function.Function.identity()));
     for (LogicalFieldDefinition current : currentSchema.fields()) {
       LogicalFieldDefinition targetField = targetById.get(current.fieldId());
       if (targetField == null) {
@@ -681,8 +696,7 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
             current.code(),
             current.code(),
             SchemaMigrationRisk.DESTRUCTIVE,
-            buildDropColumnSql(coreDialect, context, qualifiedTable, current.code())
-        );
+            buildDropColumnSql(coreDialect, context, qualifiedTable, current.code()));
         continue;
       }
       if (!current.code().equals(targetField.code())) {
@@ -695,23 +709,17 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
             targetField.code(),
             SchemaMigrationRisk.CONDITIONAL,
             buildRenameColumnSql(
-                coreDialect,
-                context,
-                qualifiedTable,
-                current.code(),
-                targetField.code()
-            )
-        );
+                coreDialect, context, qualifiedTable, current.code(), targetField.code()));
       }
       ColumnSpec targetColumn = targetColumns.get(targetField.code());
       if (requiresStructuralAlter(current, targetField)) {
         SchemaMigrationRisk risk = alterationRisk(current, targetField);
-        if (current.nullable() && !targetField.nullable()
+        if (current.nullable()
+            && !targetField.nullable()
             && containsNull(connection, qualifiedTable, coreDialect, context, current.code())) {
           throw new DnaRuntimeException(
               DnaRuntimeErrorCode.SCHEMA_PRECHECK_FAILED,
-              "A required-field migration found existing NULL values: " + targetField.code()
-          );
+              "A required-field migration found existing NULL values: " + targetField.code());
         }
         addEvolutionStep(
             steps,
@@ -721,8 +729,7 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
             targetField.fieldId(),
             targetField.code(),
             risk,
-            buildAlterColumnSql(coreDialect, context, qualifiedTable, targetColumn)
-        );
+            buildAlterColumnSql(coreDialect, context, qualifiedTable, targetColumn));
       }
       if (!Objects.equals(current.displayName(), targetField.displayName())) {
         addEvolutionStep(
@@ -733,24 +740,25 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
             targetField.fieldId(),
             targetField.code(),
             SchemaMigrationRisk.SAFE,
-            buildColumnCommentSql(coreDialect, context, qualifiedTable, targetColumn)
-        );
+            buildColumnCommentSql(coreDialect, context, qualifiedTable, targetColumn));
       }
     }
     for (LogicalFieldDefinition targetField : targetSchema.fields()) {
       if (currentById.containsKey(targetField.fieldId())) {
         continue;
       }
-      if (!targetField.nullable() && targetField.defaultValue() == null
+      if (!targetField.nullable()
+          && targetField.defaultValue() == null
           && hasRows(connection, qualifiedTable)) {
         throw new DnaRuntimeException(
             DnaRuntimeErrorCode.SCHEMA_PRECHECK_FAILED,
-            "A required field without a default cannot be added to a non-empty table"
-        );
+            "A required field without a default cannot be added to a non-empty table");
       }
       ColumnSpec targetColumn = targetColumns.get(targetField.code());
-      SchemaMigrationRisk risk = targetField.nullable() || targetField.defaultValue() != null
-          ? SchemaMigrationRisk.SAFE : SchemaMigrationRisk.CONDITIONAL;
+      SchemaMigrationRisk risk =
+          targetField.nullable() || targetField.defaultValue() != null
+              ? SchemaMigrationRisk.SAFE
+              : SchemaMigrationRisk.CONDITIONAL;
       addEvolutionStep(
           steps,
           requiredCapabilities,
@@ -759,8 +767,7 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
           targetField.fieldId(),
           targetField.code(),
           risk,
-          buildAddColumnSql(coreDialect, context, qualifiedTable, targetColumn)
-      );
+          buildAddColumnSql(coreDialect, context, qualifiedTable, targetColumn));
       addEvolutionStep(
           steps,
           requiredCapabilities,
@@ -769,8 +776,7 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
           targetField.fieldId(),
           targetField.code(),
           SchemaMigrationRisk.SAFE,
-          buildColumnCommentSql(coreDialect, context, qualifiedTable, targetColumn)
-      );
+          buildColumnCommentSql(coreDialect, context, qualifiedTable, targetColumn));
     }
   }
 
@@ -782,27 +788,28 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       final PhysicalTableSnapshot expected,
       final String qualifiedTable,
       final List<PlannedSchemaStep> steps,
-      final List<DialectOperation> requiredCapabilities
-  ) {
-    Map<String, PhysicalIndexSnapshot> expectedByName = expected.indexes().stream()
-        .collect(java.util.stream.Collectors.toMap(
-            PhysicalIndexSnapshot::name,
-            java.util.function.Function.identity()
-        ));
-    current.indexes().stream().filter(index -> !index.primary()).forEach(index -> {
-      if (!index.equals(expectedByName.get(index.name()))) {
-        addEvolutionStep(
-            steps,
-            requiredCapabilities,
-            SchemaMigrationOperation.DROP_INDEX,
-            DialectOperation.DROP_INDEX,
-            index.name(),
-            index.name(),
-            SchemaMigrationRisk.CONDITIONAL,
-            buildDropIndexSql(coreDialect, context, target, qualifiedTable, index.name())
-        );
-      }
-    });
+      final List<DialectOperation> requiredCapabilities) {
+    Map<String, PhysicalIndexSnapshot> expectedByName =
+        expected.indexes().stream()
+            .collect(
+                java.util.stream.Collectors.toMap(
+                    PhysicalIndexSnapshot::name, java.util.function.Function.identity()));
+    current.indexes().stream()
+        .filter(index -> !index.primary())
+        .forEach(
+            index -> {
+              if (!index.equals(expectedByName.get(index.name()))) {
+                addEvolutionStep(
+                    steps,
+                    requiredCapabilities,
+                    SchemaMigrationOperation.DROP_INDEX,
+                    DialectOperation.DROP_INDEX,
+                    index.name(),
+                    index.name(),
+                    SchemaMigrationRisk.CONDITIONAL,
+                    buildDropIndexSql(coreDialect, context, target, qualifiedTable, index.name()));
+              }
+            });
   }
 
   private void planIndexCreates(
@@ -813,27 +820,28 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       final PhysicalTableSnapshot expected,
       final String qualifiedTable,
       final List<PlannedSchemaStep> steps,
-      final List<DialectOperation> requiredCapabilities
-  ) {
-    Map<String, PhysicalIndexSnapshot> currentByName = current.indexes().stream()
-        .collect(java.util.stream.Collectors.toMap(
-            PhysicalIndexSnapshot::name,
-            java.util.function.Function.identity()
-        ));
-    expected.indexes().stream().filter(index -> !index.primary()).forEach(index -> {
-      if (!index.equals(currentByName.get(index.name()))) {
-        addEvolutionStep(
-            steps,
-            requiredCapabilities,
-            SchemaMigrationOperation.CREATE_INDEX,
-            DialectOperation.CREATE_INDEX,
-            index.name(),
-            index.name(),
-            SchemaMigrationRisk.SAFE,
-            buildCreateIndexSql(coreDialect, context, qualifiedTable, index)
-        );
-      }
-    });
+      final List<DialectOperation> requiredCapabilities) {
+    Map<String, PhysicalIndexSnapshot> currentByName =
+        current.indexes().stream()
+            .collect(
+                java.util.stream.Collectors.toMap(
+                    PhysicalIndexSnapshot::name, java.util.function.Function.identity()));
+    expected.indexes().stream()
+        .filter(index -> !index.primary())
+        .forEach(
+            index -> {
+              if (!index.equals(currentByName.get(index.name()))) {
+                addEvolutionStep(
+                    steps,
+                    requiredCapabilities,
+                    SchemaMigrationOperation.CREATE_INDEX,
+                    DialectOperation.CREATE_INDEX,
+                    index.name(),
+                    index.name(),
+                    SchemaMigrationRisk.SAFE,
+                    buildCreateIndexSql(coreDialect, context, qualifiedTable, index));
+              }
+            });
   }
 
   private void addEvolutionStep(
@@ -844,26 +852,23 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       final String logicalObject,
       final String satisfactionKey,
       final SchemaMigrationRisk risk,
-      final String sql
-  ) {
+      final String sql) {
     requiredCapabilities.add(capability);
     int sequence = steps.size() + 1;
-    steps.add(new PlannedSchemaStep(
-        sequence,
-        operation,
-        logicalObject,
-        satisfactionKey,
-        risk,
-        snapshotCodec.payload(logicalObject),
-        sql,
-        snapshotCodec.statementChecksum(operation.name(), sql)
-    ));
+    steps.add(
+        new PlannedSchemaStep(
+            sequence,
+            operation,
+            logicalObject,
+            satisfactionKey,
+            risk,
+            snapshotCodec.payload(logicalObject),
+            sql,
+            snapshotCodec.statementChecksum(operation.name(), sql)));
   }
 
   private static boolean requiresStructuralAlter(
-      final LogicalFieldDefinition current,
-      final LogicalFieldDefinition target
-  ) {
+      final LogicalFieldDefinition current, final LogicalFieldDefinition target) {
     return current.type() != target.type()
         || !Objects.equals(current.length(), target.length())
         || !Objects.equals(current.precision(), target.precision())
@@ -888,7 +893,8 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       final LogicalFieldDefinition current, final LogicalFieldDefinition target) {
     if (current.type() == target.type()) {
       if (current.type() == LogicalFieldType.STRING
-          && target.length() != null && current.length() != null
+          && target.length() != null
+          && current.length() != null
           && target.length() < current.length()) {
         return SchemaMigrationRisk.DESTRUCTIVE;
       }
@@ -897,7 +903,8 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
         return SchemaMigrationRisk.DESTRUCTIVE;
       }
       return current.nullable() && !target.nullable()
-          ? SchemaMigrationRisk.CONDITIONAL : SchemaMigrationRisk.SAFE;
+          ? SchemaMigrationRisk.CONDITIONAL
+          : SchemaMigrationRisk.SAFE;
     }
     if (current.type() == LogicalFieldType.INT32 && target.type() == LogicalFieldType.INT64
         || current.type() == LogicalFieldType.STRING && target.type() == LogicalFieldType.TEXT) {
@@ -907,9 +914,7 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
   }
 
   private static DialectOperation alterOperation(
-      final LogicalFieldDefinition current,
-      final LogicalFieldDefinition target
-  ) {
+      final LogicalFieldDefinition current, final LogicalFieldDefinition target) {
     if (current.type() != target.type()) {
       return DialectOperation.ALTER_COLUMN_TYPE;
     }
@@ -926,10 +931,8 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
     return DialectOperation.ALTER_COLUMN_DEFAULT;
   }
 
-  private static boolean hasRows(
-      final Connection connection,
-      final String qualifiedTable
-  ) throws SQLException {
+  private static boolean hasRows(final Connection connection, final String qualifiedTable)
+      throws SQLException {
     try (Statement statement = connection.createStatement();
         ResultSet result = statement.executeQuery("SELECT 1 FROM " + qualifiedTable + " LIMIT 1")) {
       return result.next();
@@ -941,12 +944,16 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       final String qualifiedTable,
       final JdbcDatabaseDialect coreDialect,
       final JdbcDatabaseDialect.SupportContext context,
-      final String column
-  ) throws SQLException {
-    String sql = "SELECT 1 FROM " + qualifiedTable + " WHERE "
-        + coreDialect.quoteIdentifier(column, context) + " IS NULL LIMIT 1";
+      final String column)
+      throws SQLException {
+    String sql =
+        "SELECT 1 FROM "
+            + qualifiedTable
+            + " WHERE "
+            + coreDialect.quoteIdentifier(column, context)
+            + " IS NULL LIMIT 1";
     try (Statement statement = connection.createStatement();
-         ResultSet result = statement.executeQuery(sql)) {
+        ResultSet result = statement.executeQuery(sql)) {
       return result.next();
     }
   }
@@ -964,9 +971,7 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
   }
 
   Integer expectedLength(
-      final LogicalFieldDefinition field,
-      final PhysicalStorageType storageType
-  ) {
+      final LogicalFieldDefinition field, final PhysicalStorageType storageType) {
     return field.type() == LogicalFieldType.STRING ? field.length() : null;
   }
 
@@ -975,34 +980,47 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
   }
 
   private List<PhysicalIndexSnapshot> expectedIndexes(
-      final PhysicalSchemaTarget target,
-      final PhysicalSchemaDefinition schema
-  ) {
+      final PhysicalSchemaTarget target, final PhysicalSchemaDefinition schema) {
     List<PhysicalIndexSnapshot> indexes = new ArrayList<>();
     indexes.add(new PhysicalIndexSnapshot("primary", List.of("id"), true, true));
-    schema.indexes().forEach(index -> indexes.add(new PhysicalIndexSnapshot(
-        indexName(target, index.code()),
-        index.fieldCodes(),
-        index.unique(),
-        false
-    )));
+    schema
+        .indexes()
+        .forEach(
+            index ->
+                indexes.add(
+                    new PhysicalIndexSnapshot(
+                        indexName(target, index.code()),
+                        index.fieldCodes(),
+                        index.unique(),
+                        false)));
     if (Boolean.TRUE.equals(schema.tenantRecordIdentity())) {
       indexes.add(tenantIdentityIndex(target));
     }
-    schema.references().forEach(reference -> indexes.add(referenceIndex(target, schema, reference)));
+    schema
+        .references()
+        .forEach(reference -> indexes.add(referenceIndex(target, schema, reference)));
     return List.copyOf(indexes);
   }
 
-  private PhysicalIndexSnapshot referenceIndex(PhysicalSchemaTarget target, PhysicalSchemaDefinition schema,
+  private PhysicalIndexSnapshot referenceIndex(
+      PhysicalSchemaTarget target,
+      PhysicalSchemaDefinition schema,
       org.simplepoint.plugin.dna.runtime.api.schema.LogicalReferenceDefinition reference) {
-    var column = schema.fields().stream().filter(field -> field.fieldId().equals(reference.fieldId())).findFirst().orElseThrow();
-    return new PhysicalIndexSnapshot(indexName(target, "__reference_" + reference.relationId()),
-        List.of("tenant_id", column.code()), reference.unique(), false);
+    var column =
+        schema.fields().stream()
+            .filter(field -> field.fieldId().equals(reference.fieldId()))
+            .findFirst()
+            .orElseThrow();
+    return new PhysicalIndexSnapshot(
+        indexName(target, "__reference_" + reference.relationId()),
+        List.of("tenant_id", column.code()),
+        reference.unique(),
+        false);
   }
 
   private PhysicalIndexSnapshot tenantIdentityIndex(final PhysicalSchemaTarget target) {
-    return new PhysicalIndexSnapshot(indexName(target, TENANT_IDENTITY_INDEX),
-        List.of("tenant_id", "id"), true, false);
+    return new PhysicalIndexSnapshot(
+        indexName(target, TENANT_IDENTITY_INDEX), List.of("tenant_id", "id"), true, false);
   }
 
   private String indexName(final PhysicalSchemaTarget target, final String code) {
@@ -1016,25 +1034,22 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       final SchemaMigrationOperation operation,
       final String logicalObject,
       final String satisfactionKey,
-      final String sql
-  ) {
+      final String sql) {
     int sequence = steps.size() + 1;
-    steps.add(new PlannedSchemaStep(
-        sequence,
-        operation,
-        logicalObject,
-        satisfactionKey,
-        SchemaMigrationRisk.SAFE,
-        snapshotCodec.payload(logicalObject),
-        sql,
-        snapshotCodec.statementChecksum(operation.name(), sql)
-    ));
+    steps.add(
+        new PlannedSchemaStep(
+            sequence,
+            operation,
+            logicalObject,
+            satisfactionKey,
+            SchemaMigrationRisk.SAFE,
+            snapshotCodec.payload(logicalObject),
+            sql,
+            snapshotCodec.statementChecksum(operation.name(), sql)));
   }
 
   private void validateExistingBase(
-      final PhysicalTableSnapshot actual,
-      final PhysicalTableSnapshot expected
-  ) {
+      final PhysicalTableSnapshot actual, final PhysicalTableSnapshot expected) {
     if (!actual.exists()) {
       return;
     }
@@ -1043,60 +1058,56 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
         || !expected.foreignKeys().containsAll(actual.foreignKeys())) {
       throw new DnaRuntimeException(
           DnaRuntimeErrorCode.SCHEMA_DRIFT_DETECTED,
-          "The bound physical table exists with a different base structure"
-      );
+          "The bound physical table exists with a different base structure");
     }
   }
 
-  private static List<PhysicalIndexSnapshot> primary(
-      final List<PhysicalIndexSnapshot> indexes
-  ) {
+  private static List<PhysicalIndexSnapshot> primary(final List<PhysicalIndexSnapshot> indexes) {
     return indexes.stream().filter(PhysicalIndexSnapshot::primary).toList();
   }
 
   private static List<PhysicalColumnSnapshot> baseColumns(
-      final List<PhysicalColumnSnapshot> columns
-  ) {
-    return columns.stream().map(column -> new PhysicalColumnSnapshot(
-        column.name(),
-        column.storageType(),
-        column.length(),
-        column.precision(),
-        column.scale(),
-        column.nullable(),
-        column.defaultValue(),
-        null
-    )).toList();
+      final List<PhysicalColumnSnapshot> columns) {
+    return columns.stream()
+        .map(
+            column ->
+                new PhysicalColumnSnapshot(
+                    column.name(),
+                    column.storageType(),
+                    column.length(),
+                    column.precision(),
+                    column.scale(),
+                    column.nullable(),
+                    column.defaultValue(),
+                    null))
+        .toList();
   }
 
   private void validateVersion(final DatabaseIdentity database) {
     if (!supports(database) || database.majorVersion() < minimumMajorVersion()) {
       throw new DnaRuntimeException(
           DnaRuntimeErrorCode.DIALECT_OPERATION_UNSUPPORTED,
-          dialectId() + " " + database.productVersion() + " is not supported for publication"
-      );
+          dialectId() + " " + database.productVersion() + " is not supported for publication");
     }
   }
 
   private void validateIdentifierLimits(
       final DatabaseMetaData metadata,
       final PhysicalSchemaTarget target,
-      final PhysicalSchemaDefinition schema
-  ) throws SQLException {
+      final PhysicalSchemaDefinition schema)
+      throws SQLException {
     int metadataLimit = metadata.getMaxTableNameLength();
-    int effectiveLimit = metadataLimit > 0
-        ? Math.min(metadataLimit, maxIdentifierLength()) : maxIdentifierLength();
+    int effectiveLimit =
+        metadataLimit > 0 ? Math.min(metadataLimit, maxIdentifierLength()) : maxIdentifierLength();
     if (target.metadataTarget().tableName().length() > effectiveLimit) {
       throw new DnaRuntimeException(
           DnaRuntimeErrorCode.SCHEMA_INVALID,
-          "Generated table name exceeds the target database identifier limit"
-      );
+          "Generated table name exceeds the target database identifier limit");
     }
     if (schema.fields().stream().anyMatch(field -> field.code().length() > effectiveLimit)) {
       throw new DnaRuntimeException(
           DnaRuntimeErrorCode.SCHEMA_INVALID,
-          "A field code exceeds the target database identifier limit"
-      );
+          "A field code exceeds the target database identifier limit");
     }
   }
 
@@ -1104,15 +1115,15 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       final DatabaseMetaData metadata,
       final String catalog,
       final String schema,
-      final String table
-  ) throws SQLException {
+      final String table)
+      throws SQLException {
     List<PhysicalColumnSnapshot> columns = new ArrayList<>();
-    try (ResultSet resultSet = metadata.getColumns(
-        catalog,
-        schema == null ? null : escapePattern(metadata, schema),
-        escapePattern(metadata, table),
-        null
-    )) {
+    try (ResultSet resultSet =
+        metadata.getColumns(
+            catalog,
+            schema == null ? null : escapePattern(metadata, schema),
+            escapePattern(metadata, table),
+            null)) {
       while (resultSet.next()) {
         if (!table.equals(resultSet.getString("TABLE_NAME"))
             || schema != null && !schema.equals(resultSet.getString("TABLE_SCHEM"))
@@ -1124,16 +1135,16 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
         PhysicalStorageType storageType = normalizeStorageType(typeName, jdbcType);
         Integer size = nullableInt(resultSet, "COLUMN_SIZE");
         Integer scale = nullableInt(resultSet, "DECIMAL_DIGITS");
-        columns.add(new PhysicalColumnSnapshot(
-            resultSet.getString("COLUMN_NAME"),
-            storageType,
-            storageType == PhysicalStorageType.STRING ? size : null,
-            storageType == PhysicalStorageType.DECIMAL ? size : null,
-            storageType == PhysicalStorageType.DECIMAL ? scale : null,
-            resultSet.getInt("NULLABLE") != DatabaseMetaData.columnNoNulls,
-            canonicalActualDefault(storageType, resultSet.getString("COLUMN_DEF")),
-            resultSet.getString("REMARKS")
-        ));
+        columns.add(
+            new PhysicalColumnSnapshot(
+                resultSet.getString("COLUMN_NAME"),
+                storageType,
+                storageType == PhysicalStorageType.STRING ? size : null,
+                storageType == PhysicalStorageType.DECIMAL ? size : null,
+                storageType == PhysicalStorageType.DECIMAL ? scale : null,
+                resultSet.getInt("NULLABLE") != DatabaseMetaData.columnNoNulls,
+                canonicalActualDefault(storageType, resultSet.getString("COLUMN_DEF")),
+                resultSet.getString("REMARKS")));
       }
     }
     return columns;
@@ -1143,8 +1154,8 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       final DatabaseMetaData metadata,
       final String catalog,
       final String schema,
-      final String table
-  ) throws SQLException {
+      final String table)
+      throws SQLException {
     List<String> primaryColumns = new ArrayList<>();
     try (ResultSet resultSet = metadata.getPrimaryKeys(catalog, schema, table)) {
       TreeMap<Integer, String> ordered = new TreeMap<>();
@@ -1158,14 +1169,15 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       while (resultSet.next()) {
         String indexName = normalize(resultSet.getString("INDEX_NAME"));
         String columnName = normalize(resultSet.getString("COLUMN_NAME"));
-        if (indexName == null || columnName == null
+        if (indexName == null
+            || columnName == null
             || resultSet.getShort("TYPE") == DatabaseMetaData.tableIndexStatistic) {
           continue;
         }
-        IndexAccumulator accumulator = secondary.computeIfAbsent(
-            indexName.toLowerCase(Locale.ROOT),
-            ignored -> new IndexAccumulator(!resultSetBoolean(resultSet, "NON_UNIQUE"))
-        );
+        IndexAccumulator accumulator =
+            secondary.computeIfAbsent(
+                indexName.toLowerCase(Locale.ROOT),
+                ignored -> new IndexAccumulator(!resultSetBoolean(resultSet, "NON_UNIQUE")));
         accumulator.columns().put(resultSet.getInt("ORDINAL_POSITION"), columnName);
       }
     }
@@ -1173,12 +1185,13 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
     if (!primaryColumns.isEmpty()) {
       indexes.add(new PhysicalIndexSnapshot("primary", primaryColumns, true, true));
     }
-    secondary.forEach((name, accumulator) -> {
-      List<String> columns = List.copyOf(accumulator.columns().values());
-      if (!columns.equals(primaryColumns)) {
-        indexes.add(new PhysicalIndexSnapshot(name, columns, accumulator.unique(), false));
-      }
-    });
+    secondary.forEach(
+        (name, accumulator) -> {
+          List<String> columns = List.copyOf(accumulator.columns().values());
+          if (!columns.equals(primaryColumns)) {
+            indexes.add(new PhysicalIndexSnapshot(name, columns, accumulator.unique(), false));
+          }
+        });
     return indexes;
   }
 
@@ -1186,14 +1199,14 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       final DatabaseMetaData metadata,
       final String catalog,
       final String schema,
-      final String table
-  ) throws SQLException {
-    try (ResultSet resultSet = metadata.getTables(
-        catalog,
-        schema == null ? null : escapePattern(metadata, schema),
-        escapePattern(metadata, table),
-        new String[]{"TABLE", "BASE TABLE"}
-    )) {
+      final String table)
+      throws SQLException {
+    try (ResultSet resultSet =
+        metadata.getTables(
+            catalog,
+            schema == null ? null : escapePattern(metadata, schema),
+            escapePattern(metadata, table),
+            new String[] {"TABLE", "BASE TABLE"})) {
       while (resultSet.next()) {
         if (table.equals(resultSet.getString("TABLE_NAME"))
             && (schema == null || schema.equals(resultSet.getString("TABLE_SCHEM")))
@@ -1202,8 +1215,7 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
               resultSet.getString("TABLE_CAT"),
               resultSet.getString("TABLE_SCHEM"),
               resultSet.getString("TABLE_NAME"),
-              resultSet.getString("REMARKS")
-          );
+              resultSet.getString("REMARKS"));
         }
       }
     }
@@ -1213,8 +1225,7 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
   private String metadataCatalog(
       final JdbcDatabaseDialect coreDialect,
       final JdbcDatabaseDialect.SupportContext context,
-      final PhysicalSchemaTarget target
-  ) {
+      final PhysicalSchemaTarget target) {
     String catalog = normalize(target.metadataTarget().catalogName());
     return coreDialect.metadataCatalog(catalog, context);
   }
@@ -1222,37 +1233,30 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
   private String metadataSchema(
       final JdbcDatabaseDialect coreDialect,
       final JdbcDatabaseDialect.SupportContext context,
-      final PhysicalSchemaTarget target
-  ) {
+      final PhysicalSchemaTarget target) {
     String schema = normalize(target.metadataTarget().schemaName());
     return coreDialect.metadataSchema(schema, context);
   }
 
-  private static String escapePattern(
-      final DatabaseMetaData metadata,
-      final String value
-  ) throws SQLException {
+  private static String escapePattern(final DatabaseMetaData metadata, final String value)
+      throws SQLException {
     String escape = metadata.getSearchStringEscape();
     if (escape == null || escape.isEmpty()) {
       return value;
     }
-    return value.replace(escape, escape + escape)
+    return value
+        .replace(escape, escape + escape)
         .replace("_", escape + "_")
         .replace("%", escape + "%");
   }
 
-  private static Integer nullableInt(
-      final ResultSet resultSet,
-      final String column
-  ) throws SQLException {
+  private static Integer nullableInt(final ResultSet resultSet, final String column)
+      throws SQLException {
     int value = resultSet.getInt(column);
     return resultSet.wasNull() ? null : value;
   }
 
-  private static boolean resultSetBoolean(
-      final ResultSet resultSet,
-      final String column
-  ) {
+  private static boolean resultSetBoolean(final ResultSet resultSet, final String column) {
     try {
       return resultSet.getBoolean(column);
     } catch (SQLException exception) {
@@ -1263,16 +1267,10 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
   static DialectCapability limited(
       final CapabilityConstraintType type,
       final CapabilityConstraintOperator operator,
-      final Object value
-  ) {
+      final Object value) {
     return new DialectCapability(
         CapabilitySupportLevel.SUPPORTED_WITH_LIMITS,
-        Set.of(new DialectCapabilityConstraint(
-            type,
-            operator,
-            value.toString()
-        ))
-    );
+        Set.of(new DialectCapabilityConstraint(type, operator, value.toString())));
   }
 
   private static ColumnSpec system(
@@ -1280,8 +1278,7 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       final PhysicalStorageType type,
       final boolean nullable,
       final String defaultValue,
-      final String comment
-  ) {
+      final String comment) {
     return system(name, type, nullable, defaultValue, comment, null);
   }
 
@@ -1291,27 +1288,14 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       final boolean nullable,
       final String defaultValue,
       final String comment,
-      final Integer length
-  ) {
+      final Integer length) {
     return new ColumnSpec(
-        new PhysicalColumnSnapshot(
-            name,
-            type,
-            length,
-            null,
-            null,
-            nullable,
-            defaultValue,
-            comment
-        ),
-        defaultValue == null ? null : defaultValue.substring(defaultValue.indexOf(':') + 1)
-    );
+        new PhysicalColumnSnapshot(name, type, length, null, null, nullable, defaultValue, comment),
+        defaultValue == null ? null : defaultValue.substring(defaultValue.indexOf(':') + 1));
   }
 
   private static String canonicalLogicalDefault(
-      final PhysicalStorageType storageType,
-      final LogicalValue value
-  ) {
+      final PhysicalStorageType storageType, final LogicalValue value) {
     if (value == null || value.kind() == LogicalValueKind.NULL) {
       return null;
     }
@@ -1319,18 +1303,19 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
     if (value.kind() == LogicalValueKind.DECIMAL) {
       canonical = normalizeDecimal(canonical);
     }
-    String kind = switch (storageType) {
-      case STRING, TEXT -> LogicalValueKind.STRING.name();
-      case BOOLEAN -> LogicalValueKind.BOOLEAN.name();
-      case INT32, INT64 -> LogicalValueKind.INTEGER.name();
-      case DECIMAL -> LogicalValueKind.DECIMAL.name();
-      case DATE -> LogicalValueKind.DATE.name();
-      case TIME -> LogicalValueKind.TIME.name();
-      case DATETIME -> LogicalValueKind.DATETIME.name();
-      case UUID -> LogicalValueKind.UUID.name();
-      case JSON -> LogicalValueKind.JSON.name();
-      case BINARY -> LogicalValueKind.BINARY.name();
-    };
+    String kind =
+        switch (storageType) {
+          case STRING, TEXT -> LogicalValueKind.STRING.name();
+          case BOOLEAN -> LogicalValueKind.BOOLEAN.name();
+          case INT32, INT64 -> LogicalValueKind.INTEGER.name();
+          case DECIMAL -> LogicalValueKind.DECIMAL.name();
+          case DATE -> LogicalValueKind.DATE.name();
+          case TIME -> LogicalValueKind.TIME.name();
+          case DATETIME -> LogicalValueKind.DATETIME.name();
+          case UUID -> LogicalValueKind.UUID.name();
+          case JSON -> LogicalValueKind.JSON.name();
+          case BINARY -> LogicalValueKind.BINARY.name();
+        };
     return kind + ':' + canonical;
   }
 
@@ -1378,11 +1363,9 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
   }
 
   /** Compiled column carries normalized verification data and its safe native default. */
-  record ColumnSpec(PhysicalColumnSnapshot snapshot, String defaultSql) {
-  }
+  record ColumnSpec(PhysicalColumnSnapshot snapshot, String defaultSql) {}
 
-  private record TableIdentity(String catalog, String schema, String name, String comment) {
-  }
+  private record TableIdentity(String catalog, String schema, String name, String comment) {}
 
   private record IndexAccumulator(boolean unique, TreeMap<Integer, String> columns) {
     private IndexAccumulator(final boolean unique) {

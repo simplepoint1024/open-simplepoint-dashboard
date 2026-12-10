@@ -83,11 +83,17 @@ public class ApplicationFormSubmissionCatalog {
 
   /** Filters tenant/page and actor or an authorized record before sorting, counts and paging. */
   public Page<SubmissionRow> page(
-      String applicationId, String pageId, String recordId, Map<String, String> filters, Pageable page) {
+      String applicationId,
+      String pageId,
+      String recordId,
+      Map<String, String> filters,
+      Pageable page) {
     var form = forms.resolve(applicationId, pageId);
     var actor = actors.requireActor();
     // A record-scoped history must pass the same row/data-scope check as its detail view.
-    if (recordId != null) recordAccess.requireReadable(form, recordId);
+    if (recordId != null) {
+      recordAccess.requireReadable(form, recordId);
+    }
     boolean start = forms.capabilities(form).canStartProcess();
     return ProjectionPages.query(
         entityManager,
@@ -102,7 +108,8 @@ public class ApplicationFormSubmissionCatalog {
                 cb.equal(root.get("tenantId"), actor.tenantId()),
                 cb.equal(root.get("applicationId"), applicationId),
                 cb.equal(root.get("pageId"), pageId),
-                recordId == null ? cb.equal(root.get("actorId"), actor.actorId())
+                recordId == null
+                    ? cb.equal(root.get("actorId"), actor.actorId())
                     : cb.equal(root.get("recordId"), recordId)),
         row ->
             new SubmissionRow(
@@ -122,7 +129,8 @@ public class ApplicationFormSubmissionCatalog {
                 row.isSnapshotAvailable(),
                 row.isExecutionPlan() && row.isSnapshotAvailable(),
                 actor.actorId().equals(row.getActorId()) && row.getProcessInstanceId() != null,
-                start && actor.actorId().equals(row.getActorId())
+                start
+                    && actor.actorId().equals(row.getActorId())
                     && (Set.of("RETRY", "ATTENTION").contains(row.getStatus())
                         || "RUNNING".equals(row.getProcessStatus())
                         || "ATTENTION".equals(row.getReceiptStatus())
@@ -136,17 +144,33 @@ public class ApplicationFormSubmissionCatalog {
 
   /** Uses the shared schema renderer and current process-start capability. */
   public Map<String, Object> schema(String applicationId, String pageId) {
-    var form = forms.resolve(applicationId, pageId);
+    final var form = forms.resolve(applicationId, pageId);
     final Map<String, Object> result =
         new LinkedHashMap<>(
             ProjectionTableSchema.schema(
                 SubmissionRow.class,
                 "app.submission",
                 Map.ofEntries(
-                    Map.entry("status", choices("ACCEPTED", "PROCESSING", "RETRY", "ATTENTION", "FAILED", "SUCCEEDED")),
-                    Map.entry("processStatus", choices("RUNNING", "COMPLETED", "REJECTED", "WITHDRAWN", "CANCELED")),
-                    Map.entry("receiptStatus", choices("PENDING", "PROCESSING", "SUCCEEDED", "SKIPPED", "ATTENTION")),
-                    Map.entry("externalStatus", choices("PENDING", "PROCESSING", "WAITING_RESULT", "SUCCEEDED", "REJECTED", "ATTENTION", "SKIPPED")))));
+                    Map.entry(
+                        "status",
+                        choices(
+                            "ACCEPTED", "PROCESSING", "RETRY", "ATTENTION", "FAILED", "SUCCEEDED")),
+                    Map.entry(
+                        "processStatus",
+                        choices("RUNNING", "COMPLETED", "REJECTED", "WITHDRAWN", "CANCELED")),
+                    Map.entry(
+                        "receiptStatus",
+                        choices("PENDING", "PROCESSING", "SUCCEEDED", "SKIPPED", "ATTENTION")),
+                    Map.entry(
+                        "externalStatus",
+                        choices(
+                            "PENDING",
+                            "PROCESSING",
+                            "WAITING_RESULT",
+                            "SUCCEEDED",
+                            "REJECTED",
+                            "ATTENTION",
+                            "SKIPPED")))));
     List<Map<String, Object>> actions = new ArrayList<>();
     actions.add(action("snapshot", "FileSearchOutlined", 0));
     actions.add(action("progress", "ApartmentOutlined", 1));

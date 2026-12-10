@@ -12,9 +12,11 @@ public record DnaResourcePolicy(
     boolean dataScopeIncludeSelf,
     List<String> dataScopeExpressions,
     Map<String, String> fieldPermissions) {
+  /** Validates the contract version and normalizes policy fields. */
   public DnaResourcePolicy {
-    if (!"1".equals(contractVersion))
+    if (!"1".equals(contractVersion)) {
       throw new IllegalArgumentException("Unsupported resource policy contract");
+    }
     var policy =
         DnaPolicyValues.policy(
             dataScopeType, departmentIds, dataScopeExpressions, fieldPermissions, true);

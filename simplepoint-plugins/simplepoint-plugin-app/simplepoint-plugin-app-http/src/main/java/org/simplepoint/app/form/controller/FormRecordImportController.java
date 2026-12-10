@@ -19,25 +19,33 @@ import org.springframework.web.bind.annotation.RestController;
 public class FormRecordImportController {
   private final FormRecordImportService imports;
 
+  /** Creates the form record import controller. */
   public FormRecordImportController(FormRecordImportService imports) {
     this.imports = imports;
   }
 
+  /** Returns the authorized import column template and row limit for the page. */
   @GetMapping
-  public Response<FormRecordImport.Template> template(@PathVariable("applicationId") String app,
-      @PathVariable("pageId") String page) {
+  public Response<FormRecordImport.Template> template(
+      @PathVariable("applicationId") String app, @PathVariable("pageId") String page) {
     return Response.okay(imports.template(app, page));
   }
 
+  /** Validates and previews an import batch without creating records. */
   @PostMapping("/preview")
-  public Response<List<FormRecordImport.Result>> preview(@PathVariable("applicationId") String app,
-      @PathVariable("pageId") String page, @RequestBody FormRecordImport.Batch batch) {
+  public Response<List<FormRecordImport.Result>> preview(
+      @PathVariable("applicationId") String app,
+      @PathVariable("pageId") String page,
+      @RequestBody FormRecordImport.Batch batch) {
     return Response.okay(imports.preview(app, page, batch));
   }
 
+  /** Validates and imports a batch of draft records into the page. */
   @PostMapping
-  public Response<List<FormRecordImport.Result>> create(@PathVariable("applicationId") String app,
-      @PathVariable("pageId") String page, @RequestBody FormRecordImport.Batch batch) {
+  public Response<List<FormRecordImport.Result>> create(
+      @PathVariable("applicationId") String app,
+      @PathVariable("pageId") String page,
+      @RequestBody FormRecordImport.Batch batch) {
     return Response.okay(imports.create(app, page, batch));
   }
 }

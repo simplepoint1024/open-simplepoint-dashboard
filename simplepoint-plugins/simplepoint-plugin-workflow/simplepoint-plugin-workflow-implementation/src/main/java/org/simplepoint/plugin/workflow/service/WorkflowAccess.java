@@ -59,7 +59,9 @@ final class WorkflowAccess {
   }
 
   static void requireDeletion(String page, String operation) {
-    if (!canDelete(page, operation)) throw forbidden("当前用户没有操作权限");
+    if (!canDelete(page, operation)) {
+      throw forbidden("当前用户没有操作权限");
+    }
   }
 
   static boolean canViewPersonalMatters() {

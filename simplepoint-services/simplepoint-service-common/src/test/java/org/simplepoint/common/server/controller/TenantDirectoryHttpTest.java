@@ -27,11 +27,11 @@ import org.simplepoint.plugin.rbac.tenant.api.entity.Tenant;
 import org.simplepoint.plugin.rbac.tenant.api.entity.TenantType;
 import org.simplepoint.plugin.rbac.tenant.api.entity.TenantUserRelevance;
 import org.simplepoint.plugin.rbac.tenant.repository.JpaTenantRepository;
-import org.springframework.data.jpa.repository.Query;
 import org.simplepoint.security.entity.Role;
 import org.simplepoint.security.entity.User;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.web.PageableHandlerMethodArgumentResolver;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.web.servlet.MockMvc;
@@ -53,14 +53,24 @@ class TenantDirectoryHttpTest {
 
   @BeforeEach
   void setup() {
-    factory = new MetadataSources(new StandardServiceRegistryBuilder()
-        .applySetting("hibernate.connection.url", "jdbc:h2:mem:tenant-directory-" + UUID.randomUUID())
-        .applySetting("hibernate.physical_naming_strategy",
-            "org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl")
-        .applySetting("hibernate.hbm2ddl.halt_on_error", "true")
-        .applySetting("hibernate.hbm2ddl.auto", "create-drop").build())
-        .addAnnotatedClass(User.class).addAnnotatedClass(Role.class).addAnnotatedClass(Tenant.class)
-        .addAnnotatedClass(TenantUserRelevance.class).buildMetadata().buildSessionFactory();
+    factory =
+        new MetadataSources(
+                new StandardServiceRegistryBuilder()
+                    .applySetting(
+                        "hibernate.connection.url",
+                        "jdbc:h2:mem:tenant-directory-" + UUID.randomUUID())
+                    .applySetting(
+                        "hibernate.physical_naming_strategy",
+                        "org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl")
+                    .applySetting("hibernate.hbm2ddl.halt_on_error", "true")
+                    .applySetting("hibernate.hbm2ddl.auto", "create-drop")
+                    .build())
+            .addAnnotatedClass(User.class)
+            .addAnnotatedClass(Role.class)
+            .addAnnotatedClass(Tenant.class)
+            .addAnnotatedClass(TenantUserRelevance.class)
+            .buildMetadata()
+            .buildSessionFactory();
     entityManager = factory.openSession();
     entityManager.beginTransaction();
     tenant = new Tenant();
@@ -87,11 +97,15 @@ class TenantDirectoryHttpTest {
     Role removed = role("Removed", "tenant.removed", tenant.getId());
     removed.setDeletedAt(Instant.now());
     entityManager.flush();
-    authorize(member.getId(), Set.of("workflow.instances.start", "workflow.definitions.edit"),
+    authorize(
+        member.getId(),
+        Set.of("workflow.instances.start", "workflow.definitions.edit"),
         AuthorizationScopeType.TENANT);
     service = new TenantDirectoryService(entityManager);
-    mvc = MockMvcBuilders.standaloneSetup(new TenantDirectoryController(service))
-        .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver()).build();
+    mvc =
+        MockMvcBuilders.standaloneSetup(new TenantDirectoryController(service))
+            .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
+            .build();
   }
 
   @AfterEach
@@ -110,9 +124,13 @@ class TenantDirectoryHttpTest {
 
   @Test
   void pagesActiveTenantMembersAndIncludesOwnerWithoutMembership() throws Exception {
-    mvc.perform(get("/tenant-directory/users").param("page", "0").param("size", "1")
-        .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context))
-        .andExpect(status().isOk()).andExpect(jsonPath("$.content.length()").value(1))
+    mvc.perform(
+            get("/tenant-directory/users")
+                .param("page", "0")
+                .param("size", "1")
+                .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content.length()").value(1))
         .andExpect(jsonPath("$.content[0].name").value("Member"))
         .andExpect(jsonPath("$.totalElements").value(2));
     var next = service.users("", PageRequest.of(1, 1));
@@ -121,35 +139,58 @@ class TenantDirectoryHttpTest {
 
   @Test
   void selectedUsersShareTenantAndActiveAccountBoundary() {
-    assertThat(service.selectedUsers(List.of(owner.getId(), member.getId(), foreign.getId(), disabled.getId())))
-        .extracting(item -> item.value()).containsExactlyInAnyOrder(owner.getId(), member.getId());
+    assertThat(
+            service.selectedUsers(
+                List.of(owner.getId(), member.getId(), foreign.getId(), disabled.getId())))
+        .extracting(item -> item.value())
+        .containsExactlyInAnyOrder(owner.getId(), member.getId());
     assertThat(service.users("%", PageRequest.of(0, 20))).isEmpty();
   }
 
   @Test
   void runtimeMemberValidationUsesTheSameActiveAccountAndMembershipBoundary() throws Exception {
-    String jpql = JpaTenantRepository.class.getMethod("resolveActiveUserIds", String.class, java.util.Collection.class)
-        .getAnnotation(Query.class).value();
-    var ids = entityManager.createQuery(jpql, String.class).setParameter("tenantId", tenant.getId())
-        .setParameter("userIds", List.of(owner.getId(), member.getId(), foreign.getId(), disabled.getId()))
-        .getResultList();
+    String jpql =
+        JpaTenantRepository.class
+            .getMethod("resolveActiveUserIds", String.class, java.util.Collection.class)
+            .getAnnotation(Query.class)
+            .value();
+    var ids =
+        entityManager
+            .createQuery(jpql, String.class)
+            .setParameter("tenantId", tenant.getId())
+            .setParameter(
+                "userIds",
+                List.of(owner.getId(), member.getId(), foreign.getId(), disabled.getId()))
+            .getResultList();
     assertThat(ids).containsExactlyInAnyOrder(owner.getId(), member.getId());
-    String roleJpql = JpaTenantRepository.class.getMethod("resolveActiveRoleAuthorities", String.class, java.util.Collection.class)
-        .getAnnotation(Query.class).value();
-    var roles = entityManager.createQuery(roleJpql, String.class).setParameter("tenantId", tenant.getId())
-        .setParameter("authorities", List.of("tenant.approver", "foreign.approver", "tenant.removed"))
-        .getResultList();
+    String roleJpql =
+        JpaTenantRepository.class
+            .getMethod("resolveActiveRoleAuthorities", String.class, java.util.Collection.class)
+            .getAnnotation(Query.class)
+            .value();
+    var roles =
+        entityManager
+            .createQuery(roleJpql, String.class)
+            .setParameter("tenantId", tenant.getId())
+            .setParameter(
+                "authorities", List.of("tenant.approver", "foreign.approver", "tenant.removed"))
+            .getResultList();
     assertThat(roles).containsExactly("tenant.approver");
   }
 
   @Test
   void roleSelectionUsesAuthoritiesAndNeverLeaksAnotherTenant() throws Exception {
-    mvc.perform(get("/tenant-directory/roles").param("keyword", "approver")
-        .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context))
-        .andExpect(status().isOk()).andExpect(jsonPath("$.content.length()").value(1))
+    mvc.perform(
+            get("/tenant-directory/roles")
+                .param("keyword", "approver")
+                .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content.length()").value(1))
         .andExpect(jsonPath("$.content[0].value").value("tenant.approver"));
-    assertThat(service.selectedRoles(List.of("tenant.approver", "foreign.approver", "tenant.removed")))
-        .extracting(item -> item.value()).containsExactly("tenant.approver");
+    assertThat(
+            service.selectedRoles(List.of("tenant.approver", "foreign.approver", "tenant.removed")))
+        .extracting(item -> item.value())
+        .containsExactly("tenant.approver");
   }
 
   @Test
@@ -185,7 +226,8 @@ class TenantDirectoryHttpTest {
     return user;
   }
 
-  private void authorize(final String userId, final Set<String> resources, final AuthorizationScopeType scope) {
+  private void authorize(
+      final String userId, final Set<String> resources, final AuthorizationScopeType scope) {
     context = new AuthorizationContext();
     context.setScopeType(scope);
     context.setUserId(userId);

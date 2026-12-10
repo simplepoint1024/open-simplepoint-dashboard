@@ -173,23 +173,30 @@ class ManagedTenantResourceRoutesTest {
   void routeNamesCarryTenantOverridesWithoutChangingPlatformIdentity() throws Exception {
     var page = resource("business", null, ResourceType.PAGE);
     page.setTitle("menu.business");
-    page.setNameLocalization(new org.simplepoint.api.locale.LocalizedText("客户", "zh-CN", Map.of("en-US", "Customers")));
+    page.setNameLocalization(
+        new org.simplepoint.api.locale.LocalizedText("客户", "zh-CN", Map.of("en-US", "Customers")));
     session.flush();
     session.clear();
     caller(AuthorizationScopeType.TENANT, Set.of("business"));
-    var node = (org.simplepoint.plugin.rbac.tenant.api.vo.TenantResourceNode) service.routes().routes().iterator().next();
+    var node =
+        (org.simplepoint.plugin.rbac.tenant.api.vo.TenantResourceNode)
+            service.routes().routes().iterator().next();
     assertThat(node.getTitle()).isEqualTo("menu.business");
     assertThat(node.getCode()).isEqualTo("business");
     assertThat(node.getPath()).isEqualTo("/business");
     assertThat(node.getNameLocalization().translations()).containsEntry("en-US", "Customers");
-    var mapper = new com.fasterxml.jackson.databind.ObjectMapper()
-        .registerModule(new org.simplepoint.core.jackson.FieldScopeJacksonModule());
-    for (String access : new String[]{"HIDDEN", "MASKED"}) {
+    var mapper =
+        new com.fasterxml.jackson.databind.ObjectMapper()
+            .registerModule(new org.simplepoint.core.jackson.FieldScopeJacksonModule());
+    for (String access : new String[] {"HIDDEN", "MASKED"}) {
       caller(AuthorizationScopeType.TENANT, Set.of("business"))
-          .setFieldPermissions(Map.of(TenantResource.class.getName()+"#name", access));
+          .setFieldPermissions(Map.of(TenantResource.class.getName() + "#name", access));
       var json = mapper.readTree(mapper.writeValueAsString(node));
-      if (access.equals("HIDDEN")) assertThat(json.has("nameLocalization")).isFalse();
-      else assertThat(json.path("nameLocalization").asText()).isEqualTo("***");
+      if (access.equals("HIDDEN")) {
+        assertThat(json.has("nameLocalization")).isFalse();
+      } else {
+        assertThat(json.path("nameLocalization").asText()).isEqualTo("***");
+      }
       assertThat(json.toString()).doesNotContain("Customers");
     }
   }

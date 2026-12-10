@@ -19,8 +19,11 @@ public record ApplicationFormDraftView(
             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
         List<FormRelationDefinition> publishedCollections,
     List<PublishedSerialRule> publishedSerialRules) {
-  public record PublishedSerialRule(String detailId, String fieldId, org.simplepoint.api.numbering.SerialNumberRule rule) {}
+  /** Published serial-number rule bound to a form or detail field. */
+  public record PublishedSerialRule(
+      String detailId, String fieldId, org.simplepoint.api.numbering.SerialNumberRule rule) {}
 
+  /** Creates a draft view without published relation or serial-rule metadata. */
   public ApplicationFormDraftView(
       String formId,
       long revision,
@@ -28,13 +31,17 @@ public record ApplicationFormDraftView(
       String checksum,
       String updatedBy,
       Instant updatedAt) {
-    this(formId, revision, document, checksum, updatedBy, updatedAt, List.of(), List.of(), List.of());
+    this(
+        formId, revision, document, checksum, updatedBy, updatedAt, List.of(), List.of(),
+        List.of());
   }
 
+  /** Normalizes optional collections into immutable copies. */
   public ApplicationFormDraftView {
     publishedSerialRules = List.copyOf(publishedSerialRules);
     convertibleRelationIds =
         convertibleRelationIds == null ? List.of() : List.copyOf(convertibleRelationIds);
-    publishedCollections = publishedCollections == null ? List.of() : List.copyOf(publishedCollections);
+    publishedCollections =
+        publishedCollections == null ? List.of() : List.copyOf(publishedCollections);
   }
 }

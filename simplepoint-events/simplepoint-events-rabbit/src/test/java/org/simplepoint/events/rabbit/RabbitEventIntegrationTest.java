@@ -7,20 +7,21 @@
 
 package org.simplepoint.events.rabbit;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.simplepoint.events.api.EventMessage;
-import org.simplepoint.events.api.EventSubscription;
 import org.simplepoint.events.jdbc.EventCodec;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.DirectExchange;
@@ -30,7 +31,9 @@ import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
-/** Real broker tests use a disposable vhost/server; credentials are provided only by environment. */
+/**
+ * Real broker tests use a disposable vhost/server; credentials are provided only by environment.
+ */
 @EnabledIfEnvironmentVariable(named = "SP_EVENT_TEST_RABBIT_PASSWORD", matches = ".+")
 class RabbitEventIntegrationTest {
   private CachingConnectionFactory connection;
@@ -56,8 +59,8 @@ class RabbitEventIntegrationTest {
     Queue target = QueueBuilder.durable(queue).quorum().build();
     admin.declareExchange(exchange);
     admin.declareQueue(target);
-    admin.declareBinding(BindingBuilder.bind(target).to(exchange)
-        .with(RabbitEventTransport.routing(eventType, 1)));
+    admin.declareBinding(
+        BindingBuilder.bind(target).to(exchange).with(RabbitEventTransport.routing(eventType, 1)));
   }
 
   @AfterEach
@@ -75,7 +78,8 @@ class RabbitEventIntegrationTest {
     assertNotNull(message);
     assertEquals(event, new EventCodec().decode(message.getBody()));
     assertEquals("app", message.getMessageProperties().getReceivedUserId());
-    assertEquals(org.springframework.amqp.core.MessageDeliveryMode.PERSISTENT,
+    assertEquals(
+        org.springframework.amqp.core.MessageDeliveryMode.PERSISTENT,
         message.getMessageProperties().getReceivedDeliveryMode());
     // Simulate an uncertain confirm retry using exactly the original identity and payload.
     transport.send(event);
@@ -86,7 +90,8 @@ class RabbitEventIntegrationTest {
 
   @Test
   void unroutableMessageIsNotReportedAsDelivered() {
-    assertThrows(IllegalStateException.class, () -> transport.send(event("unbound." + UUID.randomUUID())));
+    assertThrows(
+        IllegalStateException.class, () -> transport.send(event("unbound." + UUID.randomUUID())));
   }
 
   @Test
@@ -107,8 +112,19 @@ class RabbitEventIntegrationTest {
   @Test
   void brokerRejectsSpoofedUserIdentity() {
     EventMessage legitimate = event(eventType);
-    var forged = new EventMessage(legitimate.eventId(), eventType, 1, "other", "tenant", "resource",
-        1, "op", "trace", legitimate.occurredAt(), legitimate.payload());
+    var forged =
+        new EventMessage(
+            legitimate.eventId(),
+            eventType,
+            1,
+            "other",
+            "tenant",
+            "resource",
+            1,
+            "op",
+            "trace",
+            legitimate.occurredAt(),
+            legitimate.payload());
     admin.declareExchange(new DirectExchange(RabbitEventTransport.exchange("other"), true, false));
     try {
       assertThrows(RuntimeException.class, () -> transport.send(forged));
@@ -118,7 +134,17 @@ class RabbitEventIntegrationTest {
   }
 
   private EventMessage event(String type) {
-    return new EventMessage(UUID.randomUUID(), type, 1, "app", "tenant", "resource", 1,
-        "op", "trace", Instant.now(), JsonNodeFactory.instance.objectNode().put("name", "中文日本語"));
+    return new EventMessage(
+        UUID.randomUUID(),
+        type,
+        1,
+        "app",
+        "tenant",
+        "resource",
+        1,
+        "op",
+        "trace",
+        Instant.now(),
+        JsonNodeFactory.instance.objectNode().put("name", "中文日本語"));
   }
 }

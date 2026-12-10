@@ -224,9 +224,13 @@ public class FormDnaSchemaPublicationCoordinator {
       SchemaMigrationStatus status,
       String detailBindingsJson,
       String collectionBindingsJson) {
+    /** Preserves the immutable runtime identity and optional detail bindings. */
     public PreparedDnaSchema(
-        String physicalModelId, int physicalModelVersion, String migrationId,
-        SchemaMigrationStatus status, String detailBindingsJson) {
+        String physicalModelId,
+        int physicalModelVersion,
+        String migrationId,
+        SchemaMigrationStatus status,
+        String detailBindingsJson) {
       this(physicalModelId, physicalModelVersion, migrationId, status, detailBindingsJson, null);
     }
 

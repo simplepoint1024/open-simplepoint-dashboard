@@ -15,6 +15,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class PhysicalRelationCatalogBoundary {
   private final EntityManager em;
 
+  /** Creates a relation catalog lock boundary backed by the given entity manager. */
   public PhysicalRelationCatalogBoundary(EntityManager em) {
     this.em = em;
   }
@@ -34,14 +35,17 @@ public class PhysicalRelationCatalogBoundary {
     write(tenant);
   }
 
+  /** Acquires a shared lock on the tenant relation catalog and returns its current revision. */
   public long read(String tenant) {
     return lock(tenant, false).getRevision();
   }
 
+  /** Acquires an exclusive lock on the tenant relation catalog and increments its revision. */
   public void write(String tenant) {
     lock(tenant, true);
   }
 
+  /** Verifies that the active transaction holds the required lock mode for the tenant. */
   public void requireHeld(String tenant, boolean write) {
     requireTransaction(tenant);
     var locks = ownership(false);
@@ -53,10 +57,13 @@ public class PhysicalRelationCatalogBoundary {
   private PhysicalRelationCatalogEntity lock(String tenant, boolean write) {
     requireTransaction(tenant);
     var row = em.find(PhysicalRelationCatalogEntity.class, tenant);
-    if (row == null)
+    if (row == null) {
       throw new IllegalStateException("Relation catalog is not installed for this tenant");
+    }
     var locks = ownership(true);
-    if (locks.held(tenant, write)) return row;
+    if (locks.held(tenant, write)) {
+      return row;
+    }
     if (write && locks.held(tenant, false)) {
       throw new IllegalStateException(
           "A relation catalog read transaction cannot upgrade to a writer");
@@ -74,9 +81,13 @@ public class PhysicalRelationCatalogBoundary {
     Object persistenceContext = em.getDelegate();
     for (var synchronization : TransactionSynchronizationManager.getSynchronizations()) {
       if (synchronization instanceof CatalogLocks locks
-          && locks.persistenceContext == persistenceContext) return locks;
+          && locks.persistenceContext == persistenceContext) {
+        return locks;
+      }
     }
-    if (!create) return null;
+    if (!create) {
+      return null;
+    }
     var locks = new CatalogLocks(persistenceContext);
     TransactionSynchronizationManager.registerSynchronization(locks);
     return locks;

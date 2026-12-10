@@ -11,8 +11,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
-import org.simplepoint.core.query.QueryCapabilities;
 import org.simplepoint.core.query.DefaultTableOrder;
+import org.simplepoint.core.query.QueryCapabilities;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -42,10 +42,17 @@ public final class ProjectionPages {
       Function<R, T> project) {
     Objects.requireNonNull(boundary, "A domain authorization boundary is required");
     Pageable page = requested;
-    var defaultSort = DefaultTableOrder.forModel(rowType, name ->
-        DefaultTableOrder.exists(rowType, name) && QueryCapabilities.readable(outputType, name));
-    if (defaultSort.isUnsorted() && DefaultTableOrder.exists(rowType, defaultOrder)
-        && QueryCapabilities.readable(outputType, defaultOrder)) defaultSort = Sort.by(Sort.Direction.DESC, defaultOrder);
+    var defaultSort =
+        DefaultTableOrder.forModel(
+            rowType,
+            name ->
+                DefaultTableOrder.exists(rowType, name)
+                    && QueryCapabilities.readable(outputType, name));
+    if (defaultSort.isUnsorted()
+        && DefaultTableOrder.exists(rowType, defaultOrder)
+        && QueryCapabilities.readable(outputType, defaultOrder)) {
+      defaultSort = Sort.by(Sort.Direction.DESC, defaultOrder);
+    }
     var compiled = ProjectionQuery.prepareIgnoringCase(outputType, filters, page, ignoreCase);
     var cb = em.getCriteriaBuilder();
     var query = cb.createQuery(rowType);

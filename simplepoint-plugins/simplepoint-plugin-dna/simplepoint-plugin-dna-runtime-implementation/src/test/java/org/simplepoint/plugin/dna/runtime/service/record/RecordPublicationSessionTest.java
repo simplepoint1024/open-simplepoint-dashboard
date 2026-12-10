@@ -67,7 +67,9 @@ class RecordPublicationSessionTest {
           return 1;
         },
         locks,
-        retirement -> { throw new AssertionError("Unexpected edge retirement"); });
+        retirement -> {
+          throw new AssertionError("Unexpected edge retirement");
+        });
   }
 
   private static RecordSqlStatement statement(String sql, boolean business) {

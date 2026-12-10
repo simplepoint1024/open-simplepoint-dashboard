@@ -1,5 +1,9 @@
 package org.simplepoint.plugin.app.form.service;
 
+import static org.simplepoint.plugin.app.form.service.FormRecordProjection.mapping;
+import static org.simplepoint.plugin.app.form.service.FormRecordProjection.schema;
+import static org.simplepoint.plugin.app.form.service.FormRecordProjection.view;
+
 import java.util.HashSet;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -18,6 +22,7 @@ import org.simplepoint.plugin.app.form.api.model.PreviewApplicationFormRecordCom
 import org.simplepoint.plugin.app.form.api.model.SubmitApplicationFormCommand;
 import org.simplepoint.plugin.app.form.api.model.UpdateApplicationFormRecordCommand;
 import org.simplepoint.plugin.app.form.api.service.ApplicationFormRecordService;
+import org.simplepoint.plugin.app.form.service.FormRecordProjection.FieldMapping;
 import org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.PublishedApplicationForm;
 import org.simplepoint.plugin.dna.runtime.api.context.DnaInvocationContext;
 import org.simplepoint.plugin.dna.runtime.api.error.DnaRuntimeErrorCode;
@@ -36,11 +41,6 @@ import org.simplepoint.plugin.dna.runtime.api.record.RecordUpdateCommand;
 import org.simplepoint.plugin.dna.runtime.api.record.RelatedRecordScope;
 import org.simplepoint.plugin.dna.runtime.api.service.DnaFormRuntimeService;
 import org.springframework.stereotype.Service;
-import org.simplepoint.plugin.app.form.service.FormRecordProjection.FieldMapping;
-import static org.simplepoint.plugin.app.form.service.FormRecordProjection.mapping;
-import static org.simplepoint.plugin.app.form.service.FormRecordProjection.projection;
-import static org.simplepoint.plugin.app.form.service.FormRecordProjection.schema;
-import static org.simplepoint.plugin.app.form.service.FormRecordProjection.view;
 
 /** Executes page-bound form record operations through the narrow DNA contract. */
 @Service
@@ -88,19 +88,28 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
     return page(form, query);
   }
 
-  ApplicationFormRecordPageView page(PublishedApplicationForm form, ApplicationFormRecordPageQuery query) {
+  ApplicationFormRecordPageView page(
+      PublishedApplicationForm form, ApplicationFormRecordPageQuery query) {
     return queries.page(form, query);
   }
 
-  ApplicationFormRecordPageView pageRelated(PublishedApplicationForm form, ApplicationFormRecordPageQuery query,
-      String relationId, String targetModelId, String targetRecordId) {
+  ApplicationFormRecordPageView pageRelated(
+      PublishedApplicationForm form,
+      ApplicationFormRecordPageQuery query,
+      String relationId,
+      String targetModelId,
+      String targetRecordId) {
     return queries.pageRelated(form, query, relationId, targetModelId, targetRecordId);
   }
 
-  ApplicationFormRecordPageView pageCollection(PublishedApplicationForm form,
-      ApplicationFormRecordPageQuery query, DnaInvocationContext context,
+  ApplicationFormRecordPageView pageCollection(
+      PublishedApplicationForm form,
+      ApplicationFormRecordPageQuery query,
+      DnaInvocationContext context,
       org.simplepoint.plugin.dna.runtime.api.record.RecordValueCondition condition,
-      java.util.function.Function<RecordPageQuery, org.simplepoint.plugin.dna.runtime.api.record.RecordPageView> select) {
+      java.util.function.Function<
+              RecordPageQuery, org.simplepoint.plugin.dna.runtime.api.record.RecordPageView>
+          select) {
     return queries.pageCollection(form, query, context, condition, select);
   }
 
@@ -146,22 +155,32 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
       PublishedApplicationForm form,
       CreateApplicationFormRecordCommand command,
       RelatedRecordScope scope) {
-    return createRecord(form, command, CreateMode.STANDARD, null, java.util.Objects.requireNonNull(scope));
+    return createRecord(
+        form, command, CreateMode.STANDARD, null, java.util.Objects.requireNonNull(scope));
   }
 
-  private RecordCreateCommand createIntent(PublishedApplicationForm form, CreateApplicationFormRecordCommand command) {
-    return new RecordCreateCommand(form.physicalModelId(), schema(form), command.idempotencyKey(),
-        payloads.project(form.document(), details.parentValues(form, command.values()), command.state()),
+  private RecordCreateCommand createIntent(
+      PublishedApplicationForm form, CreateApplicationFormRecordCommand command) {
+    return new RecordCreateCommand(
+        form.physicalModelId(),
+        schema(form),
+        command.idempotencyKey(),
+        payloads.project(
+            form.document(), details.parentValues(form, command.values()), command.state()),
         form.writeAdmissionVersion());
   }
 
   /** An imported flat row can be resumed after a lost response without a second business write. */
-  boolean imported(PublishedApplicationForm form, CreateApplicationFormRecordCommand command, boolean durableOutcome) {
+  boolean imported(
+      PublishedApplicationForm form,
+      CreateApplicationFormRecordCommand command,
+      boolean durableOutcome) {
     try {
       var intent = createIntent(form, command);
       var context = contexts.forWrite(form);
       return durableOutcome
-          ? details.findResult(context, ownedCreateIntent(form, command, intent, false, null)) != null
+          ? details.findResult(context, ownedCreateIntent(form, command, intent, false, null))
+              != null
           : dna.findRecordCreateResult(context, intent) != null;
     } catch (DnaRuntimeException failure) {
       throw FormRecordFailures.fromDna(failure);
@@ -173,13 +192,28 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
     createRecord(resolver.resolve(app, page), command, CreateMode.IMPORT, null, null);
   }
 
-  private enum CreateMode { STANDARD, SNAPSHOT, IMPORT }
+  private enum CreateMode {
+    STANDARD,
+    SNAPSHOT,
+    IMPORT
+  }
 
-  private OwnedRecordCommand ownedCreateIntent(PublishedApplicationForm form, CreateApplicationFormRecordCommand command,
-      RecordCreateCommand intent, boolean snapshot,
-      java.util.List<org.simplepoint.plugin.dna.runtime.api.record.RecordSnapshotFieldRequirement> requirements) {
-    return details.intent(form, new org.simplepoint.plugin.dna.runtime.api.record.RecordCreateMutation("parent", intent.values()),
-        command.idempotencyKey(), command.values(), command.state(), snapshot, requirements);
+  private OwnedRecordCommand ownedCreateIntent(
+      PublishedApplicationForm form,
+      CreateApplicationFormRecordCommand command,
+      RecordCreateCommand intent,
+      boolean snapshot,
+      java.util.List<org.simplepoint.plugin.dna.runtime.api.record.RecordSnapshotFieldRequirement>
+          requirements) {
+    return details.intent(
+        form,
+        new org.simplepoint.plugin.dna.runtime.api.record.RecordCreateMutation(
+            "parent", intent.values()),
+        command.idempotencyKey(),
+        command.values(),
+        command.state(),
+        snapshot,
+        requirements);
   }
 
   private ApplicationFormRecordMutationView createRecord(
@@ -199,8 +233,7 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
     try {
       FieldMapping mapping = mapping(form);
       var context = contexts.forWrite(form);
-      var intent =
-          createIntent(form, command);
+      var intent = createIntent(form, command);
       var owned =
           command.referenceMappings() == null
                   && relatedScope == null
@@ -481,11 +514,14 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
     return previews.preview(form, command);
   }
 
-  Map<String, Object> previewSubmission(PublishedApplicationForm form, SubmitApplicationFormCommand command) {
+  Map<String, Object> previewSubmission(
+      PublishedApplicationForm form, SubmitApplicationFormCommand command) {
     return previews.previewSubmission(form, command);
   }
 
-  Map<String, Object> previewSubmission(PublishedApplicationForm form, SubmitApplicationFormCommand command,
+  Map<String, Object> previewSubmission(
+      PublishedApplicationForm form,
+      SubmitApplicationFormCommand command,
       RelatedRecordScope relatedScope) {
     return previews.previewSubmission(form, command, relatedScope);
   }
@@ -508,33 +544,51 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
   }
 
   @Override
-  public void deleteBatch(String applicationId, String pageId,
-      DeleteApplicationFormRecordsCommand command) {
+  public void deleteBatch(
+      String applicationId, String pageId, DeleteApplicationFormRecordsCommand command) {
     var form = resolver.resolve(applicationId, pageId);
     resolver.requireAction(form, "records.delete");
-    if (command == null || command.records() == null || command.records().isEmpty()
+    if (command == null
+        || command.records() == null
+        || command.records().isEmpty()
         || command.records().size() > RecordTransactionCommand.MAX_MUTATIONS) {
       throw invalid("Invalid record selection", null);
     }
-    ApplicationFormRuntimeIdentity.requireCurrent(command.runtime(), form.formId(), form.formVersion());
+    ApplicationFormRuntimeIdentity.requireCurrent(
+        command.runtime(), form.formId(), form.formVersion());
     requireOperationKey(command.idempotencyKey());
     try {
       var seen = new HashSet<String>();
-      var mutations = command.records().stream().<RecordMutation>map(item -> {
-        if (item == null || item.expectedVersion() == null || !seen.add(item.id())) {
-          throw new IllegalArgumentException("Each record requires a distinct identity and version");
-        }
-        return new RecordDeleteMutation("delete-" + seen.size(), item.id(), item.expectedVersion());
-      }).toList();
-      var transaction = new RecordTransactionCommand(form.physicalModelId(),
-          schema(form), mutations, 30_000, command.idempotencyKey(), form.writeAdmissionVersion());
+      var mutations =
+          command.records().stream()
+              .<RecordMutation>map(
+                  item -> {
+                    if (item == null || item.expectedVersion() == null || !seen.add(item.id())) {
+                      throw new IllegalArgumentException(
+                          "Each record requires a distinct identity and version");
+                    }
+                    return new RecordDeleteMutation(
+                        "delete-" + seen.size(), item.id(), item.expectedVersion());
+                  })
+              .toList();
+      var transaction =
+          new RecordTransactionCommand(
+              form.physicalModelId(),
+              schema(form),
+              mutations,
+              30_000,
+              command.idempotencyKey(),
+              form.writeAdmissionVersion());
       var authority = contexts.forForm(form);
       if (form.document().details().isEmpty()) {
         dna.executeRecordTransaction(authority, transaction);
       } else {
-        var ownedDetails = form.document().details().stream()
-            .map(detail -> FormDetailRecordCoordinator.reference(form, detail.detailId())).toList();
-        dna.deleteOwnedRecords(authority, new OwnedRecordDeleteTransaction(transaction, ownedDetails));
+        var ownedDetails =
+            form.document().details().stream()
+                .map(detail -> FormDetailRecordCoordinator.reference(form, detail.detailId()))
+                .toList();
+        dna.deleteOwnedRecords(
+            authority, new OwnedRecordDeleteTransaction(transaction, ownedDetails));
       }
     } catch (DnaRuntimeException failure) {
       throw FormRecordFailures.fromDna(failure);

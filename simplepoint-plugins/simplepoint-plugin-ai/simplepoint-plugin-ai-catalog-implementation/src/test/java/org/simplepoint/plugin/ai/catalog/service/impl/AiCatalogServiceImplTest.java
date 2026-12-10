@@ -102,7 +102,7 @@ class AiCatalogServiceImplTest {
   }
 
   @Test
-  void aFullInternalPageCountsOfficialEntriesWithoutHydratingAnUnusedDescriptor() {
+  void fullInternalPageCountsOfficialEntriesWithoutHydratingAnUnusedDescriptor() {
     var fixture = new Fixture();
     var rows =
         java.util.stream.IntStream.range(0, 20)
@@ -156,7 +156,7 @@ class AiCatalogServiceImplTest {
   }
 
   @Test
-  void aMixedPageAfterTheBoundaryUsesTheActualOfficialRowOffset() {
+  void mixedPageAfterTheBoundaryUsesTheActualOfficialRowOffset() {
     var fixture = new Fixture();
     var request = PageRequest.of(27, 20);
     when(fixture.servers.findCatalog(isNull(), eq(request)))

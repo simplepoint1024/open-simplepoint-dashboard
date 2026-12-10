@@ -105,7 +105,7 @@ class McpSnapshotQueriesTest {
   }
 
   @Test
-  void currentSnapshotIsAQueryableBooleanNotAClientSidePageDecoration() {
+  void currentSnapshotIsQueryableBooleanNotClientSidePageDecoration() {
     assertThat(
             queries
                 .page(server, Map.of("active", "equals:true"), PageRequest.of(0, 20))

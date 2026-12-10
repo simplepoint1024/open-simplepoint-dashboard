@@ -15,12 +15,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.simplepoint.plugin.dna.federation.service.support.AuthorizedCrudExtension;
 import org.simplepoint.api.security.service.DetailsProviderService;
 import org.simplepoint.plugin.dna.core.api.entity.JdbcDataSourceDefinition;
 import org.simplepoint.plugin.dna.core.api.service.JdbcDataSourceDefinitionService;
 import org.simplepoint.plugin.dna.federation.api.entity.FederationQueryTemplate;
 import org.simplepoint.plugin.dna.federation.api.repository.FederationQueryTemplateRepository;
+import org.simplepoint.plugin.dna.federation.service.support.AuthorizedCrudExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -28,14 +28,11 @@ import org.springframework.data.domain.PageRequest;
 @ExtendWith({MockitoExtension.class, AuthorizedCrudExtension.class})
 class FederationQueryTemplateServiceImplTest {
 
-  @Mock
-  private FederationQueryTemplateRepository repository;
+  @Mock private FederationQueryTemplateRepository repository;
 
-  @Mock
-  private DetailsProviderService detailsProviderService;
+  @Mock private DetailsProviderService detailsProviderService;
 
-  @Mock
-  private JdbcDataSourceDefinitionService dataSourceService;
+  @Mock private JdbcDataSourceDefinitionService dataSourceService;
 
   @BeforeEach
   void setUp() {
@@ -43,7 +40,8 @@ class FederationQueryTemplateServiceImplTest {
   }
 
   private FederationQueryTemplateServiceImpl service() {
-    return new FederationQueryTemplateServiceImpl(repository, detailsProviderService, dataSourceService);
+    return new FederationQueryTemplateServiceImpl(
+        repository, detailsProviderService, dataSourceService);
   }
 
   // ---- findActiveById ----
@@ -53,7 +51,8 @@ class FederationQueryTemplateServiceImplTest {
     FederationQueryTemplate template = validTemplate();
     template.setId("t1");
     when(repository.findActiveById("t1")).thenReturn(Optional.of(template));
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
 
     Optional<FederationQueryTemplate> result = service().findActiveById("t1");
 
@@ -102,7 +101,8 @@ class FederationQueryTemplateServiceImplTest {
   void findActiveByCodeTrimsAndDelegates() {
     FederationQueryTemplate template = validTemplate();
     when(repository.findActiveByCode("TMPL_001")).thenReturn(Optional.of(template));
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
 
     Optional<FederationQueryTemplate> result = service().findActiveByCode("  TMPL_001  ");
 
@@ -117,8 +117,10 @@ class FederationQueryTemplateServiceImplTest {
     FederationQueryTemplate t2 = validTemplate();
     t2.setCatalogId("catalog-2");
     when(repository.findAllActivePublic()).thenReturn(List.of(t1, t2));
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
-    when(dataSourceService.findActiveById("catalog-2")).thenReturn(Optional.of(enabledDs("catalog-2", "PG", "pg")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
+    when(dataSourceService.findActiveById("catalog-2"))
+        .thenReturn(Optional.of(enabledDs("catalog-2", "PG", "pg")));
 
     List<FederationQueryTemplate> result = service().findAllActivePublic();
 
@@ -152,9 +154,11 @@ class FederationQueryTemplateServiceImplTest {
   @Test
   void limitDecoratesPageContent() {
     FederationQueryTemplate template = validTemplate();
-    Page<FederationQueryTemplate> page = new PageImpl<>(List.of(template), PageRequest.of(0, 10), 1);
+    Page<FederationQueryTemplate> page =
+        new PageImpl<>(List.of(template), PageRequest.of(0, 10), 1);
     when(repository.limit(any(), any())).thenReturn((Page) page);
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
 
     Page<FederationQueryTemplate> result = service().limit(Map.of(), PageRequest.of(0, 10));
 
@@ -166,7 +170,8 @@ class FederationQueryTemplateServiceImplTest {
   void limitSkipsDecorationForNullCatalogId() {
     FederationQueryTemplate template = validTemplate();
     template.setCatalogId(null);
-    Page<FederationQueryTemplate> page = new PageImpl<>(List.of(template), PageRequest.of(0, 10), 1);
+    Page<FederationQueryTemplate> page =
+        new PageImpl<>(List.of(template), PageRequest.of(0, 10), 1);
     when(repository.limit(any(), any())).thenReturn((Page) page);
 
     Page<FederationQueryTemplate> result = service().limit(Map.of(), PageRequest.of(0, 10));
@@ -190,7 +195,8 @@ class FederationQueryTemplateServiceImplTest {
   void createSavesValidTemplate() {
     FederationQueryTemplate template = validTemplate();
     when(repository.findActiveByCode("TMPL_001")).thenReturn(Optional.empty());
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
     when(repository.save(template)).thenReturn(template);
 
     FederationQueryTemplate result = service().create(template);
@@ -205,7 +211,8 @@ class FederationQueryTemplateServiceImplTest {
     template.setIsPublic(null);
     template.setEnabled(null);
     when(repository.findActiveByCode("TMPL_001")).thenReturn(Optional.empty());
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
     when(repository.save(template)).thenReturn(template);
 
     service().create(template);
@@ -257,7 +264,8 @@ class FederationQueryTemplateServiceImplTest {
     existing.setId("other-id");
     when(repository.findActiveByCode("TMPL_001")).thenReturn(Optional.of(existing));
 
-    IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service().create(template));
+    IllegalArgumentException ex =
+        assertThrows(IllegalArgumentException.class, () -> service().create(template));
     assertThat(ex.getMessage()).contains("模板编码已存在");
   }
 
@@ -267,7 +275,8 @@ class FederationQueryTemplateServiceImplTest {
     when(repository.findActiveByCode("TMPL_001")).thenReturn(Optional.empty());
     when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.empty());
 
-    IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service().create(template));
+    IllegalArgumentException ex =
+        assertThrows(IllegalArgumentException.class, () -> service().create(template));
     assertThat(ex.getMessage()).contains("数据源不存在");
   }
 
@@ -279,7 +288,8 @@ class FederationQueryTemplateServiceImplTest {
     entity.setId("t-missing");
     when(repository.findActiveById("t-missing")).thenReturn(Optional.empty());
 
-    IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service().modifyById(entity));
+    IllegalArgumentException ex =
+        assertThrows(IllegalArgumentException.class, () -> service().modifyById(entity));
     assertThat(ex.getMessage()).contains("查询模板不存在");
   }
 
@@ -292,7 +302,8 @@ class FederationQueryTemplateServiceImplTest {
 
     when(repository.findActiveById("t1")).thenReturn(Optional.of(current));
     when(repository.findActiveByCode("TMPL_001")).thenReturn(Optional.of(current));
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
     when(repository.findById("t1")).thenReturn(Optional.of(current));
     when(repository.updateById(entity)).thenReturn(entity);
 
@@ -315,7 +326,8 @@ class FederationQueryTemplateServiceImplTest {
 
     when(repository.findActiveById("t1")).thenReturn(Optional.of(current));
     when(repository.findActiveByCode("TMPL_001")).thenReturn(Optional.of(current));
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
     when(repository.findById("t1")).thenReturn(Optional.of(current));
     when(repository.updateById(entity)).thenReturn(entity);
 
@@ -336,7 +348,8 @@ class FederationQueryTemplateServiceImplTest {
     return template;
   }
 
-  private static JdbcDataSourceDefinition enabledDs(final String id, final String name, final String code) {
+  private static JdbcDataSourceDefinition enabledDs(
+      final String id, final String name, final String code) {
     JdbcDataSourceDefinition ds = new JdbcDataSourceDefinition();
     ds.setId(id);
     ds.setName(name);

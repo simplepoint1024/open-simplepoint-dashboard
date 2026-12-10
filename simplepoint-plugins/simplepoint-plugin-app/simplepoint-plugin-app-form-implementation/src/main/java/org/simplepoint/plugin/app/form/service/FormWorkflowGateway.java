@@ -1,16 +1,16 @@
 package org.simplepoint.plugin.app.form.service;
 
-import org.simplepoint.plugin.workflow.api.model.WorkflowModels.BoundVersion;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.workflow.api.WorkflowException;
+import org.simplepoint.plugin.workflow.api.event.WorkflowSubmissionEvents.Outcome;
 import org.simplepoint.plugin.workflow.api.model.WorkflowInvocationContext;
+import org.simplepoint.plugin.workflow.api.model.WorkflowModels.BoundVersion;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.ProcessInstanceSummary;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.RuntimeForm;
-import org.simplepoint.plugin.workflow.api.event.WorkflowSubmissionEvents.Outcome;
 import org.simplepoint.plugin.workflow.api.model.WorkflowResubmission;
 import org.simplepoint.plugin.workflow.api.service.WorkflowBusinessRuntimeService;
 import org.springframework.stereotype.Component;
@@ -40,10 +40,14 @@ public class FormWorkflowGateway {
                 context, FormSubmissionMapping.PROVIDER, formId, version, keyword, page, size));
   }
 
-  List<BoundVersion> activeFormBindings(
-      String formId, int version) {
-    return call(() -> remote.activeFormBindings(FormSubmissionAuthorization.workflowContext(),
-        FormSubmissionMapping.PROVIDER, formId, version));
+  List<BoundVersion> activeFormBindings(String formId, int version) {
+    return call(
+        () ->
+            remote.activeFormBindings(
+                FormSubmissionAuthorization.workflowContext(),
+                FormSubmissionMapping.PROVIDER,
+                formId,
+                version));
   }
 
   RuntimeForm taskForm(WorkflowInvocationContext context, String taskId) {
@@ -88,7 +92,8 @@ public class FormWorkflowGateway {
           switch (failure.getCode()) {
             case FORBIDDEN -> ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED;
             case NOT_FOUND -> ApplicationFormErrorCode.RECORD_NOT_FOUND;
-            case CONFLICT, DEFINITION_DELETE_BLOCKED, HISTORY_REMOVAL_BLOCKED -> ApplicationFormErrorCode.RECORD_CONFLICT;
+            case CONFLICT, DEFINITION_DELETE_BLOCKED, HISTORY_REMOVAL_BLOCKED ->
+                ApplicationFormErrorCode.RECORD_CONFLICT;
             case VALIDATION -> ApplicationFormErrorCode.RECORD_INVALID;
             case ENGINE_FAILURE, DIRECTORY_PREPARING, DIRECTORY_UNAVAILABLE ->
                 ApplicationFormErrorCode.RECORD_OPERATION_FAILED;

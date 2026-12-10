@@ -14,8 +14,8 @@ import java.util.HexFormat;
 import java.util.List;
 import org.simplepoint.plugin.dna.runtime.api.error.DnaRuntimeErrorCode;
 import org.simplepoint.plugin.dna.runtime.api.error.DnaRuntimeException;
-import org.simplepoint.plugin.dna.runtime.api.record.RecordCreateCommand;
 import org.simplepoint.plugin.dna.runtime.api.record.OwnedRecordDeleteTransaction;
+import org.simplepoint.plugin.dna.runtime.api.record.RecordCreateCommand;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordTransactionCommand;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordWritePolicyPublicationCommand;
 import org.springframework.stereotype.Component;
@@ -132,7 +132,9 @@ class RecordRequestFingerprint {
       return sha256(objectMapper.writeValueAsBytes(root));
     } catch (IllegalArgumentException | JsonProcessingException exception) {
       throw new DnaRuntimeException(
-          DnaRuntimeErrorCode.RECORD_COMMAND_INVALID, "Owned delete request cannot be fingerprinted", exception);
+          DnaRuntimeErrorCode.RECORD_COMMAND_INVALID,
+          "Owned delete request cannot be fingerprinted",
+          exception);
     }
   }
 

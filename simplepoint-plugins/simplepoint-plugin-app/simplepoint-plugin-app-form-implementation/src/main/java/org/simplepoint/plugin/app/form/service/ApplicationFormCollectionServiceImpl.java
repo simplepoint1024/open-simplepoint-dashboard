@@ -25,6 +25,7 @@ import org.simplepoint.plugin.dna.runtime.api.record.RecordSchemaReference;
 import org.simplepoint.plugin.dna.runtime.api.service.DnaOwnedRecordService;
 import org.springframework.stereotype.Service;
 
+/** Default implementation of {@link ApplicationFormCollectionService} backed by DNA storage. */
 @Service
 public class ApplicationFormCollectionServiceImpl implements ApplicationFormCollectionService {
   private final PublishedApplicationFormResolver forms;
@@ -34,6 +35,7 @@ public class ApplicationFormCollectionServiceImpl implements ApplicationFormColl
   private final DnaInvocationContextFactory contexts;
   private final DnaOwnedRecordService dna;
 
+  /** Creates the collection relation service with form, relation, schema, and DNA dependencies. */
   public ApplicationFormCollectionServiceImpl(
       PublishedApplicationFormResolver forms,
       FormRelationTargetResolver relations,
@@ -157,6 +159,10 @@ public class ApplicationFormCollectionServiceImpl implements ApplicationFormColl
       }
     }
     return Map.of("schema", schema.get("schema"), "buttons", actions);
+  }
+
+  private static RecordSchemaReference schema(PublishedApplicationForm form) {
+    return new RecordSchemaReference(form.physicalModelVersion(), form.storageChecksum());
   }
 
   @Override
@@ -372,10 +378,6 @@ public class ApplicationFormCollectionServiceImpl implements ApplicationFormColl
     return form.document().presentation() == null
         ? List.of()
         : form.document().presentation().inverseViews();
-  }
-
-  private static RecordSchemaReference schema(PublishedApplicationForm form) {
-    return new RecordSchemaReference(form.physicalModelVersion(), form.storageChecksum());
   }
 
   private static Map<String, Object> button(

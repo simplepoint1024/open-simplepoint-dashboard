@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 public class FormWorkflowResultHandler implements EventHandler {
   private final FormSubmissionJournal journal;
 
+  /** Creates the workflow result event handler. */
   public FormWorkflowResultHandler(FormSubmissionJournal journal) {
     this.journal = journal;
   }
@@ -24,7 +25,10 @@ public class FormWorkflowResultHandler implements EventHandler {
 
   @Override
   public void handle(EventMessage event) {
-    journal.project(event.tenantId(), WorkflowSubmissionEvents.submission(event),
-        (int) event.generation(), WorkflowSubmissionEvents.outcome(event));
+    journal.project(
+        event.tenantId(),
+        WorkflowSubmissionEvents.submission(event),
+        (int) event.generation(),
+        WorkflowSubmissionEvents.outcome(event));
   }
 }

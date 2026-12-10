@@ -11,6 +11,7 @@ public record RecordReferenceCollectionPreflightQuery(
     long expectedPolicyVersion,
     String sourceRelationId,
     RecordCollectionRule destination) {
+  /** Validates identifiers, expected policy version, and distinct edge model. */
   public RecordReferenceCollectionPreflightQuery {
     physicalModelId = RecordQueryLimits.modelId(physicalModelId);
     appId = RecordQueryLimits.modelId(appId);

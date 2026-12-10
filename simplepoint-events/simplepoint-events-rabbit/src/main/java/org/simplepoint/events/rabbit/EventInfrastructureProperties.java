@@ -29,6 +29,7 @@ public class EventInfrastructureProperties {
   private Duration maxRetryDelay = Duration.ofMinutes(5);
   private Map<String, Owner> extraOwners = Map.of();
 
+  /** Credential configuration for an additional logical event owner hosted in this service. */
   @Getter
   @Setter
   public static class Owner {

@@ -14,7 +14,7 @@ class PhysicalRetiredCleanupDatabaseTest {
   void adoptionRetainsTombstonesAndRecoversAnAlreadyCommittedOperation() throws Exception {
     try (var fixture = new PhysicalOwnershipInventoryDatabaseTest.Fixture()) {
       var plan = cleanup(fixture);
-      var before = fixture.jdbc.queryForList("SELECT * FROM simpoint_dna_physical_models");
+      final var before = fixture.jdbc.queryForList("SELECT * FROM simpoint_dna_physical_models");
       var adopter = new PhysicalRetiredCleanupAdopter(fixture.source);
       adopter.review(plan);
       assertThat(adopter.hasReceipt(plan)).isFalse();
@@ -79,7 +79,7 @@ class PhysicalRetiredCleanupDatabaseTest {
   void partialBindingFailureRollsBackAllEvidence() throws Exception {
     try (var fixture = new PhysicalOwnershipInventoryDatabaseTest.Fixture()) {
       var plan = cleanup(fixture);
-      var first = plan.inventory().bindings().getFirst();
+      final var first = plan.inventory().bindings().getFirst();
       // A trigger fails after the binding insert, at the durable evidence boundary.
       fixture.jdbc.execute(
           "CREATE FUNCTION fail_cleanup() RETURNS trigger LANGUAGE plpgsql AS"

@@ -9,14 +9,17 @@ import org.springframework.security.access.AccessDeniedException;
 public final class ApplicationWorkbenchAccess {
   private ApplicationWorkbenchAccess() {}
 
+  /** Returns whether the active workspace grants the specified workbench authority. */
   public static boolean allowed(String authority) {
     return AuthorizationScopeGuards.hasTenantResourceAction(
         AuthorizationContextHolder.getContext(), ApplicationWorkbenchResources.VIEW, authority);
   }
 
+  /** Verifies that the active workspace grants the specified workbench authority. */
   public static void require(String authority) {
     if (!allowed(authority)) {
-      throw new AccessDeniedException("The active workspace does not grant this workbench operation");
+      throw new AccessDeniedException(
+          "The active workspace does not grant this workbench operation");
     }
   }
 }

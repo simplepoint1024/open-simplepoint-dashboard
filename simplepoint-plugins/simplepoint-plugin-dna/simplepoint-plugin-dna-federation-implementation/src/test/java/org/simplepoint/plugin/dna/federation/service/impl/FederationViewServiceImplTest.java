@@ -14,7 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.simplepoint.plugin.dna.federation.service.support.AuthorizedCrudExtension;
 import org.simplepoint.api.security.service.DetailsProviderService;
 import org.simplepoint.plugin.dna.federation.api.constants.FederationCatalogTypes;
 import org.simplepoint.plugin.dna.federation.api.entity.FederationCatalog;
@@ -23,6 +22,7 @@ import org.simplepoint.plugin.dna.federation.api.entity.FederationView;
 import org.simplepoint.plugin.dna.federation.api.repository.FederationSchemaRepository;
 import org.simplepoint.plugin.dna.federation.api.repository.FederationViewRepository;
 import org.simplepoint.plugin.dna.federation.api.service.FederationCatalogService;
+import org.simplepoint.plugin.dna.federation.service.support.AuthorizedCrudExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -30,17 +30,13 @@ import org.springframework.data.domain.PageRequest;
 @ExtendWith({MockitoExtension.class, AuthorizedCrudExtension.class})
 class FederationViewServiceImplTest {
 
-  @Mock
-  private FederationViewRepository repository;
+  @Mock private FederationViewRepository repository;
 
-  @Mock
-  private DetailsProviderService detailsProviderService;
+  @Mock private DetailsProviderService detailsProviderService;
 
-  @Mock
-  private FederationSchemaRepository schemaRepository;
+  @Mock private FederationSchemaRepository schemaRepository;
 
-  @Mock
-  private FederationCatalogService catalogService;
+  @Mock private FederationCatalogService catalogService;
 
   @BeforeEach
   void setUp() {
@@ -147,9 +143,8 @@ class FederationViewServiceImplTest {
     when(schemaRepository.findActiveById("schema-1")).thenReturn(Optional.of(schema));
     when(catalogService.findActiveById("cat-datasource")).thenReturn(Optional.of(catalog));
 
-    IllegalArgumentException ex = assertThrows(
-        IllegalArgumentException.class, () -> service().create(entity)
-    );
+    IllegalArgumentException ex =
+        assertThrows(IllegalArgumentException.class, () -> service().create(entity));
 
     assertThat(ex.getMessage()).contains("虚拟目录");
   }
@@ -160,9 +155,8 @@ class FederationViewServiceImplTest {
     FederationView entity = newView("summary_view", "Summary", "schema-1", "SELECT 1");
     when(repository.findActiveByCode("summary_view")).thenReturn(Optional.of(existing));
 
-    IllegalArgumentException ex = assertThrows(
-        IllegalArgumentException.class, () -> service().create(entity)
-    );
+    IllegalArgumentException ex =
+        assertThrows(IllegalArgumentException.class, () -> service().create(entity));
 
     assertThat(ex.getMessage()).contains("summary_view");
   }
@@ -223,16 +217,11 @@ class FederationViewServiceImplTest {
 
   private FederationViewServiceImpl service() {
     return new FederationViewServiceImpl(
-        repository, detailsProviderService, schemaRepository, catalogService
-    );
+        repository, detailsProviderService, schemaRepository, catalogService);
   }
 
   private static FederationView view(
-      final String id,
-      final String code,
-      final String name,
-      final String schemaId
-  ) {
+      final String id, final String code, final String name, final String schemaId) {
     FederationView view = new FederationView();
     view.setId(id);
     view.setCode(code);
@@ -244,11 +233,7 @@ class FederationViewServiceImplTest {
   }
 
   private static FederationView newView(
-      final String code,
-      final String name,
-      final String schemaId,
-      final String sql
-  ) {
+      final String code, final String name, final String schemaId, final String sql) {
     FederationView view = new FederationView();
     view.setCode(code);
     view.setName(name);
@@ -258,11 +243,7 @@ class FederationViewServiceImplTest {
   }
 
   private static FederationSchema schema(
-      final String id,
-      final String code,
-      final String name,
-      final String catalogId
-  ) {
+      final String id, final String code, final String name, final String catalogId) {
     FederationSchema schema = new FederationSchema();
     schema.setId(id);
     schema.setCode(code);

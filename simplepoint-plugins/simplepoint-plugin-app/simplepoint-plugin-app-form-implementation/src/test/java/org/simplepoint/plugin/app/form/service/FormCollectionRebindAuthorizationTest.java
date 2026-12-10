@@ -28,7 +28,7 @@ class FormCollectionRebindAuthorizationTest {
     var targetResolver = mock(FormRelationTargetResolver.class);
     var contexts = mock(DnaInvocationContextFactory.class);
     var dna = mock(DnaFormRuntimeService.class);
-    var authorization = new FormCollectionRebindAuthorization(targetResolver, contexts, dna);
+    final var authorization = new FormCollectionRebindAuthorization(targetResolver, contexts, dna);
     var old = new RecordSnapshotTarget("old-model", "old-app", "old-form", "old-page");
     var next = new RecordSnapshotTarget("new-model", "new-app", "new-form", "new-page");
     var oldForm = mock(PublishedApplicationForm.class);

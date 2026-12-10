@@ -14,20 +14,24 @@ import org.hibernate.annotations.Synchronize;
  */
 @Entity
 @Immutable
-@Subselect("""
+@Subselect(
+    """
     select s.id, s.title, s.tenant_id, s.application_id, s.page_id, s.actor_id, s.form_version,
-           s.definition_id, s.definition_version, s.process_instance_id, s.process_status, s.record_id, s.status, s.step,
-           s.error_code, s.created_at, s.updated_at, s.execution_plan,
+           s.definition_id, s.definition_version, s.process_instance_id, s.process_status,
+           s.record_id, s.status, s.step, s.error_code, s.created_at, s.updated_at,
+           s.execution_plan,
            case when s.snapshot_json is not null then true else false end as snapshot_available,
            receipt.state as receipt_status,
            external.state as external_status, external.error_code as external_reason,
-           case when external.state = 'ATTENTION' and external.command_json is null then true else false end
-             as external_retry_allowed
+           case when external.state = 'ATTENTION' and external.command_json is null
+             then true else false end as external_retry_allowed
     from simpoint_app_form_submissions s
     left join simpoint_app_form_approval_executions receipt
-      on receipt.submission_id = s.id and receipt.tenant_id = s.tenant_id and receipt.plan_step is null and receipt.kind = 'CREATE_RECEIPT'
+      on receipt.submission_id = s.id and receipt.tenant_id = s.tenant_id
+        and receipt.plan_step is null and receipt.kind = 'CREATE_RECEIPT'
     left join simpoint_app_form_approval_executions external
-      on external.submission_id = s.id and external.tenant_id = s.tenant_id and external.plan_step is null and external.kind = 'REQUEST_EXTERNAL_RESULT'
+      on external.submission_id = s.id and external.tenant_id = s.tenant_id
+        and external.plan_step is null and external.kind = 'REQUEST_EXTERNAL_RESULT'
     """)
 @Synchronize({"simpoint_app_form_submissions", "simpoint_app_form_approval_executions"})
 @Getter

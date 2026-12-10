@@ -27,57 +27,132 @@ final class RecordSerialNumbers {
 
   record Field(String id, SerialNumberRule rule) {}
 
-  record Write(PhysicalSchemaTarget target, Map<String, Object> values,
+  record Write(
+      PhysicalSchemaTarget target,
+      Map<String, Object> values,
       Consumer<Map<String, Object>> validateScope) {}
 
-  static RecordSqlStatement resolve(RecordSqlStatement statement, Connection connection,
-      ManagedRuntimeDataSource handle, RecordExecutionDeadline deadline) {
+  static RecordSqlStatement resolve(
+      RecordSqlStatement statement,
+      Connection connection,
+      ManagedRuntimeDataSource handle,
+      RecordExecutionDeadline deadline) {
     var write = statement.serialNumbers();
-    if (write == null) return statement;
+    if (write == null) {
+      return statement;
+    }
     var subject = statement.subject();
     var generated = new HashMap<Field, String>();
     // Stable ordering takes namespace-wide Snowflake locks before custom field locks.
-    var fields = write.values().values().stream().filter(Field.class::isInstance).map(Field.class::cast)
-        .sorted(java.util.Comparator.comparing((Field field) -> field.rule().mode()).thenComparing(Field::id))
-        .toList();
+    var fields =
+        write.values().values().stream()
+            .filter(Field.class::isInstance)
+            .map(Field.class::cast)
+            .sorted(
+                java.util.Comparator.comparing((Field field) -> field.rule().mode())
+                    .thenComparing(Field::id))
+            .toList();
     for (var field : fields) {
       boolean snowflake = field.rule().mode() == SerialNumberRule.Mode.SNOWFLAKE;
       String counterOwner = snowflake ? PLATFORM_ACTOR : subject.tenantId();
-      generated.put(field, SerialNumberFormat.generate(field.rule(), statement.updatedAt(), (period, minimum) -> {
-        String key = snowflake ? period : String.join("\u0000", counterOwner, subject.modelId(), field.id(), period);
-        String id = UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
-        return allocate(connection, handle, write.target(), id, counterOwner, statement.updatedAt(), minimum, deadline);
-      }));
+      generated.put(
+          field,
+          SerialNumberFormat.generate(
+              field.rule(),
+              statement.updatedAt(),
+              (period, minimum) -> {
+                String key =
+                    snowflake
+                        ? period
+                        : String.join(
+                            "\u0000", counterOwner, subject.modelId(), field.id(), period);
+                String id = UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
+                return allocate(
+                    connection,
+                    handle,
+                    write.target(),
+                    id,
+                    counterOwner,
+                    statement.updatedAt(),
+                    minimum,
+                    deadline);
+              }));
     }
     var values = new LinkedHashMap<>(write.values());
     values.replaceAll((code, value) -> value instanceof Field field ? generated.get(field) : value);
     write.validateScope().accept(values);
-    return new RecordSqlStatement(statement.sql(), statement.parameters().stream()
-        .map(value -> value instanceof Field field ? generated.get(field) : value).toList(), statement.mutationType(),
-        statement.recordId(), statement.resultVersion(), statement.updatedAt(), subject);
+    return new RecordSqlStatement(
+        statement.sql(),
+        statement.parameters().stream()
+            .map(value -> value instanceof Field field ? generated.get(field) : value)
+            .toList(),
+        statement.mutationType(),
+        statement.recordId(),
+        statement.resultVersion(),
+        statement.updatedAt(),
+        subject);
   }
 
-  private static long allocate(Connection connection, ManagedRuntimeDataSource handle, PhysicalSchemaTarget target,
-      String id, String tenant, Instant at, long minimum, RecordExecutionDeadline deadline) {
+  private static long allocate(
+      Connection connection,
+      ManagedRuntimeDataSource handle,
+      PhysicalSchemaTarget target,
+      String id,
+      String tenant,
+      Instant at,
+      long minimum,
+      RecordExecutionDeadline deadline) {
     var core = handle.coreDialect();
     var context = handle.supportContext();
     var runtime = handle.runtimeDialect();
     String table = runtime.recordSerialNumberCounterTable(core, context, target);
-    var quote = (java.util.function.Function<String, String>) name -> core.quoteIdentifier(name, context);
-    String identity = quote.apply("id"), value = quote.apply("last_value"), updated = quote.apply("updated_at");
-    String columns = String.join(", ", List.of("id", "tenant_id", "record_version", "created_by", "created_at",
-        "updated_by", "updated_at", "last_value").stream().map(quote).toList());
-    boolean postgres = switch (runtime.dialectId()) {
-      case "postgresql" -> true;
-      case "mysql" -> false;
-      default -> throw new DnaRuntimeException(DnaRuntimeErrorCode.DIALECT_OPERATION_UNSUPPORTED,
-          "This dialect does not support transactional serial numbers");
-    };
-    String update = value + " = GREATEST(" + (postgres ? "serial_counter." : "") + value + " + 1, ?), " + updated + " = ?";
-    String sql = "INSERT INTO " + table + (postgres ? " AS serial_counter" : "") + " (" + columns
-        + ") VALUES (?, ?, 0, ?, ?, ?, ?, ?) " + (postgres
-            ? "ON CONFLICT (" + identity + ") DO UPDATE SET " + update
-            : "ON DUPLICATE KEY UPDATE " + update);
+    var quote =
+        (java.util.function.Function<String, String>) name -> core.quoteIdentifier(name, context);
+    String identity = quote.apply("id");
+    String value = quote.apply("last_value");
+    String updated = quote.apply("updated_at");
+    String columns =
+        String.join(
+            ", ",
+            List.of(
+                    "id",
+                    "tenant_id",
+                    "record_version",
+                    "created_by",
+                    "created_at",
+                    "updated_by",
+                    "updated_at",
+                    "last_value")
+                .stream()
+                .map(quote)
+                .toList());
+    boolean postgres =
+        switch (runtime.dialectId()) {
+          case "postgresql" -> true;
+          case "mysql" -> false;
+          default ->
+              throw new DnaRuntimeException(
+                  DnaRuntimeErrorCode.DIALECT_OPERATION_UNSUPPORTED,
+                  "This dialect does not support transactional serial numbers");
+        };
+    String update =
+        value
+            + " = GREATEST("
+            + (postgres ? "serial_counter." : "")
+            + value
+            + " + 1, ?), "
+            + updated
+            + " = ?";
+    String sql =
+        "INSERT INTO "
+            + table
+            + (postgres ? " AS serial_counter" : "")
+            + " ("
+            + columns
+            + ") VALUES (?, ?, 0, ?, ?, ?, ?, ?) "
+            + (postgres
+                ? "ON CONFLICT (" + identity + ") DO UPDATE SET " + update
+                : "ON DUPLICATE KEY UPDATE " + update);
     Timestamp time = Timestamp.from(at);
     try (var write = prepare(connection, sql, deadline)) {
       write.setString(1, id);
@@ -90,21 +165,30 @@ final class RecordSerialNumbers {
       write.setLong(8, minimum);
       write.setTimestamp(9, time);
       write.executeUpdate();
-      try (var read = prepare(connection, "SELECT " + value + " FROM " + table + " WHERE " + identity + " = ?", deadline)) {
+      try (var read =
+          prepare(
+              connection,
+              "SELECT " + value + " FROM " + table + " WHERE " + identity + " = ?",
+              deadline)) {
         read.setString(1, id);
         try (var rows = read.executeQuery()) {
-          if (rows.next()) return rows.getLong(1);
+          if (rows.next()) {
+            return rows.getLong(1);
+          }
         }
       }
-      throw new DnaRuntimeException(DnaRuntimeErrorCode.PERSISTENCE_FAILED, "Serial number counter was unavailable");
+      throw new DnaRuntimeException(
+          DnaRuntimeErrorCode.PERSISTENCE_FAILED, "Serial number counter was unavailable");
     } catch (SQLException failure) {
-      throw new DnaRuntimeException(DnaRuntimeErrorCode.RECORD_EXECUTION_FAILED,
-          "Serial number counter could not be allocated", failure);
+      throw new DnaRuntimeException(
+          DnaRuntimeErrorCode.RECORD_EXECUTION_FAILED,
+          "Serial number counter could not be allocated",
+          failure);
     }
   }
 
-  private static PreparedStatement prepare(Connection connection, String sql, RecordExecutionDeadline deadline)
-      throws SQLException {
+  private static PreparedStatement prepare(
+      Connection connection, String sql, RecordExecutionDeadline deadline) throws SQLException {
     int seconds = (deadline.remainingMillis() + 999) / 1000;
     var statement = connection.prepareStatement(sql);
     try {

@@ -83,11 +83,12 @@ class RecordRelatedResourceFenceDatabaseTest {
                                     () -> {
                                       try (var connection =
                                           RecordPublicationPatchDatabaseTest.transaction(db)) {
-                                        for (var row : db.fixture().seed())
+                                        for (var row : db.fixture().seed()) {
                                           assertThat(
                                                   RecordPublicationPatchDatabaseTest.update(
                                                       db, connection, row))
                                               .isEqualTo(1);
+                                        }
                                         entered.countDown();
                                         assertThat(release.await(15, TimeUnit.SECONDS)).isTrue();
                                         connection.commit();
@@ -193,7 +194,9 @@ class RecordRelatedResourceFenceDatabaseTest {
       while (System.nanoTime() < deadline) {
         statement.setInt(1, pid.get());
         try (var rows = statement.executeQuery()) {
-          if (rows.next() && "Lock".equals(rows.getString(1))) return;
+          if (rows.next() && "Lock".equals(rows.getString(1))) {
+            return;
+          }
         }
         Thread.sleep(20);
       }

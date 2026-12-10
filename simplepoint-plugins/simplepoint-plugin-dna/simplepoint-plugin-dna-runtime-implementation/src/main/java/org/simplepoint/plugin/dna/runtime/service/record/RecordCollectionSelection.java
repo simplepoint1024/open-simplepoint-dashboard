@@ -24,11 +24,6 @@ record RecordCollectionSelection(
     this(binding, direction, fixedRecordId, fixedAccess, null, false);
   }
 
-  enum Direction {
-    FROM_SOURCE,
-    FROM_TARGET
-  }
-
   RecordCollectionSelection {
     Objects.requireNonNull(binding, "binding");
     Objects.requireNonNull(direction, "direction");
@@ -38,6 +33,11 @@ record RecordCollectionSelection(
       throw RecordReferenceAdmission.incompatible();
     }
     fixedRecordId = canonical;
+  }
+
+  enum Direction {
+    FROM_SOURCE,
+    FROM_TARGET
   }
 
   String predicate(

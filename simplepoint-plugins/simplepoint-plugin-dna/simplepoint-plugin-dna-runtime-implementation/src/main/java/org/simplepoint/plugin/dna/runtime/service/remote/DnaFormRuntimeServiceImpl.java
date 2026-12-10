@@ -12,6 +12,7 @@ import org.simplepoint.plugin.dna.runtime.api.model.PhysicalModelResourceProject
 import org.simplepoint.plugin.dna.runtime.api.model.PhysicalModelVersionCommand;
 import org.simplepoint.plugin.dna.runtime.api.model.PhysicalModelVersionView;
 import org.simplepoint.plugin.dna.runtime.api.model.PhysicalModelView;
+import org.simplepoint.plugin.dna.runtime.api.record.OwnedRecordDeleteTransaction;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordCommandResult;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordCompletenessQuery;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordCompletenessView;
@@ -22,7 +23,6 @@ import org.simplepoint.plugin.dna.runtime.api.record.RecordLookupQuery;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordPageQuery;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordPageView;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordTransactionCommand;
-import org.simplepoint.plugin.dna.runtime.api.record.OwnedRecordDeleteTransaction;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordTransactionResult;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordUpdateCommand;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordView;

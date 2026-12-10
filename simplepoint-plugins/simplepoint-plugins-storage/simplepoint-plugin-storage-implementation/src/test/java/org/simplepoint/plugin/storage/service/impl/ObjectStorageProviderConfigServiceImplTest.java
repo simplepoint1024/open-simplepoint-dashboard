@@ -27,17 +27,13 @@ import org.simplepoint.plugin.storage.service.security.ObjectStorageCredentialCi
 @ExtendWith(MockitoExtension.class)
 class ObjectStorageProviderConfigServiceImplTest {
 
-  @Mock
-  private ObjectStorageProviderConfigRepository repository;
+  @Mock private ObjectStorageProviderConfigRepository repository;
 
-  @Mock
-  private ObjectStorageObjectRepository objectRepository;
+  @Mock private ObjectStorageObjectRepository objectRepository;
 
-  @Mock
-  private DetailsProviderService detailsProviderService;
+  @Mock private DetailsProviderService detailsProviderService;
 
-  @Mock
-  private ObjectStorageDriver driver;
+  @Mock private ObjectStorageDriver driver;
 
   private ObjectStorageProperties properties;
 
@@ -63,7 +59,8 @@ class ObjectStorageProviderConfigServiceImplTest {
 
   @Test
   void providersFallBackToLegacyPropertiesWhenDatabaseIsEmpty() {
-    ObjectStorageProperties.ProviderProperties minio = new ObjectStorageProperties.ProviderProperties();
+    ObjectStorageProperties.ProviderProperties minio =
+        new ObjectStorageProperties.ProviderProperties();
     minio.setName("MinIO");
     minio.setType(ObjectStoragePlatformType.MINIO);
     minio.setBucket("files");
@@ -116,35 +113,45 @@ class ObjectStorageProviderConfigServiceImplTest {
     var context = new org.simplepoint.core.AuthorizationContext();
     context.setFieldPermissions(
         Map.of(ObjectStorageProviderConfig.class.getName() + "#secretKey", "VISIBLE"));
-    org.simplepoint.core.RequestContextHolder.setContext(org.simplepoint.core.RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
+    org.simplepoint.core.RequestContextHolder.setContext(
+        org.simplepoint.core.RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
     try {
-      var input = provider(); input.setSecretKey("replacement");
-      assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> service.create(input));
-      org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).save(org.mockito.ArgumentMatchers.any());
+      var input = provider();
+      input.setSecretKey("replacement");
+      assertThrows(
+          org.springframework.security.access.AccessDeniedException.class,
+          () -> service.create(input));
+      org.mockito.Mockito.verify(repository, org.mockito.Mockito.never())
+          .save(org.mockito.ArgumentMatchers.any());
       assertEquals("secret-value", cipher.decrypt(input.getSecretKeyCiphertext()));
     } finally {
-      org.simplepoint.core.RequestContextHolder.clearContext(org.simplepoint.core.RequestContextHolder.AUTHORIZATION_CONTEXT_KEY);
+      org.simplepoint.core.RequestContextHolder.clearContext(
+          org.simplepoint.core.RequestContextHolder.AUTHORIZATION_CONTEXT_KEY);
     }
   }
 
   @Test
   void connectionTestCannotUseCredentialsOutsideThePageScope() {
-    var context = new org.simplepoint.core.AuthorizationContext(); context.setUserId("reader");
+    var context = new org.simplepoint.core.AuthorizationContext();
+    context.setUserId("reader");
     context.setResourceDataScopes(
         Map.of(
             "storage.providers.view",
             new org.simplepoint.core.ResourceDataScope("SELF", java.util.Set.of(), false)));
-    org.simplepoint.core.RequestContextHolder.setContext(org.simplepoint.core.RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
+    org.simplepoint.core.RequestContextHolder.setContext(
+        org.simplepoint.core.RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
     org.simplepoint.core.ResourcePolicyContext.set("storage.providers.view");
     try {
-      var input = provider(); input.setCreatedBy("other");
+      var input = provider();
+      input.setCreatedBy("other");
       when(repository.findActiveById("provider-1")).thenReturn(Optional.of(input));
       assertThrows(
           org.springframework.security.access.AccessDeniedException.class,
           () -> service.testConnection("provider-1"));
       org.mockito.Mockito.verifyNoInteractions(driver);
     } finally {
-      org.simplepoint.core.RequestContextHolder.clearContext(org.simplepoint.core.RequestContextHolder.AUTHORIZATION_CONTEXT_KEY);
+      org.simplepoint.core.RequestContextHolder.clearContext(
+          org.simplepoint.core.RequestContextHolder.AUTHORIZATION_CONTEXT_KEY);
       org.simplepoint.core.ResourcePolicyContext.clear();
     }
   }
@@ -184,23 +191,36 @@ class ObjectStorageProviderConfigServiceImplTest {
                 permissions.put(
                     ObjectStorageProviderConfig.class.getName() + "#" + field, "MASKED"));
     context.setFieldPermissions(permissions);
-    org.simplepoint.core.RequestContextHolder.setContext(org.simplepoint.core.RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
+    org.simplepoint.core.RequestContextHolder.setContext(
+        org.simplepoint.core.RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
     try {
       var current = provider();
-      var patch = new ObjectStorageProviderConfig(); patch.setId(current.getId());
+      var patch = new ObjectStorageProviderConfig();
+      patch.setId(current.getId());
       patch.setDescription("edited note");
       when(repository.findActiveById(current.getId())).thenReturn(Optional.of(current));
       when(repository.findActiveByCode(current.getCode())).thenReturn(Optional.of(current));
       when(repository.findById(current.getId())).thenReturn(Optional.of(current));
       when(repository.getDomainClass()).thenReturn(ObjectStorageProviderConfig.class);
-      when(repository.updateById(org.mockito.ArgumentMatchers.any())).thenAnswer(invocation -> invocation.getArgument(0));
+      when(repository.updateById(org.mockito.ArgumentMatchers.any()))
+          .thenAnswer(invocation -> invocation.getArgument(0));
       var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-      var schema = mapper.createObjectNode(); var fields = schema.putObject("properties");
-      for (var field : ObjectStorageProviderConfig.class.getDeclaredFields()) fields.putObject(field.getName());
-      var generator = org.mockito.Mockito.mock(org.simplepoint.api.security.generator.JsonSchemaGenerator.class);
-      when(detailsProviderService.getDialect(org.simplepoint.api.security.service.JsonSchemaDetailsService.class))
-          .thenReturn(org.mockito.Mockito.mock(org.simplepoint.api.security.service.JsonSchemaDetailsService.class));
-      when(detailsProviderService.getDialect(org.simplepoint.api.security.generator.JsonSchemaGenerator.class)).thenReturn(generator);
+      var schema = mapper.createObjectNode();
+      var fields = schema.putObject("properties");
+      for (var field : ObjectStorageProviderConfig.class.getDeclaredFields()) {
+        fields.putObject(field.getName());
+      }
+      var generator =
+          org.mockito.Mockito.mock(
+              org.simplepoint.api.security.generator.JsonSchemaGenerator.class);
+      when(detailsProviderService.getDialect(
+              org.simplepoint.api.security.service.JsonSchemaDetailsService.class))
+          .thenReturn(
+              org.mockito.Mockito.mock(
+                  org.simplepoint.api.security.service.JsonSchemaDetailsService.class));
+      when(detailsProviderService.getDialect(
+              org.simplepoint.api.security.generator.JsonSchemaGenerator.class))
+          .thenReturn(generator);
       when(generator.generateSchema(ObjectStorageProviderConfig.class)).thenReturn(schema);
       var result = service.modifyById(patch);
       assertEquals("edited note", result.getDescription());
@@ -209,7 +229,8 @@ class ObjectStorageProviderConfigServiceImplTest {
       assertEquals(current.getName(), result.getName());
       assertEquals("secret-value", cipher.decrypt(result.getSecretKeyCiphertext()));
     } finally {
-      org.simplepoint.core.RequestContextHolder.clearContext(org.simplepoint.core.RequestContextHolder.AUTHORIZATION_CONTEXT_KEY);
+      org.simplepoint.core.RequestContextHolder.clearContext(
+          org.simplepoint.core.RequestContextHolder.AUTHORIZATION_CONTEXT_KEY);
     }
   }
 }

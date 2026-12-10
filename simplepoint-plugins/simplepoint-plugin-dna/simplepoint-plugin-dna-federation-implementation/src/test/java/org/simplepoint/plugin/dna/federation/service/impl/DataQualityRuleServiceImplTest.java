@@ -15,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.simplepoint.plugin.dna.federation.service.support.AuthorizedCrudExtension;
 import org.simplepoint.api.security.service.DetailsProviderService;
 import org.simplepoint.plugin.dna.core.api.entity.JdbcDataSourceDefinition;
 import org.simplepoint.plugin.dna.core.api.service.JdbcDataSourceDefinitionService;
@@ -23,6 +22,7 @@ import org.simplepoint.plugin.dna.federation.api.entity.DataQualityRule;
 import org.simplepoint.plugin.dna.federation.api.repository.DataQualityRuleRepository;
 import org.simplepoint.plugin.dna.federation.api.service.FederationSqlConsoleService;
 import org.simplepoint.plugin.dna.federation.api.vo.FederationQueryModels;
+import org.simplepoint.plugin.dna.federation.service.support.AuthorizedCrudExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -30,17 +30,13 @@ import org.springframework.data.domain.PageRequest;
 @ExtendWith({MockitoExtension.class, AuthorizedCrudExtension.class})
 class DataQualityRuleServiceImplTest {
 
-  @Mock
-  private DataQualityRuleRepository repository;
+  @Mock private DataQualityRuleRepository repository;
 
-  @Mock
-  private DetailsProviderService detailsProviderService;
+  @Mock private DetailsProviderService detailsProviderService;
 
-  @Mock
-  private JdbcDataSourceDefinitionService dataSourceService;
+  @Mock private JdbcDataSourceDefinitionService dataSourceService;
 
-  @Mock
-  private FederationSqlConsoleService sqlConsoleService;
+  @Mock private FederationSqlConsoleService sqlConsoleService;
 
   @BeforeEach
   void setUp() {
@@ -48,7 +44,8 @@ class DataQualityRuleServiceImplTest {
   }
 
   private DataQualityRuleServiceImpl service() {
-    return new DataQualityRuleServiceImpl(repository, detailsProviderService, dataSourceService, sqlConsoleService);
+    return new DataQualityRuleServiceImpl(
+        repository, detailsProviderService, dataSourceService, sqlConsoleService);
   }
 
   // ---- findActiveById ----
@@ -58,7 +55,8 @@ class DataQualityRuleServiceImplTest {
     DataQualityRule rule = validCustomSqlRule();
     rule.setId("r1");
     when(repository.findActiveById("r1")).thenReturn(Optional.of(rule));
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
 
     Optional<DataQualityRule> result = service().findActiveById("r1");
 
@@ -79,7 +77,8 @@ class DataQualityRuleServiceImplTest {
   void findActiveByCodeTrimsAndDelegates() {
     DataQualityRule rule = validCustomSqlRule();
     when(repository.findActiveByCode("RULE_001")).thenReturn(Optional.of(rule));
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
 
     Optional<DataQualityRule> result = service().findActiveByCode("  RULE_001  ");
 
@@ -101,7 +100,8 @@ class DataQualityRuleServiceImplTest {
     rule.setCatalogId("catalog-1");
     Page<DataQualityRule> page = new PageImpl<>(List.of(rule), PageRequest.of(0, 10), 1);
     when(repository.limit(any(), any())).thenReturn((Page) page);
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "PG")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "PG")));
 
     Page<DataQualityRule> result = service().limit(Map.of(), PageRequest.of(0, 10));
 
@@ -125,7 +125,8 @@ class DataQualityRuleServiceImplTest {
   void createSavesValidCustomSqlRule() {
     DataQualityRule rule = validCustomSqlRule();
     when(repository.findActiveByCode("RULE_001")).thenReturn(Optional.empty());
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
     when(repository.save(rule)).thenReturn(rule);
 
     DataQualityRule result = service().create(rule);
@@ -139,7 +140,8 @@ class DataQualityRuleServiceImplTest {
     DataQualityRule rule = validCustomSqlRule();
     rule.setEnabled(null);
     when(repository.findActiveByCode("RULE_001")).thenReturn(Optional.empty());
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
     when(repository.save(rule)).thenReturn(rule);
 
     service().create(rule);
@@ -200,7 +202,8 @@ class DataQualityRuleServiceImplTest {
     DataQualityRule rule = validCustomSqlRule();
     rule.setRuleType("INVALID");
 
-    IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service().create(rule));
+    IllegalArgumentException ex =
+        assertThrows(IllegalArgumentException.class, () -> service().create(rule));
     assertThat(ex.getMessage()).contains("规则类型必须为");
   }
 
@@ -209,7 +212,8 @@ class DataQualityRuleServiceImplTest {
     DataQualityRule rule = validCustomSqlRule();
     rule.setSeverity("SUPER_CRITICAL");
 
-    IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service().create(rule));
+    IllegalArgumentException ex =
+        assertThrows(IllegalArgumentException.class, () -> service().create(rule));
     assertThat(ex.getMessage()).contains("严重级别必须为");
   }
 
@@ -218,7 +222,8 @@ class DataQualityRuleServiceImplTest {
     DataQualityRule rule = validCustomSqlRule();
     rule.setCheckSql(null);
 
-    IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service().create(rule));
+    IllegalArgumentException ex =
+        assertThrows(IllegalArgumentException.class, () -> service().create(rule));
     assertThat(ex.getMessage()).contains("自定义 SQL 规则必须提供检查 SQL");
   }
 
@@ -228,7 +233,8 @@ class DataQualityRuleServiceImplTest {
     rule.setRuleType("NOT_NULL");
     rule.setTargetColumn(null);
 
-    IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service().create(rule));
+    IllegalArgumentException ex =
+        assertThrows(IllegalArgumentException.class, () -> service().create(rule));
     assertThat(ex.getMessage()).contains("目标列");
   }
 
@@ -239,7 +245,8 @@ class DataQualityRuleServiceImplTest {
     existing.setId("other-id");
     when(repository.findActiveByCode("RULE_001")).thenReturn(Optional.of(existing));
 
-    IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service().create(rule));
+    IllegalArgumentException ex =
+        assertThrows(IllegalArgumentException.class, () -> service().create(rule));
     assertThat(ex.getMessage()).contains("规则编码已存在");
   }
 
@@ -251,7 +258,8 @@ class DataQualityRuleServiceImplTest {
     when(repository.findActiveByCode("RULE_001")).thenReturn(Optional.empty());
     when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(ds));
 
-    IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service().create(rule));
+    IllegalArgumentException ex =
+        assertThrows(IllegalArgumentException.class, () -> service().create(rule));
     assertThat(ex.getMessage()).contains("数据源不存在或未启用");
   }
 
@@ -263,7 +271,8 @@ class DataQualityRuleServiceImplTest {
     entity.setId("r-missing");
     when(repository.findActiveById("r-missing")).thenReturn(Optional.empty());
 
-    IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service().modifyById(entity));
+    IllegalArgumentException ex =
+        assertThrows(IllegalArgumentException.class, () -> service().modifyById(entity));
     assertThat(ex.getMessage()).contains("质量规则不存在");
   }
 
@@ -276,7 +285,8 @@ class DataQualityRuleServiceImplTest {
 
     when(repository.findActiveById("r1")).thenReturn(Optional.of(current));
     when(repository.findActiveByCode("RULE_001")).thenReturn(Optional.of(current));
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
     when(repository.findById("r1")).thenReturn(Optional.of(current));
     when(repository.updateById(entity)).thenReturn(entity);
 
@@ -296,7 +306,8 @@ class DataQualityRuleServiceImplTest {
 
     when(repository.findActiveById("r1")).thenReturn(Optional.of(current));
     when(repository.findActiveByCode("RULE_001")).thenReturn(Optional.of(current));
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
     when(repository.findById("r1")).thenReturn(Optional.of(current));
     when(repository.updateById(entity)).thenReturn(entity);
 
@@ -311,7 +322,8 @@ class DataQualityRuleServiceImplTest {
   void executeCheckThrowsWhenRuleNotFound() {
     when(repository.findActiveById("r-missing")).thenReturn(Optional.empty());
 
-    IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service().executeCheck("r-missing"));
+    IllegalArgumentException ex =
+        assertThrows(IllegalArgumentException.class, () -> service().executeCheck("r-missing"));
     assertThat(ex.getMessage()).contains("质量规则不存在");
   }
 
@@ -320,7 +332,8 @@ class DataQualityRuleServiceImplTest {
     DataQualityRule rule = validNotNullRule();
     rule.setId("r1");
     when(repository.findActiveById("r1")).thenReturn(Optional.of(rule));
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
     FederationQueryModels.SqlQueryResult queryResult = queryResult("0");
     when(sqlConsoleService.execute(any())).thenReturn(queryResult);
     when(repository.findById("r1")).thenReturn(Optional.of(rule));
@@ -336,7 +349,8 @@ class DataQualityRuleServiceImplTest {
     DataQualityRule rule = validNotNullRule();
     rule.setId("r1");
     when(repository.findActiveById("r1")).thenReturn(Optional.of(rule));
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
     FederationQueryModels.SqlQueryResult queryResult = queryResult("5");
     when(sqlConsoleService.execute(any())).thenReturn(queryResult);
     when(repository.findById("r1")).thenReturn(Optional.of(rule));
@@ -353,7 +367,8 @@ class DataQualityRuleServiceImplTest {
     rule.setId("r1");
     rule.setExpectedValue("42");
     when(repository.findActiveById("r1")).thenReturn(Optional.of(rule));
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
     when(sqlConsoleService.execute(any())).thenReturn(queryResult("42"));
     when(repository.findById("r1")).thenReturn(Optional.of(rule));
     when(repository.updateById(rule)).thenReturn(rule);
@@ -382,7 +397,8 @@ class DataQualityRuleServiceImplTest {
     DataQualityRule rule = validCustomSqlRule();
     rule.setId("r1");
     when(repository.findActiveById("r1")).thenReturn(Optional.of(rule));
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
     when(sqlConsoleService.execute(any())).thenThrow(new RuntimeException("connection refused"));
     when(repository.findById("r1")).thenReturn(Optional.of(rule));
     when(repository.updateById(rule)).thenReturn(rule);
@@ -398,7 +414,8 @@ class DataQualityRuleServiceImplTest {
     DataQualityRule rule = rowCountRule("10,100");
     rule.setId("r1");
     when(repository.findActiveById("r1")).thenReturn(Optional.of(rule));
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
     when(sqlConsoleService.execute(any())).thenReturn(queryResult("50"));
     when(repository.findById("r1")).thenReturn(Optional.of(rule));
     when(repository.updateById(rule)).thenReturn(rule);
@@ -413,7 +430,8 @@ class DataQualityRuleServiceImplTest {
     DataQualityRule rule = rowCountRule("10,100");
     rule.setId("r1");
     when(repository.findActiveById("r1")).thenReturn(Optional.of(rule));
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
     when(sqlConsoleService.execute(any())).thenReturn(queryResult("5"));
     when(repository.findById("r1")).thenReturn(Optional.of(rule));
     when(repository.updateById(rule)).thenReturn(rule);
@@ -428,7 +446,8 @@ class DataQualityRuleServiceImplTest {
     DataQualityRule rule = validCustomSqlRule();
     rule.setId("r1");
     when(repository.findActiveById("r1")).thenReturn(Optional.of(rule));
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL")));
     when(sqlConsoleService.execute(any())).thenReturn(emptyQueryResult());
     when(repository.findById("r1")).thenReturn(Optional.of(rule));
     when(repository.updateById(rule)).thenReturn(rule);
@@ -488,16 +507,26 @@ class DataQualityRuleServiceImplTest {
   private static FederationQueryModels.SqlQueryResult queryResult(final String value) {
     List<List<Object>> rows = List.of(List.of(value));
     return new FederationQueryModels.SqlQueryResult(
-        null, null, 1000, 30000, false, false,
-        List.of(), List.of(new FederationQueryModels.SqlColumn("cnt", "BIGINT")),
-        rows, false, 1L, 10L, null, null, null
-    );
+        null,
+        null,
+        1000,
+        30000,
+        false,
+        false,
+        List.of(),
+        List.of(new FederationQueryModels.SqlColumn("cnt", "BIGINT")),
+        rows,
+        false,
+        1L,
+        10L,
+        null,
+        null,
+        null);
   }
 
   private static FederationQueryModels.SqlQueryResult emptyQueryResult() {
     return new FederationQueryModels.SqlQueryResult(
-        null, null, 1000, 30000, false, false,
-        List.of(), List.of(), List.of(), false, 0L, 10L, null, null, null
-    );
+        null, null, 1000, 30000, false, false, List.of(), List.of(), List.of(), false, 0L, 10L,
+        null, null, null);
   }
 }

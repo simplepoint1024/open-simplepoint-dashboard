@@ -1,6 +1,8 @@
 package org.simplepoint.data.jpa.base.repository;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.util.Map;
@@ -9,7 +11,9 @@ import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.RequestContextHolder;
 import org.simplepoint.core.base.entity.impl.TenantBaseEntityImpl;
@@ -23,8 +27,14 @@ class DataScopeDatabaseTest {
   @Table(name = "permission_test_row")
   public static class Row extends TenantBaseEntityImpl<String> {
     private String name = "allowed";
-    public String getName() { return name; }
-    public void setName(String name) { this.name = name; }
+
+    public String getName() {
+      return name;
+    }
+
+    public void setName(String name) {
+      this.name = name;
+    }
   }
 
   private SessionFactory factory;
@@ -36,13 +46,21 @@ class DataScopeDatabaseTest {
 
   @BeforeEach
   void setup() {
-    var registry = new StandardServiceRegistryBuilder()
-        .applySetting("hibernate.connection.url", "jdbc:h2:mem:scope-" + java.util.UUID.randomUUID())
-        .applySetting("hibernate.connection.driver_class", "org.h2.Driver")
-        .applySetting("hibernate.hbm2ddl.auto", "create-drop")
-        .applySetting("hibernate.physical_naming_strategy", "org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy")
-        .build();
-    factory = new MetadataSources(registry).addAnnotatedClass(Row.class).buildMetadata().buildSessionFactory();
+    var registry =
+        new StandardServiceRegistryBuilder()
+            .applySetting(
+                "hibernate.connection.url", "jdbc:h2:mem:scope-" + java.util.UUID.randomUUID())
+            .applySetting("hibernate.connection.driver_class", "org.h2.Driver")
+            .applySetting("hibernate.hbm2ddl.auto", "create-drop")
+            .applySetting(
+                "hibernate.physical_naming_strategy",
+                "org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy")
+            .build();
+    factory =
+        new MetadataSources(registry)
+            .addAnnotatedClass(Row.class)
+            .buildMetadata()
+            .buildSessionFactory();
     session = factory.openSession();
     session.beginTransaction();
     ownId = row("tenant-a", "user-a", "dept-a");
@@ -50,9 +68,13 @@ class DataScopeDatabaseTest {
     foreignId = row("tenant-b", "user-a", "dept-a");
     session.flush();
     session.clear();
-    service = new BaseServiceImpl<>(new BaseRepositoryImpl<>(Row.class, session), null) {
-      @Override protected Set<String> getAllFieldNames(Class<Row> type) { return new java.util.HashSet<>(Set.of("name")); }
-    };
+    service =
+        new BaseServiceImpl<>(new BaseRepositoryImpl<>(Row.class, session), null) {
+          @Override
+          protected Set<String> getAllFieldNames(Class<Row> type) {
+            return new java.util.HashSet<>(Set.of("name"));
+          }
+        };
   }
 
   private String row(String tenant, String user, String dept) {
@@ -68,7 +90,9 @@ class DataScopeDatabaseTest {
     AuthorizationContext context = new AuthorizationContext();
     context.setAttributes(Map.of("X-Tenant-Id", "tenant-a"));
     context.setUserId("user-a");
-    if (type != null) context.setDataScopeType(type);
+    if (type != null) {
+      context.setDataScopeType(type);
+    }
     context.setDeptIds(departments);
     context.setDataScopeIncludeSelf(self);
     RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
@@ -80,10 +104,14 @@ class DataScopeDatabaseTest {
     DataScopeContext.clear();
     org.simplepoint.core.ResourcePolicyContext.clear();
     if (session != null) {
-      if (session.getTransaction().isActive()) session.getTransaction().rollback();
+      if (session.getTransaction().isActive()) {
+        session.getTransaction().rollback();
+      }
       session.close();
     }
-    if (factory != null) factory.close();
+    if (factory != null) {
+      factory.close();
+    }
   }
 
   @Test
@@ -96,11 +124,14 @@ class DataScopeDatabaseTest {
     Row incoming = new Row();
     incoming.setId(foreignId);
     incoming.setTenantId("tenant-a");
-    assertThatThrownBy(() -> service.modifyById(incoming)).isInstanceOf(java.util.NoSuchElementException.class);
+    assertThatThrownBy(() -> service.modifyById(incoming))
+        .isInstanceOf(java.util.NoSuchElementException.class);
     service.removeByIds(Set.of(foreignId));
     session.clear();
     assertThat(session.find(Row.class, foreignId)).isNotNull();
-    assertThat(service.findAll(Map.of())).extracting(Row::getId).containsExactlyInAnyOrder(ownId, otherId);
+    assertThat(service.findAll(Map.of()))
+        .extracting(Row::getId)
+        .containsExactlyInAnyOrder(ownId, otherId);
   }
 
   @Test
@@ -117,7 +148,9 @@ class DataScopeDatabaseTest {
   @Test
   void customScopeUnionsSelfWithoutCrossingTenant() {
     scope("CUSTOM", Set.of("dept-b"), true);
-    assertThat(service.findAll(Map.of())).extracting(Row::getId).containsExactlyInAnyOrder(ownId, otherId);
+    assertThat(service.findAll(Map.of()))
+        .extracting(Row::getId)
+        .containsExactlyInAnyOrder(ownId, otherId);
     scope("CUSTOM", Set.of(), false);
     assertThat(service.count(new Row())).isZero();
     assertThat(service.findAll(Map.of())).isEmpty();
@@ -126,7 +159,11 @@ class DataScopeDatabaseTest {
   private void expression(String text) {
     scope("ALL", Set.of(), false);
     var context = org.simplepoint.core.AuthorizationContextHolder.getContext();
-    context.setResourceDataScopes(Map.of("test.view", new org.simplepoint.core.ResourceDataScope("DENY", Set.of(), false, java.util.List.of(text))));
+    context.setResourceDataScopes(
+        Map.of(
+            "test.view",
+            new org.simplepoint.core.ResourceDataScope(
+                "DENY", Set.of(), false, java.util.List.of(text))));
     org.simplepoint.core.ResourcePolicyContext.set("test.view");
   }
 
@@ -147,8 +184,11 @@ class DataScopeDatabaseTest {
   @Test
   void expressionRejectsUpdatesThatMoveAnExistingRowOutsideItsScope() {
     expression("name = \"allowed\"");
-    Row incoming = new Row(); incoming.setId(ownId); incoming.setName("forbidden");
-    assertThatThrownBy(() -> service.modifyById(incoming)).isInstanceOf(AccessDeniedException.class);
+    Row incoming = new Row();
+    incoming.setId(ownId);
+    incoming.setName("forbidden");
+    assertThatThrownBy(() -> service.modifyById(incoming))
+        .isInstanceOf(AccessDeniedException.class);
     assertThat(session.find(Row.class, ownId).getName()).isEqualTo("allowed");
   }
 

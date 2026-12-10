@@ -12,7 +12,7 @@ import org.simplepoint.plugin.workflow.api.model.WorkflowModels.StartProcessComm
 
 class WorkflowStarterTemplateTest extends WorkflowEngineFixture {
   @Test
-  void everyReservedNodeFlowAndDiagramIdentifierCanBeUsedAsAProcessKey() {
+  void everyReservedNodeFlowAndDiagramIdentifierCanBeUsedAsProcessKey() {
     for (String key :
         List.of(
             "start",

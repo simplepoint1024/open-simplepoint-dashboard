@@ -40,7 +40,11 @@ class AiResourceInitializationTest {
             .orElseThrow();
     assertEquals(Optional.of("ai"), adapter.resourceOwner());
     assertEquals(
-        Set.of("security.resource:4", "i18n.message-registration:2", "security.authorization-context:1"), adapter.consumes().keySet());
+        Set.of(
+            "security.resource:4",
+            "i18n.message-registration:2",
+            "security.authorization-context:1"),
+        adapter.consumes().keySet());
     var resources = mock(ResourceRegistrationService.class);
     var messages = mock(I18nMessageRegistrationService.class);
     var claimed = new HashSet<String>();
@@ -64,7 +68,8 @@ class AiResourceInitializationTest {
           @Override
           public void requireResourceParents(java.util.Map<String, String> parents) {
             org.junit.jupiter.api.Assertions.assertFalse(parents.isEmpty());
-            org.junit.jupiter.api.Assertions.assertTrue(parents.values().stream().allMatch("common"::equals));
+            org.junit.jupiter.api.Assertions.assertTrue(
+                parents.values().stream().allMatch("common"::equals));
           }
 
           @Override
@@ -93,7 +98,9 @@ class AiResourceInitializationTest {
     languageAction.run();
     ArgumentCaptor<Set<ResourceDeclaration>> declarations = ArgumentCaptor.captor();
     verify(resources).sync(eq("ai"), declarations.capture());
-    org.junit.jupiter.api.Assertions.assertTrue(declarations.getValue().stream().anyMatch(resource -> "ai.workbench.view".equals(resource.getCode())));
+    org.junit.jupiter.api.Assertions.assertTrue(
+        declarations.getValue().stream()
+            .anyMatch(resource -> "ai.workbench.view".equals(resource.getCode())));
     assertFalse(claimed.isEmpty());
     var scopes = new ClasspathResourceScopeRegistry(new ObjectMapper(), plan, loader);
     assertEquals(claimed, scopes.snapshot().keySet());

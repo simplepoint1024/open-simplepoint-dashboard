@@ -57,11 +57,18 @@ public class WorkspaceApplicationCatalog {
 
   /** Input for an application and its required main page. */
   public record CreateApplication(
-      String name, String description, String mainPageName, boolean navigationGroup,
-      org.simplepoint.api.locale.LocalizedText nameLocalization, org.simplepoint.api.locale.LocalizedText mainPageNameLocalization) {
-    public CreateApplication(String name, String description, String mainPageName, boolean navigationGroup) {
+      String name,
+      String description,
+      String mainPageName,
+      boolean navigationGroup,
+      org.simplepoint.api.locale.LocalizedText nameLocalization,
+      org.simplepoint.api.locale.LocalizedText mainPageNameLocalization) {
+    /** Creates an application input without localized name overrides. */
+    public CreateApplication(
+        String name, String description, String mainPageName, boolean navigationGroup) {
       this(name, description, mainPageName, navigationGroup, null, null);
     }
+
     /** Keeps callers without an application directory source compatible. */
     public CreateApplication(String name, String description, String mainPageName) {
       this(name, description, mainPageName, false);
@@ -69,10 +76,15 @@ public class WorkspaceApplicationCatalog {
   }
 
   /** Input for an additional application page. */
-  public record CreatePage(String name, String description, org.simplepoint.api.locale.LocalizedText nameLocalization) {
-    public CreatePage(String name, String description) {this(name, description, null);}
+  public record CreatePage(
+      String name, String description, org.simplepoint.api.locale.LocalizedText nameLocalization) {
+    /** Creates a page input without localized name overrides. */
+    public CreatePage(String name, String description) {
+      this(name, description, null);
+    }
   }
 
+  /** Catalog item identifier paired with its expected last-updated timestamp. */
   public record CatalogRevision(String id, Instant expectedUpdatedAt) {}
 
   /** Scalar list contract including projected page metadata. */
@@ -97,7 +109,8 @@ public class WorkspaceApplicationCatalog {
       long attachedPageCount,
       String createdBy,
       Instant createdAt,
-      Instant updatedAt, org.simplepoint.api.locale.LocalizedText nameLocalization,
+      Instant updatedAt,
+      org.simplepoint.api.locale.LocalizedText nameLocalization,
       org.simplepoint.api.locale.LocalizedText mainPageNameLocalization) {}
 
   /** Read-only page directory item. */
@@ -111,7 +124,10 @@ public class WorkspaceApplicationCatalog {
       boolean resourceRegistered,
       boolean canOpen,
       String runtimePath,
-      String formId, Integer formVersion, org.simplepoint.api.locale.LocalizedText nameLocalization, Instant updatedAt) {}
+      String formId,
+      Integer formVersion,
+      org.simplepoint.api.locale.LocalizedText nameLocalization,
+      Instant updatedAt) {}
 
   /** Application metadata and its page directory. */
   public record ApplicationDetail(ApplicationSummary application, List<PageSummary> pages) {}
@@ -167,8 +183,12 @@ public class WorkspaceApplicationCatalog {
 
   /** Current actor's creation capabilities. */
   public record Permissions(
-      boolean canCreateApplication, boolean canAddPage, boolean canDesignForm,
-      boolean canDeleteApplication, boolean canDeletePage, boolean canManageForms) {}
+      boolean canCreateApplication,
+      boolean canAddPage,
+      boolean canDesignForm,
+      boolean canDeleteApplication,
+      boolean canDeletePage,
+      boolean canManageForms) {}
 
   /** Resolves workspace-bound application and page creation rights. */
   public Permissions permissions() {
@@ -179,7 +199,10 @@ public class WorkspaceApplicationCatalog {
         allowed(EDIT_FORM),
         allowed(DELETE_APPLICATION),
         allowed(DELETE_PAGE),
-        allowed(CREATE_FORM) || allowed(EDIT_FORM) || allowed(PUBLISH_FORM) || allowed(DELETE_FORM));
+        allowed(CREATE_FORM)
+            || allowed(EDIT_FORM)
+            || allowed(PUBLISH_FORM)
+            || allowed(DELETE_FORM));
   }
 
   /** Returns readable scalar fields and allowed query operators. */
@@ -249,7 +272,9 @@ public class WorkspaceApplicationCatalog {
                 row.getAttachedPageCount(),
                 row.getCreatedBy(),
                 row.getCreatedAt(),
-                row.getUpdatedAt(), row.getNameLocalization(), row.getMainPageNameLocalization()));
+                row.getUpdatedAt(),
+                row.getNameLocalization(),
+                row.getMainPageNameLocalization()));
   }
 
   /** Loads the tenant-owned application and its page directory. */
@@ -265,7 +290,17 @@ public class WorkspaceApplicationCatalog {
             .orElse("");
     long attachedCount = pages.stream().filter(p -> "ATTACHED".equals(p.getKind())).count();
     return new ApplicationDetail(
-        summary(app, mainName, attachedCount, pages.stream().filter(page -> page.getId().equals(app.getMainPageId())).map(WorkspaceApplicationPage::getNameLocalization).filter(java.util.Objects::nonNull).findFirst().orElse(null)), pages.stream().map(this::pageSummary).toList());
+        summary(
+            app,
+            mainName,
+            attachedCount,
+            pages.stream()
+                .filter(page -> page.getId().equals(app.getMainPageId()))
+                .map(WorkspaceApplicationPage::getNameLocalization)
+                .filter(java.util.Objects::nonNull)
+                .findFirst()
+                .orElse(null)),
+        pages.stream().map(this::pageSummary).toList());
   }
 
   /** Creates an application and main page in one transaction. */
@@ -307,18 +342,25 @@ public class WorkspaceApplicationCatalog {
     main.setUpdatedAt(now);
     em.persist(app);
     em.persist(main);
-    return new ApplicationDetail(summary(app, mainName, 0, main.getNameLocalization()), List.of(pageSummary(main)));
+    return new ApplicationDetail(
+        summary(app, mainName, 0, main.getNameLocalization()), List.of(pageSummary(main)));
   }
 
   /** Adds a page after verifying ownership and creation rights. */
   @Transactional
   public PageSummary addPage(String applicationId, CreatePage command) {
     String tenantId = tenantId();
-    final WorkspaceApplication app = findApplication(tenantId, applicationId, LockModeType.PESSIMISTIC_WRITE);
+    final WorkspaceApplication app =
+        findApplication(tenantId, applicationId, LockModeType.PESSIMISTIC_WRITE);
     if ("DELETING".equals(app.getStatus())) {
-      throw new ApplicationFormException(ApplicationFormErrorCode.APPLICATION_DELETE_BLOCKED, "Application removal is in progress");
+      throw new ApplicationFormException(
+          ApplicationFormErrorCode.APPLICATION_DELETE_BLOCKED,
+          "Application removal is in progress");
     }
-    if (app.getNavigationPending() != null) throw new ApplicationFormException(ApplicationFormErrorCode.DRAFT_REVISION_CONFLICT, "Navigation update is pending");
+    if (app.getNavigationPending() != null) {
+      throw new ApplicationFormException(
+          ApplicationFormErrorCode.DRAFT_REVISION_CONFLICT, "Navigation update is pending");
+    }
     if (command == null) {
       throw badRequest("请填写页面信息");
     }
@@ -355,23 +397,33 @@ public class WorkspaceApplicationCatalog {
   @Transactional
   public void deleteApplication(String applicationId, Instant expectedUpdatedAt) {
     String tenant = tenantId();
-    WorkspaceApplication app = findApplication(tenant, applicationId, LockModeType.PESSIMISTIC_WRITE);
+    WorkspaceApplication app =
+        findApplication(tenant, applicationId, LockModeType.PESSIMISTIC_WRITE);
     requireUnchanged(app.getUpdatedAt(), expectedUpdatedAt);
-    if (!"DRAFT".equals(app.getStatus()) || app.getNavigationPending() != null
-        || app.getNavigationRevision() != 0 || app.getNavigationDefinition() != null) {
-      throw new ApplicationFormException(ApplicationFormErrorCode.APPLICATION_DELETE_BLOCKED,
+    if (!"DRAFT".equals(app.getStatus())
+        || app.getNavigationPending() != null
+        || app.getNavigationRevision() != 0
+        || app.getNavigationDefinition() != null) {
+      throw new ApplicationFormException(
+          ApplicationFormErrorCode.APPLICATION_DELETE_BLOCKED,
           "The application has publication history or managed navigation");
     }
     List<WorkspaceApplicationPage> pages = pages(tenant, applicationId);
     if (pages.stream().anyMatch(page -> !unpublished(page))) {
-      throw new ApplicationFormException(ApplicationFormErrorCode.APPLICATION_DELETE_BLOCKED,
+      throw new ApplicationFormException(
+          ApplicationFormErrorCode.APPLICATION_DELETE_BLOCKED,
           "The application has pages with publication history");
     }
-    var drafts = em.createQuery(
-            "select new org.simplepoint.plugin.app.form.api.model.ApplicationFormDraftRevision(f.id, f.draftRevision)"
-                + " from ApplicationFormEntity f where f.tenantId = :tenant and f.applicationId = :app",
-            ApplicationFormDraftRevision.class)
-        .setParameter("tenant", tenant).setParameter("app", applicationId).getResultList();
+    var drafts =
+        em.createQuery(
+                "select new"
+                    + " org.simplepoint.plugin.app.form.api.model.ApplicationFormDraftRevision(f.id,"
+                    + " f.draftRevision) from ApplicationFormEntity f where f.tenantId = :tenant"
+                    + " and f.applicationId = :app",
+                ApplicationFormDraftRevision.class)
+            .setParameter("tenant", tenant)
+            .setParameter("app", applicationId)
+            .getResultList();
     if (!drafts.isEmpty()) {
       forms.deleteDrafts(applicationId, drafts);
     }
@@ -379,47 +431,66 @@ public class WorkspaceApplicationCatalog {
     em.remove(app);
   }
 
+  /** Removes a batch of unpublished applications in deterministic ID order. */
   @Transactional
   public void deleteApplications(List<CatalogRevision> selection) {
-    orderedSelection(selection).forEach(entry -> deleteApplication(entry.id(), entry.expectedUpdatedAt()));
+    orderedSelection(selection)
+        .forEach(entry -> deleteApplication(entry.id(), entry.expectedUpdatedAt()));
   }
 
   /** The application lock serializes page removal with publication and navigation changes. */
   @Transactional
   public void deletePage(String applicationId, String pageId, Instant expectedUpdatedAt) {
     String tenant = tenantId();
-    WorkspaceApplication app = findApplication(tenant, applicationId, LockModeType.PESSIMISTIC_WRITE);
-    WorkspaceApplicationPage page = em.find(WorkspaceApplicationPage.class, pageId, LockModeType.PESSIMISTIC_WRITE);
-    if (page == null || !tenant.equals(page.getTenantId()) || !applicationId.equals(page.getApplicationId())) {
+    WorkspaceApplication app =
+        findApplication(tenant, applicationId, LockModeType.PESSIMISTIC_WRITE);
+    WorkspaceApplicationPage page =
+        em.find(WorkspaceApplicationPage.class, pageId, LockModeType.PESSIMISTIC_WRITE);
+    if (page == null
+        || !tenant.equals(page.getTenantId())
+        || !applicationId.equals(page.getApplicationId())) {
       throw new ApplicationFormException(ApplicationFormErrorCode.PAGE_NOT_FOUND, "Page not found");
     }
     requireUnchanged(page.getUpdatedAt(), expectedUpdatedAt);
-    if (!"ATTACHED".equals(page.getKind()) || !unpublished(page) || app.getNavigationPending() != null
+    if (!"ATTACHED".equals(page.getKind())
+        || !unpublished(page)
+        || app.getNavigationPending() != null
         || "DELETING".equals(app.getStatus())
         || !em.createQuery(
-                "select b.id from ApplicationFormPageBindingEntity b where b.tenantId = :tenant and b.pageId = :page",
+                "select b.id from ApplicationFormPageBindingEntity b where b.tenantId = :tenant and"
+                    + " b.pageId = :page",
                 String.class)
-            .setParameter("tenant", tenant).setParameter("page", pageId)
-            .setMaxResults(1).getResultList().isEmpty()) {
-      throw new ApplicationFormException(ApplicationFormErrorCode.PAGE_DELETE_BLOCKED,
+            .setParameter("tenant", tenant)
+            .setParameter("page", pageId)
+            .setMaxResults(1)
+            .getResultList()
+            .isEmpty()) {
+      throw new ApplicationFormException(
+          ApplicationFormErrorCode.PAGE_DELETE_BLOCKED,
           "Only an unpublished attached page without a pending operation can be removed");
     }
     em.remove(page);
     app.setUpdatedAt(Instant.now());
   }
 
+  /** Removes a batch of unpublished attached pages in deterministic ID order. */
   @Transactional
   public void deletePages(String applicationId, List<CatalogRevision> selection) {
-    orderedSelection(selection).forEach(entry -> deletePage(applicationId, entry.id(), entry.expectedUpdatedAt()));
+    orderedSelection(selection)
+        .forEach(entry -> deletePage(applicationId, entry.id(), entry.expectedUpdatedAt()));
   }
 
   private static List<CatalogRevision> orderedSelection(List<CatalogRevision> selection) {
-    if (selection == null || selection.isEmpty() || selection.size() > TablePagination.MAX_PAGE_SIZE) {
+    if (selection == null
+        || selection.isEmpty()
+        || selection.size() > TablePagination.MAX_PAGE_SIZE) {
       throw badRequest("Invalid catalog selection");
     }
     var byId = new java.util.TreeMap<String, CatalogRevision>();
     for (var entry : selection) {
-      if (entry == null || entry.id() == null || entry.expectedUpdatedAt() == null
+      if (entry == null
+          || entry.id() == null
+          || entry.expectedUpdatedAt() == null
           || byId.putIfAbsent(entry.id(), entry) != null) {
         throw badRequest("Each selected item requires a distinct identity and update time");
       }
@@ -428,13 +499,16 @@ public class WorkspaceApplicationCatalog {
   }
 
   private static boolean unpublished(WorkspaceApplicationPage page) {
-    return "DRAFT".equals(page.getStatus()) && page.getResourceId() == null
-        && page.getResourceCode() == null && page.getFormId() == null;
+    return "DRAFT".equals(page.getStatus())
+        && page.getResourceId() == null
+        && page.getResourceCode() == null
+        && page.getFormId() == null;
   }
 
   private static void requireUnchanged(Instant updatedAt, Instant expected) {
     if (!updatedAt.equals(expected)) {
-      throw new ApplicationFormException(ApplicationFormErrorCode.DRAFT_REVISION_CONFLICT,
+      throw new ApplicationFormException(
+          ApplicationFormErrorCode.DRAFT_REVISION_CONFLICT,
           "The catalog item changed after it was read");
     }
   }
@@ -455,9 +529,10 @@ public class WorkspaceApplicationCatalog {
   }
 
   private WorkspaceApplication findApplication(String tenantId, String id, LockModeType lock) {
-    WorkspaceApplication app = lock == LockModeType.NONE
-        ? em.find(WorkspaceApplication.class, id)
-        : em.find(WorkspaceApplication.class, id, lock);
+    WorkspaceApplication app =
+        lock == LockModeType.NONE
+            ? em.find(WorkspaceApplication.class, id)
+            : em.find(WorkspaceApplication.class, id, lock);
     if (app == null || !tenantId.equals(app.getTenantId())) {
       throw new ApplicationFormException(ApplicationFormErrorCode.APPLICATION_NOT_FOUND, "应用不存在");
     }
@@ -465,7 +540,10 @@ public class WorkspaceApplicationCatalog {
   }
 
   private ApplicationSummary summary(
-      WorkspaceApplication app, String mainName, long attachedCount, org.simplepoint.api.locale.LocalizedText mainLocalization) {
+      WorkspaceApplication app,
+      String mainName,
+      long attachedCount,
+      org.simplepoint.api.locale.LocalizedText mainLocalization) {
     return new ApplicationSummary(
         app.getId(),
         app.getName(),
@@ -477,15 +555,20 @@ public class WorkspaceApplicationCatalog {
         attachedCount,
         app.getCreatedBy(),
         app.getCreatedAt(),
-        app.getUpdatedAt(), app.getNameLocalization(),
+        app.getUpdatedAt(),
+        app.getNameLocalization(),
         mainLocalization);
   }
 
   private PageSummary pageSummary(WorkspaceApplicationPage page) {
     boolean registered = page.getResourceId() != null && !page.getResourceId().isBlank();
     var context = AuthorizationContextHolder.getContext();
-    boolean canOpen = registered && "PUBLISHED".equals(page.getStatus()) && page.getResourceCode() != null
-        && context != null && context.hasResource(page.getResourceCode());
+    boolean canOpen =
+        registered
+            && "PUBLISHED".equals(page.getStatus())
+            && page.getResourceCode() != null
+            && context != null
+            && context.hasResource(page.getResourceCode());
     return new PageSummary(
         page.getId(),
         page.getName(),
@@ -496,7 +579,10 @@ public class WorkspaceApplicationCatalog {
         registered,
         canOpen,
         registered ? "/app/runtime/" + page.getApplicationId() + "/" + page.getId() : null,
-        page.getFormId(), page.getFormVersion(), page.getNameLocalization(), page.getUpdatedAt());
+        page.getFormId(),
+        page.getFormVersion(),
+        page.getNameLocalization(),
+        page.getUpdatedAt());
   }
 
   private static String tenantId() {
@@ -522,13 +608,20 @@ public class WorkspaceApplicationCatalog {
     return trimmed;
   }
 
-  private static org.simplepoint.api.locale.LocalizedText localizedName(String name, org.simplepoint.api.locale.LocalizedText value) {
-    if (value == null) return null;
+  private static org.simplepoint.api.locale.LocalizedText localizedName(
+      String name, org.simplepoint.api.locale.LocalizedText value) {
+    if (value == null) {
+      return null;
+    }
     try {
       var validated = org.simplepoint.api.locale.LocalizedTexts.validate(value, 100, 32);
-      if (!name.equals(validated.defaultValue())) throw badRequest("Localized default must match name");
+      if (!name.equals(validated.defaultValue())) {
+        throw badRequest("Localized default must match name");
+      }
       return validated;
-    } catch (IllegalArgumentException failure) {throw badRequest("Invalid localized name");}
+    } catch (IllegalArgumentException failure) {
+      throw badRequest("Invalid localized name");
+    }
   }
 
   private static String description(String value) {

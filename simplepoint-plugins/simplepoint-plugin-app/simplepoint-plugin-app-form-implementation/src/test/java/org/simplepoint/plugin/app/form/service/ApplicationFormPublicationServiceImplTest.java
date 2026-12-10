@@ -571,22 +571,28 @@ class ApplicationFormPublicationServiceImplTest {
   }
 
   @Test
-  void reportsSchemaPrecheckFailureAsADataConflict() {
-    var failure = new DnaRuntimeException(
-        DnaRuntimeErrorCode.SCHEMA_PRECHECK_FAILED, "Existing references violate uniqueness");
+  void reportsSchemaPrecheckFailureAsDataConflict() {
+    var failure =
+        new DnaRuntimeException(
+            DnaRuntimeErrorCode.SCHEMA_PRECHECK_FAILED, "Existing references violate uniqueness");
     when(state.claim("app-a", "form-a", command()))
-        .thenReturn(new PublicationClaim(
-            true, work(), view(ApplicationFormPublicationStatus.DATA_PREPARING)));
+        .thenReturn(
+            new PublicationClaim(
+                true, work(), view(ApplicationFormPublicationStatus.DATA_PREPARING)));
     when(contexts.current()).thenReturn(context());
     when(dna.prepare(any(), any())).thenThrow(failure);
 
     assertThatThrownBy(() -> service.prepareData("app-a", "form-a", command()))
-        .isInstanceOfSatisfying(ApplicationFormException.class, conflict -> {
-          assertThat(conflict.errorCode()).isEqualTo(ApplicationFormErrorCode.PUBLICATION_DATA_CONFLICT);
-          assertThat(conflict).hasCause(failure);
-        });
+        .isInstanceOfSatisfying(
+            ApplicationFormException.class,
+            conflict -> {
+              assertThat(conflict.errorCode())
+                  .isEqualTo(ApplicationFormErrorCode.PUBLICATION_DATA_CONFLICT);
+              assertThat(conflict).hasCause(failure);
+            });
 
-    verify(state).fail("publication-a", "token-a", ApplicationFormErrorCode.PUBLICATION_DATA_CONFLICT);
+    verify(state)
+        .fail("publication-a", "token-a", ApplicationFormErrorCode.PUBLICATION_DATA_CONFLICT);
     verify(state, never()).completeData(any(), any(), any());
   }
 

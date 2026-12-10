@@ -25,8 +25,10 @@ public final class PersonalModels {
   /** Version-checked action; comments are used only for item notes. */
   public record ActionInput(Long version, String action, String comment) {}
 
+  /** Record identifier paired with its expected optimistic-lock version. */
   public record RecordRevision(String id, Long version) {}
 
+  /** Batch action and versioned target records for personal messages. */
   public record MessageSelection(String action, List<RecordRevision> records) {}
 
   /** Manual todo fields; source and delivery identity are server-assigned. */
@@ -78,9 +80,21 @@ public final class PersonalModels {
       boolean archived,
       Instant deletedAt,
       Instant createdAt) {
-    public MessageView(String id, Long version, String title, String content, int priority, String source,
-        String linkPath, Instant readAt, boolean archived, Instant createdAt) {
-      this(id, version, title, content, priority, source, linkPath, readAt, archived, null, createdAt);
+    /** Creates a non-deleted inbox message projection. */
+    public MessageView(
+        String id,
+        Long version,
+        String title,
+        String content,
+        int priority,
+        String source,
+        String linkPath,
+        Instant readAt,
+        boolean archived,
+        Instant createdAt) {
+      this(
+          id, version, title, content, priority, source, linkPath, readAt, archived, null,
+          createdAt);
     }
   }
 

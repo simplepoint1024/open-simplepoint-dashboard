@@ -34,8 +34,9 @@ class OpenidOidcUserInfoAuthenticationTest {
     User user = user("u1", "user@example.com");
     when(usersService.findByIdForAuthorization("u1")).thenReturn(Optional.of(user));
 
-    var userInfo = new OpenidOidcUserInfoAuthentication(usersService)
-        .apply(context("u1", OidcScopes.OPENID, OidcScopes.PROFILE, OidcScopes.EMAIL));
+    var userInfo =
+        new OpenidOidcUserInfoAuthentication(usersService)
+            .apply(context("u1", OidcScopes.OPENID, OidcScopes.PROFILE, OidcScopes.EMAIL));
 
     assertThat(userInfo.getSubject()).isEqualTo("u1");
     assertThat(userInfo.getClaims()).containsEntry("email", "user@example.com");
@@ -46,11 +47,13 @@ class OpenidOidcUserInfoAuthenticationTest {
   void apply_legacyLoginSubjectFallsBackAndNormalizesSubject() {
     UserManagementService usersService = org.mockito.Mockito.mock(UserManagementService.class);
     User user = user("u1", "simplepoint@mail.com");
-    when(usersService.findByIdForAuthorization("simplepoint@mail.com")).thenReturn(Optional.empty());
+    when(usersService.findByIdForAuthorization("simplepoint@mail.com"))
+        .thenReturn(Optional.empty());
     when(usersService.loadUserByUsername("simplepoint@mail.com")).thenReturn(user);
 
-    var userInfo = new OpenidOidcUserInfoAuthentication(usersService)
-        .apply(context("simplepoint@mail.com", OidcScopes.OPENID, OidcScopes.EMAIL));
+    var userInfo =
+        new OpenidOidcUserInfoAuthentication(usersService)
+            .apply(context("simplepoint@mail.com", OidcScopes.OPENID, OidcScopes.EMAIL));
 
     assertThat(userInfo.getSubject()).isEqualTo("u1");
     assertThat(userInfo.getClaims()).containsEntry("email", "simplepoint@mail.com");
@@ -59,12 +62,14 @@ class OpenidOidcUserInfoAuthenticationTest {
   @Test
   void apply_unknownOpenidSubjectKeepsSubjectWithoutFailing() {
     UserManagementService usersService = org.mockito.Mockito.mock(UserManagementService.class);
-    when(usersService.findByIdForAuthorization("simplepoint-service-common")).thenReturn(Optional.empty());
+    when(usersService.findByIdForAuthorization("simplepoint-service-common"))
+        .thenReturn(Optional.empty());
     when(usersService.loadUserByUsername("simplepoint-service-common"))
         .thenThrow(new UsernameNotFoundException("not found"));
 
-    var userInfo = new OpenidOidcUserInfoAuthentication(usersService)
-        .apply(context("simplepoint-service-common", OidcScopes.OPENID));
+    var userInfo =
+        new OpenidOidcUserInfoAuthentication(usersService)
+            .apply(context("simplepoint-service-common", OidcScopes.OPENID));
 
     assertThat(userInfo.getSubject()).isEqualTo("simplepoint-service-common");
     assertThat(userInfo.getClaims()).containsOnlyKeys("sub");
@@ -72,15 +77,17 @@ class OpenidOidcUserInfoAuthenticationTest {
 
   @Test
   void profileNameUsesLegacyComponentsButNeverDisclosesEmailWithoutEmailScope() {
-    UserManagementService usersService = org.mockito.Mockito.mock(UserManagementService.class);
     User user = user("u1", "private@example.test");
     user.setNickname("Not a real name");
     user.setFamilyName(" 张 ");
     user.setGivenName(" 三 ");
+    UserManagementService usersService = org.mockito.Mockito.mock(UserManagementService.class);
     when(usersService.findByIdForAuthorization("u1")).thenReturn(Optional.of(user));
     var mapper = new OpenidOidcUserInfoAuthentication(usersService);
     var profile = context("u1", OidcScopes.OPENID, OidcScopes.PROFILE);
-    assertThat(mapper.apply(profile).getClaims()).containsEntry("name", "张 三").doesNotContainKey("email");
+    assertThat(mapper.apply(profile).getClaims())
+        .containsEntry("name", "张 三")
+        .doesNotContainKey("email");
     user.setName("完整姓名");
     assertThat(mapper.apply(profile).getClaims()).containsEntry("name", "完整姓名");
     user.setName(null);
@@ -88,7 +95,8 @@ class OpenidOidcUserInfoAuthenticationTest {
     user.setGivenName(null);
     assertThat(mapper.apply(profile).getClaims()).doesNotContainValue("private@example.test");
     assertThat(mapper.apply(context("u1", OidcScopes.OPENID, OidcScopes.EMAIL)).getClaims())
-        .containsEntry("email", "private@example.test").doesNotContainKey("name");
+        .containsEntry("email", "private@example.test")
+        .doesNotContainKey("name");
   }
 
   private static User user(String id, String email) {
@@ -100,30 +108,30 @@ class OpenidOidcUserInfoAuthenticationTest {
   }
 
   private static OidcUserInfoAuthenticationContext context(String subject, String... scopes) {
-    Jwt jwt = Jwt.withTokenValue("token")
-        .header("alg", "none")
-        .subject(subject)
-        .build();
-    JwtAuthenticationToken principal = new JwtAuthenticationToken(jwt, authorities(scopes), subject);
-    OAuth2AccessToken accessToken = new OAuth2AccessToken(
-        OAuth2AccessToken.TokenType.BEARER,
-        "token",
-        Instant.now(),
-        Instant.now().plusSeconds(60)
-    );
-    RegisteredClient registeredClient = RegisteredClient.withId("client-id")
-        .clientId("client")
-        .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
-        .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-        .redirectUri("http://localhost/callback")
-        .scope(OidcScopes.OPENID)
-        .build();
-    OAuth2Authorization authorization = OAuth2Authorization.withRegisteredClient(registeredClient)
-        .principalName(subject)
-        .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-        .authorizedScopes(Set.of(scopes))
-        .accessToken(accessToken)
-        .build();
+    Jwt jwt = Jwt.withTokenValue("token").header("alg", "none").subject(subject).build();
+    JwtAuthenticationToken principal =
+        new JwtAuthenticationToken(jwt, authorities(scopes), subject);
+    OAuth2AccessToken accessToken =
+        new OAuth2AccessToken(
+            OAuth2AccessToken.TokenType.BEARER,
+            "token",
+            Instant.now(),
+            Instant.now().plusSeconds(60));
+    RegisteredClient registeredClient =
+        RegisteredClient.withId("client-id")
+            .clientId("client")
+            .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+            .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+            .redirectUri("http://localhost/callback")
+            .scope(OidcScopes.OPENID)
+            .build();
+    OAuth2Authorization authorization =
+        OAuth2Authorization.withRegisteredClient(registeredClient)
+            .principalName(subject)
+            .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+            .authorizedScopes(Set.of(scopes))
+            .accessToken(accessToken)
+            .build();
     return OidcUserInfoAuthenticationContext.with(new OidcUserInfoAuthenticationToken(principal))
         .accessToken(accessToken)
         .authorization(authorization)

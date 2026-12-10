@@ -49,14 +49,21 @@ public class OpenApiModule implements Module {
             });
     builder
         .forFields()
-        .withCustomDefinitionProvider((field, context) -> {
-          var localized = field.getAnnotationConsideringFieldAndGetterIfSupported(org.simplepoint.api.schema.LocalizedField.class);
-          if (localized == null) return null;
-          if (field.getType().getErasedType() != org.simplepoint.api.locale.LocalizedText.class)
-            throw new IllegalArgumentException("@LocalizedField requires LocalizedText");
-          return new com.github.victools.jsonschema.generator.CustomPropertyDefinition(
-              MAPPER.createObjectNode());
-        })
+        .withCustomDefinitionProvider(
+            (field, context) -> {
+              var localized =
+                  field.getAnnotationConsideringFieldAndGetterIfSupported(
+                      org.simplepoint.api.schema.LocalizedField.class);
+              if (localized == null) {
+                return null;
+              }
+              if (field.getType().getErasedType()
+                  != org.simplepoint.api.locale.LocalizedText.class) {
+                throw new IllegalArgumentException("@LocalizedField requires LocalizedText");
+              }
+              return new com.github.victools.jsonschema.generator.CustomPropertyDefinition(
+                  MAPPER.createObjectNode());
+            })
         .withInstanceAttributeOverride(
             (attributes, field, context) -> {
               // x-order from Spring's @Order
@@ -97,16 +104,24 @@ public class OpenApiModule implements Module {
                 applyUploadField(attributes, uploadField);
               }
               BeanValidationMetadata.apply(attributes, field);
-              var localized = field.getAnnotationConsideringFieldAndGetterIfSupported(org.simplepoint.api.schema.LocalizedField.class);
+              var localized =
+                  field.getAnnotationConsideringFieldAndGetterIfSupported(
+                      org.simplepoint.api.schema.LocalizedField.class);
               if (localized != null) {
-                if (field.getType().getErasedType() != org.simplepoint.api.locale.LocalizedText.class)
+                if (field.getType().getErasedType()
+                    != org.simplepoint.api.locale.LocalizedText.class) {
                   throw new IllegalArgumentException("@LocalizedField requires LocalizedText");
+                }
                 org.simplepoint.api.schema.LocalizedFieldSchema.describe(localized)
-                    .forEach((key, value) -> {
-                      if ("x-ui".equals(key) && attributes.get(key) instanceof ObjectNode existing) {
-                        existing.setAll((ObjectNode) MAPPER.valueToTree(value));
-                      } else attributes.set(key, MAPPER.valueToTree(value));
-                    });
+                    .forEach(
+                        (key, value) -> {
+                          if ("x-ui".equals(key)
+                              && attributes.get(key) instanceof ObjectNode existing) {
+                            existing.setAll((ObjectNode) MAPPER.valueToTree(value));
+                          } else {
+                            attributes.set(key, MAPPER.valueToTree(value));
+                          }
+                        });
               }
             })
         .withRequiredCheck(

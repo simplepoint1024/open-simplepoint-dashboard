@@ -54,61 +54,130 @@ class SchemaReferencePublicationDatabaseTest {
   void tightensReferenceUniquenessAndNullabilityAfterDataRepair(String database, boolean postgres)
       throws Exception {
     RecordPublicationPatchDatabaseTest.verify(
-        database, postgres, true,
-        db -> RecordMaintenanceControlDatabaseTest.withControl(db, control -> {
-          RecordMaintenanceControlDatabaseTest.authorize();
-          var publication = service(
-              db, control, backend(db, false), mock(RuntimeMetadataCacheInvalidator.class));
-          var target = control.physical().register(new PhysicalModelRegistrationCommand(
-              "relations-app", "customer", "客户", "default",
-              new PhysicalSchemaDefinition(
-                  DnaRuntimeApiVersion.CURRENT, List.of(), List.of(), null, true)));
-          publication.publish(target.id(), new SchemaPublicationCommand(1, target.lockVersion()));
-          var manyToOne = new LogicalReferenceDefinition("trade-customer", "customer", target.id(), false);
-          var oneToOne = new LogicalReferenceDefinition("trade-customer", "customer", target.id(), true);
-          var trade = control.physical().register(new PhysicalModelRegistrationCommand(
-              "relations-app", "trade", "交易", "default", schema("customer_id", manyToOne)));
-          String model = trade.id();
-          publication.publish(model, new SchemaPublicationCommand(1, trade.lockVersion()));
-          String table = table(db, control, model);
-          var customers = new PublishedReferenceRecordFixture(db, control, target);
-          String first = customers.create();
-          String second = customers.create();
-          insert(db, table, "tenant-a", UUID.randomUUID().toString(), "customer_id", first);
-          String duplicate = UUID.randomUUID().toString();
-          insert(db, table, "tenant-a", duplicate, "customer_id", first);
+        database,
+        postgres,
+        true,
+        db ->
+            RecordMaintenanceControlDatabaseTest.withControl(
+                db,
+                control -> {
+                  RecordMaintenanceControlDatabaseTest.authorize();
+                  var publication =
+                      service(
+                          db,
+                          control,
+                          backend(db, false),
+                          mock(RuntimeMetadataCacheInvalidator.class));
+                  var target =
+                      control
+                          .physical()
+                          .register(
+                              new PhysicalModelRegistrationCommand(
+                                  "relations-app",
+                                  "customer",
+                                  "客户",
+                                  "default",
+                                  new PhysicalSchemaDefinition(
+                                      DnaRuntimeApiVersion.CURRENT,
+                                      List.of(),
+                                      List.of(),
+                                      null,
+                                      true)));
+                  publication.publish(
+                      target.id(), new SchemaPublicationCommand(1, target.lockVersion()));
+                  var manyToOne =
+                      new LogicalReferenceDefinition(
+                          "trade-customer", "customer", target.id(), false);
+                  final var oneToOne =
+                      new LogicalReferenceDefinition(
+                          "trade-customer", "customer", target.id(), true);
+                  var trade =
+                      control
+                          .physical()
+                          .register(
+                              new PhysicalModelRegistrationCommand(
+                                  "relations-app",
+                                  "trade",
+                                  "交易",
+                                  "default",
+                                  schema("customer_id", manyToOne)));
+                  String model = trade.id();
+                  publication.publish(model, new SchemaPublicationCommand(1, trade.lockVersion()));
+                  String table = table(db, control, model);
+                  var customers = new PublishedReferenceRecordFixture(db, control, target);
+                  String first = customers.create();
+                  final String second = customers.create();
+                  insert(db, table, "tenant-a", UUID.randomUUID().toString(), "customer_id", first);
+                  String duplicate = UUID.randomUUID().toString();
+                  insert(db, table, "tenant-a", duplicate, "customer_id", first);
 
-          var unique = control.physical().createVersion(model, new PhysicalModelVersionCommand(
-              version(control, model), schema("customer_id", oneToOne)));
-          assertThat(control.physical().get(model).status()).isEqualTo(PhysicalModelStatus.ACTIVE);
-          reject(() -> publication.publish(model,
-              new SchemaPublicationCommand(unique.version(), version(control, model))),
-              DnaRuntimeErrorCode.SCHEMA_PRECHECK_FAILED);
-          assertThat(control.physical().get(model).activeVersion()).isEqualTo(1);
-          assertThat(control.physical().get(model).status()).isEqualTo(PhysicalModelStatus.ACTIVE);
-          setReference(db, table, duplicate, null);
-          var failedUnique = publication.getByTargetVersion(model, unique.version());
-          assertThat(publication.retry(failedUnique.migrationId(), version(control, model)).status())
-              .isEqualTo(SchemaMigrationStatus.ACTIVE);
-          assertThatThrownBy(() ->
-              insert(db, table, "tenant-a", UUID.randomUUID().toString(), "customer_id", first))
-              .isInstanceOf(SQLException.class);
+                  var unique =
+                      control
+                          .physical()
+                          .createVersion(
+                              model,
+                              new PhysicalModelVersionCommand(
+                                  version(control, model), schema("customer_id", oneToOne)));
+                  assertThat(control.physical().get(model).status())
+                      .isEqualTo(PhysicalModelStatus.ACTIVE);
+                  reject(
+                      () ->
+                          publication.publish(
+                              model,
+                              new SchemaPublicationCommand(
+                                  unique.version(), version(control, model))),
+                      DnaRuntimeErrorCode.SCHEMA_PRECHECK_FAILED);
+                  assertThat(control.physical().get(model).activeVersion()).isEqualTo(1);
+                  assertThat(control.physical().get(model).status())
+                      .isEqualTo(PhysicalModelStatus.ACTIVE);
+                  setReference(db, table, duplicate, null);
+                  var failedUnique = publication.getByTargetVersion(model, unique.version());
+                  assertThat(
+                          publication
+                              .retry(failedUnique.migrationId(), version(control, model))
+                              .status())
+                      .isEqualTo(SchemaMigrationStatus.ACTIVE);
+                  assertThatThrownBy(
+                          () ->
+                              insert(
+                                  db,
+                                  table,
+                                  "tenant-a",
+                                  UUID.randomUUID().toString(),
+                                  "customer_id",
+                                  first))
+                      .isInstanceOf(SQLException.class);
 
-          var required = control.physical().createVersion(model, new PhysicalModelVersionCommand(
-              version(control, model), schema("customer_id", oneToOne, false)));
-          reject(() -> publication.publish(model,
-              new SchemaPublicationCommand(required.version(), version(control, model))),
-              DnaRuntimeErrorCode.SCHEMA_PRECHECK_FAILED);
-          assertThat(control.physical().get(model).activeVersion()).isEqualTo(unique.version());
-          assertThat(control.physical().get(model).status()).isEqualTo(PhysicalModelStatus.ACTIVE);
-          setReference(db, table, duplicate, second);
-          var failedRequired = publication.getByTargetVersion(model, required.version());
-          assertThat(publication.retry(failedRequired.migrationId(), version(control, model)).status())
-              .isEqualTo(SchemaMigrationStatus.ACTIVE);
-          assertThat(control.physical().get(model).activeVersion()).isEqualTo(required.version());
-          assertThatThrownBy(() -> setReference(db, table, duplicate, null))
-              .isInstanceOf(SQLException.class);
-        }));
+                  var required =
+                      control
+                          .physical()
+                          .createVersion(
+                              model,
+                              new PhysicalModelVersionCommand(
+                                  version(control, model), schema("customer_id", oneToOne, false)));
+                  reject(
+                      () ->
+                          publication.publish(
+                              model,
+                              new SchemaPublicationCommand(
+                                  required.version(), version(control, model))),
+                      DnaRuntimeErrorCode.SCHEMA_PRECHECK_FAILED);
+                  assertThat(control.physical().get(model).activeVersion())
+                      .isEqualTo(unique.version());
+                  assertThat(control.physical().get(model).status())
+                      .isEqualTo(PhysicalModelStatus.ACTIVE);
+                  setReference(db, table, duplicate, second);
+                  var failedRequired = publication.getByTargetVersion(model, required.version());
+                  assertThat(
+                          publication
+                              .retry(failedRequired.migrationId(), version(control, model))
+                              .status())
+                      .isEqualTo(SchemaMigrationStatus.ACTIVE);
+                  assertThat(control.physical().get(model).activeVersion())
+                      .isEqualTo(required.version());
+                  assertThatThrownBy(() -> setReference(db, table, duplicate, null))
+                      .isInstanceOf(SQLException.class);
+                }));
   }
 
   private void verify(Database db, ControlFixture control, boolean unique) throws Exception {
@@ -336,10 +405,12 @@ class SchemaReferencePublicationDatabaseTest {
         .isInstanceOf(SQLException.class);
 
     try (var connection = db.source().getConnection();
-        var delete = connection.prepareStatement(
-            "UPDATE " + detailTable + " SET deleted_at=CURRENT_TIMESTAMP WHERE id=?");
-        var restore = connection.prepareStatement(
-            "UPDATE " + detailTable + " SET deleted_at=NULL WHERE id=?")) {
+        var delete =
+            connection.prepareStatement(
+                "UPDATE " + detailTable + " SET deleted_at=CURRENT_TIMESTAMP WHERE id=?");
+        var restore =
+            connection.prepareStatement(
+                "UPDATE " + detailTable + " SET deleted_at=NULL WHERE id=?")) {
       delete.setString(1, reference);
       assertThat(delete.executeUpdate()).isEqualTo(1);
       assertThatThrownBy(() -> insertDetail(db, detailTable, right, target))
@@ -353,10 +424,13 @@ class SchemaReferencePublicationDatabaseTest {
       throws SQLException {
     String id = UUID.randomUUID().toString();
     try (var connection = db.source().getConnection();
-        var statement = connection.prepareStatement(
-            "INSERT INTO " + table
-                + " (id,tenant_id,created_by,created_at,updated_by,updated_at,parent_record_id,customer_id)"
-                + " VALUES (?,'tenant-a','publisher',CURRENT_TIMESTAMP,'publisher',CURRENT_TIMESTAMP,?,?)")) {
+        var statement =
+            connection.prepareStatement(
+                "INSERT INTO "
+                    + table
+                    + " (id,tenant_id,created_by,created_at,updated_by,updated_at,parent_record_id,customer_id)"
+                    + " VALUES"
+                    + " (?,'tenant-a','publisher',CURRENT_TIMESTAMP,'publisher',CURRENT_TIMESTAMP,?,?)")) {
       statement.setString(1, id);
       statement.setString(2, parent);
       statement.setString(3, target);
@@ -391,8 +465,9 @@ class SchemaReferencePublicationDatabaseTest {
   private static void setReference(Database db, String table, String id, String target)
       throws SQLException {
     try (var connection = db.source().getConnection();
-        var statement = connection.prepareStatement(
-            "UPDATE " + table + " SET customer_id=? WHERE id=? AND tenant_id='tenant-a'")) {
+        var statement =
+            connection.prepareStatement(
+                "UPDATE " + table + " SET customer_id=? WHERE id=? AND tenant_id='tenant-a'")) {
       statement.setString(1, target);
       statement.setString(2, id);
       assertThat(statement.executeUpdate()).isEqualTo(1);

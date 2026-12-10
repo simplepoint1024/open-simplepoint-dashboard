@@ -44,8 +44,8 @@ import org.simplepoint.plugin.rbac.tenant.api.service.TenantPackageRevocationSer
 import org.simplepoint.plugin.rbac.tenant.rest.controller.TenantPackageAdministrationController;
 import org.simplepoint.plugin.rbac.tenant.rest.controller.TenantPackageController;
 import org.simplepoint.plugin.rbac.tenant.rest.controller.TenantPackageExceptionHandler;
-import org.simplepoint.plugin.rbac.tenant.service.impl.TenantPackageActivationServiceImpl;
 import org.simplepoint.plugin.rbac.tenant.service.impl.TenantPackageActionSupplementServiceImpl;
+import org.simplepoint.plugin.rbac.tenant.service.impl.TenantPackageActivationServiceImpl;
 import org.simplepoint.plugin.rbac.tenant.service.impl.TenantPackageAssignmentServiceImpl;
 import org.simplepoint.plugin.rbac.tenant.service.impl.TenantPackageQueryServiceImpl;
 import org.simplepoint.plugin.rbac.tenant.service.impl.TenantPackageRevocationServiceImpl;

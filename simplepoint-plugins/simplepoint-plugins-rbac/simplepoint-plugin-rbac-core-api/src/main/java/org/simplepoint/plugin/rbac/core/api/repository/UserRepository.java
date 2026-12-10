@@ -1,9 +1,9 @@
 package org.simplepoint.plugin.rbac.core.api.repository;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.time.Instant;
 import org.simplepoint.api.base.BaseRepository;
 import org.simplepoint.core.authority.RoleGrantedAuthority;
 import org.simplepoint.plugin.rbac.core.api.pojo.vo.UserPickerItem;
@@ -12,9 +12,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 /**
- * UsersRepository provides an interface for managing User entities.
- * It extends the BaseRepository to inherit basic CRUD operations.
- * This interface is used to interact with the persistence layer for User entities.
+ * UsersRepository provides an interface for managing User entities. It extends the BaseRepository
+ * to inherit basic CRUD operations. This interface is used to interact with the persistence layer
+ * for User entities.
  */
 public interface UserRepository extends BaseRepository<User, String> {
 

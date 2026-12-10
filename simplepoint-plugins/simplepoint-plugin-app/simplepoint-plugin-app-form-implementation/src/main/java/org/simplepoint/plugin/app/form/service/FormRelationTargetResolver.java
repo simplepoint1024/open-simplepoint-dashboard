@@ -128,8 +128,7 @@ public class FormRelationTargetResolver {
   /** Resolves original snapshot entrances even if their relation has since been removed. */
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
   public List<PublishedApplicationForm> snapshotTargets(
-      PublishedApplicationForm source,
-      List<RecordSnapshotTarget> targets) {
+      PublishedApplicationForm source, List<RecordSnapshotTarget> targets) {
     if (source == null
         || !context.requireActor().tenantId().equals(source.tenantId())
         || targets == null
@@ -208,6 +207,9 @@ public class FormRelationTargetResolver {
     return freeze(document, java.util.Map.of());
   }
 
+  /**
+   * Freezes relation targets for a form document, reusing preserved bindings for retired relations.
+   */
   @Transactional(readOnly = true)
   public List<FormRelationBinding> freeze(
       ApplicationFormDocument document, java.util.Map<String, FormRelationBinding> retired) {
@@ -281,7 +283,8 @@ public class FormRelationTargetResolver {
       var permissions =
           FormCalculationPermissions.restrict(source, raw == null ? java.util.Map.of() : raw);
       if (owning.definition().sourceField() == null) {
-        if (view.allowEdit() || view.allowDelete()
+        if (view.allowEdit()
+            || view.allowDelete()
             || !FormCollectionPermissions.readable(source, view.sourceRelationId(), permissions)) {
           throw unavailable();
         }
@@ -301,13 +304,21 @@ public class FormRelationTargetResolver {
       for (var input : formula.inputs()) {
         var target = describeTarget(FormRelatedCalculationRules.target(document, input));
         forms.requireRead(target);
-        if (input.targetFieldId() == null) continue;
+        if (input.targetFieldId() == null) {
+          continue;
+        }
         FormRelatedCalculationRules.targetField(target.document(), input);
-        var fields = DnaInvocationContextFactory.resourceFields(authorization, target.resourceCode());
-        var permissions = FormCalculationPermissions.restrict(target, fields == null ? Map.of() : fields);
-        if (!FormRelationSourceField.resolve(target,
-            new org.simplepoint.plugin.app.form.api.model.relation.FormRelationField(null, input.targetFieldId()))
-            .readable(permissions)) throw unavailable();
+        var fields =
+            DnaInvocationContextFactory.resourceFields(authorization, target.resourceCode());
+        var permissions =
+            FormCalculationPermissions.restrict(target, fields == null ? Map.of() : fields);
+        if (!FormRelationSourceField.resolve(
+                target,
+                new org.simplepoint.plugin.app.form.api.model.relation.FormRelationField(
+                    null, input.targetFieldId()))
+            .readable(permissions)) {
+          throw unavailable();
+        }
       }
     }
   }

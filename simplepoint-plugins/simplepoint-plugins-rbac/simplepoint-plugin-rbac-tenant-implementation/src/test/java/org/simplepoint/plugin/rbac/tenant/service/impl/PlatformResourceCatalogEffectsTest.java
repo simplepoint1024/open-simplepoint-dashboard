@@ -123,7 +123,7 @@ class PlatformResourceCatalogEffectsTest {
   void explicitRelocationFollowsInheritedPlacementButPreservesTenantNamesAndCustomPlacement() {
     source("old-directory", null);
     source("new-directory", null);
-    var page = source("page", "old-directory");
+    final var page = source("page", "old-directory");
     mirror("a", "page");
     mirror("b", "page");
     var inherited = row("a", "page");

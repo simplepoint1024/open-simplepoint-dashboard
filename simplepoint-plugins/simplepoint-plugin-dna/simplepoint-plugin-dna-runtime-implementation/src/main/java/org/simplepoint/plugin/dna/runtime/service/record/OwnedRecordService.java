@@ -16,7 +16,6 @@ import org.simplepoint.plugin.dna.runtime.api.record.CollectionRecordObservation
 import org.simplepoint.plugin.dna.runtime.api.record.CollectionRecordObservationView;
 import org.simplepoint.plugin.dna.runtime.api.record.CollectionRecordPageQuery;
 import org.simplepoint.plugin.dna.runtime.api.record.CollectionRecordResult;
-import org.simplepoint.plugin.dna.runtime.api.record.RecordPageView;
 import org.simplepoint.plugin.dna.runtime.api.record.MappedOwnedRecordCommand;
 import org.simplepoint.plugin.dna.runtime.api.record.OwnedRecordCommand;
 import org.simplepoint.plugin.dna.runtime.api.record.OwnedRecordModel;
@@ -31,6 +30,7 @@ import org.simplepoint.plugin.dna.runtime.api.record.RecordFilter;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordFilterOperator;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordLookupQuery;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordPageQuery;
+import org.simplepoint.plugin.dna.runtime.api.record.RecordPageView;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordSchemaReference;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordSort;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordSortDirection;
@@ -97,8 +97,17 @@ public class OwnedRecordService {
     this.mappingTargets =
         new RecordReferenceMappingTargets(
             policies, compiler, backend, calculations, calculationAccess, referenceCopies, schemas);
-    this.collections = new RecordCollectionService(
-        context, models, policies, compiler, backend, calculationAccess, fingerprints, admission, audit);
+    this.collections =
+        new RecordCollectionService(
+            context,
+            models,
+            policies,
+            compiler,
+            backend,
+            calculationAccess,
+            fingerprints,
+            admission,
+            audit);
     this.mappingReads =
         new RecordReferenceMappingRead(models, policies, backend, calculations, mappingTargets);
   }
@@ -1230,18 +1239,23 @@ public class OwnedRecordService {
       List<Child> calculationChildren,
       RecordRelatedWritePlan related) {}
 
+  /** Pages authorized records linked through an installed collection relation. */
   public RecordPageView pageCollection(CollectionRecordPageQuery request) {
     return collections.page(request);
   }
 
-  public CollectionRecordObservationView observeCollection(CollectionRecordObservationQuery request) {
+  /** Observes current endpoint and edge revisions for bounded collection targets. */
+  public CollectionRecordObservationView observeCollection(
+      CollectionRecordObservationQuery request) {
     return collections.observe(request);
   }
 
+  /** Commits collection edge mutations atomically with idempotent receipt tracking. */
   public CollectionRecordResult executeCollection(CollectionRecordCommand request) {
     return collections.execute(request);
   }
 
+  /** Returns the recorded receipt for an exact collection mutation command. */
   public CollectionRecordResult findCollectionResult(CollectionRecordCommand request) {
     return collections.receipt(request);
   }

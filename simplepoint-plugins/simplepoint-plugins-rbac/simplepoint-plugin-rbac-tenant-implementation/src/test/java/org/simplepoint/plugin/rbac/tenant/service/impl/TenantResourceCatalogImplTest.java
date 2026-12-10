@@ -136,7 +136,9 @@ class TenantResourceCatalogImplTest {
 
   @Test
   void localizedNamesPersistAtomicallyAndPlatformRefreshPreservesTenantOverrides() {
-    var value = new org.simplepoint.api.locale.LocalizedText("客户", "zh_CN", Map.of("zh-CN", "客户", "en-US", "Customers", "ja-JP", "顧客"));
+    var value =
+        new org.simplepoint.api.locale.LocalizedText(
+            "客户", "zh_CN", Map.of("zh-CN", "客户", "en-US", "Customers", "ja-JP", "顧客"));
     catalog.update(page.getId(), localizedMutation(value));
     em.flush();
     em.clear();
@@ -151,7 +153,9 @@ class TenantResourceCatalogImplTest {
     assertEquals("app.page", row.getName());
     assertEquals("Customers", row.getNameLocalization().translations().get("en-US"));
     assertEquals("客户", row.getNameLocalization().translations().get("zh-CN"));
-    var legacy = new TenantResourceCatalog.Mutation(group.getId(), row.getName(), ResourceType.PAGE, null, null, null, 2, "说明", true);
+    var legacy =
+        new TenantResourceCatalog.Mutation(
+            group.getId(), row.getName(), ResourceType.PAGE, null, null, null, 2, "说明", true);
     catalog.update(page.getId(), legacy);
     assertEquals("顧客", catalog.get(page.getId()).getNameLocalization().translations().get("ja-JP"));
   }
@@ -159,23 +163,32 @@ class TenantResourceCatalogImplTest {
   @Test
   void localizedWritesRespectFieldPoliciesAndRejectInvalidTranslationsBeforeMutation() {
     var context = org.simplepoint.core.AuthorizationContextHolder.getContext();
-    var value = new org.simplepoint.api.locale.LocalizedText("客户", "zh-CN", Map.of("en-US", "Customers"));
-    context.setFieldPermissions(Map.of(TenantResource.class.getName()+"#name", "VISIBLE"));
-    assertThrows(AccessDeniedException.class, () -> catalog.update(page.getId(), localizedMutation(value)));
+    var value =
+        new org.simplepoint.api.locale.LocalizedText("客户", "zh-CN", Map.of("en-US", "Customers"));
+    context.setFieldPermissions(Map.of(TenantResource.class.getName() + "#name", "VISIBLE"));
+    assertThrows(
+        AccessDeniedException.class, () -> catalog.update(page.getId(), localizedMutation(value)));
     assertNull(catalog.get(page.getId()).getNameLocalization());
     // An unchanged legacy value supplied by a read-only editor is not a write.
-    catalog.update(page.getId(), localizedMutation(new org.simplepoint.api.locale.LocalizedText(page.getName(), "zh-CN", Map.of())));
+    catalog.update(
+        page.getId(),
+        localizedMutation(
+            new org.simplepoint.api.locale.LocalizedText(page.getName(), "zh-CN", Map.of())));
     assertNull(catalog.get(page.getId()).getNameLocalization());
     context = fieldContext(Map.of());
     var invalid = new org.simplepoint.api.locale.LocalizedText("客户", "zh-CN", Map.of("en", " "));
-    assertThrows(org.simplepoint.plugin.rbac.tenant.api.error.LocalizedResourceNameException.class,
+    assertThrows(
+        org.simplepoint.plugin.rbac.tenant.api.error.LocalizedResourceNameException.class,
         () -> catalog.update(page.getId(), localizedMutation(invalid)));
     assertNull(catalog.get(page.getId()).getNameLocalization());
     catalog.update(page.getId(), localizedMutation(value));
-    context = fieldContext(Map.of(TenantResource.class.getName()+"#name", "VISIBLE"));
+    context = fieldContext(Map.of(TenantResource.class.getName() + "#name", "VISIBLE"));
     catalog.update(page.getId(), localizedMutation(value));
-    var renamed = new org.simplepoint.api.locale.LocalizedText("客户", "zh-CN", Map.of("en-US", "Modified"));
-    assertThrows(AccessDeniedException.class, () -> catalog.update(page.getId(), localizedMutation(renamed)));
+    var renamed =
+        new org.simplepoint.api.locale.LocalizedText("客户", "zh-CN", Map.of("en-US", "Modified"));
+    assertThrows(
+        AccessDeniedException.class,
+        () -> catalog.update(page.getId(), localizedMutation(renamed)));
   }
 
   private AuthorizationContext fieldContext(Map<String, String> policy) {
@@ -188,9 +201,19 @@ class TenantResourceCatalogImplTest {
     return context;
   }
 
-  private TenantResourceCatalog.Mutation localizedMutation(org.simplepoint.api.locale.LocalizedText value) {
-    return new TenantResourceCatalog.Mutation(group.getId(), value.defaultValue(), ResourceType.PAGE,
-        null, null, null, 1, null, true, value);
+  private TenantResourceCatalog.Mutation localizedMutation(
+      org.simplepoint.api.locale.LocalizedText value) {
+    return new TenantResourceCatalog.Mutation(
+        group.getId(),
+        value.defaultValue(),
+        ResourceType.PAGE,
+        null,
+        null,
+        null,
+        1,
+        null,
+        true,
+        value);
   }
 
   private Resource resource(String code, ResourceType type, String parentId) {

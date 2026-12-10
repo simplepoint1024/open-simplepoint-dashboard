@@ -15,12 +15,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.simplepoint.plugin.dna.federation.service.support.AuthorizedCrudExtension;
 import org.simplepoint.api.security.service.DetailsProviderService;
 import org.simplepoint.plugin.dna.core.api.entity.JdbcDataSourceDefinition;
 import org.simplepoint.plugin.dna.core.api.service.JdbcDataSourceDefinitionService;
 import org.simplepoint.plugin.dna.federation.api.entity.FederationQueryPolicy;
 import org.simplepoint.plugin.dna.federation.api.repository.FederationQueryPolicyRepository;
+import org.simplepoint.plugin.dna.federation.service.support.AuthorizedCrudExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -28,14 +28,11 @@ import org.springframework.data.domain.PageRequest;
 @ExtendWith({MockitoExtension.class, AuthorizedCrudExtension.class})
 class FederationQueryPolicyServiceImplTest {
 
-  @Mock
-  private FederationQueryPolicyRepository repository;
+  @Mock private FederationQueryPolicyRepository repository;
 
-  @Mock
-  private DetailsProviderService detailsProviderService;
+  @Mock private DetailsProviderService detailsProviderService;
 
-  @Mock
-  private JdbcDataSourceDefinitionService dataSourceService;
+  @Mock private JdbcDataSourceDefinitionService dataSourceService;
 
   @BeforeEach
   void setUp() {
@@ -43,7 +40,8 @@ class FederationQueryPolicyServiceImplTest {
   }
 
   private FederationQueryPolicyServiceImpl service() {
-    return new FederationQueryPolicyServiceImpl(repository, detailsProviderService, dataSourceService);
+    return new FederationQueryPolicyServiceImpl(
+        repository, detailsProviderService, dataSourceService);
   }
 
   // ---- findActiveById ----
@@ -53,7 +51,8 @@ class FederationQueryPolicyServiceImplTest {
     FederationQueryPolicy policy = validPolicy();
     policy.setId("p1");
     when(repository.findActiveById("p1")).thenReturn(Optional.of(policy));
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
 
     Optional<FederationQueryPolicy> result = service().findActiveById("p1");
 
@@ -89,7 +88,8 @@ class FederationQueryPolicyServiceImplTest {
   void findActiveByCodeTrimsAndDelegates() {
     FederationQueryPolicy policy = validPolicy();
     when(repository.findActiveByCode("POLICY_A")).thenReturn(Optional.of(policy));
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
 
     Optional<FederationQueryPolicy> result = service().findActiveByCode("  POLICY_A  ");
 
@@ -103,7 +103,8 @@ class FederationQueryPolicyServiceImplTest {
     FederationQueryPolicy policy = validPolicy();
     Page<FederationQueryPolicy> page = new PageImpl<>(List.of(policy), PageRequest.of(0, 10), 1);
     when(repository.limit(any(), any())).thenReturn((Page) page);
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
 
     Page<FederationQueryPolicy> result = service().limit(Map.of(), PageRequest.of(0, 10));
 
@@ -127,7 +128,8 @@ class FederationQueryPolicyServiceImplTest {
   void createSavesValidPolicy() {
     FederationQueryPolicy policy = validPolicy();
     when(repository.findActiveByCode("POLICY_A")).thenReturn(Optional.empty());
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
     when(repository.save(policy)).thenReturn(policy);
 
     FederationQueryPolicy result = service().create(policy);
@@ -145,7 +147,8 @@ class FederationQueryPolicyServiceImplTest {
     policy.setTimeoutMs(null);
     policy.setEnabled(null);
     when(repository.findActiveByCode("POLICY_A")).thenReturn(Optional.empty());
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
     when(repository.save(policy)).thenReturn(policy);
 
     service().create(policy);
@@ -188,7 +191,8 @@ class FederationQueryPolicyServiceImplTest {
     existing.setId("other-id");
     when(repository.findActiveByCode("POLICY_A")).thenReturn(Optional.of(existing));
 
-    IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service().create(policy));
+    IllegalArgumentException ex =
+        assertThrows(IllegalArgumentException.class, () -> service().create(policy));
     assertThat(ex.getMessage()).contains("查询策略编码已存在");
   }
 
@@ -198,7 +202,8 @@ class FederationQueryPolicyServiceImplTest {
     policy.setMaxRows(0);
     when(repository.findActiveByCode("POLICY_A")).thenReturn(Optional.empty());
 
-    IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service().create(policy));
+    IllegalArgumentException ex =
+        assertThrows(IllegalArgumentException.class, () -> service().create(policy));
     assertThat(ex.getMessage()).contains("最大返回行数必须大于 0");
   }
 
@@ -208,7 +213,8 @@ class FederationQueryPolicyServiceImplTest {
     policy.setTimeoutMs(0);
     when(repository.findActiveByCode("POLICY_A")).thenReturn(Optional.empty());
 
-    IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service().create(policy));
+    IllegalArgumentException ex =
+        assertThrows(IllegalArgumentException.class, () -> service().create(policy));
     assertThat(ex.getMessage()).contains("超时毫秒数必须大于 0");
   }
 
@@ -220,7 +226,8 @@ class FederationQueryPolicyServiceImplTest {
     when(repository.findActiveByCode("POLICY_A")).thenReturn(Optional.empty());
     when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(ds));
 
-    IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service().create(policy));
+    IllegalArgumentException ex =
+        assertThrows(IllegalArgumentException.class, () -> service().create(policy));
     assertThat(ex.getMessage()).contains("数据源不存在或未启用");
   }
 
@@ -232,7 +239,8 @@ class FederationQueryPolicyServiceImplTest {
     entity.setId("p-missing");
     when(repository.findActiveById("p-missing")).thenReturn(Optional.empty());
 
-    IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service().modifyById(entity));
+    IllegalArgumentException ex =
+        assertThrows(IllegalArgumentException.class, () -> service().modifyById(entity));
     assertThat(ex.getMessage()).contains("查询策略不存在");
   }
 
@@ -245,7 +253,8 @@ class FederationQueryPolicyServiceImplTest {
 
     when(repository.findActiveById("p1")).thenReturn(Optional.of(current));
     when(repository.findActiveByCode("POLICY_A")).thenReturn(Optional.of(current));
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
     when(repository.findById("p1")).thenReturn(Optional.of(current));
     when(repository.updateById(entity)).thenReturn(entity);
 
@@ -272,7 +281,8 @@ class FederationQueryPolicyServiceImplTest {
 
     when(repository.findActiveById("p1")).thenReturn(Optional.of(current));
     when(repository.findActiveByCode("POLICY_A")).thenReturn(Optional.of(current));
-    when(dataSourceService.findActiveById("catalog-1")).thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
+    when(dataSourceService.findActiveById("catalog-1"))
+        .thenReturn(Optional.of(enabledDs("catalog-1", "MySQL", "mysql")));
     when(repository.findById("p1")).thenReturn(Optional.of(current));
     when(repository.updateById(entity)).thenReturn(entity);
 
@@ -294,7 +304,8 @@ class FederationQueryPolicyServiceImplTest {
     return policy;
   }
 
-  private static JdbcDataSourceDefinition enabledDs(final String id, final String name, final String code) {
+  private static JdbcDataSourceDefinition enabledDs(
+      final String id, final String name, final String code) {
     JdbcDataSourceDefinition ds = new JdbcDataSourceDefinition();
     ds.setId(id);
     ds.setName(name);

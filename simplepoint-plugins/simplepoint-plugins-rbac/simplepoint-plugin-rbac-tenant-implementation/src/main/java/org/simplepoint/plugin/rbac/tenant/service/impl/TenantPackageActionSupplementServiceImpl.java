@@ -2,7 +2,6 @@ package org.simplepoint.plugin.rbac.tenant.service.impl;
 
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
-import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.Set;
@@ -22,7 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Records explicit action supplements and their credits with the existing package instance. */
 @Service
-public class TenantPackageActionSupplementServiceImpl implements TenantPackageActionSupplementService {
+public class TenantPackageActionSupplementServiceImpl
+    implements TenantPackageActionSupplementService {
   private final EntityManager em;
   private final ResourceAuthorizationVersionService authorization;
   private final Clock clock;
@@ -44,13 +44,19 @@ public class TenantPackageActionSupplementServiceImpl implements TenantPackageAc
   @Override
   @Transactional
   public void supplement(String tenantId, String instanceId, Set<String> resourceCodes) {
-    String actor = TenantPackagePlatformBoundary.administrator();
-    if (instanceId == null || instanceId.isBlank() || instanceId.length() > 36
-        || resourceCodes == null || resourceCodes.isEmpty() || resourceCodes.size() > 100
-        || resourceCodes.stream().anyMatch(code -> code == null || code.isBlank() || code.length() > 120)) {
+    final String actor = TenantPackagePlatformBoundary.administrator();
+    if (instanceId == null
+        || instanceId.isBlank()
+        || instanceId.length() > 36
+        || resourceCodes == null
+        || resourceCodes.isEmpty()
+        || resourceCodes.size() > 100
+        || resourceCodes.stream()
+            .anyMatch(code -> code == null || code.isBlank() || code.length() > 120)) {
       throw new TenantPackageException(Code.INVALID_REQUEST);
     }
-    TenantResourceSourceBoundary.enter(em, () -> new TenantPackageException(Code.RESOURCE_UNAVAILABLE));
+    TenantResourceSourceBoundary.enter(
+        em, () -> new TenantPackageException(Code.RESOURCE_UNAVAILABLE));
     TenantPackagePlatformBoundary.lockTenant(em, tenantId);
     var instance = em.find(TenantPackageInstance.class, instanceId);
     if (instance == null || !instance.getTenantId().equals(tenantId)) {
@@ -59,42 +65,49 @@ public class TenantPackageActionSupplementServiceImpl implements TenantPackageAc
     if (instance.getState() == State.REVOKED) {
       throw new TenantPackageException(Code.INSTANCE_REVOKED);
     }
-    if (instance.getState() != State.ACTIVE || instance.getDurationDays() != null
+    if (instance.getState() != State.ACTIVE
+        || instance.getDurationDays() != null
         || instance.getAcquisition() != Acquisition.ASSIGNED
             && instance.getAcquisition() != Acquisition.LEGACY_PACKAGE) {
       throw new TenantPackageException(Code.INSTANCE_NOT_SUPPLEMENTABLE);
     }
     new TenantPackageReceipts(em).activation(instance);
-    var existing = instance.getResources().values().stream()
-        .map(TenantPackageResourceDefinition::getResourceCode)
-        .filter(Objects::nonNull)
-        .collect(Collectors.toSet());
-    var missing = resourceCodes.stream().filter(code -> !existing.contains(code)).collect(Collectors.toSet());
+    var existing =
+        instance.getResources().values().stream()
+            .map(TenantPackageResourceDefinition::getResourceCode)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+    var missing =
+        resourceCodes.stream().filter(code -> !existing.contains(code)).collect(Collectors.toSet());
     if (missing.isEmpty()) {
       return;
     }
 
-    var actions = em.createQuery(
-            "select r from Resource r where r.code in :codes and r.type = 'ACTION'"
-                + " and r.grantable = true and r.deletedAt is null and r.disabled = false"
-                + " and exists (select 1 from TenantPackageResourceDefinition original"
-                + " where original.instanceId = :instance and original.resourceId = r.parentId"
-                + " and original.supplemental = false)"
-                + " and exists (select 1 from Package p, PackageApplicationRelevance pa,"
-                + " Application a, ApplicationResourceRelevance ar where p.code = :packageCode"
-                + " and p.enabled = true and p.deletedAt is null and pa.packageCode = p.code"
-                + " and pa.deletedAt is null and a.code = pa.applicationCode and a.enabled = true"
-                + " and a.deletedAt is null and ar.applicationCode = a.code and ar.deletedAt is null"
-                + " and ar.resourceCode = r.code) order by r.id",
-            Resource.class)
-        .setParameter("codes", missing)
-        .setParameter("instance", instanceId)
-        .setParameter("packageCode", instance.getPackageCode())
-        .getResultList();
+    var actions =
+        em.createQuery(
+                "select r from Resource r where r.code in :codes and r.type = 'ACTION' and"
+                    + " r.grantable = true and r.deletedAt is null and r.disabled = false and"
+                    + " exists (select 1 from TenantPackageResourceDefinition original where"
+                    + " original.instanceId = :instance and original.resourceId = r.parentId and"
+                    + " original.supplemental = false) and exists (select 1 from Package p,"
+                    + " PackageApplicationRelevance pa, Application a, ApplicationResourceRelevance"
+                    + " ar where p.code = :packageCode and p.enabled = true and p.deletedAt is null"
+                    + " and pa.packageCode = p.code and pa.deletedAt is null and a.code ="
+                    + " pa.applicationCode and a.enabled = true and a.deletedAt is null and"
+                    + " ar.applicationCode = a.code and ar.deletedAt is null and ar.resourceCode ="
+                    + " r.code) order by r.id",
+                Resource.class)
+            .setParameter("codes", missing)
+            .setParameter("instance", instanceId)
+            .setParameter("packageCode", instance.getPackageCode())
+            .getResultList();
     if (actions.size() != missing.size()) {
       throw new TenantPackageException(Code.RESOURCE_CONFLICT);
     }
-    var additions = actions.stream().filter(action -> !instance.getResourceIds().contains(action.getId())).toList();
+    var additions =
+        actions.stream()
+            .filter(action -> !instance.getResourceIds().contains(action.getId()))
+            .toList();
     if (additions.isEmpty()) {
       return;
     }

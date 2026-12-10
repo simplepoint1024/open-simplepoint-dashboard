@@ -50,8 +50,8 @@ import org.simplepoint.plugin.app.form.entity.ApplicationFormPublicationEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormRemovalEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormSubmissionEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormVersionEntity;
-import org.simplepoint.plugin.app.form.entity.FormFreezeReceipt;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormWritePolicyPublicationEntity;
+import org.simplepoint.plugin.app.form.entity.FormFreezeReceipt;
 import org.simplepoint.plugin.app.form.service.FormDnaSchemaPublicationCoordinator.PreparedDnaSchema;
 import org.simplepoint.plugin.dna.runtime.api.migration.SchemaMigrationStatus;
 
@@ -106,13 +106,18 @@ class ApplicationFormPublicationStateServiceTest {
                   storageCompiler,
                   org.mockito.Mockito.mock(FormRelationTargetResolver.class));
           var form =
-              forms.create(new CreateApplicationFormCommand(APPLICATION_ID, "orders", "Orders", null));
+              forms.create(
+                  new CreateApplicationFormCommand(APPLICATION_ID, "orders", "Orders", null));
           formId = form.id();
           forms.saveDraft(
-              APPLICATION_ID, formId, new SaveApplicationFormDraftCommand(0, document("Order number")));
+              APPLICATION_ID,
+              formId,
+              new SaveApplicationFormDraftCommand(0, document("Order number")));
           forms.createVersion(APPLICATION_ID, formId, 1);
           forms.saveDraft(
-              APPLICATION_ID, formId, new SaveApplicationFormDraftCommand(1, document("Order reference")));
+              APPLICATION_ID,
+              formId,
+              new SaveApplicationFormDraftCommand(1, document("Order reference")));
           forms.createVersion(APPLICATION_ID, formId, 2);
         });
   }
@@ -159,7 +164,9 @@ class ApplicationFormPublicationStateServiceTest {
         inTransaction(
             () ->
                 state.claim(
-                    APPLICATION_ID, formId, new PrepareApplicationFormDataCommand(1, "another-click")));
+                    APPLICATION_ID,
+                    formId,
+                    new PrepareApplicationFormDataCommand(1, "another-click")));
     assertThat(replay.execute()).isFalse();
     assertThat(replay.view().id()).isEqualTo(claim.view().id());
 
@@ -377,7 +384,8 @@ class ApplicationFormPublicationStateServiceTest {
     var first =
         inTransaction(
             () ->
-                state.claim(APPLICATION_ID, formId, new PrepareApplicationFormDataCommand(1, "initial")));
+                state.claim(
+                    APPLICATION_ID, formId, new PrepareApplicationFormDataCommand(1, "initial")));
     inTransaction(
         () ->
             state.completeData(
@@ -403,12 +411,15 @@ class ApplicationFormPublicationStateServiceTest {
                 .setStatus(ApplicationFormPageBindingStatus.CANCELLED));
     var next =
         inTransaction(
-            () -> state.claim(APPLICATION_ID, formId, new PrepareApplicationFormDataCommand(2, "next")));
+            () ->
+                state.claim(
+                    APPLICATION_ID, formId, new PrepareApplicationFormDataCommand(2, "next")));
     assertThat(next.execute()).isTrue();
     var old =
         inTransaction(
             () ->
-                state.claim(APPLICATION_ID, formId, new PrepareApplicationFormDataCommand(1, "initial")));
+                state.claim(
+                    APPLICATION_ID, formId, new PrepareApplicationFormDataCommand(1, "initial")));
     assertThat(old.execute()).isFalse();
     assertThat(old.view().status()).isEqualTo(ApplicationFormPublicationStatus.DATA_READY);
     assertThat(old.view().id()).isEqualTo(first.view().id());
@@ -418,7 +429,9 @@ class ApplicationFormPublicationStateServiceTest {
   void cancelledBindingDoesNotReleaseAnUnfinishedPhysicalSchemaPreparation() {
     var state = stateAt(START);
     inTransaction(
-        () -> state.claim(APPLICATION_ID, formId, new PrepareApplicationFormDataCommand(1, "initial")));
+        () ->
+            state.claim(
+                APPLICATION_ID, formId, new PrepareApplicationFormDataCommand(1, "initial")));
     inTransaction(
         () -> persistBinding("cancelled", "tenant-a", ApplicationFormPageBindingStatus.CANCELLED));
     assertNextVersionBlocked(state);
@@ -428,35 +441,65 @@ class ApplicationFormPublicationStateServiceTest {
   void removalIgnoresReusableSchemaOnlyAfterItsPageReleasesHaveClosed() {
     var context = AuthorizationContextHolder.getContext();
     context.setScopeType(AuthorizationScopeType.TENANT);
-    context.setResources(List.of(ApplicationWorkbenchResources.VIEW, ApplicationWorkbenchResources.DELETE_FORM));
+    context.setResources(
+        List.of(ApplicationWorkbenchResources.VIEW, ApplicationWorkbenchResources.DELETE_FORM));
     var state = stateAt(START);
-    var preparation = inTransaction(
-        () -> state.claim(APPLICATION_ID, formId, new PrepareApplicationFormDataCommand(1, "prepare")));
-    inTransaction(() -> {
-      state.completeData(preparation.work().publicationId(), preparation.work().executionToken(),
-          new PreparedDnaSchema(UUID.randomUUID().toString(), 1, "migration-a", SchemaMigrationStatus.ACTIVE));
-      session.find(ApplicationFormEntity.class, formId).setStatus(ApplicationFormStatus.PUBLISHED);
-    });
+    var preparation =
+        inTransaction(
+            () ->
+                state.claim(
+                    APPLICATION_ID, formId, new PrepareApplicationFormDataCommand(1, "prepare")));
+    inTransaction(
+        () -> {
+          state.completeData(
+              preparation.work().publicationId(),
+              preparation.work().executionToken(),
+              new PreparedDnaSchema(
+                  UUID.randomUUID().toString(), 1, "migration-a", SchemaMigrationStatus.ACTIVE));
+          session
+              .find(ApplicationFormEntity.class, formId)
+              .setStatus(ApplicationFormStatus.PUBLISHED);
+        });
     var events = new ArrayList<EventMessage>();
-    var removal = new ApplicationFormRemoval(session, applicationAccess, requestContext,
-        new FormDocumentCodec(new ObjectMapper()), org.mockito.Mockito.mock(ApplicationFormService.class), events::add);
-    var selection = List.of(new ApplicationFormRemoval.Selection(formId, 2, UUID.randomUUID(), null));
+    var removal =
+        new ApplicationFormRemoval(
+            session,
+            applicationAccess,
+            requestContext,
+            new FormDocumentCodec(new ObjectMapper()),
+            org.mockito.Mockito.mock(ApplicationFormService.class),
+            events::add);
+    var selection =
+        List.of(new ApplicationFormRemoval.Selection(formId, 2, UUID.randomUUID(), null));
     assertRemovalBlocked(removal, selection);
-    inTransaction(() -> persistBinding("cancelled", "tenant-a", ApplicationFormPageBindingStatus.CANCELLED));
-    inTransaction(() -> persistBinding("live", "tenant-a", ApplicationFormPageBindingStatus.RESOURCE_READY));
+    inTransaction(
+        () -> persistBinding("cancelled", "tenant-a", ApplicationFormPageBindingStatus.CANCELLED));
+    inTransaction(
+        () -> persistBinding("live", "tenant-a", ApplicationFormPageBindingStatus.RESOURCE_READY));
     assertRemovalBlocked(removal, selection);
     assertThat(events).isEmpty();
-    inTransaction(() -> session.find(ApplicationFormPageBindingEntity.class, "live")
-        .setStatus(ApplicationFormPageBindingStatus.RETIRED));
+    inTransaction(
+        () ->
+            session
+                .find(ApplicationFormPageBindingEntity.class, "live")
+                .setStatus(ApplicationFormPageBindingStatus.RETIRED));
     assertThat(inTransaction(() -> removal.requestBatch(APPLICATION_ID, selection)))
-        .containsExactly(new ApplicationFormRemoval.Progress(selection.getFirst().id().toString(), formId, 2, false));
-    assertThat(events).singleElement().satisfies(event -> assertThat(event.resourceId()).isEqualTo(formId));
+        .containsExactly(
+            new ApplicationFormRemoval.Progress(
+                selection.getFirst().id().toString(), formId, 2, false));
+    assertThat(events)
+        .singleElement()
+        .satisfies(event -> assertThat(event.resourceId()).isEqualTo(formId));
   }
 
-  private void assertRemovalBlocked(ApplicationFormRemoval removal, List<ApplicationFormRemoval.Selection> selection) {
+  private void assertRemovalBlocked(
+      ApplicationFormRemoval removal, List<ApplicationFormRemoval.Selection> selection) {
     assertThatThrownBy(() -> inTransaction(() -> removal.requestBatch(APPLICATION_ID, selection)))
-        .isInstanceOfSatisfying(ApplicationFormException.class,
-            error -> assertThat(error.errorCode()).isEqualTo(ApplicationFormErrorCode.FORM_DELETE_BLOCKED));
+        .isInstanceOfSatisfying(
+            ApplicationFormException.class,
+            error ->
+                assertThat(error.errorCode())
+                    .isEqualTo(ApplicationFormErrorCode.FORM_DELETE_BLOCKED));
   }
 
   private void assertNextVersionBlocked(final ApplicationFormPublicationStateService state) {
@@ -465,7 +508,9 @@ class ApplicationFormPublicationStateServiceTest {
                 inTransaction(
                     () ->
                         state.claim(
-                            APPLICATION_ID, formId, new PrepareApplicationFormDataCommand(2, "next"))))
+                            APPLICATION_ID,
+                            formId,
+                            new PrepareApplicationFormDataCommand(2, "next"))))
         .isInstanceOfSatisfying(
             ApplicationFormException.class,
             error ->

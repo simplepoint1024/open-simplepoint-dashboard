@@ -1,8 +1,8 @@
 package org.simplepoint.plugin.personal.module;
 
+import org.simplepoint.events.api.ModuleEvents;
 import org.simplepoint.platform.composition.ModuleMigrations;
 import org.simplepoint.platform.composition.PlatformModule;
-import org.simplepoint.events.api.ModuleEvents;
 
 /** Declares the personal module and its deployment-independent dependencies. */
 @ModuleMigrations

@@ -17,8 +17,8 @@ import org.simplepoint.core.base.controller.BaseController;
 import org.simplepoint.core.http.Response;
 import org.simplepoint.core.utils.StringUtil;
 import org.simplepoint.plugin.rbac.core.api.pojo.command.ChangePasswordCommand;
-import org.simplepoint.plugin.rbac.core.api.pojo.command.UserProfileUpdateCommand;
 import org.simplepoint.plugin.rbac.core.api.pojo.command.UserPictureUpdateCommand;
+import org.simplepoint.plugin.rbac.core.api.pojo.command.UserProfileUpdateCommand;
 import org.simplepoint.plugin.rbac.core.api.pojo.dto.UserRoleRelevanceDto;
 import org.simplepoint.plugin.rbac.core.api.pojo.vo.RoleRelevanceVo;
 import org.simplepoint.plugin.rbac.core.api.pojo.vo.UserPickerItem;
@@ -41,8 +41,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * REST controller for managing User entities in the RBAC (Role-Based Access Control) system.
- * This controller provides endpoints for retrieving, creating, updating, and deleting users.
+ * REST controller for managing User entities in the RBAC (Role-Based Access Control) system. This
+ * controller provides endpoints for retrieving, creating, updating, and deleting users.
  */
 @RestController
 @RequestMapping("/users")
@@ -51,8 +51,9 @@ public class UsersController extends BaseController<UserManagementService, User,
 
   private static final int USER_PICKER_MAX_PAGE_SIZE = 50;
 
-  private static final String USER_PICKER_ACCESS = "hasRole('Administrator')"
-      + " or hasAnyAuthority('tenants.create', 'tenants.edit', 'users.view', 'users.create', 'users.edit')";
+  private static final String USER_PICKER_ACCESS =
+      "hasRole('Administrator') or hasAnyAuthority('tenants.create', 'tenants.edit', 'users.view',"
+          + " 'users.create', 'users.edit')";
 
   /**
    * Constructs a UsersController with the specified service.
@@ -67,33 +68,31 @@ public class UsersController extends BaseController<UserManagementService, User,
    * Retrieves a paginated list of users based on the provided attributes and pageable parameters.
    *
    * @param attributes a map of attributes to filter the users
-   * @param pageable   the pagination and sorting information
+   * @param pageable the pagination and sorting information
    * @return a paginated response containing users that match the given attributes
    */
   @GetMapping
   @Operation(summary = "分页查询用户", description = "根据提供的属性和分页参数，检索用户的分页列表")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('users.view')")
-  public Response<Page<User>> limit(@RequestParam Map<String, String> attributes, Pageable pageable) {
+  public Response<Page<User>> limit(
+      @RequestParam Map<String, String> attributes, Pageable pageable) {
     return limit(service.limit(attributes, pageable), User.class);
   }
 
   /**
-   * Searches enabled users for JSON-Schema user-picker fields. The service
-   * requires a meaningful email or phone prefix, so this endpoint never serves
-   * as an unbounded user-directory listing.
+   * Searches enabled users for JSON-Schema user-picker fields. The service requires a meaningful
+   * email or phone prefix, so this endpoint never serves as an unbounded user-directory listing.
    */
   @GetMapping("/picker/items")
   @Operation(summary = "搜索选人候选项", description = "按邮箱或手机号前缀分页搜索可选用户")
   @PreAuthorize(USER_PICKER_ACCESS)
   public Response<Page<UserPickerItem>> pickerItems(
-      @RequestParam(name = "keyword", required = false) String keyword,
-      Pageable pageable
-  ) {
+      @RequestParam(name = "keyword", required = false) String keyword, Pageable pageable) {
     try {
       return ok(service.searchPickerItems(keyword, boundedPickerPageable(pageable)));
     } catch (IllegalArgumentException error) {
-      throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
-          "选人搜索参数无效，请检查搜索前缀与分页范围");
+      throw new org.springframework.web.server.ResponseStatusException(
+          org.springframework.http.HttpStatus.BAD_REQUEST, "选人搜索参数无效，请检查搜索前缀与分页范围");
     }
   }
 
@@ -105,8 +104,8 @@ public class UsersController extends BaseController<UserManagementService, User,
     try {
       return ok(service.resolvePickerItems(StringUtil.stringToSet(ids)));
     } catch (IllegalArgumentException error) {
-      throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
-          "已选用户回显参数无效，单次最多100个用户");
+      throw new org.springframework.web.server.ResponseStatusException(
+          org.springframework.http.HttpStatus.BAD_REQUEST, "已选用户回显参数无效，单次最多100个用户");
     }
   }
 
@@ -178,8 +177,8 @@ public class UsersController extends BaseController<UserManagementService, User,
     try {
       return ok(service.authorize(dto));
     } catch (IllegalArgumentException exception) {
-      throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
-          "角色分配不符合当前成员、租户或批量限制");
+      throw new org.springframework.web.server.ResponseStatusException(
+          org.springframework.http.HttpStatus.BAD_REQUEST, "角色分配不符合当前成员、租户或批量限制");
     }
   }
 
@@ -196,8 +195,8 @@ public class UsersController extends BaseController<UserManagementService, User,
     try {
       service.unauthorized(dto);
     } catch (IllegalArgumentException exception) {
-      throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
-          "角色分配不符合当前成员、租户或批量限制");
+      throw new org.springframework.web.server.ResponseStatusException(
+          org.springframework.http.HttpStatus.BAD_REQUEST, "角色分配不符合当前成员、租户或批量限制");
     }
     return Response.okay();
   }
@@ -208,13 +207,16 @@ public class UsersController extends BaseController<UserManagementService, User,
   @GetMapping("/role-candidates")
   @Operation(summary = "获取用户管理可分配角色列表", description = "获取用户管理中可分配的角色列表，始终使用默认租户范围")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('users.config.role')")
-  public Response<Page<Map<String, Object>>> roleCandidates(@RequestParam("userId") String userId,
+  public Response<Page<Map<String, Object>>> roleCandidates(
+      @RequestParam("userId") String userId,
       @RequestParam(value = "selected", required = false) Boolean selected,
-      @RequestParam Map<String, String> attributes, Pageable pageable) {
+      @RequestParam Map<String, String> attributes,
+      Pageable pageable) {
     var filters = new java.util.LinkedHashMap<>(attributes);
     filters.remove("userId");
     filters.remove("selected");
-    return ok(service.roleCandidates(userId, selected, filters, pageable).map(RoleRelevanceVo::project));
+    return ok(
+        service.roleCandidates(userId, selected, filters, pageable).map(RoleRelevanceVo::project));
   }
 
   /** Returns the candidate contract only after authorizing the target member. */
@@ -238,20 +240,18 @@ public class UsersController extends BaseController<UserManagementService, User,
     return Response.okay();
   }
 
-  /**
-   * Returns the persisted profile of the currently authenticated user.
-   */
+  /** Returns the persisted profile of the currently authenticated user. */
   @GetMapping("/me")
   @Operation(summary = "查询当前用户资料", description = "返回当前登录用户可编辑的完整个人资料")
   @PreAuthorize("isAuthenticated()")
   public Response<User> currentProfile() {
-    return ok(service.findByIdForAuthorization(currentUserId())
-        .orElseThrow(() -> new IllegalArgumentException("用户不存在")));
+    return ok(
+        service
+            .findByIdForAuthorization(currentUserId())
+            .orElseThrow(() -> new IllegalArgumentException("用户不存在")));
   }
 
-  /**
-   * Updates only the current user's personal profile fields.
-   */
+  /** Updates only the current user's personal profile fields. */
   @PutMapping("/me")
   @Operation(summary = "修改当前用户资料", description = "修改当前登录用户的个人资料和 OSS 头像")
   @PreAuthorize("isAuthenticated()")
@@ -259,6 +259,7 @@ public class UsersController extends BaseController<UserManagementService, User,
     return ok(service.updateCurrentProfile(currentUserId(), command));
   }
 
+  /** Updates only the current user's profile picture. */
   @PutMapping("/me/picture")
   @Operation(summary = "修改当前用户头像", description = "仅更新当前登录用户的 OSS 头像，不覆盖其他个人资料")
   @PreAuthorize("isAuthenticated()")

@@ -41,7 +41,11 @@ class WorkflowResourceInitializationTest {
             .orElseThrow();
     assertEquals(Optional.of("workflow"), adapter.resourceOwner());
     assertEquals(
-        Set.of("security.resource:4", "i18n.message-registration:2", "security.authorization-context:1"), adapter.consumes().keySet());
+        Set.of(
+            "security.resource:4",
+            "i18n.message-registration:2",
+            "security.authorization-context:1"),
+        adapter.consumes().keySet());
     var resources = mock(ResourceRegistrationService.class);
     var messages = mock(I18nMessageRegistrationService.class);
     var claimed = new HashSet<String>();
@@ -65,7 +69,8 @@ class WorkflowResourceInitializationTest {
           @Override
           public void requireResourceParents(java.util.Map<String, String> parents) {
             org.junit.jupiter.api.Assertions.assertFalse(parents.isEmpty());
-            org.junit.jupiter.api.Assertions.assertTrue(parents.values().stream().allMatch("app"::equals));
+            org.junit.jupiter.api.Assertions.assertTrue(
+                parents.values().stream().allMatch("app"::equals));
           }
 
           @Override
@@ -94,7 +99,9 @@ class WorkflowResourceInitializationTest {
     languageAction.run();
     ArgumentCaptor<Set<ResourceDeclaration>> declarations = ArgumentCaptor.captor();
     verify(resources).sync(eq("workflow"), declarations.capture());
-    org.junit.jupiter.api.Assertions.assertTrue(declarations.getValue().stream().anyMatch(resource -> "workflow.center.view".equals(resource.getCode())));
+    org.junit.jupiter.api.Assertions.assertTrue(
+        declarations.getValue().stream()
+            .anyMatch(resource -> "workflow.center.view".equals(resource.getCode())));
     assertFalse(claimed.isEmpty());
     var scopes = new ClasspathResourceScopeRegistry(new ObjectMapper(), plan, loader);
     assertEquals(claimed, scopes.snapshot().keySet());

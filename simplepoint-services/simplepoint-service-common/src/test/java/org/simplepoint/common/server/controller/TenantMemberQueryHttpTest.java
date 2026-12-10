@@ -266,8 +266,9 @@ class TenantMemberQueryHttpTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.totalElements").value(2))
         // Scope is the contract here; default ordering uses creation time and a stable ID.
-        .andExpect(jsonPath("$.content[*].name")
-            .value(org.hamcrest.Matchers.containsInAnyOrder("Alpha", "Beta")));
+        .andExpect(
+            jsonPath("$.content[*].name")
+                .value(org.hamcrest.Matchers.containsInAnyOrder("Alpha", "Beta")));
     mvc.perform(
             get("/tenant-members/organization-candidates")
                 .param("orgId", organization.getId())
@@ -644,7 +645,7 @@ class TenantMemberQueryHttpTest {
     globalRole.setRoleId("global-role");
     em.persist(globalRole);
     em.flush();
-    String memberId = membership(user.getId()).getId();
+    final String memberId = membership(user.getId()).getId();
     mvc.perform(
             org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(
                     "/tenant-members/" + user.getId())
@@ -713,10 +714,10 @@ class TenantMemberQueryHttpTest {
   void expressionFieldsSupportHeaderAndBooleanGroupsBeforePaging() throws Exception {
     String query =
         """
-{"version":1,"where":{"op":"and","children":[
-  {"op":"or","children":[{"field":"name","op":"equals","value":"Alpha"},{"field":"name","op":"equals","value":"Gamma"}]},
-  {"op":"not","children":[{"field":"enabled","op":"equals","value":false}]}]}}
-""";
+        {"version":1,"where":{"op":"and","children":[
+          {"op":"or","children":[{"field":"name","op":"equals","value":"Alpha"},{"field":"name","op":"equals","value":"Gamma"}]},
+          {"op":"not","children":[{"field":"enabled","op":"equals","value":false}]}]}}
+        """;
     mvc.perform(
             get("/tenant-members")
                 .param("$query", query)
@@ -905,8 +906,7 @@ class TenantMemberQueryHttpTest {
     mvc.perform(detach(owner.getId(), organization.getId(), relation.getRevision() + 1))
         .andExpect(status().isConflict());
     var foreign =
-        em.createQuery("select u from User u where u.name='Foreign'", User.class)
-            .getSingleResult();
+        em.createQuery("select u from User u where u.name='Foreign'", User.class).getSingleResult();
     var crossTenant =
         assertThrows(
             jakarta.servlet.ServletException.class,

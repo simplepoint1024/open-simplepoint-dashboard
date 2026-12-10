@@ -17,15 +17,18 @@ final class SchemaPublicationSessionLock implements AutoCloseable {
     this.key = key;
   }
 
-  static SchemaPublicationSessionLock acquire(Connection connection, String dialect, String key) throws SQLException {
+  static SchemaPublicationSessionLock acquire(Connection connection, String dialect, String key)
+      throws SQLException {
     if (!"postgresql".equals(dialect) && !"mysql".equals(dialect)) {
-      throw new DnaRuntimeException(DnaRuntimeErrorCode.DIALECT_OPERATION_UNSUPPORTED,
+      throw new DnaRuntimeException(
+          DnaRuntimeErrorCode.DIALECT_OPERATION_UNSUPPORTED,
           "The schema dialect has no exclusive publication session implementation");
     }
     var lock = new SchemaPublicationSessionLock(connection, "postgresql".equals(dialect), key);
     try {
       if (!lock.invoke(true)) {
-        throw new DnaRuntimeException(DnaRuntimeErrorCode.SCHEMA_MIGRATION_CONFLICT,
+        throw new DnaRuntimeException(
+            DnaRuntimeErrorCode.SCHEMA_MIGRATION_CONFLICT,
             "Another executor still owns the target database publication session");
       }
     } catch (SQLException failure) {
@@ -37,13 +40,17 @@ final class SchemaPublicationSessionLock implements AutoCloseable {
   }
 
   private boolean invoke(boolean acquire) throws SQLException {
-    String sql = postgres
-        ? (acquire ? "SELECT pg_try_advisory_lock(?)" : "SELECT pg_advisory_unlock(?)")
-        : (acquire ? "SELECT GET_LOCK(?, 0)" : "SELECT RELEASE_LOCK(?)");
+    String sql =
+        postgres
+            ? (acquire ? "SELECT pg_try_advisory_lock(?)" : "SELECT pg_advisory_unlock(?)")
+            : (acquire ? "SELECT GET_LOCK(?, 0)" : "SELECT RELEASE_LOCK(?)");
     try (var statement = connection.prepareStatement(sql)) {
       statement.setQueryTimeout(30);
-      if (postgres) statement.setLong(1, Long.parseUnsignedLong(key.substring(0, 16), 16));
-      else statement.setString(1, key);
+      if (postgres) {
+        statement.setLong(1, Long.parseUnsignedLong(key.substring(0, 16), 16));
+      } else {
+        statement.setString(1, key);
+      }
       try (var rows = statement.executeQuery()) {
         return rows.next() && rows.getBoolean(1) && !rows.wasNull();
       }
@@ -53,7 +60,9 @@ final class SchemaPublicationSessionLock implements AutoCloseable {
   @Override
   public void close() throws SQLException {
     try {
-      if (!invoke(false)) throw new SQLException("Publication session lock ownership was lost");
+      if (!invoke(false)) {
+        throw new SQLException("Publication session lock ownership was lost");
+      }
     } catch (SQLException failure) {
       // A pooled connection must never retain this lock after the operation exits.
       abort(failure);

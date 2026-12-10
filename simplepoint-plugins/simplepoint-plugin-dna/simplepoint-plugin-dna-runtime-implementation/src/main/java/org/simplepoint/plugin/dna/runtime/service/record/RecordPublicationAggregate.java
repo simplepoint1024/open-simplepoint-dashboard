@@ -17,14 +17,12 @@ import org.simplepoint.plugin.dna.runtime.api.schema.LogicalValueKind;
  * snapshot.
  */
 record RecordPublicationAggregate(
-    int contractVersion, String parentRecordId, List<Row> rows,
+    int contractVersion,
+    String parentRecordId,
+    List<Row> rows,
     @JsonInclude(JsonInclude.Include.NON_NULL) RecordCollectionRebind.Edge reboundEdge) {
   RecordPublicationAggregate(int contractVersion, String parentRecordId, List<Row> rows) {
     this(contractVersion, parentRecordId, rows, null);
-  }
-
-  static RecordPublicationAggregate edge(RecordCollectionRebind.Edge edge) {
-    return new RecordPublicationAggregate(3, edge.id(), List.of(), edge);
   }
 
   RecordPublicationAggregate {
@@ -39,7 +37,14 @@ record RecordPublicationAggregate(
     }
   }
 
-  private static void validateRows(int contractVersion, String parentRecordId, List<Row> rows,
+  static RecordPublicationAggregate edge(RecordCollectionRebind.Edge edge) {
+    return new RecordPublicationAggregate(3, edge.id(), List.of(), edge);
+  }
+
+  private static void validateRows(
+      int contractVersion,
+      String parentRecordId,
+      List<Row> rows,
       RecordCollectionRebind.Edge reboundEdge) {
     if (contractVersion != 1 && contractVersion != 2
         || reboundEdge != null
@@ -77,8 +82,11 @@ record RecordPublicationAggregate(
   void requireIntent(final RecordPublicationIntent intent) {
     var rebind = intent.command().collectionRebind();
     if (rebind != null || reboundEdge != null) {
-      if (rebind == null || reboundEdge == null || !reboundEdge.destinationRecordId().equals(
-          rebind.targetRecords().get(reboundEdge.originalRecordId()))) {
+      if (rebind == null
+          || reboundEdge == null
+          || !reboundEdge
+              .destinationRecordId()
+              .equals(rebind.targetRecords().get(reboundEdge.originalRecordId()))) {
         throw new IllegalArgumentException("Staged edge does not match its frozen target mapping");
       }
       return;
