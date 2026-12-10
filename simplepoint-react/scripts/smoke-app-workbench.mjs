@@ -97,6 +97,18 @@ export async function smokeAppWorkbench({clickMenu, clickReady, clickText, fill,
   await poll(() => evaluate(`!document.querySelector('${add}')`), 'attached page retry');
   assert.equal(fixture.writes.at(-1).path, '/app/applications/app-0/pages'); assert.equal(fixture.pages.get('app-0').at(-1).name, 'Captured Page');
   await poll(() => evaluate(`document.querySelectorAll('${forms} .ant-table-tbody [data-row-key]').length===2`), 'form catalog stays inside application drawer');
+  const formsLayout = await evaluate(`(() => {
+    const body = document.querySelector('${detail} .ant-drawer-body');
+    const pager = document.querySelector('${forms} .ant-pagination');
+    const fixedCells = [...document.querySelectorAll('${forms} .ant-table-tbody td.ant-table-cell-fix-end')];
+    return {
+      bottomGap: body && pager ? Math.round(body.getBoundingClientRect().bottom - pager.getBoundingClientRect().bottom) : -1,
+      fixedBackgrounds: fixedCells.map(cell => getComputedStyle(cell).backgroundColor),
+    };
+  })()`);
+  assert.ok(formsLayout.bottomGap >= 0 && formsLayout.bottomGap <= 48, `drawer bottom gap should stay tight, got ${formsLayout.bottomGap}px`);
+  assert.ok(formsLayout.fixedBackgrounds.length === 2 && formsLayout.fixedBackgrounds.every(bg => bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent'),
+    `fixed row action cells must stay opaque, got ${JSON.stringify(formsLayout.fixedBackgrounds)}`);
   await clickReady(forms + ' [data-row-key="form-0"] .ant-checkbox-input');
   await clickReady(forms + ' [data-row-key="form-1"] .ant-checkbox-input');
   await clickText(forms + ' .sp-table-toolbar button', '下线');

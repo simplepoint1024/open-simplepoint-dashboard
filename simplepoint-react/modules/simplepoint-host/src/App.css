@@ -298,7 +298,7 @@ html[data-preset=google] {
     --sp-panel-radius: 20px;
     --sp-action-radius: 100px;
     --sp-table-shadow: none;
-    --sp-table-stripe: transparent;
+    --sp-table-stripe: var(--sp-surface);
     --sp-table-hover: color-mix(in srgb, var(--sp-on-surface) 5%, var(--sp-surface));
     --sp-table-header: var(--sp-surface);
 }
@@ -838,7 +838,7 @@ html[data-preset=google] .ant-popover {
 
 /* 隔行换色（暗色主题） */
 :where(html:not([data-preset=google])) .theme-dark .ant-table-tbody > tr:nth-child(even) > .ant-table-cell {
-    background-color: rgba(148, 163, 184, 0.04);
+    background-color: color-mix(in srgb, #94a3b8 6%, var(--ant-color-bg-container, #141414));
 }
 
 /* 行 hover（亮色） */

@@ -34,3 +34,8 @@ test('sticky headers use the preset surface with opaque classic light and dark f
   assert.match(css, /background: var\(--sp-table-header, linear-gradient\(180deg, #fafcff[^;]+\) var\(--ant-color-bg-container, #fff\)\) !important;/);
   assert.match(css, /background: var\(--sp-table-header, linear-gradient\(180deg, rgba\(255, 255, 255, 0\.065\)[^;]+\) var\(--ant-color-bg-container, #141414\)\) !important;/);
 });
+
+test('fixed body cells composite striped and hover states over an opaque container surface', () => {
+  assert.match(css, /td\.ant-table-cell-fix-end\s*\{\s*background: linear-gradient\(var\(--sp-table-stripe, #fbfcff\)[^;]+\) var\(--ant-color-bg-container, #fff\);/);
+  assert.match(css, /td\.ant-table-cell-fix-end\s*\{\s*background: linear-gradient\(var\(--sp-table-hover, #eef5ff\)[^;]+\) var\(--ant-color-bg-container, #fff\) !important;/);
+});

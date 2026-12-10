@@ -296,6 +296,26 @@
     background-color: var(--ant-color-bg-container, #fff);
 }
 
+:is(.theme-light, [data-theme=light]) .sp-table-striped.sp-table-fill.ant-table-wrapper .ant-table-tbody > tr:nth-child(even) > td.ant-table-cell-fix-start,
+:is(.theme-light, [data-theme=light]) .sp-table-striped.sp-table-fill.ant-table-wrapper .ant-table-tbody > tr:nth-child(even) > td.ant-table-cell-fix-end {
+    background: linear-gradient(var(--sp-table-stripe, #fbfcff), var(--sp-table-stripe, #fbfcff)) var(--ant-color-bg-container, #fff);
+}
+
+:is(.theme-light, [data-theme=light]) .sp-table-fill:not(.sp-table-no-hover).ant-table-wrapper .ant-table-tbody > tr.ant-table-row:not(.ant-table-row-selected):hover > td.ant-table-cell-fix-start,
+:is(.theme-light, [data-theme=light]) .sp-table-fill:not(.sp-table-no-hover).ant-table-wrapper .ant-table-tbody > tr.ant-table-row:not(.ant-table-row-selected):hover > td.ant-table-cell-fix-end {
+    background: linear-gradient(var(--sp-table-hover, #eef5ff), var(--sp-table-hover, #eef5ff)) var(--ant-color-bg-container, #fff) !important;
+}
+
+:is(.theme-dark, [data-theme=dark]) .sp-table-striped.sp-table-fill.ant-table-wrapper .ant-table-tbody > tr:nth-child(even) > td.ant-table-cell-fix-start,
+:is(.theme-dark, [data-theme=dark]) .sp-table-striped.sp-table-fill.ant-table-wrapper .ant-table-tbody > tr:nth-child(even) > td.ant-table-cell-fix-end {
+    background: linear-gradient(var(--sp-table-stripe, rgba(255, 255, 255, 0.025)), var(--sp-table-stripe, rgba(255, 255, 255, 0.025))) var(--ant-color-bg-container, #141414);
+}
+
+:is(.theme-dark, [data-theme=dark]) .sp-table-fill:not(.sp-table-no-hover).ant-table-wrapper .ant-table-tbody > tr.ant-table-row:not(.ant-table-row-selected):hover > td.ant-table-cell-fix-start,
+:is(.theme-dark, [data-theme=dark]) .sp-table-fill:not(.sp-table-no-hover).ant-table-wrapper .ant-table-tbody > tr.ant-table-row:not(.ant-table-row-selected):hover > td.ant-table-cell-fix-end {
+    background: linear-gradient(var(--sp-table-hover, rgba(22, 119, 255, 0.14)), var(--sp-table-hover, rgba(22, 119, 255, 0.14))) var(--ant-color-bg-container, #141414) !important;
+}
+
 .sp-table-wrap.ant-table-wrapper .ant-table-cell {
     white-space: normal !important;
     overflow-wrap: anywhere;
@@ -408,11 +428,11 @@
 }
 
 :is(.theme-dark, [data-theme=dark]) .sp-table-striped.sp-table-fill.ant-table-wrapper .ant-table-tbody > tr:nth-child(even) > .ant-table-cell {
-    background-color: var(--sp-table-stripe, rgba(255, 255, 255, 0.025));
+    background-color: var(--sp-table-stripe, color-mix(in srgb, #fff 3%, var(--ant-color-bg-container, #141414)));
 }
 
 :is(.theme-dark, [data-theme=dark]) .sp-table-fill.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td {
-    background-color: var(--sp-table-hover, rgba(22, 119, 255, 0.14)) !important;
+    background-color: var(--sp-table-hover, color-mix(in srgb, #1677ff 14%, var(--ant-color-bg-container, #141414))) !important;
 }
 
 :is(.theme-dark, [data-theme=dark]) .sp-table-no-hover.sp-table-fill.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td {
@@ -420,7 +440,7 @@
 }
 
 :is(.theme-dark, [data-theme=dark]) .sp-table-no-hover.sp-table-striped.sp-table-fill.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:nth-child(even):hover > td {
-    background-color: var(--sp-table-stripe, rgba(255, 255, 255, 0.025)) !important;
+    background-color: var(--sp-table-stripe, color-mix(in srgb, #fff 3%, var(--ant-color-bg-container, #141414))) !important;
 }
 
 :is(.theme-dark, [data-theme=dark]) .sp-table-root:fullscreen,
