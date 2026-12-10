@@ -210,8 +210,15 @@ public class ApplicationFormRecordSchemaServiceImpl implements ApplicationFormRe
             "maxPageSize", TablePagination.MAX_PAGE_SIZE));
     return Map.of(
         "schema", immutable(schema),
-        "buttons", buttons(capabilities, canUnlink, deleteLimit, rootPage && capabilities.canCreate()
-            && !FormImportColumns.from(form, document).isEmpty()));
+        "buttons",
+            buttons(
+                capabilities,
+                canUnlink,
+                deleteLimit,
+                rootPage
+                    && capabilities.canCreate()
+                    && !FormImportColumns.from(form, document).isEmpty(),
+                rootPage));
   }
 
   private static Map<String, Object> fieldProperty(
@@ -346,7 +353,11 @@ public class ApplicationFormRecordSchemaServiceImpl implements ApplicationFormRe
   }
 
   private static List<Map<String, Object>> buttons(
-      final ApplicationFormRuntimeCapabilities capabilities, boolean canUnlink, int deleteLimit, boolean canImport) {
+      final ApplicationFormRuntimeCapabilities capabilities,
+      boolean canUnlink,
+      int deleteLimit,
+      boolean canImport,
+      boolean canExport) {
     List<Map<String, Object>> buttons = new ArrayList<>();
     // Resolving the published page already enforces its read permission and data scope.
     buttons.add(button("view", "i18n:app.runtime.record.detail", "EyeOutlined", 1, 1, 25, false));
@@ -355,6 +366,10 @@ public class ApplicationFormRecordSchemaServiceImpl implements ApplicationFormRe
     }
     if (canImport) {
       buttons.add(button("importRecords", "i18n:app.import.title", "UploadOutlined", 0, 0, 5, false));
+    }
+    if (canExport) {
+      buttons.add(
+          button("exportRecords", "i18n:app.export.title", "DownloadOutlined", 0, 0, 6, false));
     }
     if (capabilities.canEdit()) {
       buttons.add(button("edit", "i18n:table.button.edit", "EditOutlined", 1, 1, 10, false));

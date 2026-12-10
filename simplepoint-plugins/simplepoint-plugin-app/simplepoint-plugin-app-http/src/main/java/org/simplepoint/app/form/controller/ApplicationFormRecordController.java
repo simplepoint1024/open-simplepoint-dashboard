@@ -11,10 +11,14 @@ import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordPreviewVie
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeIdentity;
 import org.simplepoint.plugin.app.form.api.model.CreateApplicationFormRecordCommand;
+import org.simplepoint.plugin.app.form.api.model.FormRecordExportCommand;
+import org.simplepoint.plugin.app.form.api.model.FormRecordExportView;
 import org.simplepoint.plugin.app.form.api.model.PreviewApplicationFormRecordCommand;
 import org.simplepoint.plugin.app.form.api.model.UpdateApplicationFormRecordCommand;
 import org.simplepoint.plugin.app.form.api.service.ApplicationFormRecordSchemaService;
 import org.simplepoint.plugin.app.form.api.service.ApplicationFormRecordService;
+import org.simplepoint.plugin.app.form.service.FormRecordExportService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -35,13 +39,24 @@ public class ApplicationFormRecordController {
 
   private final ApplicationFormRecordService records;
   private final ApplicationFormRecordSchemaService schemas;
+  private final FormRecordExportService exports;
 
   /** Creates the thin runtime record transport. */
   public ApplicationFormRecordController(
       final ApplicationFormRecordService records,
       final ApplicationFormRecordSchemaService schemas) {
+    this(records, schemas, null);
+  }
+
+  /** Creates the runtime record transport with controlled record export support. */
+  @Autowired
+  public ApplicationFormRecordController(
+      final ApplicationFormRecordService records,
+      final ApplicationFormRecordSchemaService schemas,
+      final FormRecordExportService exports) {
     this.records = records;
     this.schemas = schemas;
+    this.exports = exports;
   }
 
   /** Returns the platform SimpleTable schema filtered by dynamic field and action policy. */
@@ -61,6 +76,16 @@ public class ApplicationFormRecordController {
       @PathVariable("pageId") final String pageId,
       @RequestBody final ApplicationFormRecordPageQuery query) {
     return Response.okay(records.page(applicationId, pageId, query));
+  }
+
+  /** Exports matching authorized records to CSV or Excel (.xlsx). */
+  @PostMapping("/export")
+  @Operation(summary = "按当前权限与筛选条件导出表单记录")
+  public Response<FormRecordExportView> export(
+      @PathVariable("applicationId") final String applicationId,
+      @PathVariable("pageId") final String pageId,
+      @RequestBody(required = false) final FormRecordExportCommand command) {
+    return Response.okay(exports.export(applicationId, pageId, command));
   }
 
   /** Calculates a proposed edit using the current published policy without saving. */
