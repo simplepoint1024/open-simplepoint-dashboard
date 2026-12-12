@@ -91,7 +91,9 @@ final class FormWritePolicyProjection {
                       field.validation(),
                       access,
                       calculation,
-                      field.labelLocalization(), field.serialNumber());
+                      field.labelLocalization(),
+                      field.serialNumber(),
+                      calculation == null ? field.dynamicDefault() : null);
                 })
             .toList(),
         page.indexes(),

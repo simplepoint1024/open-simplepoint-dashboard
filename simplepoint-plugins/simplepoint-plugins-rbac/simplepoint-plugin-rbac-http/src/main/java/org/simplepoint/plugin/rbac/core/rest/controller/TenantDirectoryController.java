@@ -55,4 +55,20 @@ public class TenantDirectoryController {
   public Response<List<TenantDirectoryItem>> selectedRoles(@RequestParam("values") final String values) {
     return Response.okay(service.selectedRoles(Arrays.asList(values.split(",", -1))));
   }
+
+  /** Pages organization roles keyed by stable role ID. */
+  @GetMapping("/role-ids")
+  public Response<Page<TenantDirectoryItem>> roleIds(
+      @RequestParam(name = "keyword", defaultValue = "") final String keyword,
+      @RequestParam(name = "excludeAdmin", defaultValue = "false") final boolean excludeAdmin,
+      final Pageable pageable
+  ) {
+    return Response.okay(service.roleIds(keyword, excludeAdmin, pageable));
+  }
+
+  /** Resolves persisted stable role IDs. */
+  @GetMapping("/role-ids/selected")
+  public Response<List<TenantDirectoryItem>> selectedRoleIds(@RequestParam("values") final String values) {
+    return Response.okay(service.selectedRoleIds(Arrays.asList(values.split(",", -1))));
+  }
 }

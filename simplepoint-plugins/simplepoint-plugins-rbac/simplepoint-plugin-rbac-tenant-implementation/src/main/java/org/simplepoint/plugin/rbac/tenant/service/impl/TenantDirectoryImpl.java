@@ -6,7 +6,10 @@ import org.simplepoint.core.security.ServiceClientIdentity;
 import org.simplepoint.plugin.rbac.tenant.api.service.TenantDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.service.TenantService;
 import org.simplepoint.plugin.rbac.tenant.api.vo.NamedTenantVo;
+import org.simplepoint.plugin.rbac.tenant.api.vo.OrganizationLeadershipVo;
 import org.simplepoint.remoting.RemoteProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -17,10 +20,19 @@ import org.springframework.stereotype.Service;
 public class TenantDirectoryImpl implements TenantDirectory {
 
   private final TenantService tenants;
+  private final @Nullable TenantOrganizationLeadershipResolver leadershipResolver;
 
   /** Uses the local tenant domain without re-exporting its entity CRUD methods. */
   public TenantDirectoryImpl(TenantService tenants) {
+    this(tenants, null);
+  }
+
+  /** Uses the local tenant domain and organization leadership resolver. */
+  @Autowired
+  public TenantDirectoryImpl(
+      TenantService tenants, @Nullable TenantOrganizationLeadershipResolver leadershipResolver) {
     this.tenants = tenants;
+    this.leadershipResolver = leadershipResolver;
   }
 
   @Override
@@ -60,6 +72,18 @@ public class TenantDirectoryImpl implements TenantDirectory {
       throw new IllegalArgumentException("Tenant directory page size must be between 1 and 200");
     }
     return tenants.resolveActiveRoleMemberIds(tenantId, authorities, afterUserId, limit);
+  }
+
+  @Override
+  public OrganizationLeadershipVo resolveUserOrganizationLeadership(
+      String tenantId, String userId) {
+    requireServiceCaller();
+    requireIdentifier(tenantId);
+    requireIdentifier(userId);
+    if (leadershipResolver == null) {
+      return OrganizationLeadershipVo.empty();
+    }
+    return leadershipResolver.resolve(tenantId, userId);
   }
 
   private static void requireServiceCaller() {

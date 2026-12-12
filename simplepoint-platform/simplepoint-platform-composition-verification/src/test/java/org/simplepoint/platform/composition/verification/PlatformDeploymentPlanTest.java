@@ -126,6 +126,7 @@ class PlatformDeploymentPlanTest {
                 Map.entry("dna", List.of("dna-http")),
                 Map.entry("app", List.of("app-http")),
                 Map.entry("workflow", List.of("workflow-http")),
+                Map.entry("scheduler", List.of("scheduler-http")),
                 Map.entry("mcp-gateway", List.of("mcp-gateway"))));
     var all = catalog.modules().stream().map(ModuleDescriptor::id).toList();
     var standalone = catalog.deploy(Map.of("standalone", all));
@@ -139,7 +140,7 @@ class PlatformDeploymentPlanTest {
                 "auditing",
                 AUDIT,
                 "business",
-                List.of("app-http", "workflow-http", "dna-http", "mcp-gateway")));
+                List.of("app-http", "workflow-http", "scheduler-http", "dna-http", "mcp-gateway")));
 
     var dictionaries = ModuleDictionaryPlan.declarations(distributed);
     assertEquals(Set.of("oidc", "notification"), dictionaries.keySet());
@@ -152,7 +153,7 @@ class PlatformDeploymentPlanTest {
             .flatMap(d -> d.dictionaries().stream())
             .mapToInt(d -> d.items().size())
             .sum());
-    assertEquals(35, all.size());
+    assertEquals(37, all.size());
     assertEquals(
         all.size(),
         distributed.hosts().values().stream().mapToInt(plan -> plan.modules().size()).sum());
@@ -165,6 +166,8 @@ class PlatformDeploymentPlanTest {
             "simplepoint-module-common-ui",
             "workflow",
             "simplepoint-module-workflow-http",
+            "scheduler",
+            "simplepoint-module-scheduler-http",
             "app",
             "simplepoint-module-app-http",
             "dna",
@@ -253,7 +256,7 @@ class PlatformDeploymentPlanTest {
       actual.add(contract);
     }
     assertEquals(actual, declared);
-    assertEquals(21, actual.size());
+    assertEquals(25, actual.size());
   }
 
   @Test

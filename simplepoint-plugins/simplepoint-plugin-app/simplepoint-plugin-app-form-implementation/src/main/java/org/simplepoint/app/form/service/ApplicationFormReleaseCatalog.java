@@ -147,10 +147,8 @@ public class ApplicationFormReleaseCatalog {
   }
 
   private static boolean canPublish() {
-    var actor = AuthorizationContextHolder.getContext();
-    return Boolean.TRUE.equals(actor.getIsAdministrator())
-        || actor.getResources() != null
-            && actor.getResources().contains("app.workbench.forms.publish");
+    return org.simplepoint.core.AuthorizationScopeGuards.hasEffectiveAuthority(
+        AuthorizationContextHolder.getContext(), "app.workbench.forms.publish");
   }
 
   private static Map<String, Object> action(final String key, final String label, final int order) {

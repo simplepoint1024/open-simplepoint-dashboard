@@ -26,12 +26,14 @@ public record FormExecutionPlan(List<Step> steps) {
     Boolean recordLifecycleMode = null;
     for (Step step : steps) {
       Step root = root(step, byKey);
-      boolean isRecordRoot = root.trigger().recordLifecycle();
-      if (recordLifecycleMode == null) {
-        recordLifecycleMode = isRecordRoot;
-      } else if (recordLifecycleMode != isRecordRoot) {
-        throw new IllegalArgumentException(
-            "An execution plan cannot mix workflow triggers and record lifecycle triggers");
+      if (!root.trigger().scheduleTriggered()) {
+        boolean isRecordRoot = root.trigger().recordLifecycle();
+        if (recordLifecycleMode == null) {
+          recordLifecycleMode = isRecordRoot;
+        } else if (recordLifecycleMode != isRecordRoot) {
+          throw new IllegalArgumentException(
+              "An execution plan cannot mix workflow triggers and record lifecycle triggers");
+        }
       }
       if (step.resumeNode() != null
           && (root.trigger().kind() != TriggerKind.APPROVAL_NODE
@@ -56,11 +58,30 @@ public record FormExecutionPlan(List<Step> steps) {
 
   /** Returns whether this execution plan is triggered by record lifecycle events. */
   public boolean recordLifecyclePlan() {
+    return hasRecordLifecycleRoot();
+  }
+
+  /** Returns whether any root step in this plan fires on a record lifecycle event. */
+  public boolean hasRecordLifecycleRoot() {
     Map<String, Step> byKey = new HashMap<>();
     for (Step step : steps) {
       byKey.put(step.key(), step);
     }
-    return root(steps.getFirst(), byKey).trigger().recordLifecycle();
+    return steps.stream().anyMatch(step -> root(step, byKey).trigger().recordLifecycle());
+  }
+
+  /** Returns whether any root step in this plan fires on a workflow approval event. */
+  public boolean hasWorkflowRoot() {
+    Map<String, Step> byKey = new HashMap<>();
+    for (Step step : steps) {
+      byKey.put(step.key(), step);
+    }
+    return steps.stream()
+        .anyMatch(
+            step -> {
+              var trigger = root(step, byKey).trigger();
+              return !trigger.recordLifecycle() && !trigger.scheduleTriggered();
+            });
   }
 
   private static Step root(Step step, Map<String, Step> byKey) {
@@ -86,6 +107,7 @@ public record FormExecutionPlan(List<Step> steps) {
     RECORD_CREATED,
     RECORD_UPDATED,
     RECORD_SUBMITTED,
+    SCHEDULE_TRIGGERED,
     STEP_SUCCEEDED,
     STEP_FAILED
   }
@@ -97,7 +119,7 @@ public record FormExecutionPlan(List<Step> steps) {
       Objects.requireNonNull(kind, "kind");
       switch (kind) {
         case APPROVAL_NODE -> node(reference);
-        case STEP_SUCCEEDED, STEP_FAILED -> identity(reference);
+        case STEP_SUCCEEDED, STEP_FAILED, SCHEDULE_TRIGGERED -> identity(reference);
         case APPROVED, REJECTED, WITHDRAWN, RECORD_CREATED, RECORD_UPDATED, RECORD_SUBMITTED -> {
           if (reference != null) {
             throw new IllegalArgumentException("Unexpected trigger reference");
@@ -117,6 +139,11 @@ public record FormExecutionPlan(List<Step> steps) {
       return kind == TriggerKind.RECORD_CREATED
           || kind == TriggerKind.RECORD_UPDATED
           || kind == TriggerKind.RECORD_SUBMITTED;
+    }
+
+    /** Returns whether this trigger fires when a managed scheduler job invokes callback. */
+    public boolean scheduleTriggered() {
+      return kind == TriggerKind.SCHEDULE_TRIGGERED;
     }
   }
 
@@ -194,7 +221,250 @@ public record FormExecutionPlan(List<Step> steps) {
     }
   }
 
-  /** Each step owns one domain action, one field writeback, or one in-app notification. */
+  /** Operation kind for a tenant-scoped RBAC permission automation step. */
+  public enum PermissionOperation {
+    GRANT_ROLES,
+    REVOKE_ROLES,
+    REPLACE_ROLES,
+    REVOKE_ALL_NON_ADMIN_ROLES,
+    OFFBOARD_TENANT_MEMBER,
+    SYNC_MEMBER_ORG
+  }
+
+  /** Target user resolution strategy for a permission automation step. */
+  public enum PermissionUserMode {
+    SUBMITTER,
+    USER_FIELD,
+    STATIC_USER
+  }
+
+  /** Source from which role IDs are resolved for a permission automation step. */
+  public enum PermissionRoleSource {
+    NONE,
+    DIRECT_ROLE_FIELD,
+    RELATED_FORM_ROLE_FIELD,
+    STATIC_ROLES
+  }
+
+  /** Role resolution binding supporting direct role fields, live related form lookups, or static IDs. */
+  public record PermissionRoleBinding(
+      PermissionRoleSource source,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String roleFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) RelatedTarget relatedTarget,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String relatedRoleFieldId,
+      @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> staticRoleIds) {
+    /** Validates that exactly the parameters required by the declared role source are provided. */
+    public PermissionRoleBinding {
+      Objects.requireNonNull(source, "source");
+      staticRoleIds = staticRoleIds == null ? List.of() : List.copyOf(staticRoleIds);
+      switch (source) {
+        case NONE -> {
+          if (roleFieldId != null
+              || relatedTarget != null
+              || relatedRoleFieldId != null
+              || !staticRoleIds.isEmpty()) {
+            throw new IllegalArgumentException("Empty role binding cannot carry extra targets");
+          }
+        }
+        case DIRECT_ROLE_FIELD -> {
+          identity(roleFieldId);
+          if (relatedTarget != null || relatedRoleFieldId != null || !staticRoleIds.isEmpty()) {
+            throw new IllegalArgumentException("Direct role field binding cannot combine other sources");
+          }
+        }
+        case RELATED_FORM_ROLE_FIELD -> {
+          if (roleFieldId != null
+              || relatedTarget == null
+              || relatedRoleFieldId == null
+              || !staticRoleIds.isEmpty()) {
+            throw new IllegalArgumentException(
+                "Related form role binding requires relatedTarget and relatedRoleFieldId");
+          }
+          identity(relatedRoleFieldId);
+        }
+        case STATIC_ROLES -> {
+          if (roleFieldId != null
+              || relatedTarget != null
+              || relatedRoleFieldId != null
+              || staticRoleIds.isEmpty()
+              || staticRoleIds.size() > 50) {
+            throw new IllegalArgumentException(
+                "Static role binding requires one to fifty tenant role IDs");
+          }
+          var unique = new HashSet<String>();
+          for (String roleId : staticRoleIds) {
+            if (roleId == null
+                || roleId.isBlank()
+                || roleId.trim().length() > 64
+                || !unique.add(roleId.trim())) {
+              throw new IllegalArgumentException("Invalid static role identifier");
+            }
+          }
+          staticRoleIds = staticRoleIds.stream().map(String::trim).toList();
+        }
+        default -> throw new IllegalStateException("Unexpected permission role source: " + source);
+      }
+    }
+  }
+
+  /** Configuration for automated tenant membership, organization and role changes. */
+  public record PermissionChangeSpec(
+      FormCondition condition,
+      PermissionOperation operation,
+      PermissionUserMode userMode,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String userFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String staticUserId,
+      boolean ensureTenantMembership,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String organizationFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) PermissionRoleBinding grantRoles,
+      @JsonInclude(JsonInclude.Include.NON_NULL) PermissionRoleBinding revokeRoles) {
+    /** Validates operation requirements, user targeting, and role bindings. */
+    public PermissionChangeSpec {
+      Objects.requireNonNull(operation, "operation");
+      Objects.requireNonNull(userMode, "userMode");
+      switch (userMode) {
+        case SUBMITTER -> {
+          if (userFieldId != null || staticUserId != null) {
+            throw new IllegalArgumentException(
+                "Submitter permission target cannot declare extra user fields or IDs");
+          }
+        }
+        case USER_FIELD -> {
+          identity(userFieldId);
+          if (staticUserId != null) {
+            throw new IllegalArgumentException(
+                "User-field permission target cannot combine a static user ID");
+          }
+        }
+        case STATIC_USER -> {
+          if (userFieldId != null
+              || staticUserId == null
+              || staticUserId.isBlank()
+              || staticUserId.trim().length() > 64) {
+            throw new IllegalArgumentException("Static permission target requires a valid user ID");
+          }
+          staticUserId = staticUserId.trim();
+        }
+        default -> throw new IllegalStateException("Unexpected permission user mode: " + userMode);
+      }
+      if (organizationFieldId != null) {
+        identity(organizationFieldId);
+      }
+      switch (operation) {
+        case GRANT_ROLES -> {
+          if (grantRoles == null
+              || grantRoles.source() == PermissionRoleSource.NONE
+              || revokeRoles != null) {
+            throw new IllegalArgumentException(
+                "GRANT_ROLES requires a grant role source and cannot specify revoke roles");
+          }
+        }
+        case REVOKE_ROLES -> {
+          if (revokeRoles == null
+              || revokeRoles.source() == PermissionRoleSource.NONE
+              || grantRoles != null) {
+            throw new IllegalArgumentException(
+                "REVOKE_ROLES requires a revoke role source and cannot specify grant roles");
+          }
+        }
+        case REPLACE_ROLES -> {
+          if (grantRoles == null
+              || grantRoles.source() == PermissionRoleSource.NONE
+              || revokeRoles == null
+              || revokeRoles.source() == PermissionRoleSource.NONE) {
+            throw new IllegalArgumentException(
+                "REPLACE_ROLES requires both grant role and revoke role sources");
+          }
+        }
+        case REVOKE_ALL_NON_ADMIN_ROLES, OFFBOARD_TENANT_MEMBER -> {
+          if (grantRoles != null || revokeRoles != null) {
+            throw new IllegalArgumentException(
+                operation + " does not accept explicit grant or revoke role bindings");
+          }
+        }
+        case SYNC_MEMBER_ORG -> {
+          if (organizationFieldId == null || grantRoles != null || revokeRoles != null) {
+            throw new IllegalArgumentException(
+                "SYNC_MEMBER_ORG requires an organizationFieldId and no role bindings");
+          }
+        }
+        default -> throw new IllegalStateException("Unexpected permission operation: " + operation);
+      }
+    }
+  }
+
+  /** Action performed by a scheduler orchestration step in an execution plan. */
+  public enum ScheduleAction {
+    UPSERT,
+    CANCEL
+  }
+
+  /** Source from which a scheduled job's fire rule is derived. */
+  public enum ScheduleSource {
+    DATETIME_FIELD,
+    SCHEDULE_RULE_FIELD,
+    RELATIVE_DELAY,
+    STATIC_CRON
+  }
+
+  /** Configuration for creating, updating, or cancelling a managed scheduled job. */
+  public record ScheduleSpec(
+      FormCondition condition,
+      ScheduleAction action,
+      String triggerKey,
+      @JsonInclude(JsonInclude.Include.NON_NULL) ScheduleSource scheduleSource,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String dateTimeFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String scheduleRuleFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) Integer delaySeconds,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String cronExpression,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String timeZone,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String calendarCode,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String holidayPolicy,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String jobNameTemplate) {
+    private static final Set<String> HOLIDAY_POLICIES = Set.of("RUN", "SKIP", "NEXT_WORKDAY");
+
+    /** Validates schedule action, trigger key, source bindings, and bounded metadata. */
+    public ScheduleSpec {
+      Objects.requireNonNull(action, "action");
+      identity(triggerKey);
+      if (action == ScheduleAction.UPSERT) {
+        Objects.requireNonNull(scheduleSource, "scheduleSource");
+        switch (scheduleSource) {
+          case DATETIME_FIELD -> identity(dateTimeFieldId);
+          case SCHEDULE_RULE_FIELD -> identity(scheduleRuleFieldId);
+          case RELATIVE_DELAY -> {
+            if (delaySeconds == null || delaySeconds < 5 || delaySeconds > 31_536_000) {
+              throw new IllegalArgumentException(
+                  "Relative delay schedule requires delaySeconds between 5 and 31536000");
+            }
+          }
+          case STATIC_CRON -> {
+            if (cronExpression == null
+                || cronExpression.isBlank()
+                || cronExpression.length() > 128) {
+              throw new IllegalArgumentException(
+                  "Static cron schedule requires a bounded cronExpression");
+            }
+          }
+          default -> throw new IllegalStateException("Unexpected scheduleSource: " + scheduleSource);
+        }
+      }
+      if (timeZone != null && timeZone.length() > 64) {
+        throw new IllegalArgumentException("Schedule timeZone exceeds 64 characters");
+      }
+      if (calendarCode != null && calendarCode.length() > 64) {
+        throw new IllegalArgumentException("Schedule calendarCode exceeds 64 characters");
+      }
+      if (holidayPolicy != null && !HOLIDAY_POLICIES.contains(holidayPolicy)) {
+        throw new IllegalArgumentException("Unsupported schedule holidayPolicy: " + holidayPolicy);
+      }
+      if (jobNameTemplate != null && jobNameTemplate.length() > 160) {
+        throw new IllegalArgumentException("Schedule jobNameTemplate exceeds 160 characters");
+      }
+    }
+  }
+
+  /** Each step owns one business action, writeback, notification, permission, or schedule task. */
   public record Step(
       String key,
       String label,
@@ -202,8 +472,10 @@ public record FormExecutionPlan(List<Step> steps) {
       FormExecutionRule.Spec action,
       Writeback writeback,
       String resumeNode,
-      @JsonInclude(JsonInclude.Include.NON_NULL) NotificationSpec notification) {
-    /** Creates an execution step without a notification operation. */
+      @JsonInclude(JsonInclude.Include.NON_NULL) NotificationSpec notification,
+      @JsonInclude(JsonInclude.Include.NON_NULL) PermissionChangeSpec permissionChange,
+      @JsonInclude(JsonInclude.Include.NON_NULL) ScheduleSpec schedule) {
+    /** Creates an execution step without a notification, permission, or schedule operation. */
     public Step(
         String key,
         String label,
@@ -211,7 +483,32 @@ public record FormExecutionPlan(List<Step> steps) {
         FormExecutionRule.Spec action,
         Writeback writeback,
         String resumeNode) {
-      this(key, label, trigger, action, writeback, resumeNode, null);
+      this(key, label, trigger, action, writeback, resumeNode, null, null, null);
+    }
+
+    /** Creates an execution step without a permission change or schedule operation. */
+    public Step(
+        String key,
+        String label,
+        Trigger trigger,
+        FormExecutionRule.Spec action,
+        Writeback writeback,
+        String resumeNode,
+        NotificationSpec notification) {
+      this(key, label, trigger, action, writeback, resumeNode, notification, null, null);
+    }
+
+    /** Creates an execution step without a schedule operation. */
+    public Step(
+        String key,
+        String label,
+        Trigger trigger,
+        FormExecutionRule.Spec action,
+        Writeback writeback,
+        String resumeNode,
+        NotificationSpec notification,
+        PermissionChangeSpec permissionChange) {
+      this(key, label, trigger, action, writeback, resumeNode, notification, permissionChange, null);
     }
 
     /** Validates the step key, label, operation exclusivity, and receipt dependencies. */
@@ -219,7 +516,11 @@ public record FormExecutionPlan(List<Step> steps) {
       identity(key);
       Objects.requireNonNull(trigger, "trigger");
       int operations =
-          (action != null ? 1 : 0) + (writeback != null ? 1 : 0) + (notification != null ? 1 : 0);
+          (action != null ? 1 : 0)
+              + (writeback != null ? 1 : 0)
+              + (notification != null ? 1 : 0)
+              + (permissionChange != null ? 1 : 0)
+              + (schedule != null ? 1 : 0);
       if (label == null
           || label.isBlank()
           || label.length() > 120

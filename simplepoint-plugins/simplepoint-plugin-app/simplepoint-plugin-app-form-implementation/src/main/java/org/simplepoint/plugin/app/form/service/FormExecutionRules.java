@@ -10,7 +10,9 @@ import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Receipt;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Spec;
 import org.simplepoint.plugin.app.form.api.model.FormFieldType;
+import org.simplepoint.plugin.app.form.api.model.FormRecordState;
 import org.simplepoint.plugin.app.form.api.model.FormStorageMode;
+import org.simplepoint.plugin.app.form.api.model.FormValue;
 import org.simplepoint.plugin.app.form.service.FormExecutionRuleStore.Scope;
 import org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.PublishedApplicationForm;
 
@@ -43,7 +45,9 @@ final class FormExecutionRules {
                   r.targetFormVersion(),
                   r.sourceRecordField(),
                   r.fields(),
-                  detailMapping(r)),
+                  detailMapping(r),
+                  r.targetState(),
+                  r.constants()),
               null,
               null);
         }
@@ -132,7 +136,43 @@ final class FormExecutionRules {
       int targetFormVersion,
       String sourceRecordField,
       Map<String, String> fields,
-      ReceiptDetail detail) {
+      ReceiptDetail detail,
+      FormRecordState targetState,
+      Map<String, FormValue> constants) {
+    ReceiptPlan(
+        int revision,
+        String tenantId,
+        String applicationId,
+        String sourcePageId,
+        String sourceFormId,
+        int sourceFormVersion,
+        String definitionId,
+        int definitionVersion,
+        String targetPageId,
+        String targetFormId,
+        int targetFormVersion,
+        String sourceRecordField,
+        Map<String, String> fields,
+        ReceiptDetail detail) {
+      this(
+          revision,
+          tenantId,
+          applicationId,
+          sourcePageId,
+          sourceFormId,
+          sourceFormVersion,
+          definitionId,
+          definitionVersion,
+          targetPageId,
+          targetFormId,
+          targetFormVersion,
+          sourceRecordField,
+          fields,
+          detail,
+          null,
+          Map.of());
+    }
+
     ReceiptPlan {
       for (String id :
           new String[] {
@@ -142,10 +182,12 @@ final class FormExecutionRules {
             sourceFormId,
             definitionId,
             targetPageId,
-            targetFormId,
-            sourceRecordField
+            targetFormId
           }) {
         identifier(id);
+      }
+      if (sourceRecordField != null) {
+        identifier(sourceRecordField);
       }
       if (revision < 1
           || sourceFormVersion < 1
@@ -155,7 +197,32 @@ final class FormExecutionRules {
           || sourceFormId.equals(targetFormId)) {
         throw new IllegalArgumentException("Invalid downstream draft execution binding");
       }
+      if (targetState != null
+          && targetState != FormRecordState.DRAFT
+          && targetState != FormRecordState.SUBMITTED) {
+        throw new IllegalArgumentException("Unsupported downstream target record state");
+      }
       fields = mapping(fields, sourceRecordField);
+      constants = constants == null ? Map.of() : Map.copyOf(constants);
+      if (constants.size() > 32) {
+        throw new IllegalArgumentException("Too many downstream constant assignments");
+      }
+      var mappedTargets = new java.util.HashSet<>(fields.values());
+      for (var entry : constants.entrySet()) {
+        identifier(entry.getKey());
+        if (entry.getValue() == null
+            || entry.getKey().equals(sourceRecordField)
+            || mappedTargets.contains(entry.getKey())) {
+          throw new IllegalArgumentException("Conflicting downstream constant target");
+        }
+      }
+      if (sourceRecordField == null && fields.isEmpty() && constants.isEmpty()) {
+        throw new IllegalArgumentException("Downstream receipt requires at least one target value");
+      }
+    }
+
+    FormRecordState effectiveTargetState() {
+      return targetState == null ? FormRecordState.DRAFT : targetState;
     }
   }
 
@@ -175,7 +242,7 @@ final class FormExecutionRules {
   private static Map<String, String> mapping(Map<String, String> fields, String reserved) {
     var result = fields == null ? Map.<String, String>of() : Map.copyOf(fields);
     if (result.size() > 32
-        || result.containsValue(reserved)
+        || reserved != null && result.containsValue(reserved)
         || result.values().stream().distinct().count() != result.size()) {
       throw new IllegalArgumentException("Invalid downstream field mapping");
     }

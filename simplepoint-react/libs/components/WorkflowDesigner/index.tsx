@@ -4,7 +4,7 @@ import {
   UndoOutlined,
   ZoomInOutlined,
   ZoomOutOutlined,
-} from '@ant-design/icons';
+} from '@simplepoint/shared/types/icon';
 import Modeler from 'bpmn-js/lib/Modeler';
 import NavigatedViewer from 'bpmn-js/lib/NavigatedViewer';
 import {Button, Empty, Form, Input, InputNumber, Space, Tooltip, Typography} from 'antd';
@@ -202,8 +202,14 @@ const WorkflowDesigner = forwardRef<WorkflowDesignerHandle, WorkflowDesignerProp
     fit: t('workflow.designer.fit', '适配画布'), undo: t('workflow.designer.undo', '撤销'),
     redo: t('workflow.designer.redo', '重做'), zoomIn: t('workflow.designer.zoomIn', '放大'),
     zoomOut: t('workflow.designer.zoomOut', '缩小'), ...labelOverrides}), [labelOverrides, t]);
-  const variables = useMemo(() => [{name: 'initiator', label: t('workflow.designer.initiator', '流程发起人'), type: 'string' as const,
-    kind: 'user', readOnly: true}, ...(variableDeclarations ?? [])], [variableDeclarations, t]);
+  const variables = useMemo(() => [
+    {name: 'initiator', label: t('workflow.designer.initiator', '流程发起人'), type: 'string' as const, kind: 'user', readOnly: true},
+    {name: 'initiatorDeptLeader', label: t('workflow.designer.initiatorDeptLeader', '发起人直属部门负责人'), type: 'string' as const, kind: 'user', readOnly: true},
+    {name: 'initiatorParentDeptLeader', label: t('workflow.designer.initiatorParentDeptLeader', '发起人上级部门负责人'), type: 'string' as const, kind: 'user', readOnly: true},
+    {name: 'initiatorTopDeptLeader', label: t('workflow.designer.initiatorTopDeptLeader', '发起人顶级部门负责人'), type: 'string' as const, kind: 'user', readOnly: true},
+    {name: 'initiatorDeptId', label: t('workflow.designer.initiatorDeptId', '发起人所属部门'), type: 'string' as const, kind: 'string', readOnly: true},
+    ...(variableDeclarations ?? []),
+  ], [variableDeclarations, t]);
   const validationContextRef = useRef({variables: variableDeclarations ?? [], t});
   validationContextRef.current = {variables: variableDeclarations ?? [], t};
   const canvasRef = useRef<HTMLDivElement>(null);

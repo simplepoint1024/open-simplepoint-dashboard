@@ -35,11 +35,21 @@ export function executionRuleSchema({source, inputs, targets, target, t, locale,
       const right = target.details.find(detail => detail.id === inputs.targetDetailId);
       const details = (page: RulePage) => page.details.map(detail => ({value: detail.id,
         label: resolveLocalizedText(detail.labelLocalization, locale, undefined, 'TENANT', detail.label).text}));
-      properties.sourceRecordField = choice(t('app.execution.sourceRecord', '目标主表的来源记录字段'),
-        fieldChoices(target.fields.filter(receiptIdentityTarget)));
-      properties.fields = mappingSchema(t('app.execution.fields', '主表字段映射'), source.fields,
-        target.fields, inputs.sourceRecordField, label, unmapped, inputs.fields);
-      required.push('sourceRecordField');
+      const sourceFields = [...source.fields, ...(source.references ?? [])];
+      const targetFields = [...target.fields, ...(target.references ?? [])];
+      const sourceIdentityTargets = [
+        ...target.fields.filter(receiptIdentityTarget),
+        ...(target.references ?? []).filter(field => field.writable
+          && field.referenceTargetFormId?.endsWith(`:${source.formId}`)),
+      ];
+      properties.targetState = choice(t('app.execution.targetState', '目标单据初始状态'), [
+        {value: 'DRAFT', label: t('app.execution.stateDraft', '草稿（待进一步编辑提交）')},
+        {value: 'SUBMITTED', label: t('app.execution.stateSubmitted', '已提交（直接生效）')},
+      ]);
+      properties.sourceRecordField = choice(t('app.execution.sourceRecord', '目标主表的来源记录字段（可选）'),
+        [{value: '', label: unmapped}, ...fieldChoices(sourceIdentityTargets)]);
+      properties.fields = mappingSchema(t('app.execution.fields', '主表字段映射'), sourceFields,
+        targetFields, inputs.sourceRecordField, label, unmapped, inputs.fields);
       if (inputs.copyDetails || source.details.length && target.details.length) {
         properties.copyDetails = {type: 'boolean', title: t('app.execution.copyDetails', '复制来源明细行')};
       }

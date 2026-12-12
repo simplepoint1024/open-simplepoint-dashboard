@@ -50,6 +50,7 @@ dependencies {
     testRuntimeOnly(project(":simplepoint-plugins:simplepoint-plugin-personal:simplepoint-plugin-personal-rest"))
     testImplementation(project(":simplepoint-plugins:simplepoint-plugin-workflow:simplepoint-plugin-workflow-implementation"))
     testRuntimeOnly(project(":simplepoint-plugins:simplepoint-plugin-workflow:simplepoint-plugin-workflow-http"))
+    testRuntimeOnly(project(":simplepoint-plugins:simplepoint-plugin-scheduler:simplepoint-plugin-scheduler-http"))
     testRuntimeOnly(project(":simplepoint-plugins:simplepoint-plugins-auditing:simplepoint-plugin-auditing-http"))
     testRuntimeOnly(project(":simplepoint-plugins:simplepoint-plugins-auditing:simplepoint-plugin-auditing-rate-limit-implementation"))
     testRuntimeOnly(project(":simplepoint-plugins:simplepoint-plugins-auditing:simplepoint-plugin-auditing-redis-implementation"))

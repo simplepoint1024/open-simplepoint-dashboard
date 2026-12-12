@@ -25,6 +25,7 @@ class PlatformMenuInitializationTest extends ResourceCatalogTestSupport {
     MODULES.put("common-ui", "common");
     MODULES.put("app-http", "app");
     MODULES.put("workflow-http", "workflow");
+    MODULES.put("scheduler-http", "scheduler");
     MODULES.put("dna-http", "dna");
     MODULES.put("ai-http", "ai");
     MODULES.put("auditing-http", "auditing");

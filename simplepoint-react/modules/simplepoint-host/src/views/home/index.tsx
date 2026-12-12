@@ -1,6 +1,6 @@
 import {lazy, Suspense, useEffect, useMemo, useState, type CSSProperties} from 'react';
 import {Alert, Badge, Empty, Spin, theme} from 'antd';
-import {AppstoreOutlined, BellOutlined} from '@ant-design/icons';
+import {AppstoreOutlined, BellOutlined} from '@simplepoint/shared/types/icon';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {useNavigate} from 'react-router';
 import {usePageActive, usePageRetention, usePageSelected} from '@simplepoint/shared/page/hooks';

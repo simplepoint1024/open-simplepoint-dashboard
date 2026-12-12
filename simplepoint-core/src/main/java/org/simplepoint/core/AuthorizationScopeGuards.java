@@ -19,6 +19,17 @@ public final class AuthorizationScopeGuards {
   }
 
   /**
+   * Checks whether the context holds an effective resource authority matching
+   * {@link AuthorizationContext#asAuthorities()} semantics: platform administrators bypass
+   * individual grants only in platform scope, whereas tenant and personal scopes always enforce
+   * the effective resources resolved for that workspace.
+   */
+  public static boolean hasEffectiveAuthority(AuthorizationContext context, String authority) {
+    return context != null
+        && (isPlatformAdministrator(context) || context.hasResource(authority));
+  }
+
+  /**
    * Is Platform Administrator.
    */
   public static boolean isPlatformAdministrator(AuthorizationContext context) {

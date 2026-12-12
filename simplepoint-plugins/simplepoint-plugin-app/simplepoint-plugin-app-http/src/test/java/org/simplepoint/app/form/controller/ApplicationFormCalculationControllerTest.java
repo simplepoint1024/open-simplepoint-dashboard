@@ -81,9 +81,9 @@ class ApplicationFormCalculationControllerTest {
             .getResponse()
             .getContentAsString();
     var functions = json.readTree(response).path("functions");
-    assertThat(functions.size()).isEqualTo(63);
+    assertThat(functions.size()).isEqualTo(67);
     assertThat(response)
-        .contains("ROUND", "minArguments", "parameters")
+        .contains("ROUND", "WORKDAYS", "minArguments", "parameters")
         .doesNotContain("body", "org.simplepoint");
     verify(forms).get("app-a", "form-a");
   }

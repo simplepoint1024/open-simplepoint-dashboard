@@ -70,7 +70,7 @@ public class ApplicationNavigationState {
   private static boolean canEdit() {
     var context = AuthorizationContextHolder.getContext();
     return context != null
-        && (Boolean.TRUE.equals(context.getIsAdministrator())
+        && (org.simplepoint.core.AuthorizationScopeGuards.isPlatformAdministrator(context)
             || context.hasResource("app.workbench.view")
                 && context.hasResource("app.workbench.forms.edit"));
   }

@@ -108,6 +108,7 @@ class FormRecordQueries {
           page.total(),
           identityLabels.decorate(
               form.tenantId(),
+              form.document(),
               page.records().stream().map(record -> view(record, mapping)).toList()));
     } catch (DnaRuntimeException exception) {
       throw FormRecordFailures.fromDna(exception);
@@ -150,6 +151,7 @@ class FormRecordQueries {
           page.total(),
           identityLabels.decorate(
               form.tenantId(),
+              form.document(),
               page.records().stream().map(record -> view(record, mapping)).toList()));
     } catch (DnaRuntimeException failure) {
       throw FormRecordFailures.fromDna(failure);
@@ -174,7 +176,7 @@ class FormRecordQueries {
   /** Uses the exact entry already resolved by a relation, without a second page-binding lookup. */
   ApplicationFormRecordView getDecorated(
       final PublishedApplicationForm form, final String recordId) {
-    return identityLabels.decorate(form.tenantId(), get(form, recordId));
+    return identityLabels.decorate(form.tenantId(), form.document(), get(form, recordId));
   }
 
   ApplicationFormRecordView readCurrent(

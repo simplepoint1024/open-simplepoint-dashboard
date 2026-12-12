@@ -8,7 +8,13 @@ import LegacyItems from '../components/LegacyItems';
 /** Preserve existing personal-item links/data while making workflow the primary matters view. */
 export default function PersonalItems() {
   const [params, setParams] = useSearchParams(), {t} = useI18n();
-  if (!params.has('item') && params.get('legacy') !== '1') return <WorkflowMatters/>;
+  if (!params.has('item') && params.get('legacy') !== '1') {
+    return <WorkflowMatters fallback={<LegacyItems/>} fallbackAction={
+      <TableActions selectedKeys={[]} selectedRows={[]} buttons={[{
+        key: 'legacy', sort: 1, text: t('workflow.personal.openPersonalItems', '查看个人事项'),
+      }]} onButtonEvents={{legacy: () => setParams({legacy: '1'})}}/>
+    }/>;
+  }
   return <><Alert showIcon type="info" title={t('workflow.personal.legacyItems', '历史个人事项，现有数据保留')}
     action={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[{
       key: 'workflow', sort: 1, text: t('workflow.personal.backToMatters', '返回流程事项'),

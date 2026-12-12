@@ -2289,6 +2289,82 @@
                   "disabled": false
                 }
               ]
+            },
+            {
+              "code": "work-calendars.view",
+              "name": "工作日历",
+              "label": "工作日历",
+              "title": "menu.system.workCalendars",
+              "type": "PAGE",
+              "path": "/system/work-calendars",
+              "component": "common/system/WorkCalendar",
+              "icon": "CalendarOutlined",
+              "routeKind": "item",
+              "description": "menu.system.workCalendars",
+              "sort": 45,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "PLATFORM",
+                "TENANT",
+                "PERSONAL"
+              ],
+              "children": [
+                {
+                  "code": "work-calendars.create",
+                  "name": "Work Calendar Create",
+                  "label": "Work Calendar Create",
+                  "alias": "i18n:table.button.create",
+                  "type": "ACTION",
+                  "description": "允许创建或复制工作日历",
+                  "sort": 101,
+                  "grantable": true,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "disabled": false
+                },
+                {
+                  "code": "work-calendars.edit",
+                  "name": "Work Calendar Edit",
+                  "label": "Work Calendar Edit",
+                  "alias": "i18n:table.button.edit",
+                  "type": "ACTION",
+                  "description": "允许编辑工作日历",
+                  "sort": 102,
+                  "grantable": true,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "disabled": false
+                },
+                {
+                  "code": "work-calendars.delete",
+                  "name": "Work Calendar Delete",
+                  "label": "Work Calendar Delete",
+                  "alias": "i18n:table.button.delete",
+                  "type": "ACTION",
+                  "description": "允许删除自定义工作日历",
+                  "sort": 103,
+                  "grantable": true,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "disabled": false
+                },
+                {
+                  "code": "work-calendars.config.days",
+                  "name": "Work Calendar Config Days",
+                  "label": "Work Calendar Config Days",
+                  "alias": "i18n:workCalendars.button.configDays",
+                  "type": "ACTION",
+                  "description": "允许配置工作日历的法定节假日与调休补班日期",
+                  "sort": 104,
+                  "grantable": true,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "disabled": false
+                }
+              ]
             }
           ]
         },

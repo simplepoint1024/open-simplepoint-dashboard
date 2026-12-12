@@ -88,6 +88,12 @@ final class RecordAggregateValidation {
         }
         valid = values -> compare(values.get(rule.field()), values.get(rule.other()), RecordValueConditionOperator.GREATER_THAN);
       }
+      case COMPARE -> {
+        requireNumeric(field);
+        requireNumeric(other);
+        String op = rule.operator();
+        valid = values -> compareNumeric(values.get(rule.field()), values.get(rule.other()), op);
+      }
       case DETAIL_COUNT -> {
         requireScope(rule.detailId());
         BigDecimal minimum = decimal(rule.minimum());
@@ -250,6 +256,45 @@ final class RecordAggregateValidation {
       case LESS_THAN_OR_EQUAL -> comparison <= 0;
       default -> throw invalid("Unsupported aggregate comparison", null);
     };
+  }
+
+  private static boolean compareNumeric(
+      final Object left, final Object right, final String operator) {
+    if (left == null || right == null) {
+      return true;
+    }
+    BigDecimal leftNum = toBigDecimal(left);
+    BigDecimal rightNum = toBigDecimal(right);
+    if (leftNum == null || rightNum == null) {
+      return false;
+    }
+    int comparison = leftNum.compareTo(rightNum);
+    return switch (operator) {
+      case "LT" -> comparison < 0;
+      case "LE" -> comparison <= 0;
+      case "GT" -> comparison > 0;
+      case "GE" -> comparison >= 0;
+      case "EQ" -> comparison == 0;
+      case "NE" -> comparison != 0;
+      default -> throw invalid("Unsupported numeric comparison operator", null);
+    };
+  }
+
+  private static BigDecimal toBigDecimal(final Object value) {
+    if (value instanceof BigDecimal decimal) {
+      return decimal;
+    }
+    if (value instanceof Integer || value instanceof Long) {
+      return BigDecimal.valueOf(((Number) value).longValue());
+    }
+    if (value instanceof String text && !text.isBlank()) {
+      try {
+        return new BigDecimal(text.trim());
+      } catch (NumberFormatException ignored) {
+        return null;
+      }
+    }
+    return null;
   }
 
   private static DnaRuntimeException invalid(final String message, final Throwable cause) {

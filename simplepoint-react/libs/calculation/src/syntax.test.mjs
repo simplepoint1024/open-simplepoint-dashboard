@@ -74,6 +74,9 @@ test('every function null/type/boundary expression round-trips through the brows
     assert.deepEqual(parseFormula(printFormula(tree)), tree, name + ':' + kind);
     coverage.set(name, [...(coverage.get(name) ?? []), kind]);
   }
-  assert.equal(coverage.size, 63);
+  assert.equal(coverage.size, 67);
+  for (const name of ['WEEKDAY', 'ISWORKDAY', 'NETWORKDAYS', 'WORKDAY']) {
+    assert.ok(coverage.has(name), `Missing workday boundary coverage for ${name}`);
+  }
   for (const kinds of coverage.values()) assert.deepEqual(kinds, ['null', 'type', 'boundary']);
 });

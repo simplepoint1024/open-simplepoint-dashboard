@@ -1,0 +1,137 @@
+{
+  "module": "scheduler",
+  "resources": [
+    {
+      "code": "scheduler.center.view",
+      "name": "调度中心",
+      "label": "调度中心",
+      "title": "menu.scheduler.center",
+      "type": "MODULE",
+      "path": "/scheduler",
+      "icon": "ClockCircleOutlined",
+      "routeKind": "submenu",
+      "description": "menu.scheduler.center",
+      "sort": 35,
+      "publicAccess": false,
+      "requireOrgTenant": false,
+      "grantable": false,
+      "disabled": false,
+      "scopeTypes": [
+        "SYSTEM",
+        "PLATFORM",
+        "TENANT"
+      ],
+      "children": [
+        {
+          "code": "scheduler.jobs.view",
+          "name": "定时任务",
+          "label": "定时任务",
+          "title": "menu.scheduler.jobs",
+          "type": "PAGE",
+          "path": "/scheduler/jobs",
+          "component": "scheduler/Jobs",
+          "icon": "FieldTimeOutlined",
+          "routeKind": "item",
+          "description": "menu.scheduler.jobs",
+          "sort": 0,
+          "publicAccess": false,
+          "requireOrgTenant": false,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "SYSTEM",
+            "PLATFORM",
+            "TENANT"
+          ],
+          "children": [
+            {
+              "code": "scheduler.jobs.create",
+              "name": "新建定时任务",
+              "label": "新建定时任务",
+              "alias": "i18n:scheduler.action.create",
+              "type": "ACTION",
+              "icon": "PlusOutlined",
+              "sort": 100,
+              "publicAccess": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM",
+                "PLATFORM",
+                "TENANT"
+              ]
+            },
+            {
+              "code": "scheduler.jobs.edit",
+              "name": "编辑定时任务",
+              "label": "编辑定时任务",
+              "alias": "i18n:scheduler.action.edit",
+              "type": "ACTION",
+              "icon": "EditOutlined",
+              "sort": 110,
+              "publicAccess": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM",
+                "PLATFORM",
+                "TENANT"
+              ]
+            },
+            {
+              "code": "scheduler.jobs.control",
+              "name": "启停与触发任务",
+              "label": "启停与触发任务",
+              "alias": "i18n:scheduler.action.control",
+              "type": "ACTION",
+              "icon": "PlayCircleOutlined",
+              "sort": 120,
+              "publicAccess": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM",
+                "PLATFORM",
+                "TENANT"
+              ]
+            },
+            {
+              "code": "scheduler.jobs.delete",
+              "name": "删除定时任务",
+              "label": "删除定时任务",
+              "alias": "i18n:scheduler.action.delete",
+              "type": "ACTION",
+              "icon": "DeleteOutlined",
+              "sort": 130,
+              "publicAccess": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM",
+                "PLATFORM",
+                "TENANT"
+              ]
+            },
+            {
+              "code": "scheduler.executions.view",
+              "name": "查看执行记录",
+              "label": "查看执行记录",
+              "alias": "i18n:scheduler.action.executions",
+              "type": "ACTION",
+              "icon": "HistoryOutlined",
+              "sort": 140,
+              "publicAccess": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM",
+                "PLATFORM",
+                "TENANT"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

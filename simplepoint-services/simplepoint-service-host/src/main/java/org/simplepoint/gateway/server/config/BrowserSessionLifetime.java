@@ -1,6 +1,5 @@
 package org.simplepoint.gateway.server.config;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import org.springframework.http.HttpStatus;
@@ -22,12 +21,20 @@ public final class BrowserSessionLifetime implements WebFilter {
   // v2 sessions have their CSRF token initialized before any parallel page requests begin.
   static final String COMPLETED_AT = BrowserSessionLifetime.class.getName() + ".completedAt.v2";
   private final ServerCsrfTokenRepository csrfTokens;
+  private final GatewaySessionProperties properties;
   private final RedirectServerAuthenticationSuccessHandler delegate =
       new RedirectServerAuthenticationSuccessHandler();
 
-  /** Creates a browser session lifetime filter using the given CSRF token repository. */
-  public BrowserSessionLifetime(ServerCsrfTokenRepository csrfTokens) {
+  /** Creates a browser session lifetime filter using default bounded policy. */
+  public BrowserSessionLifetime(final ServerCsrfTokenRepository csrfTokens) {
+    this(csrfTokens, GatewaySessionProperties.defaults());
+  }
+
+  /** Creates a browser session lifetime filter using the given CSRF repository and session policy. */
+  public BrowserSessionLifetime(
+      final ServerCsrfTokenRepository csrfTokens, final GatewaySessionProperties properties) {
     this.csrfTokens = Objects.requireNonNull(csrfTokens);
+    this.properties = properties == null ? GatewaySessionProperties.defaults() : properties;
   }
 
   /**
@@ -49,7 +56,7 @@ public final class BrowserSessionLifetime implements WebFilter {
                         .doOnNext(
                             session -> {
                               session.getAttributes().put(COMPLETED_AT, Instant.now());
-                              session.setMaxIdleTime(Duration.ofMinutes(30));
+                              session.setMaxIdleTime(properties.effectiveIdleTimeout());
                             })
                         .then()))
         .then(Mono.defer(() -> delegate.onAuthenticationSuccess(exchange, authentication)));
@@ -72,7 +79,9 @@ public final class BrowserSessionLifetime implements WebFilter {
                       session -> {
                         Object value = session.getAttribute(COMPLETED_AT);
                         if (value instanceof Instant instant
-                            && Instant.now().isBefore(instant.plusSeconds(28800))) {
+                            && !instant.isAfter(Instant.now())
+                            && Instant.now()
+                                .isBefore(instant.plus(properties.effectiveAbsoluteTimeout()))) {
                           return chain.filter(exchange);
                         }
                         return session

@@ -52,6 +52,23 @@ export function aggregateIssues(document: ApplicationFormDocument, values: Recor
           const type = document.fields.find(field => field.fieldId === rule.fieldId)?.type;
           return type === 'DATETIME' ? !(Date.parse(a) > Date.parse(b)) : !(a > b);
         }
+        case 'COMPARE': {
+          const a = values[rule.fieldId!], b = values[rule.otherFieldId!];
+          if (a == null || a === '' || b == null || b === '') return false;
+          const cmp = compareDecimals(exactDecimal(a), exactDecimal(b));
+          switch (rule.operator) {
+            case 'LT': return !(cmp < 0);
+            case 'LE': return !(cmp <= 0);
+            case 'GT': return !(cmp > 0);
+            case 'GE': return !(cmp >= 0);
+            case 'EQ': return !(cmp === 0);
+            case 'NE': return !(cmp !== 0);
+            default: return false;
+          }
+        }
+        case 'NO_OVERLAP':
+        case 'RELATION_LIMIT':
+          return false;
         case 'DETAIL_COUNT': return !range(rows(values, rule).length);
         case 'DETAIL_RANGE': return !rows(values, rule).every(row => range(row[rule.detailFieldId!]));
         case 'DETAIL_SUM': return compareDecimals(exactDecimal(values[rule.fieldId!]),

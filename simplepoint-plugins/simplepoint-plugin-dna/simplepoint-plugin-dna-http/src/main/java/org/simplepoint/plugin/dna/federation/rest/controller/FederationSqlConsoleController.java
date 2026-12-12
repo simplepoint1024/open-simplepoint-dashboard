@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.dna.http.DnaHttpErrors;
 import org.simplepoint.plugin.dna.federation.api.constants.DnaFederationPaths;
 import org.simplepoint.plugin.dna.federation.api.service.FederationSqlConsoleService;
 import org.simplepoint.plugin.dna.federation.api.vo.FederationQueryModels;
@@ -251,8 +252,8 @@ public class FederationSqlConsoleController {
       Integer maxRows,
       String format) {}
 
-  private static Response<String> badRequest(final String message) {
-    return Response.of(ResponseEntity.badRequest().contentType(MediaType.TEXT_PLAIN).body(message));
+  private static Response<Map<String, String>> badRequest(final String message) {
+    return DnaHttpErrors.badRequest(message);
   }
 
   private static ResponseEntity<byte[]> badRequestBytes(final String message) {

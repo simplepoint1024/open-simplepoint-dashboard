@@ -9,7 +9,9 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.simplepoint.api.numbering.SerialNumberRule;
 import org.simplepoint.plugin.dna.runtime.api.DnaRuntimeApiVersion;
 import org.simplepoint.plugin.dna.runtime.api.error.DnaRuntimeException;
 import org.simplepoint.plugin.dna.runtime.api.model.RuntimeMetadataTarget;
@@ -252,6 +254,113 @@ class RecordCalculationEvaluatorTest {
         model("parent", parentSchema),
         definition,
         Map.of("lines", model("detail", detailSchema)));
+  }
+
+  @Test
+  void ignoresServerManagedSerialNumberFieldsDuringFormulaEvaluation() {
+    var serial =
+        new LogicalFieldDefinition(
+            "empNo",
+            "emp_no",
+            "工号",
+            LogicalFieldType.STRING,
+            true,
+            64,
+            null,
+            null,
+            null,
+            new SerialNumberRule(
+                1,
+                SerialNumberRule.Mode.CUSTOM,
+                "EMP-{date:yyyy}{seq:4}",
+                SerialNumberRule.Reset.YEAR,
+                "Asia/Shanghai",
+                1));
+    var schema =
+        new PhysicalSchemaDefinition(
+            DnaRuntimeApiVersion.CURRENT,
+            List.of(
+                serial,
+                decimal("quota", "annual_quota"),
+                decimal("used", "used_days"),
+                decimal("remaining", "remaining_days")),
+            List.of());
+    var evaluator =
+        new RecordCalculationEvaluator(
+            compiler,
+            model("parent", schema),
+            new RecordCalculationDefinition(
+                "1", Map.of("remaining", "MAX(0,[quota]-[used])"), Map.of()),
+            Map.of());
+    var result =
+        evaluator.evaluate(
+            Map.of("emp_no", "EMP-20260001", "annual_quota", "10", "used_days", "2.5"), Map.of());
+    assertThat(result.parent()).containsExactlyEntriesOf(Map.of("remaining_days", "7.50"));
+  }
+
+  @Test
+  void evaluatesWorkCalendarFormulasFromRuntimeWorkCalendarContext() {
+    var cnLegal =
+        new org.simplepoint.plugin.dna.runtime.api.context.DnaWorkCalendar(
+            "CN_LEGAL",
+            Set.of("SATURDAY", "SUNDAY"),
+            List.of(
+                "2026-10-01",
+                "2026-10-02",
+                "2026-10-03",
+                "2026-10-04",
+                "2026-10-05",
+                "2026-10-06",
+                "2026-10-07"),
+            List.of("2026-10-10"));
+    RuntimeWorkCalendarContext.set(RuntimeWorkCalendarContext.fromSnapshots(List.of(cnLegal)));
+    try {
+      var schema =
+          new PhysicalSchemaDefinition(
+              DnaRuntimeApiVersion.CURRENT,
+              List.of(
+                  new LogicalFieldDefinition(
+                      "startDate",
+                      "start_date",
+                      "Start Date",
+                      LogicalFieldType.DATE,
+                      false,
+                      null,
+                      null,
+                      null,
+                      null),
+                  new LogicalFieldDefinition(
+                      "endDate",
+                      "end_date",
+                      "End Date",
+                      LogicalFieldType.DATE,
+                      false,
+                      null,
+                      null,
+                      null,
+                      null),
+                  decimal("leaveDays", "leave_days")),
+              List.of());
+      var scopedCompiler =
+          new RecordCalculationCompiler(
+              codec, Clock.fixed(Instant.parse("2026-10-17T10:00:00Z"), ZoneOffset.UTC));
+      var evaluator =
+          new RecordCalculationEvaluator(
+              scopedCompiler,
+              model("parent", schema),
+              new RecordCalculationDefinition(
+                  "1",
+                  Map.of("leaveDays", "NETWORKDAYS([startDate],[endDate],\"CN_LEGAL\")"),
+                  Map.of()),
+              Map.of());
+      var result =
+          evaluator.evaluate(
+              Map.of("start_date", "2026-10-01", "end_date", "2026-10-10"), Map.of());
+      // Oct 1-7 holidays; Oct 8, Oct 9, Oct 10 (Saturday make-up) = 3.00 workdays.
+      assertThat(result.parent()).containsExactlyEntriesOf(Map.of("leave_days", "3.00"));
+    } finally {
+      RuntimeWorkCalendarContext.set(null);
+    }
   }
 
   private RecordCalculationEvaluator scalar(LogicalFieldDefinition field, String expression) {

@@ -17,7 +17,10 @@ public record ApplicationFormRecordView(
     @com.fasterxml.jackson.annotation.JsonInclude(
             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
         java.util.List<org.simplepoint.plugin.app.form.api.model.relation.FormReferenceSnapshot>
-            referenceSnapshots) {
+            referenceSnapshots,
+    @com.fasterxml.jackson.annotation.JsonInclude(
+            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+        Map<String, FormRecordReferenceLabel> valueLabels) {
 
   /** Compatibility for existing frozen submissions without captured base fields. */
   public ApplicationFormRecordView(
@@ -43,7 +46,20 @@ public record ApplicationFormRecordView(
       Map<String, Object> values,
       Map<String, Object> systemValues,
       Map<String, FormRecordReferenceLabel> systemLabels) {
-    this(id, version, state, values, systemValues, systemLabels, java.util.List.of());
+    this(id, version, state, values, systemValues, systemLabels, java.util.List.of(), Map.of());
+  }
+
+  /** Preserves records without business identity-field presentation metadata. */
+  public ApplicationFormRecordView(
+      String id,
+      long version,
+      FormRecordState state,
+      Map<String, Object> values,
+      Map<String, Object> systemValues,
+      Map<String, FormRecordReferenceLabel> systemLabels,
+      java.util.List<org.simplepoint.plugin.app.form.api.model.relation.FormReferenceSnapshot>
+          referenceSnapshots) {
+    this(id, version, state, values, systemValues, systemLabels, referenceSnapshots, Map.of());
   }
 
   /** Defensively copies nullable dynamic values. */
@@ -58,6 +74,7 @@ public record ApplicationFormRecordView(
         referenceSnapshots == null
             ? java.util.List.of()
             : java.util.List.copyOf(referenceSnapshots);
+    valueLabels = valueLabels == null ? Map.of() : Map.copyOf(valueLabels);
     var keys = new java.util.HashSet<java.util.List<String>>();
     if (referenceSnapshots.size() > 10_050
         || referenceSnapshots.stream()

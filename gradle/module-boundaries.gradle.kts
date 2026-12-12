@@ -20,7 +20,9 @@ val migrationMetadataConsumers = listOf(
     ":simplepoint-data:simplepoint-data-migrations-api",
     ":simplepoint-events:simplepoint-events-migrations",
     ":simplepoint-events:simplepoint-events-composition",
-    ":simplepoint-plugins:simplepoint-plugin-workflow:simplepoint-plugin-workflow-migrations"
+    ":simplepoint-plugins:simplepoint-plugin-workflow:simplepoint-plugin-workflow-migrations",
+    ":simplepoint-plugins:simplepoint-plugin-scheduler:simplepoint-plugin-scheduler-migrations",
+    ":simplepoint-plugins:simplepoint-plugin-scheduler:simplepoint-plugin-scheduler-implementation"
 ) + ownedWorkflowEngines
 
 val optionalHttpAdapters = mapOf(
@@ -61,6 +63,8 @@ val optionalHttpAdapters = mapOf(
         ":simplepoint-plugins:simplepoint-plugins-rbac:simplepoint-plugin-rbac-http",
     ":simplepoint-plugins:simplepoint-plugin-workflow:simplepoint-plugin-workflow-implementation" to
         ":simplepoint-plugins:simplepoint-plugin-workflow:simplepoint-plugin-workflow-http",
+    ":simplepoint-plugins:simplepoint-plugin-scheduler:simplepoint-plugin-scheduler-implementation" to
+        ":simplepoint-plugins:simplepoint-plugin-scheduler:simplepoint-plugin-scheduler-http",
     ":simplepoint-plugins:simplepoint-plugins-oidc:simplepoint-plugin-oidc-module" to
         ":simplepoint-plugins:simplepoint-plugins-oidc:simplepoint-plugin-oidc-rest",
     ":simplepoint-plugins:simplepoint-plugins-i18n:simplepoint-plugin-i18n-module" to
@@ -79,6 +83,7 @@ val verifyModuleBoundaries = tasks.register("verifyModuleBoundaries") {
     dependsOn(project(":simplepoint-events:simplepoint-events-migrations").configurations.named("runtimeClasspath"))
     dependsOn(project(":simplepoint-events:simplepoint-events-api").configurations.named("runtimeClasspath"))
     dependsOn(project(":simplepoint-plugins:simplepoint-plugin-workflow:simplepoint-plugin-workflow-migrations").configurations.named("runtimeClasspath"))
+    dependsOn(project(":simplepoint-plugins:simplepoint-plugin-scheduler:simplepoint-plugin-scheduler-migrations").configurations.named("runtimeClasspath"))
     ownedWorkflowEngines.forEach { path ->
         dependsOn(project(path).configurations.named("runtimeClasspath"))
     }
@@ -109,7 +114,8 @@ val verifyModuleBoundaries = tasks.register("verifyModuleBoundaries") {
             ":simplepoint-data:simplepoint-data-migrations-api",
             ":simplepoint-events:simplepoint-events-api",
             ":simplepoint-events:simplepoint-events-migrations",
-            ":simplepoint-plugins:simplepoint-plugin-workflow:simplepoint-plugin-workflow-migrations"
+            ":simplepoint-plugins:simplepoint-plugin-workflow:simplepoint-plugin-workflow-migrations",
+            ":simplepoint-plugins:simplepoint-plugin-scheduler:simplepoint-plugin-scheduler-migrations"
         ).forEach { migrationProject ->
             val migrationRuntime = project(migrationProject)
                 .configurations.getByName("runtimeClasspath").resolvedConfiguration.resolvedArtifacts

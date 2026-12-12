@@ -4,7 +4,7 @@ import {parseFormula} from '@simplepoint/calculation';
 import {businessPattern} from '../../shared/validation/businessPattern.ts';
 import {normalizedValidation, textField, validateFieldRules} from './fieldValidation.ts';
 import type {ComponentDescriptor, DesignDocument, DesignField} from './contracts.ts';
-import type {FormCondition, FormFieldType, FormFieldWritePolicy} from '../FormRuntime/contracts.ts';
+import type {FormCondition, FormDynamicDefault, FormFieldType, FormFieldWritePolicy} from '../FormRuntime/contracts.ts';
 import {normalizeFormLiteral, fieldValueKind} from '../FormRuntime/literals.ts';
 import {exactDecimal} from '../../shared/utils/decimal.ts';
 import {sameDesignValue} from './draftState.ts';
@@ -19,8 +19,9 @@ export type FieldEdit = Pick<DesignField, 'validation' | 'labelLocalization' | '
   writePolicy: FormFieldWritePolicy;
   calculationMode?: 'stored' | 'calculated';
   expression?: string;
-  defaultMode: 'NONE' | 'NULL' | 'VALUE';
+  defaultMode: 'NONE' | 'NULL' | 'VALUE' | 'DYNAMIC';
   defaultText: string;
+  dynamicDefault?: FormDynamicDefault;
 };
 export class DataEditError extends Error {
   readonly code: 'conflict' | 'fieldType' | 'constraints' | 'defaultValue' | 'choices' | 'indexFields' | 'limit' | 'calculation';
@@ -52,15 +53,29 @@ export function allowedFieldTypes(document: DesignDocument, field: DesignField, 
 export function fieldEdit(field: DesignField): FieldEdit {
   return {...(field.serialNumber ? {serialNumber: field.serialNumber} : {}), calculationMode: field.calculation ? 'calculated' : 'stored', expression: field.calculation?.expression ?? '', validation: field.validation, labelLocalization: field.labelLocalization, label: field.label, type: field.type, length: field.length, precision: field.precision, scale: field.scale,
     submitRequired: field.submitRequired, storageRequired: field.storageRequired, choices: structuredClone(field.choices),
-    writePolicy: field.writePolicy ?? 'EDITABLE', defaultMode: field.defaultValue == null ? 'NONE'
-      : field.defaultValue.kind === 'NULL' ? 'NULL' : 'VALUE', defaultText: field.defaultValue?.value ?? ''};
+    writePolicy: field.writePolicy ?? 'EDITABLE',
+    defaultMode: field.dynamicDefault ? 'DYNAMIC' : field.defaultValue == null ? 'NONE'
+      : field.defaultValue.kind === 'NULL' ? 'NULL' : 'VALUE',
+    defaultText: field.defaultValue?.value ?? '',
+    dynamicDefault: field.dynamicDefault ?? undefined};
+}
+
+export function dynamicDefaultsForType(type: FormFieldType): FormDynamicDefault[] {
+  if (type === 'STRING') return ['CURRENT_USER', 'CURRENT_DEPT'];
+  if (type === 'DATE') return ['TODAY'];
+  if (type === 'DATETIME') return ['NOW'];
+  return [];
 }
 
 /** Type changes reset only irrelevant modifiers; literals stay visible until the user corrects them. */
 export function changeFieldType(edit: FieldEdit, type: FormFieldType): FieldEdit {
   if (edit.type === type) return edit;
+  const supportedDynamic = dynamicDefaultsForType(type);
+  const nextDynamic = edit.dynamicDefault && supportedDynamic.includes(edit.dynamicDefault) ? edit.dynamicDefault : undefined;
   return {...edit, type, validation: textField(type) ? edit.validation : undefined, length: type === 'STRING' ? 255 : null,
-    precision: type === 'DECIMAL' ? 18 : null, scale: type === 'DECIMAL' ? 2 : null};
+    precision: type === 'DECIMAL' ? 18 : null, scale: type === 'DECIMAL' ? 2 : null,
+    defaultMode: edit.defaultMode === 'DYNAMIC' && !nextDynamic ? 'NONE' : edit.defaultMode,
+    dynamicDefault: nextDynamic};
 }
 
 function literal(field: DesignField, value: string): string {
@@ -112,6 +127,13 @@ function validateField(field: DesignField, businessReference = false) {
     throw new DataEditError('constraints');
   }
   try {validateFieldRules(field.validation, field.length ?? undefined);} catch {throw new DataEditError('constraints');}
+  if (field.dynamicDefault) {
+    if (field.storageMode !== 'STORED' || !dynamicDefaultsForType(field.type).includes(field.dynamicDefault)
+      || field.calculation || field.serialNumber || field.choices.length
+      || (field.defaultValue != null && field.defaultValue.kind !== 'NULL')) {
+      throw new DataEditError('defaultValue');
+    }
+  }
   const requiredReference = businessReference && field.storageMode === 'REFERENCE' && field.defaultValue == null;
   if (field.storageRequired && (!persistentField(field)
     || !field.calculation && !requiredReference && (!field.defaultValue || field.defaultValue.kind === 'NULL'))) {
@@ -151,8 +173,11 @@ export function applyFieldEdit(document: DesignDocument, base: DesignField, edit
   const field: DesignField = {...base, validation: textField(edit.type) ? normalizedValidation(edit.validation) : undefined, label: edit.label, labelLocalization: edit.labelLocalization, type: edit.type,
     length: edit.type === 'STRING' ? edit.length : null, precision: edit.type === 'DECIMAL' ? edit.precision : null,
     scale: edit.type === 'DECIMAL' ? edit.scale : null, submitRequired: edit.submitRequired, storageRequired: edit.storageRequired,
-    choices: structuredClone(edit.choices), defaultValue: edit.defaultMode === 'NONE' ? null
-      : edit.defaultMode === 'NULL' ? {kind: 'NULL'} : {kind: fieldValueKind(edit.type), value: edit.defaultText}};
+    choices: structuredClone(edit.choices),
+    defaultValue: edit.defaultMode === 'NONE' || edit.defaultMode === 'DYNAMIC' ? null
+      : edit.defaultMode === 'NULL' ? {kind: 'NULL'} : {kind: fieldValueKind(edit.type), value: edit.defaultText},
+    ...(edit.defaultMode === 'DYNAMIC' && edit.dynamicDefault ? {dynamicDefault: edit.dynamicDefault} : {dynamicDefault: undefined})};
+  if (field.dynamicDefault === undefined) delete field.dynamicDefault;
   if (calculableField(base)) {
     if (edit.calculationMode === 'calculated') {
       if (!edit.expression?.trim()) throw new DataEditError('calculation');
@@ -160,6 +185,7 @@ export function applyFieldEdit(document: DesignDocument, base: DesignField, edit
       field.storageMode = 'COMPUTED';
       field.calculation = {languageVersion: '1', expression: edit.expression};
       field.defaultValue = null;
+      delete field.dynamicDefault;
       delete field.writePolicy;
     } else {
       field.storageMode = 'STORED';

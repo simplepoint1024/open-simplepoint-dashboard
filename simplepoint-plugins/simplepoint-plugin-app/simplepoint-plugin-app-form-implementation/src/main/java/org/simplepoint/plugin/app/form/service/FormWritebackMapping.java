@@ -16,6 +16,7 @@ import org.simplepoint.calculation.FormulaEngine;
 import org.simplepoint.calculation.FormulaException;
 import org.simplepoint.calculation.FormulaValues;
 import org.simplepoint.calculation.StandardFunctions;
+import org.simplepoint.calculation.WorkCalendarLookup;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView;
@@ -182,6 +183,16 @@ final class FormWritebackMapping {
       ApplicationFormRecordView approved,
       Signal signal,
       Map<String, String> policy) {
+    return changes(form, writeback, approved, signal, policy, WorkCalendarLookup.DEFAULT);
+  }
+
+  static List<Change> changes(
+      PublishedApplicationForm form,
+      Writeback writeback,
+      ApplicationFormRecordView approved,
+      Signal signal,
+      Map<String, String> policy,
+      WorkCalendarLookup calendars) {
     var result = new ArrayList<Change>();
     var approvedRows = new DetailRows(approved);
     for (Assignment assignment : writeback.assignments()) {
@@ -190,7 +201,7 @@ final class FormWritebackMapping {
       var detail = assignment.target().detailId();
       var formula =
           assignment.value().source() == Source.CALCULATION
-              ? formula(assignment, signal.decidedAt())
+              ? formula(assignment, signal.decidedAt(), calendars)
               : null;
       if (detail == null) {
         result.add(
@@ -214,6 +225,26 @@ final class FormWritebackMapping {
       Signal signal,
       Map<String, String> sourcePolicy,
       Map<String, String> targetPolicy) {
+    return relatedInputs(
+        sourceForm,
+        targetForm,
+        writeback,
+        sourceRecord,
+        signal,
+        sourcePolicy,
+        targetPolicy,
+        WorkCalendarLookup.DEFAULT);
+  }
+
+  static List<RelatedAssignment> relatedInputs(
+      PublishedApplicationForm sourceForm,
+      PublishedApplicationForm targetForm,
+      Writeback writeback,
+      ApplicationFormRecordView sourceRecord,
+      Signal signal,
+      Map<String, String> sourcePolicy,
+      Map<String, String> targetPolicy,
+      WorkCalendarLookup calendars) {
     var result = new ArrayList<RelatedAssignment>();
     var sourceRows = new DetailRows(sourceRecord);
     for (Assignment assignment : writeback.assignments()) {
@@ -221,7 +252,7 @@ final class FormWritebackMapping {
       requireWritable(target, targetPolicy);
       var formula =
           assignment.value().source() == Source.CALCULATION
-              ? formula(assignment, signal.decidedAt())
+              ? formula(assignment, signal.decidedAt(), calendars)
               : null;
       var computed =
           computeValue(
@@ -240,8 +271,35 @@ final class FormWritebackMapping {
       Signal signal,
       Map<String, String> sourcePolicy,
       Map<String, String> targetPolicy) {
+    return previewRelatedChanges(
+        sourceForm,
+        targetForm,
+        writeback,
+        sourceRecord,
+        signal,
+        sourcePolicy,
+        targetPolicy,
+        WorkCalendarLookup.DEFAULT);
+  }
+
+  static List<Change> previewRelatedChanges(
+      PublishedApplicationForm sourceForm,
+      PublishedApplicationForm targetForm,
+      Writeback writeback,
+      ApplicationFormRecordView sourceRecord,
+      Signal signal,
+      Map<String, String> sourcePolicy,
+      Map<String, String> targetPolicy,
+      WorkCalendarLookup calendars) {
     return relatedInputs(
-            sourceForm, targetForm, writeback, sourceRecord, signal, sourcePolicy, targetPolicy)
+            sourceForm,
+            targetForm,
+            writeback,
+            sourceRecord,
+            signal,
+            sourcePolicy,
+            targetPolicy,
+            calendars)
         .stream()
         .map(input -> new Change(input.target(), null, null, input.value()))
         .toList();
@@ -521,8 +579,15 @@ final class FormWritebackMapping {
 
   private static FormulaEngine.CompiledFormula formula(
       Assignment assignment, Instant decisionTime) {
+    return formula(assignment, decisionTime, WorkCalendarLookup.DEFAULT);
+  }
+
+  private static FormulaEngine.CompiledFormula formula(
+      Assignment assignment, Instant decisionTime, WorkCalendarLookup calendars) {
     try {
-      return new FormulaEngine(StandardFunctions.all(), Clock.fixed(decisionTime, ZoneOffset.UTC))
+      return new FormulaEngine(
+              StandardFunctions.all(calendars == null ? WorkCalendarLookup.DEFAULT : calendars),
+              Clock.fixed(decisionTime, ZoneOffset.UTC))
           .compile(assignment.value().calculation().expression());
     } catch (FormulaException failure) {
       throw invalid("Invalid writeback calculation");
@@ -562,7 +627,7 @@ final class FormWritebackMapping {
     return constant(assignment.value().constant(), field);
   }
 
-  private static Object constant(FormValue constant, FormFieldDefinition field) {
+  static Object constant(FormValue constant, FormFieldDefinition field) {
     if (constant.kind() == FormValueKind.BOOLEAN
         && !("true".equals(constant.value()) || "false".equals(constant.value()))) {
       throw invalid("Invalid writeback boolean");

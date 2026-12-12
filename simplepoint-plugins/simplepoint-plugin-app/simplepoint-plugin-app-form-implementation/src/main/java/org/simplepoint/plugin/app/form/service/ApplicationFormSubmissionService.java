@@ -83,33 +83,38 @@ public class ApplicationFormSubmissionService {
       ApplicationFormRuntimeIdentity.requireCurrent(
           command.runtime(), form.formId(), form.formVersion());
       var authority = contexts.forWrite(form);
+      final var effectiveCommand = withDynamicDefaults(form, command, authority);
       var workflowAuthority = FormSubmissionAuthorization.workflowContext();
       var runtime =
           workflow.startForm(
-              workflowAuthority, command.definitionId(), command.definitionVersion());
+              workflowAuthority,
+              effectiveCommand.definitionId(),
+              effectiveCommand.definitionVersion());
       FormSubmissionMapping.requireBinding(form, runtime, authority);
       var prospective =
           relatedScope == null
-              ? records.previewSubmission(form, command)
-              : records.previewSubmission(form, command, relatedScope);
+              ? records.previewSubmission(form, effectiveCommand)
+              : records.previewSubmission(form, effectiveCommand, relatedScope);
       var variables =
-          FormSubmissionMapping.variables(form, runtime, prospective, command.variables());
+          FormSubmissionMapping.variables(
+              form, runtime, prospective, effectiveCommand.variables());
       var validated =
           workflow.validateStartForm(
               workflowAuthority,
-              command.definitionId(),
-              command.definitionVersion(),
+              effectiveCommand.definitionId(),
+              effectiveCommand.definitionVersion(),
               variables,
-              command.ccUserIds());
+              effectiveCommand.ccUserIds());
       String previousInstance = null;
-      if (command.previousSubmissionId() != null) {
+      if (effectiveCommand.previousSubmissionId() != null) {
         if (!applicationId.equals(previous.applicationId())
             || !pageId.equals(previous.pageId())
             || !form.formId().equals(previous.formId())
-            || !(command.recordId() == null && FormResubmissionMode.requiresCopy(form.document()))
-                && !java.util.Objects.equals(command.recordId(), previous.recordId())
-            || !command.definitionId().equals(previous.definitionId())
-            || command.definitionVersion() != previous.definitionVersion()
+            || !(effectiveCommand.recordId() == null
+                    && FormResubmissionMode.requiresCopy(form.document()))
+                && !java.util.Objects.equals(effectiveCommand.recordId(), previous.recordId())
+            || !effectiveCommand.definitionId().equals(previous.definitionId())
+            || effectiveCommand.definitionVersion() != previous.definitionVersion()
             || previous.processInstanceId() == null) {
           throw invalid(
               "Resubmission must retain its process version and an authorized record revision");
@@ -126,7 +131,7 @@ public class ApplicationFormSubmissionService {
           fingerprint,
           new AcceptedFormSubmission(
               form,
-              command,
+              effectiveCommand,
               authority,
               workflowAuthority,
               validated,
@@ -222,6 +227,37 @@ public class ApplicationFormSubmissionService {
       throw invalid("Submission belongs to another page");
     }
     return result;
+  }
+
+  private static SubmitApplicationFormCommand withDynamicDefaults(
+      final PublishedApplicationFormResolver.PublishedApplicationForm form,
+      final SubmitApplicationFormCommand command,
+      final org.simplepoint.plugin.dna.runtime.api.context.DnaInvocationContext authority) {
+    if (command.recordId() != null) {
+      return command;
+    }
+    var filled =
+        FormDynamicDefaults.fillMissingForCreate(
+            form.document(),
+            command.values(),
+            authority == null ? null : authority.actorId(),
+            authority == null ? null : authority.organizationId());
+    if (filled == command.values()) {
+      return command;
+    }
+    return new SubmitApplicationFormCommand(
+        command.runtime(),
+        command.idempotencyKey(),
+        command.recordId(),
+        command.expectedVersion(),
+        command.definitionId(),
+        command.definitionVersion(),
+        command.previousSubmissionId(),
+        command.title(),
+        filled,
+        command.variables(),
+        command.ccUserIds(),
+        command.referenceMappings());
   }
 
   private static ApplicationFormException invalid(String message) {

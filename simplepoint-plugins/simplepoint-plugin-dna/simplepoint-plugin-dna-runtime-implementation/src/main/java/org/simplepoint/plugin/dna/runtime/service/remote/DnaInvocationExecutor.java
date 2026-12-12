@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
+import org.simplepoint.calculation.WorkCalendarLookup;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.AuthorizationScopeType;
@@ -11,6 +12,7 @@ import org.simplepoint.core.RequestContextHolder;
 import org.simplepoint.core.ResourceDataScope;
 import org.simplepoint.core.ResourcePolicyContext;
 import org.simplepoint.plugin.dna.runtime.api.context.DnaInvocationContext;
+import org.simplepoint.plugin.dna.runtime.service.record.RuntimeWorkCalendarContext;
 
 /** Reusable, bounded tenant/policy context for trusted DNA adapters. */
 final class DnaInvocationExecutor {
@@ -38,15 +40,19 @@ final class DnaInvocationExecutor {
 
     private final AuthorizationContext previousAuthorization;
     private final String previousResource;
+    private final WorkCalendarLookup previousWorkCalendars;
 
     private InvocationScope(
         final DnaInvocationContext invocation, final boolean serviceManagement) {
       previousAuthorization = AuthorizationContextHolder.getContext();
       previousResource = ResourcePolicyContext.get();
+      previousWorkCalendars = RuntimeWorkCalendarContext.raw();
       AuthorizationContext authorization = authorization(invocation, serviceManagement);
       RequestContextHolder.setContext(
           RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, authorization);
       ResourcePolicyContext.set(invocation.resourceCode());
+      RuntimeWorkCalendarContext.set(
+          RuntimeWorkCalendarContext.fromSnapshots(invocation.workCalendars()));
     }
 
     @Override
@@ -58,6 +64,7 @@ final class DnaInvocationExecutor {
             RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, previousAuthorization);
       }
       ResourcePolicyContext.set(previousResource);
+      RuntimeWorkCalendarContext.set(previousWorkCalendars);
     }
 
     private static AuthorizationContext authorization(

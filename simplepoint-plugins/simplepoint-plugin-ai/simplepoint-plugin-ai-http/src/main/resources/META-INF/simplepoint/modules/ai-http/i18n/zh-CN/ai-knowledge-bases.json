@@ -79,5 +79,17 @@
   "ai.knowledge-documents.title.storageObjectId": "存储对象 ID",
   "ai.knowledge-documents.title.status": "状态",
   "ai.knowledge-documents.error.indexFailed": "文档索引失败，请检查文档内容和嵌入模型配置后重试",
-  "ai.knowledge-documents.error.unknown": "文档处理失败，请检查配置后重试"
+  "ai.knowledge-documents.error.unknown": "文档处理失败，请检查配置后重试",
+  "ai.knowledge.error.requestInvalid": "知识库配置或请求参数无效，请检查后重试",
+  "ai.knowledge.error.operationConflict": "当前知识库状态不允许该操作，请刷新后重试",
+  "ai.knowledge.error.embeddingModelRequired": "向量或混合检索必须配置 Embedding 模型",
+  "ai.knowledge.error.embeddingModelUnavailable": "所选模型不是当前作用域可用的 Embedding 模型",
+  "ai.knowledge.error.duplicateCode": "当前作用域已存在相同的知识库编码",
+  "ai.knowledge.error.chunkOverlapInvalid": "分块重叠必须小于分块大小",
+  "ai.knowledge.error.weightsInvalid": "向量权重和关键词权重不能同时为 0",
+  "ai.knowledge.error.embeddingChangeBlocked": "知识库已有文档，修改 Embedding 配置前请先清空文档",
+  "ai.knowledge.error.embeddingDimensionsExceeded": "Embedding 维度超过当前索引上限，请配置较小的输出维度",
+  "ai.knowledge.error.embeddingDimensionsMismatch": "模型实际返回维度与知识库配置不一致",
+  "ai.knowledge.error.notFound": "知识库不存在",
+  "ai.knowledge.error.disabled": "知识库未启用"
 }

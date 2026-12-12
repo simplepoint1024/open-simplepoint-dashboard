@@ -199,7 +199,9 @@ class WorkflowApplicationFormEngineTest extends WorkflowEngineFixture {
             Map.of("amount", "19.99"),
             List.of(),
             true,
-            Set.of(),
+            Set.of(
+                org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes
+                    .INSTANCES_START),
             Set.of());
     when(forms.startInput("tenant", submission, 1))
         .thenAnswer(
@@ -267,7 +269,9 @@ class WorkflowApplicationFormEngineTest extends WorkflowEngineFixture {
                 Map.of(),
                 List.of(),
                 true,
-                Set.of(),
+                Set.of(
+                    org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes
+                        .INSTANCES_START),
                 Set.of(),
                 List.of("review"),
                 List.of("receipt")));

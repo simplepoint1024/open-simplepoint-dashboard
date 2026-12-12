@@ -21,7 +21,7 @@ class ClientRegistrationInitializeTest {
     assertThat(client.getClientSettings().isRequireAuthorizationConsent()).isTrue();
     assertThat(client.getClientSettings().isRequireProofKey()).isTrue();
     assertThat(client.getTokenSettings().getAccessTokenTimeToLive()).isEqualTo(Duration.ofMinutes(30));
-    assertThat(client.getTokenSettings().getRefreshTokenTimeToLive()).isEqualTo(Duration.ofHours(8));
+    assertThat(client.getTokenSettings().getRefreshTokenTimeToLive()).isEqualTo(Duration.ofDays(30));
     assertThat(client.getAuthorizationGrantTypes())
         .containsExactlyInAnyOrder(AuthorizationGrantType.AUTHORIZATION_CODE, AuthorizationGrantType.REFRESH_TOKEN);
   }

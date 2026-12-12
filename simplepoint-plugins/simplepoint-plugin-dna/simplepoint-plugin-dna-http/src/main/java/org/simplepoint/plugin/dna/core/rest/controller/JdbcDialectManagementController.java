@@ -7,11 +7,11 @@ import java.util.Set;
 import org.simplepoint.core.base.controller.BaseController;
 import org.simplepoint.core.http.Response;
 import org.simplepoint.core.utils.StringUtil;
+import org.simplepoint.dna.http.DnaHttpErrors;
 import org.simplepoint.plugin.dna.core.api.constants.DnaPaths;
 import org.simplepoint.plugin.dna.core.api.entity.JdbcDialectSourceDefinition;
 import org.simplepoint.plugin.dna.core.api.service.JdbcDialectManagementService;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -146,7 +146,7 @@ public class JdbcDialectManagementController {
     }
   }
 
-  private Response<String> badRequest(final String message) {
-    return Response.of(ResponseEntity.badRequest().contentType(MediaType.TEXT_PLAIN).body(message));
+  private Response<Map<String, String>> badRequest(final String message) {
+    return DnaHttpErrors.badRequest(message);
   }
 }

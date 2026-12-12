@@ -158,7 +158,7 @@ class BrowserSessionConcurrencyTest {
     assertThat(cookie).isNotEqualTo(beforeCookie);
     assertThat(tokens.loadToken(login).block(TIMEOUT).getToken()).isNotEqualTo(beforeToken);
     assertThat(login.getSession().block(TIMEOUT).getMaxIdleTime())
-        .isEqualTo(Duration.ofMinutes(30));
+        .isEqualTo(GatewaySessionProperties.defaults().effectiveIdleTimeout());
     assertThat(
             login
                 .getSession()

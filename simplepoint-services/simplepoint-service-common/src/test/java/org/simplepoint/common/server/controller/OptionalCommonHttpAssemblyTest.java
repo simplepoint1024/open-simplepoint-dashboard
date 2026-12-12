@@ -54,11 +54,13 @@ class OptionalCommonHttpAssemblyTest {
         .run(
             context -> {
               assertThat(context).hasNotFailed();
-              assertThat(context.getBeansWithAnnotation(RestController.class)).hasSize(23);
+              assertThat(context.getBeansWithAnnotation(RestController.class)).hasSize(25);
               var paths = routes(context.getBean(RequestMappingHandlerMapping.class), "");
               assertThat(paths)
                   .anyMatch(path -> path.endsWith(" /common/resources"))
                   .anyMatch(path -> path.endsWith(" /common/ops/microapps"))
+                  .anyMatch(path -> path.endsWith(" /common/system/work-calendars"))
+                  .anyMatch(path -> path.endsWith(" /common/system/work-calendar-days"))
                   .anyMatch(path -> path.endsWith(" /common/tenants"))
                   .anyMatch(path -> path.endsWith(" /common/platform/tenants"))
                   .anyMatch(
@@ -208,7 +210,7 @@ class OptionalCommonHttpAssemblyTest {
         .run(
             context -> {
               assertThat(context).hasNotFailed();
-              assertThat(context.getBeansWithAnnotation(RestController.class)).hasSize(31);
+              assertThat(context.getBeansWithAnnotation(RestController.class)).hasSize(33);
               assertThat(routes(context.getBean(RequestMappingHandlerMapping.class), ""))
                   .isEqualTo(legacy.get());
               when(context.getBean(I18nLanguageService.class).mapping())

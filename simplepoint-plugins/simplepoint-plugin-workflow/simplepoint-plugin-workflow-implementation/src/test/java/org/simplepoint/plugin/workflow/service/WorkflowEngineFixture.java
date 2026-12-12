@@ -186,6 +186,25 @@ abstract class WorkflowEngineFixture {
     authorization.setScopeType(AuthorizationScopeType.TENANT);
     authorization.setUserId("actor");
     authorization.setIsAdministrator(true);
+    authorization.setResources(
+        List.of(
+            org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.DEFINITIONS_VIEW,
+            org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.DEFINITIONS_CREATE,
+            org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.DEFINITIONS_EDIT,
+            org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.DEFINITIONS_PUBLISH,
+            org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.DEFINITIONS_DELETE,
+            org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.DEFINITIONS_OFFLINE,
+            org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes
+                .DEFINITIONS_COPY_VERSION,
+            org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.TASKS_VIEW,
+            org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.TASKS_CLAIM,
+            org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.TASKS_COMPLETE,
+            org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes
+                .INSTANCES_STARTED_VIEW,
+            org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.INSTANCES_VIEW,
+            org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.INSTANCES_START,
+            org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.INSTANCES_CANCEL,
+            org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.INSTANCES_DELETE));
     authorization.setAttributes(Map.of("X-Tenant-Id", "tenant"));
     RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, authorization);
   }
@@ -311,6 +330,26 @@ abstract class WorkflowEngineFixture {
                 .getSingleResult());
   }
 
+  static final List<String> ALL_WORKFLOW_RESOURCES =
+      List.of(
+          org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.DEFINITIONS_VIEW,
+          org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.DEFINITIONS_CREATE,
+          org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.DEFINITIONS_EDIT,
+          org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.DEFINITIONS_PUBLISH,
+          org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.DEFINITIONS_DELETE,
+          org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.DEFINITIONS_OFFLINE,
+          org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes
+              .DEFINITIONS_COPY_VERSION,
+          org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.TASKS_VIEW,
+          org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.TASKS_CLAIM,
+          org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.TASKS_COMPLETE,
+          org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes
+              .INSTANCES_STARTED_VIEW,
+          org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.INSTANCES_VIEW,
+          org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.INSTANCES_START,
+          org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.INSTANCES_CANCEL,
+          org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.INSTANCES_DELETE);
+
   protected void authorize(
       final String user,
       final String tenant,
@@ -321,7 +360,10 @@ abstract class WorkflowEngineFixture {
     authorization.setUserId(user);
     authorization.setIsAdministrator(administrator);
     authorization.setAttributes(Map.of("X-Tenant-Id", tenant));
-    authorization.setResources(resources);
+    authorization.setResources(
+        administrator && (resources == null || resources.isEmpty())
+            ? ALL_WORKFLOW_RESOURCES
+            : resources);
     RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, authorization);
   }
 }

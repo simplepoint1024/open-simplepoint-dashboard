@@ -216,6 +216,15 @@ importers:
         specifier: workspace:*
         version: link:../../libs/shared
 
+  modules/simplepoint-scheduler:
+    dependencies:
+      '@simplepoint/components':
+        specifier: workspace:*
+        version: link:../../libs/components
+      '@simplepoint/shared':
+        specifier: workspace:*
+        version: link:../../libs/shared
+
   modules/simplepoint-workflow:
     dependencies:
       '@simplepoint/components':

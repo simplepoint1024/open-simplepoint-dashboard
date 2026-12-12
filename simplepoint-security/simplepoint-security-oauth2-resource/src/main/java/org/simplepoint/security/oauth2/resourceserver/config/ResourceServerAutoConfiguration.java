@@ -135,6 +135,8 @@ public class ResourceServerAutoConfiguration {
     return http.authorizeHttpRequests(
             request -> {
               request
+                  .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR)
+                  .permitAll()
                   .requestMatchers(
                       "/actuator/**",
                       "/static/**",

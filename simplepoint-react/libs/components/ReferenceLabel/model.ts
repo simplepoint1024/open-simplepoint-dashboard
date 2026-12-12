@@ -3,7 +3,8 @@ const owns = (value: object, key: PropertyKey) => Object.prototype.hasOwnPropert
 
 /** A label is useful only for the exact visible, unmasked identity in the same response. */
 export function projectedReference(value: unknown, projection: unknown): ReferenceProjection | undefined {
-  if (typeof value !== 'string' || !value.trim() || value === '***' || value.length > 64
+  const isBoundedMulti = typeof value === 'string' && value.startsWith('[') && value.endsWith(']') && value.length <= 4096;
+  if (typeof value !== 'string' || !value.trim() || value === '***' || (!isBoundedMulti && value.length > 64)
     || !projection || typeof projection !== 'object' || Array.isArray(projection)) return undefined;
   const item = projection as Partial<ReferenceProjection>;
   if (!owns(item, 'id') || item.id !== value) return undefined;

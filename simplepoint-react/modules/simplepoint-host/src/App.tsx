@@ -27,8 +27,10 @@ import {setContextId} from '@/store/contextId';
 import {ensureContextId} from '@simplepoint/shared/api/contextId';
 import {registerFeedbackBridge} from '@simplepoint/shared/api/feedbackBridge';
 import {isSessionExiting, subscribeSessionExit} from '@simplepoint/shared/api/sessionLifecycle';
+import {consumeReturnHash, redirectToLogout} from '@simplepoint/shared/api/session';
 
 import {useLocaleLoader} from '@/hooks/useLocaleLoader';
+import {useSessionKeepAlive} from '@/hooks/useSessionKeepAlive';
 import {useRegisterRemotes} from '@/hooks/useRegisterRemotes';
 import {useLeafRoutes} from '@/hooks/useLeafRoutes';
 import {useRefreshKeyMap} from '@/hooks/useRefreshKeyMap';
@@ -95,6 +97,24 @@ const App: React.FC = () => {
     const workspaceUserQuery = useUserInfo();
     const workspaceOwner = !sessionExiting && workspaceUserQuery.isFetchedAfterMount
         ? workspaceUserId(workspaceUserQuery.data) : undefined;
+    const sessionWatch = useSessionKeepAlive(Boolean(workspaceOwner) && !sessionExiting, workspaceUserQuery.data);
+    // Capture the initial hash before HashRouter's root <Navigate to="/dashboard" replace /> runs.
+    const landingHashRef = useRef<string>(typeof window !== 'undefined' ? window.location.hash : '');
+    const restoredReturnHashRef = useRef(false);
+    useEffect(() => {
+        if (!workspaceOwner || restoredReturnHashRef.current) return;
+        restoredReturnHashRef.current = true;
+        const landingHash = landingHashRef.current;
+        if (!landingHash || landingHash === '#' || landingHash === '#/') {
+            const target = consumeReturnHash();
+            if (target) {
+                window.location.hash = target;
+            }
+        } else {
+            // Clear any stale saved route when the user already navigated directly to a deep link.
+            consumeReturnHash();
+        }
+    }, [workspaceOwner]);
     const appearance = useAccountAppearance(workspaceUserQuery.isSuccess ? workspaceOwner : undefined);
     const {preset, size} = appearance.appearance;
     const {resolvedMode} = appearance;
@@ -107,13 +127,40 @@ const App: React.FC = () => {
     const [scopeTenantId, scopeRoleId, scopeContextId] = queryScope;
     const contextId = scopeContextId ?? undefined;
     const contextRequestSeq = useRef(0);
+    // Start a non-persisting authorization-context preflight once at boot in parallel with
+    // /userinfo and /common/tenants/current for returning workspaces so reloads avoid an extra
+    // serial RTT. The result is adopted only after membership validation confirms the workspace.
+    const initialContextPreflightStartedRef = useRef(false);
+    const initialContextPreflightRef = useRef<{
+        tenantId: string;
+        roleId?: string;
+        promise: Promise<string | undefined>;
+    } | null>(null);
+    useEffect(() => {
+        if (initialContextPreflightStartedRef.current) return;
+        initialContextPreflightStartedRef.current = true;
+        const storedTenant = getTenantId();
+        if (!storedTenant || isSessionExiting()) return;
+        const storedRole = getRoleId(storedTenant);
+        initialContextPreflightRef.current = {
+            tenantId: storedTenant,
+            roleId: storedRole,
+            promise: ensureContextId(storedTenant, {
+                force: true,
+                roleId: storedRole,
+                persist: false,
+            }),
+        };
+    }, []);
     const {
         data: currentTenants,
         isLoading: tenantsLoading,
+        isFetching: tenantsFetching,
         isError: tenantsFailed,
         error: tenantsError,
         refetch: refetchTenants,
     } = useCurrentTenants();
+    const revalidatedTenantRef = useRef<string | undefined>(undefined);
     const selectedTenantExists = useMemo(() => {
         if (!workspaceOwner || restoredWorkspaceOwner !== workspaceOwner || !tenantId || !currentTenants) return false;
         return currentTenants.some((tenant) => tenant.tenantId === tenantId);
@@ -135,9 +182,14 @@ const App: React.FC = () => {
 
     useEffect(() => {
         if (isSessionExiting() || !currentTenants || !workspaceOwner) return;
+        const availableIds = currentTenants.map((tenant) => tenant.tenantId);
         if (restoredWorkspaceOwner !== workspaceOwner) {
-            const next = selectInitialWorkspace(rememberedWorkspace(workspaceOwner), tenantId,
-                currentTenants.map(tenant => tenant.tenantId));
+            const remembered = rememberedWorkspace(workspaceOwner);
+            const candidate = remembered ?? tenantId;
+            if (tenantsFetching && candidate && !availableIds.includes(candidate)) {
+                return;
+            }
+            const next = selectInitialWorkspace(remembered, tenantId, availableIds);
             setTenantId(next);
             rememberWorkspace(workspaceOwner, next);
             setTenantIdState(next);
@@ -145,7 +197,18 @@ const App: React.FC = () => {
             return;
         }
 
-        if (selectedTenantExists) return;
+        if (selectedTenantExists) {
+            revalidatedTenantRef.current = undefined;
+            return;
+        }
+
+        if (tenantsFetching) return;
+
+        if (tenantId && revalidatedTenantRef.current !== tenantId) {
+            revalidatedTenantRef.current = tenantId;
+            void refetchTenants();
+            return;
+        }
 
         if (tenantId) {
             setContextId(undefined, tenantId);
@@ -164,7 +227,15 @@ const App: React.FC = () => {
             setTenantIdState(undefined);
             setContextId(undefined);
         }
-    }, [tenantId, currentTenants, selectedTenantExists, workspaceOwner, restoredWorkspaceOwner]);
+    }, [
+        tenantId,
+        currentTenants,
+        selectedTenantExists,
+        workspaceOwner,
+        restoredWorkspaceOwner,
+        tenantsFetching,
+        refetchTenants,
+    ]);
 
     // 2) 上下文其次：tenant 确定后，优先加载/刷新 contextId
     useEffect(() => {
@@ -177,7 +248,19 @@ const App: React.FC = () => {
             if (isSessionExiting() || !activeTenantId) return;
 
             const activeRoleId = roleId;
-            const ctxId = await ensureContextId(activeTenantId, {force: true, roleId: activeRoleId});
+            const preflight = initialContextPreflightRef.current;
+            initialContextPreflightRef.current = null;
+            let ctxId: string | undefined;
+            if (
+                preflight
+                && preflight.tenantId === activeTenantId
+                && (preflight.roleId ?? '') === (activeRoleId ?? '')
+            ) {
+                ctxId = await preflight.promise;
+            }
+            if (!ctxId) {
+                ctxId = await ensureContextId(activeTenantId, {force: true, roleId: activeRoleId});
+            }
             if (isSessionExiting() || cancelled || contextRequestSeq.current !== requestSeq) return;
             if (getTenantId() !== activeTenantId) return;
 
@@ -292,6 +375,57 @@ const App: React.FC = () => {
                             </NotificationProvider>
                         )}
                     </HashRouter>
+                    <Modal
+                        title={t('session.expiring.title', '登录会话即将过期')}
+                        open={Boolean(sessionWatch.warning) && !sessionExiting}
+                        onCancel={sessionWatch.dismissWarning}
+                        maskClosable={false}
+                        footer={
+                            <TableActions
+                                selectedKeys={[]}
+                                selectedRows={[]}
+                                buttons={sessionWatch.warning?.reason === 'idle' ? [
+                                    {
+                                        key: 'logout',
+                                        sort: 0,
+                                        text: t('session.expiring.logout', '退出登录'),
+                                        disabled: sessionWatch.extending,
+                                    },
+                                    {
+                                        key: 'extend',
+                                        sort: 1,
+                                        type: 'primary',
+                                        text: t('session.expiring.continue', '继续保持登录'),
+                                        loading: sessionWatch.extending,
+                                    },
+                                ] : [
+                                    {
+                                        key: 'dismiss',
+                                        sort: 0,
+                                        type: 'primary',
+                                        text: t('session.expiring.acknowledge', '我知道了'),
+                                    },
+                                ]}
+                                onButtonEvents={{
+                                    extend: () => { void sessionWatch.extendNow(); },
+                                    logout: () => { void redirectToLogout(); },
+                                    dismiss: sessionWatch.dismissWarning,
+                                }}
+                            />
+                        }
+                    >
+                        {sessionWatch.warning?.reason === 'idle'
+                            ? t(
+                                'session.expiring.idleDescription',
+                                '当前登录状态将在约 {minutes} 分钟后因长时间未操作而失效。点击“继续保持登录”即可延长会话，避免未保存内容丢失。',
+                                {minutes: Math.max(1, Math.ceil((sessionWatch.warning?.remainingSeconds ?? 60) / 60))},
+                            )
+                            : t(
+                                'session.expiring.absoluteDescription',
+                                '当前登录已接近最大有效时长，将在约 {minutes} 分钟后需要重新登录，请先保存当前未提交的编辑内容。',
+                                {minutes: Math.max(1, Math.ceil((sessionWatch.warning?.remainingSeconds ?? 60) / 60))},
+                            )}
+                    </Modal>
                     <Modal
                         title={<><QuestionCircleOutlined style={{marginRight: 6}}/>{t('shortcuts.title', '快捷键')}</>}
                         open={shortcutsOpen}

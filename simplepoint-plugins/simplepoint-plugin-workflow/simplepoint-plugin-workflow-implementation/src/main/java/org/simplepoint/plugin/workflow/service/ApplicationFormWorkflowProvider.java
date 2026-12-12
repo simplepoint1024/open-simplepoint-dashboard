@@ -144,9 +144,17 @@ public class ApplicationFormWorkflowProvider implements WorkflowFormProvider {
     try {
       call.run();
     } catch (org.simplepoint.plugin.app.form.api.error.ApplicationFormException failure) {
+      if (failure.errorCode()
+          == org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode
+              .RESOURCE_ACCESS_DENIED) {
+        throw new WorkflowException(
+            WorkflowException.Code.FORBIDDEN,
+            "workflow.error.formPageAccessDenied",
+            "当前审批人缺少所绑定业务表单页面的访问权限，请联系管理员授权",
+            failure);
+      }
       var code =
           switch (failure.errorCode()) {
-            case RESOURCE_ACCESS_DENIED -> WorkflowException.Code.FORBIDDEN;
             case PERSISTENCE_FAILED, RECORD_OPERATION_FAILED ->
                 WorkflowException.Code.ENGINE_FAILURE;
             default -> WorkflowException.Code.VALIDATION;

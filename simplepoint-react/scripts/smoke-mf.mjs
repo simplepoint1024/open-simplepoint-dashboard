@@ -168,7 +168,7 @@ const pages = [
   {remote: 'dna', module: 'dna', expose: 'platform/JdbcDataSource', api: '/dna/platform/dna/data-sources', label: '数据源'},
   {remote: 'ai', module: 'ai', expose: 'workbench/Models', api: '/ai/workbench/models', label: '模型管理'},
 ];
-const remotes = [...pages, {remote: 'workflow', module: 'workflow'}, {remote: 'app', module: 'app'}];
+const remotes = [...pages, {remote: 'workflow', module: 'workflow'}, {remote: 'scheduler', module: 'scheduler'}, {remote: 'app', module: 'app'}];
 const cacheTestRoutes = Array.from({length: 10}, (_, i) => ({
   id: `cache-${i}`, code: 'common.view', type: 'PAGE', routeKind: 'item',
   path: `/smoke/cache-${i}`, component: 'common/platform/Package', title: '',

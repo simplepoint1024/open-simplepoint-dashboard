@@ -27,6 +27,7 @@
   "menu.system": "System Configuration",
   "menu.system.resource": "Resource Management",
   "menu.system.notifications": "Notification Management",
+  "menu.system.workCalendars": "Work Calendars",
   "menu.system.identityProvider": "External Login Providers",
   "menu.system.oauthClient": "OAuth Client Management",
   "menu.system.role": "Role Management",

@@ -1,5 +1,5 @@
 import {formatDateTime} from '@simplepoint/shared/format/temporal';
-import {lazy, Suspense, useEffect, useRef, useState} from 'react';
+import {lazy, Suspense, useEffect, useRef, useState, type ReactNode} from 'react';
 import {Alert, App, Modal, Segmented, Space, Spin} from 'antd';
 import type {ColumnsType} from 'antd/es/table';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
@@ -30,9 +30,15 @@ type View = 'started' | 'copied' | 'all';
 type Operation = {item: WorkflowMatter; kind: 'withdraw' | 'cancel'};
 
 /** Personal process actions live alongside their matters; management adds an authorized all view. */
-export default function WorkflowMatters({management = false}: {management?: boolean}) {
+export default function WorkflowMatters({management = false, fallback, fallbackAction}: {
+  management?: boolean;
+  fallback?: ReactNode;
+  fallbackAction?: ReactNode;
+}) {
   const scope = useQueryScope();
-  return <WorkspaceBoundary key={JSON.stringify(scope)} kind="matters"><MattersSession management={management}/></WorkspaceBoundary>;
+  return <WorkspaceBoundary key={JSON.stringify(scope)} kind="matters"
+    fallback={management ? undefined : fallback}
+    fallbackAction={management ? undefined : fallbackAction}><MattersSession management={management}/></WorkspaceBoundary>;
 }
 
 function MattersSession({management}: {management: boolean}) {

@@ -60,6 +60,8 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
   private final FormRecordReadAuthority readAuthority;
   private final FormReferenceMappingAuthority mappingAuthority;
   private final @Nullable FormRecordAutomationDispatcher automation;
+  private final @Nullable FormCrossRecordConstraintValidator crossRecordValidator;
+  private final @Nullable FormRoleValueValidator roleValidator;
 
   /** Creates the runtime record facade. */
   public ApplicationFormRecordServiceImpl(
@@ -84,11 +86,11 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
         previews,
         readAuthority,
         mappingAuthority,
+        null,
         null);
   }
 
   /** Creates the runtime record facade with record-lifecycle automation dispatch. */
-  @Autowired
   public ApplicationFormRecordServiceImpl(
       final PublishedApplicationFormResolver resolver,
       final FormRecordPayloadCompiler payloads,
@@ -101,6 +103,67 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
       final FormRecordReadAuthority readAuthority,
       final FormReferenceMappingAuthority mappingAuthority,
       @Nullable final FormRecordAutomationDispatcher automation) {
+    this(
+        resolver,
+        payloads,
+        dna,
+        contexts,
+        invariants,
+        details,
+        queries,
+        previews,
+        readAuthority,
+        mappingAuthority,
+        automation,
+        null);
+  }
+
+  /** Creates the runtime record facade with record automation and cross-record validation. */
+  public ApplicationFormRecordServiceImpl(
+      final PublishedApplicationFormResolver resolver,
+      final FormRecordPayloadCompiler payloads,
+      final DnaFormRuntimeService dna,
+      final DnaInvocationContextFactory contexts,
+      final FormRecordInvariantValidator invariants,
+      final FormDetailRecordCoordinator details,
+      final FormRecordQueries queries,
+      final FormRecordPreview previews,
+      final FormRecordReadAuthority readAuthority,
+      final FormReferenceMappingAuthority mappingAuthority,
+      @Nullable final FormRecordAutomationDispatcher automation,
+      @Nullable final FormCrossRecordConstraintValidator crossRecordValidator) {
+    this(
+        resolver,
+        payloads,
+        dna,
+        contexts,
+        invariants,
+        details,
+        queries,
+        previews,
+        readAuthority,
+        mappingAuthority,
+        automation,
+        crossRecordValidator,
+        null);
+  }
+
+  /** Creates the runtime record facade with record automation, cross-record, and role validation. */
+  @Autowired
+  public ApplicationFormRecordServiceImpl(
+      final PublishedApplicationFormResolver resolver,
+      final FormRecordPayloadCompiler payloads,
+      final DnaFormRuntimeService dna,
+      final DnaInvocationContextFactory contexts,
+      final FormRecordInvariantValidator invariants,
+      final FormDetailRecordCoordinator details,
+      final FormRecordQueries queries,
+      final FormRecordPreview previews,
+      final FormRecordReadAuthority readAuthority,
+      final FormReferenceMappingAuthority mappingAuthority,
+      @Nullable final FormRecordAutomationDispatcher automation,
+      @Nullable final FormCrossRecordConstraintValidator crossRecordValidator,
+      @Nullable final FormRoleValueValidator roleValidator) {
     this.resolver = resolver;
     this.payloads = payloads;
     this.dna = dna;
@@ -112,6 +175,8 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
     this.readAuthority = readAuthority;
     this.mappingAuthority = mappingAuthority;
     this.automation = automation;
+    this.crossRecordValidator = crossRecordValidator;
+    this.roleValidator = roleValidator;
   }
 
   @Override
@@ -231,6 +296,24 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
     IMPORT
   }
 
+  private static CreateApplicationFormRecordCommand withDynamicDefaults(
+      final PublishedApplicationForm form,
+      final CreateApplicationFormRecordCommand command,
+      final DnaInvocationContext context) {
+    Map<String, Object> filled =
+        FormDynamicDefaults.fillMissingForCreate(
+            form.document(), command.values(), context.actorId(), context.organizationId());
+    if (filled == command.values()) {
+      return command;
+    }
+    return new CreateApplicationFormRecordCommand(
+        command.runtime(),
+        command.idempotencyKey(),
+        command.state(),
+        filled,
+        command.referenceMappings());
+  }
+
   private OwnedRecordCommand ownedCreateIntent(
       PublishedApplicationForm form,
       CreateApplicationFormRecordCommand command,
@@ -266,19 +349,20 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
     try {
       FieldMapping mapping = mapping(form);
       var context = contexts.forWrite(form);
-      var intent = createIntent(form, command);
+      CreateApplicationFormRecordCommand effective = withDynamicDefaults(form, command, context);
+      var intent = createIntent(form, effective);
       var owned =
-          command.referenceMappings() == null
+          effective.referenceMappings() == null
                   && relatedScope == null
                   && mode == CreateMode.STANDARD
                   && form.document().details().isEmpty()
               ? null
-              : ownedCreateIntent(form, command, intent, mode == CreateMode.SNAPSHOT, requirements);
+              : ownedCreateIntent(form, effective, intent, mode == CreateMode.SNAPSHOT, requirements);
       var mappedIntent =
-          command.referenceMappings() == null
+          effective.referenceMappings() == null
               ? null
               : FormReferenceMappedIntent.bind(
-                  form, owned, relatedScope, command.referenceMappings());
+                  form, owned, relatedScope, effective.referenceMappings());
       Supplier<RecordCommandResult> find =
           () ->
               mappedIntent != null
@@ -297,37 +381,44 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
       RecordCommandResult committed = find.get();
       if (committed != null) {
         return mutationView(
-            form, mapping, context, committed, command.state(), owned, relatedScope, mappedIntent);
+            form, mapping, context, committed, effective.state(), owned, relatedScope, mappedIntent);
       }
       try {
         payloads.compile(
             form.document(),
             Map.of(),
-            details.parentValues(form, command.values()),
+            details.parentValues(form, effective.values()),
             null,
-            command.state(),
+            effective.state(),
             FormRecordValueProviders.forRow(
-                form.document(), null, null, command.referenceMappings()));
+                form.document(), null, null, effective.referenceMappings()));
         details.validate(
-            form, Map.of(), command.values(), null, command.state(), command.referenceMappings());
+            form, Map.of(), effective.values(), null, effective.state(), effective.referenceMappings());
         invariants.create(
             form,
-            details.parentValues(form, command.values()),
-            command.state(),
-            command.referenceMappings());
+            details.parentValues(form, effective.values()),
+            effective.state(),
+            effective.referenceMappings());
+        if (crossRecordValidator != null) {
+          crossRecordValidator.validate(
+              form, null, Map.of(), effective.values(), null, effective.state());
+        }
+        if (roleValidator != null) {
+          roleValidator.validate(form, effective.values());
+        }
         var created =
             mutationView(
                 form,
                 mapping,
                 context,
                 execute.get(),
-                command.state(),
+                effective.state(),
                 owned,
                 relatedScope,
                 mappedIntent);
         if (mode == CreateMode.STANDARD && automation != null) {
           automation.dispatch(form, created.currentRecord(), TriggerKind.RECORD_CREATED);
-          if (command.state() == FormRecordState.SUBMITTED) {
+          if (effective.state() == FormRecordState.SUBMITTED) {
             automation.dispatch(form, created.currentRecord(), TriggerKind.RECORD_SUBMITTED);
           }
         }
@@ -517,6 +608,13 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
             details.parentValues(form, command.values()),
             command.state(),
             command.referenceMappings());
+        if (crossRecordValidator != null) {
+          crossRecordValidator.validate(
+              form, recordId, current.values(), command.values(), current.state(), command.state());
+        }
+        if (roleValidator != null) {
+          roleValidator.validate(form, command.values());
+        }
         var updated =
             mutationView(
                 form,

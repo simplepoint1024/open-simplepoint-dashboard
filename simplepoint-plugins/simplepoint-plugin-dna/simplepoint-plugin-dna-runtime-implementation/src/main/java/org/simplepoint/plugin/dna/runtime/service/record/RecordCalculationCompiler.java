@@ -12,6 +12,7 @@ import org.simplepoint.calculation.FormulaAggregatePlan;
 import org.simplepoint.calculation.FormulaEngine;
 import org.simplepoint.calculation.FormulaException;
 import org.simplepoint.calculation.StandardFunctions;
+import org.simplepoint.calculation.WorkCalendarLookup;
 import org.simplepoint.plugin.dna.runtime.api.error.DnaRuntimeErrorCode;
 import org.simplepoint.plugin.dna.runtime.api.error.DnaRuntimeException;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordCalculationDefinition;
@@ -24,10 +25,15 @@ final class RecordCalculationCompiler {
   private final FormulaEngine engine;
 
   RecordCalculationCompiler(final PhysicalSchemaCodec schemas, final Clock clock) {
+    this(schemas, clock, RuntimeWorkCalendarContext.current());
+  }
+
+  RecordCalculationCompiler(
+      final PhysicalSchemaCodec schemas, final Clock clock, final WorkCalendarLookup calendars) {
     this.schemas = Objects.requireNonNull(schemas, "schemas");
     this.engine =
         new FormulaEngine(
-            StandardFunctions.all(),
+            StandardFunctions.all(calendars == null ? WorkCalendarLookup.DEFAULT : calendars),
             Clock.tick(clock.withZone(ZoneOffset.UTC), Duration.ofNanos(1000)));
   }
 

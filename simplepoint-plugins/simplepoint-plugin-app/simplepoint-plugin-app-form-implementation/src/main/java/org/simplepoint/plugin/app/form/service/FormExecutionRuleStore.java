@@ -156,6 +156,27 @@ public class FormExecutionRuleStore {
     return published == null ? null : spec(published);
   }
 
+  /** Loads the latest published execution rule per binding for a page/form (for schedule callbacks). */
+  public List<Spec> latestPublishedForPage(
+      String tenantId, String applicationId, String pageId, String formId) {
+    return entities
+        .createQuery(
+            "from FormExecutionRuleEntity r where r.tenantId = :tenant"
+                + " and r.applicationId = :app and r.pageId = :page and r.formId = :form"
+                + " and r.version > 0 and r.version = (select max(v.version) from"
+                + " FormExecutionRuleEntity v where v.bindingId = r.bindingId)",
+            FormExecutionRuleEntity.class)
+        .setParameter("tenant", tenantId)
+        .setParameter("app", applicationId)
+        .setParameter("page", pageId)
+        .setParameter("form", formId)
+        .setMaxResults(50)
+        .getResultList()
+        .stream()
+        .map(this::spec)
+        .toList();
+  }
+
   /** Loads the latest published execution rule specifications for the given workflow definitions. */
   public List<Spec> publishedFor(PublishedApplicationForm form, List<BoundVersion> definitions) {
     if (definitions.isEmpty()) {

@@ -9,11 +9,13 @@ import org.simplepoint.platform.dictionary.registration.DictionaryRegistrationSe
 import org.simplepoint.plugin.auditing.logging.api.service.ResourceGrantLogRemoteService;
 import org.simplepoint.plugin.i18n.api.initialization.I18nModuleInitializer;
 import org.simplepoint.plugin.rbac.core.api.service.CredentialAuthenticationService;
+import org.simplepoint.plugin.rbac.core.api.service.IdentityPermissionAutomationPort;
 import org.simplepoint.plugin.rbac.core.api.service.UserDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.service.AuditIdentityDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.service.ManagedTenantResourceService;
 import org.simplepoint.plugin.rbac.tenant.api.service.MemberLabelDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.service.TenantDirectory;
+import org.simplepoint.plugin.rbac.tenant.api.service.WorkCalendarDirectory;
 import org.simplepoint.security.context.AuthorizationContextService;
 import org.simplepoint.security.service.ResourceRegistrationService;
 
@@ -42,10 +44,12 @@ import org.simplepoint.security.service.ResourceRegistrationService;
     provides = {
       DictionaryRegistrationService.class,
       CredentialAuthenticationService.class,
+      IdentityPermissionAutomationPort.class,
       UserDirectory.class,
       TenantDirectory.class,
       AuditIdentityDirectory.class,
       MemberLabelDirectory.class,
+      WorkCalendarDirectory.class,
       ManagedTenantResourceService.class,
       AuthorizationContextService.class,
       ResourceRegistrationService.class

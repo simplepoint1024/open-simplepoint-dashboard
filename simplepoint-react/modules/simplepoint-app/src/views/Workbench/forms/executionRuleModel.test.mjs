@@ -114,3 +114,20 @@ test('record lifecycle bindings and notification steps preserve path and numeric
     {root: created, canResume: false},
   );
 });
+
+test('receipt mappings support matching references, optional sourceRecordField, and SUBMITTED targetState', () => {
+  const refA = {id: 'projectId', label: '项目', type: 'UUID', writable: true, referenceTargetFormId: 'app:projects'};
+  const refB = {id: 'supplierId', label: '供应商', type: 'UUID', writable: true, referenceTargetFormId: 'app:suppliers'};
+  const schema = mappingSchema('Fields', [refA], [refA, refB], undefined, f => f.label, 'Skip');
+  assert.deepEqual(schema.properties.projectId.oneOf.map(option => option.const), ['', 'projectId']);
+  const built = buildRule({
+    action: 'CREATE_RECEIPT',
+    targetPageId: 'suppliers-page',
+    targetState: 'SUBMITTED',
+    fields: {supplierName: 'supplierName'},
+    constants: {cooperationStatus: {kind: 'STRING', value: 'ACTIVE'}},
+  }, undefined, target);
+  assert.equal(built.receipt.sourceRecordField, undefined);
+  assert.equal(built.receipt.targetState, 'SUBMITTED');
+  assert.deepEqual(built.receipt.constants, {cooperationStatus: {kind: 'STRING', value: 'ACTIVE'}});
+});

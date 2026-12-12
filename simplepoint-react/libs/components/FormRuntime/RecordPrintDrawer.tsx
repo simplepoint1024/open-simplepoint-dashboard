@@ -26,6 +26,11 @@ function renderFieldValue(
       <FormReferenceValue value={value} relationId={field.reference.relationId}/>
     </ReferenceActionsScope>;
   }
+  const identityLabel = record.valueLabels?.[field.fieldId];
+  if (identityLabel && typeof identityLabel === 'object' && 'label' in identityLabel
+    && typeof (identityLabel as {label?: unknown}).label === 'string' && (identityLabel as {label: string}).label) {
+    return (identityLabel as {label: string}).label;
+  }
   const refSnap = record.referenceSnapshots?.find(
     snap => !snap.detailId && snap.fieldId === field.fieldId && snap.label,
   );

@@ -1,6 +1,6 @@
 import {resolveResourceLabel} from '@simplepoint/shared/i18n/resourceLabel';
 import {useEffect, useMemo, useState} from 'react';
-import {FileOutlined, FolderOutlined} from '@ant-design/icons';
+import {FileOutlined, FolderOutlined} from '@simplepoint/shared/types/icon';
 import {Alert, Drawer, Empty, Input, Pagination, Spin, Tag, Typography} from 'antd';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {hasRecordIdentity} from '@simplepoint/components/SimpleTable/recordIdentity';

@@ -79,7 +79,7 @@ final class RecordCalculationEvaluator {
         : compiled.definition().details().get(scope).formulas();
     Map<String, Object> values = new LinkedHashMap<>();
     compiled.fields().get(scope).forEach((id, field) -> {
-      if (!formulas.containsKey(id)) {
+      if (!formulas.containsKey(id) && field.serialNumber() == null) {
         if (!source.containsKey(field.code())) {
           throw invalid("Calculation input is missing a physical source field", null);
         }

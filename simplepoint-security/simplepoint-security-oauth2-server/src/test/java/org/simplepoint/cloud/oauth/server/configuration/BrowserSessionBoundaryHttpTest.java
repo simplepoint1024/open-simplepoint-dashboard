@@ -178,9 +178,55 @@ class BrowserSessionBoundaryHttpTest extends AuthenticationBoundaryHttpTest {
     pending.setAttribute(
         HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, security);
     mvc.perform(get("/business/records").session(pending)).andExpect(status().isUnauthorized());
+    assertThat(pending.isInvalid()).isFalse();
+    var expiredPending = new MockHttpSession();
+    var expiredSecurity = SecurityContextHolder.createEmptyContext();
+    expiredSecurity.setAuthentication(new PendingMfaAuthentication("alice", 0, Instant.EPOCH));
+    expiredPending.setAttribute(
+        HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, expiredSecurity);
+    mvc.perform(get("/business/records").session(expiredPending))
+        .andExpect(status().isUnauthorized());
+    assertThat(expiredPending.isInvalid()).isTrue();
     var old = session(user, Instant.now());
     old.removeAttribute(LoginSession.COMPLETED_AT);
     mvc.perform(get("/userinfo").session(old)).andExpect(status().isUnauthorized());
+    assertThat(old.isInvalid()).isTrue();
+    verifyNoInteractions(policies);
+  }
+
+  @Test
+  void unauthenticatedBrowserRequestsPreservePreLoginCsrfSessionForLogin() throws Exception {
+    User user = current();
+    user.setTwoFactorEnabled(false);
+    user.setPassword(
+        context
+            .getBean(org.springframework.security.crypto.password.PasswordEncoder.class)
+            .encode("correct-password"));
+    when(context.getBean(UserManagementService.class).loadUserByUsername("alice@example.test"))
+        .thenReturn(user);
+    var loginPage = mvc.perform(get("/login")).andReturn().getRequest();
+    var csrf =
+        (org.springframework.security.web.csrf.CsrfToken)
+            loginPage.getAttribute(
+                org.springframework.security.web.csrf.CsrfToken.class.getName());
+    String maskedToken = csrf.getToken();
+    var preLoginSession = (MockHttpSession) loginPage.getSession();
+    String previousId = preLoginSession.getId();
+
+    mvc.perform(get("/userinfo").session(preLoginSession)).andExpect(status().isUnauthorized());
+    mvc.perform(get("/business/records").session(preLoginSession))
+        .andExpect(status().isUnauthorized());
+    assertThat(preLoginSession.isInvalid()).isFalse();
+
+    mvc.perform(
+            post("/login")
+                .session(preLoginSession)
+                .param("_csrf", maskedToken)
+                .param("username", "alice@example.test")
+                .param("password", "correct-password"))
+        .andExpect(status().isFound());
+    assertThat(preLoginSession.getId()).isNotEqualTo(previousId);
+    assertThat(preLoginSession.getAttribute(LoginSession.COMPLETED_AT)).isInstanceOf(Instant.class);
     verifyNoInteractions(policies);
   }
 
@@ -230,6 +276,20 @@ class BrowserSessionBoundaryHttpTest extends AuthenticationBoundaryHttpTest {
         .andExpect(status().isFound());
     assertThat(session.isInvalid()).isTrue();
     mvc.perform(get("/userinfo")).andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void internalErrorDispatchIsPermittedWithoutWeakeningExternalRequestAuthentication()
+      throws Exception {
+    mvc.perform(get("/business/missing")).andExpect(status().isUnauthorized());
+    mvc.perform(
+            get("/business/missing")
+                .with(
+                    request -> {
+                      request.setDispatcherType(jakarta.servlet.DispatcherType.ERROR);
+                      return request;
+                    }))
+        .andExpect(status().isNotFound());
   }
 
   private User current() {

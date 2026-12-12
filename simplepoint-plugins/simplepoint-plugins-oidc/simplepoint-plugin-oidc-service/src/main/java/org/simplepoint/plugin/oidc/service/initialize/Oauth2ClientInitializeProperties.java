@@ -285,7 +285,7 @@ public class Oauth2ClientInitializeProperties implements InitializingBean {
 
     private Duration accessTokenTimeToLive = Duration.ofMinutes(30);
 
-    private Duration refreshTokenTimeToLive = Duration.ofHours(8);
+    private Duration refreshTokenTimeToLive = Duration.ofDays(30);
 
     private Duration authorizationCodeTimeToLive = Duration.ofMinutes(5);
 

@@ -4,6 +4,8 @@ import {DETAIL, initializeDetail, cloneDetail, validateDetail} from './Detail/mo
 import type {FormComponentDefinition as Node} from '../FormRuntime/contracts.ts';
 import {CELL, MATRIX, matrixSize, resizeMatrix, validateMatrix} from './Matrix/model.ts';
 import {SERIAL_NUMBER, initializeSerialField, validateSerialComponent} from './SerialNumber/model.ts';
+import {ROLE_COMPONENT, initializeRoleComponent} from './Identity/model.ts';
+import {SCHEDULE_RULE_COMPONENT, initializeScheduleRuleComponent} from './ScheduleRule/model.ts';
 
 /** Pure component lifecycle hooks: no designer, networking or React dependencies. */
 export type FormComponentBehavior = {
@@ -30,6 +32,8 @@ export class FormComponentBehaviorRegistry {
 }
 export const platformComponentBehaviors = new FormComponentBehaviorRegistry([
   {type: SERIAL_NUMBER, version: '1', initializeField: initializeSerialField, validate: validateSerialComponent},
+  {type: ROLE_COMPONENT, version: '1', initialize: node => initializeRoleComponent(node)},
+  {type: SCHEDULE_RULE_COMPONENT, version: '1', initialize: node => initializeScheduleRuleComponent(node)},
   {type: REFERENCE, version: '1', initializeField: initializeReferenceField, validate: validateReferenceComponent},
   {type: 'layout.tabs', version: '1', initialize: (node, identity) => ({...node, children: [1, 2].map(index => ({
     componentId: identity(), componentType: 'layout.group', componentVersion: '1', columnSpan: 24,

@@ -141,6 +141,32 @@
             box-shadow: 0 0 0 4px rgba(49, 102, 245, .12);
         }
 
+        .remember-row {
+            margin: -2px 0 18px;
+        }
+
+        .remember-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            margin: 0;
+            color: #475467;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .remember-label input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            margin: 0;
+            padding: 0;
+            accent-color: var(--primary);
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
         button,
         .provider {
             width: 100%;
@@ -287,6 +313,7 @@
 
     <div th:if="${param.error != null}" class="alert alert-error" role="alert" th:switch="${param.error[0]}">
         <span th:case="'invalid_credentials'" th:text="#{login.error.invalid_credentials}">Invalid credentials.</span>
+        <span th:case="'session_expired'" th:text="#{login.error.session_expired}">Sign-in page expired. Please try again.</span>
         <span th:case="'access_denied'" th:text="#{login.error.access_denied}">Authorization was cancelled.</span>
         <span th:case="'external_account_not_linked'" th:text="#{login.error.external_account_not_linked}">Account not connected.</span>
         <span th:case="'authorization_request_not_found'" th:text="#{login.error.oauth}">OAuth request expired.</span>
@@ -312,6 +339,13 @@
         <input id="password" type="password" name="password"
                autocomplete="current-password" required>
 
+        <div class="remember-row" th:if="${persistentEnabled}">
+            <label class="remember-label" for="rememberMe">
+                <input id="rememberMe" type="checkbox" name="rememberMe" value="true">
+                <span th:text="#{login.rememberMe(${persistentDays})}">Keep me signed in for 7 days</span>
+            </label>
+        </div>
+
         <button type="submit" th:text="#{login.submit}">Sign in with platform account</button>
     </form>
 
@@ -332,5 +366,12 @@
     <p class="security-note" th:text="#{login.securityNote}">External sign-in uses OAuth 2.0 or OpenID Connect. SimplePoint never receives the external password.</p>
     <div class="register"><span th:text="#{login.noAccount}">No platform account?</span> <a th:href="${registerUrl}" th:text="#{login.register}">Create one</a></div>
 </main>
+<script>
+    window.addEventListener('pageshow', function (event) {
+        if (event.persisted) {
+            window.location.reload();
+        }
+    });
+</script>
 </body>
 </html>

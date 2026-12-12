@@ -192,6 +192,7 @@ class PackagedPersistenceTest {
             "oidc",
             "personal",
             "platform-events",
+            "scheduler",
             "storage",
             "workflow"),
         migrations.schemas().stream()

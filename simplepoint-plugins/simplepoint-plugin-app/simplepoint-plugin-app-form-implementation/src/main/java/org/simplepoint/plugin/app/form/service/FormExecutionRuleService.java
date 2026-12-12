@@ -41,6 +41,8 @@ public class FormExecutionRuleService {
   private final FormSubmissionJournal submissions;
   private final FormSubmissionHistory history;
   private final FormExternalResultService external;
+  private final @org.jspecify.annotations.Nullable FormPermissionChangeExecutor permissionChanges;
+  private final @org.jspecify.annotations.Nullable FormScheduleExecutor schedules;
 
   /** Creates the form execution rule service. */
   public FormExecutionRuleService(
@@ -54,6 +56,40 @@ public class FormExecutionRuleService {
       FormSubmissionJournal submissions,
       FormSubmissionHistory history,
       FormExternalResultService external) {
+    this(
+        actors,
+        applications,
+        forms,
+        relations,
+        contexts,
+        workflow,
+        store,
+        submissions,
+        history,
+        external,
+        null,
+        null);
+  }
+
+  /** Creates the form execution rule service with permission and schedule automation support. */
+  @org.springframework.beans.factory.annotation.Autowired
+  public FormExecutionRuleService(
+      FormRequestContext actors,
+      ApplicationAccessPort applications,
+      PublishedApplicationFormResolver forms,
+      FormRelationTargetResolver relations,
+      DnaInvocationContextFactory contexts,
+      FormWorkflowGateway workflow,
+      FormExecutionRuleStore store,
+      FormSubmissionJournal submissions,
+      FormSubmissionHistory history,
+      FormExternalResultService external,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          @org.jspecify.annotations.Nullable
+          FormPermissionChangeExecutor permissionChanges,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          @org.jspecify.annotations.Nullable
+          FormScheduleExecutor schedules) {
     this.actors = actors;
     this.applications = applications;
     this.forms = forms;
@@ -64,6 +100,8 @@ public class FormExecutionRuleService {
     this.submissions = submissions;
     this.history = history;
     this.external = external;
+    this.permissionChanges = permissionChanges;
+    this.schedules = schedules;
   }
 
   /** Returns authorized field, action, and writeback metadata for configuring execution rules. */
@@ -84,7 +122,17 @@ public class FormExecutionRuleService {
                     FormExecutionFields.readable(
                         RecordPermissionModel.access(
                             policy, form.physicalModelId(), field.fieldId(), field.storageCode())))
-            .map(field -> FormExecutionRule.Field.from(field, false, false))
+            .map(
+                field -> {
+                  String access =
+                      RecordPermissionModel.access(
+                          policy, form.physicalModelId(), field.fieldId(), field.storageCode());
+                  return FormExecutionRule.Field.fromReference(
+                      field,
+                      capabilities.canCreate() && FormExecutionFields.writable(field, access),
+                      false,
+                      FormApprovalMapping.referenceTargetKey(form, null, field.fieldId()));
+                })
             .toList();
     var clients = external.clients(form);
     var actions = new ArrayList<Action>();
@@ -102,7 +150,12 @@ public class FormExecutionRuleService {
         List.copyOf(actions),
         clients,
         FormWritebackMapping.catalog(form, policy, capabilities.canEdit()),
-        relatedWritebackTargets(form, policy));
+        relatedWritebackTargets(form, policy),
+        FormPermissionChangeExecutor.readableRoleFields(form, policy),
+        permissionChanges == null
+            ? List.of()
+            : permissionChanges.relatedRoleTargets(form, policy),
+        FormScheduleExecutor.readableScheduleRuleFields(form, policy));
   }
 
   private List<RelatedWritebackTarget> relatedWritebackTargets(
@@ -286,7 +339,7 @@ public class FormExecutionRuleService {
     if (scope.binding().recordLifecycle()) {
       validateRecordLifecycleBinding(spec);
     } else {
-      if (spec.plan() != null && spec.plan().recordLifecyclePlan()) {
+      if (spec.plan() != null && spec.plan().hasRecordLifecycleRoot()) {
         throw invalid("Record lifecycle triggers require the record-triggered binding");
       }
       if (spec.plan() != null || spec.action() != Action.NONE) {
@@ -308,6 +361,17 @@ public class FormExecutionRuleService {
           }
         } else if (step.notification() != null) {
           FormNotificationExecutor.validate(form, step.notification(), policy.fieldPermissions());
+        } else if (step.permissionChange() != null) {
+          if (permissionChanges == null) {
+            throw invalid("Permission automation is currently unavailable");
+          }
+          permissionChanges.requireAuthoringAuthority();
+          permissionChanges.validate(form, step.permissionChange(), policy.fieldPermissions());
+        } else if (step.schedule() != null) {
+          if (schedules == null) {
+            throw invalid("Unified scheduler automation is currently unavailable");
+          }
+          schedules.validate(form, step.schedule(), policy.fieldPermissions());
         } else {
           steps.put(step.key(), validateAction(scope, step.action(), policy.fieldPermissions()));
           if (step.action().action() == Action.REQUEST_EXTERNAL_RESULT) {
@@ -327,9 +391,10 @@ public class FormExecutionRuleService {
     if (spec.plan() == null) {
       return;
     }
-    if (!spec.plan().recordLifecyclePlan()) {
+    if (spec.plan().hasWorkflowRoot()) {
       throw invalid(
-          "Record-triggered rules only support record creation, update, and submission triggers");
+          "Record-triggered rules only support record creation, update, submission, and schedule"
+              + " triggers");
     }
     for (var step : spec.plan().steps()) {
       if (step.resumeNode() != null) {
@@ -387,6 +452,12 @@ public class FormExecutionRuleService {
     if (step.notification() != null) {
       return step.notification().condition();
     }
+    if (step.permissionChange() != null) {
+      return step.permissionChange().condition();
+    }
+    if (step.schedule() != null) {
+      return step.schedule().condition();
+    }
     return step.action().condition();
   }
 
@@ -440,15 +511,24 @@ public class FormExecutionRuleService {
           new FormExecutionPlanJournal.Signal(
               "preview", decision, data.decidedAt(), null, null);
       if (matched && step.writeback() != null && !trigger.receipt()) {
+        var calendars = contexts.workCalendars(form.tenantId());
         if (step.writeback().relatedTarget() != null) {
           var targetForm = actions.get(step.key()).target();
           var targetPolicy = contexts.forForm(targetForm).fieldPermissions();
           changes =
               FormWritebackMapping.previewRelatedChanges(
-                  form, targetForm, step.writeback(), record, signal, policy, targetPolicy);
+                  form,
+                  targetForm,
+                  step.writeback(),
+                  record,
+                  signal,
+                  policy,
+                  targetPolicy,
+                  calendars);
         } else {
           changes =
-              FormWritebackMapping.changes(form, step.writeback(), record, signal, policy);
+              FormWritebackMapping.changes(
+                  form, step.writeback(), record, signal, policy, calendars);
         }
       }
       Map<String, Object> input = null;
@@ -457,6 +537,12 @@ public class FormExecutionRuleService {
           input =
               FormNotificationExecutor.preview(
                   form, step.notification(), record, signal, actorId, policy);
+        } else if (step.permissionChange() != null && permissionChanges != null) {
+          input =
+              permissionChanges.preview(
+                  form, step.permissionChange(), record, actorId, policy);
+        } else if (step.schedule() != null && schedules != null) {
+          input = schedules.preview(form, step.schedule(), record, actorId, policy);
         } else if (sample && step.action() != null) {
           input = previewInput(form, actions.get(step.key()), record, policy);
         }
@@ -546,20 +632,41 @@ public class FormExecutionRuleService {
     }
     forms.requireAction(target, "records.create");
     var targetPolicy = contexts.forForm(target).fieldPermissions();
-    FormApprovalMapping.requireRecordIdTarget(
-        requireWritable(
-            target.document().fields(),
-            target.physicalModelId(),
-            plan.sourceRecordField(),
-            targetPolicy));
+    if (plan.sourceRecordField() != null) {
+      requireWritableReceipt(
+          target.document().fields(),
+          target.physicalModelId(),
+          plan.sourceRecordField(),
+          targetPolicy);
+      FormApprovalMapping.requireSourceRecordTarget(source, target, plan.sourceRecordField());
+    }
     validateMap(
         plan.fields(),
+        source,
+        null,
         source.document().fields(),
         source.physicalModelId(),
         sourcePolicy,
+        target,
+        null,
         target.document().fields(),
         target.physicalModelId(),
         targetPolicy);
+    for (var constant : plan.constants().entrySet()) {
+      var targetField =
+          requireWritable(
+              target.document().fields(),
+              target.physicalModelId(),
+              constant.getKey(),
+              targetPolicy);
+      Object resolved = FormWritebackMapping.constant(constant.getValue(), targetField);
+      if (resolved != null
+          && !targetField.choices().isEmpty()
+          && targetField.choices().stream()
+              .noneMatch(choice -> choice.value().equals(String.valueOf(resolved)))) {
+        throw invalid("Downstream constant value must match an authored field choice");
+      }
+    }
     if (plan.detail() == null) {
       return target;
     }
@@ -573,9 +680,13 @@ public class FormExecutionRuleService {
         requireWritable(targetDetail.fields(), to, plan.detail().sourceRowField(), targetPolicy));
     validateMap(
         plan.detail().fields(),
+        source,
+        sourceDetail.detailId(),
         sourceDetail.fields(),
         from,
         sourcePolicy,
+        target,
+        targetDetail.detailId(),
         targetDetail.fields(),
         to,
         targetPolicy);
@@ -584,16 +695,22 @@ public class FormExecutionRuleService {
 
   private static void validateMap(
       Map<String, String> mapping,
+      PublishedApplicationForm sourceForm,
+      String sourceDetailId,
       List<FormFieldDefinition> from,
       String sourceModel,
       Map<String, String> sourcePolicy,
+      PublishedApplicationForm targetForm,
+      String targetDetailId,
       List<FormFieldDefinition> to,
       String targetModel,
       Map<String, String> targetPolicy) {
     mapping.forEach(
         (source, target) -> {
-          var input = requireReadable(from, sourceModel, source, sourcePolicy);
-          var output = requireWritable(to, targetModel, target, targetPolicy);
+          var input = requireReadableReceipt(from, sourceModel, source, sourcePolicy);
+          var output = requireWritableReceipt(to, targetModel, target, targetPolicy);
+          FormApprovalMapping.requireCompatibleReference(
+              sourceForm, sourceDetailId, input, targetForm, targetDetailId, output);
           if (!FormExecutionFields.assignable(input, output)) {
             throw invalid("Execution field mappings must preserve type, length and precision");
           }
@@ -647,6 +764,26 @@ public class FormExecutionRuleService {
   static FormFieldDefinition requireWritable(
       List<FormFieldDefinition> fields, String model, String id, Map<String, String> policy) {
     var field = FormApprovalMapping.field(fields, id);
+    if (!FormExecutionFields.writable(
+        field, RecordPermissionModel.access(policy, model, id, field.storageCode()))) {
+      throw denied();
+    }
+    return field;
+  }
+
+  static FormFieldDefinition requireReadableReceipt(
+      List<FormFieldDefinition> fields, String model, String id, Map<String, String> policy) {
+    var field = FormApprovalMapping.receiptField(fields, id);
+    if (!FormExecutionFields.readable(
+        RecordPermissionModel.access(policy, model, id, field.storageCode()))) {
+      throw denied();
+    }
+    return field;
+  }
+
+  static FormFieldDefinition requireWritableReceipt(
+      List<FormFieldDefinition> fields, String model, String id, Map<String, String> policy) {
+    var field = FormApprovalMapping.receiptField(fields, id);
     if (!FormExecutionFields.writable(
         field, RecordPermissionModel.access(policy, model, id, field.storageCode()))) {
       throw denied();

@@ -156,7 +156,36 @@ class AiKnowledgeBaseControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}"))
         .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("AI_KNOWLEDGE_REQUEST_INVALID"))
         .andExpect(jsonPath("$.errorCode").value("AI_KNOWLEDGE_REQUEST_INVALID"))
+        .andExpect(jsonPath("$.messageKey").value("ai.knowledge.error.requestInvalid"))
         .andExpect(content().string(not(containsString("private-vector-store-detail"))));
+  }
+
+  @Test
+  void typedValidationFailureEmitsStableLocalizedMessageKeyWithoutRawDetails() throws Exception {
+    AiKnowledgeBaseService service = mock(AiKnowledgeBaseService.class);
+    doThrow(
+            org.simplepoint.plugin.ai.knowledge.api.error.AiKnowledgeValidationException
+                .embeddingModelRequired())
+        .when(service)
+        .create(any(AiKnowledgeBase.class));
+    MockMvc mockMvc =
+        MockMvcBuilders.standaloneSetup(
+                new AiKnowledgeBaseController(
+                    service,
+                    mock(AiKnowledgeDocumentService.class),
+                    mock(AiModelDefinitionService.class)))
+            .build();
+
+    mockMvc
+        .perform(
+            post("/workbench/knowledge-bases")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("AI_KNOWLEDGE_EMBEDDING_MODEL_REQUIRED"))
+        .andExpect(jsonPath("$.errorCode").value("AI_KNOWLEDGE_EMBEDDING_MODEL_REQUIRED"))
+        .andExpect(jsonPath("$.messageKey").value("ai.knowledge.error.embeddingModelRequired"));
   }
 }

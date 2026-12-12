@@ -2,22 +2,26 @@ import type {EntitySelectSource} from '@simplepoint/components/EntitySelect';
 import type {RJSFSchema} from '@rjsf/utils';
 import type {FormCondition, FormFieldDefinition} from '@simplepoint/components/FormRuntime/contracts';
 import type {LocalizedText} from '@simplepoint/shared/i18n/localizedText';
-import type {ExecutionPlan, RelatedWritebackTarget, WritebackCatalog} from './executionPlanModel';
+import type {ExecutionPlan, RelatedRoleTarget, RelatedWritebackTarget, WritebackCatalog} from './executionPlanModel';
 
 export type ExecutionAction = 'NONE' | 'CREATE_RECEIPT' | 'REQUEST_EXTERNAL_RESULT';
 export type RuleField = Pick<FormFieldDefinition, 'type' | 'length' | 'precision' | 'scale'> & {
   id: string; label: string; labelLocalization?: LocalizedText; writable: boolean; masked: boolean;
+  referenceTargetFormId?: string; componentType?: string;
 };
 export type RuleDetail = {id: string; label: string; labelLocalization?: LocalizedText; fields: RuleField[]};
 export type RuleFieldCatalog = {fields: RuleField[]; details: RuleDetail[]; canCreate: boolean; canStartProcess: boolean};
 export type RulePage = {formId: string; formVersion: number; fields: RuleField[]; references: RuleField[]; details: RuleDetail[];
   actions: ExecutionAction[]; externalClients: string[]; writeback?: WritebackCatalog;
-  relatedWritebacks?: RelatedWritebackTarget[]};
+  relatedWritebacks?: RelatedWritebackTarget[]; roleFields?: RuleField[]; relatedRoleTargets?: RelatedRoleTarget[];
+  scheduleRuleFields?: RuleField[]};
 export type RuleBinding = {formVersion: number; definitionId: string; definitionVersion: number};
+type ReceiptState = 'DRAFT' | 'SUBMITTED';
+type ReceiptConstant = {kind: string; value?: string | null};
 type Receipt = {
-  targetPageId: string; targetFormId: string; targetFormVersion: number; sourceRecordField: string;
+  targetPageId: string; targetFormId: string; targetFormVersion: number; sourceRecordField?: string;
   fields: Record<string, string>; sourceDetailId?: string; targetDetailId?: string; sourceRowField?: string;
-  detailFields?: Record<string, string>;
+  detailFields?: Record<string, string>; targetState?: ReceiptState; constants?: Record<string, ReceiptConstant>;
 };
 type External = {clientId: string};
 export type RuleSpec = {action: ExecutionAction; condition?: FormCondition; receipt?: Receipt; external?: External; plan?: ExecutionPlan};
@@ -41,6 +45,7 @@ export function updateRuleInputs(previous: RuleInputs, value: RuleInputs): RuleI
   if (next.targetPageId !== previous.targetPageId) {
     next.fields = {}; next.copyDetails = false;
     delete next.targetDetailId; delete next.sourceRecordField; delete next.sourceRowField;
+    delete next.constants;
   }
   if (!next.copyDetails) {
     delete next.sourceDetailId; delete next.targetDetailId;
@@ -64,16 +69,23 @@ export function buildRule(inputs: RuleInputs, condition?: FormCondition, target?
     if (!inputs.clientId) throw new Error();
     return {action, condition, external: {clientId: inputs.clientId}};
   }
-  if (!target || !inputs.targetPageId || !inputs.sourceRecordField) throw new Error();
+  if (!target || !inputs.targetPageId) throw new Error();
+  const mappedFields = selected(inputs.fields);
+  const constants = inputs.constants && Object.keys(inputs.constants).length ? inputs.constants : undefined;
+  const sourceRecordField = inputs.sourceRecordField || undefined;
+  if (!sourceRecordField && !Object.keys(mappedFields).length && !constants) throw new Error();
   const detailFields = inputs.copyDetails ? selected(inputs.detailFields) : {};
   if (inputs.copyDetails && (!inputs.sourceDetailId || !inputs.targetDetailId || !inputs.sourceRowField
     || !Object.keys(detailFields).length)) throw new Error();
   return {action, condition, receipt: {
     targetPageId: inputs.targetPageId, targetFormId: target.formId,
     targetFormVersion: target.formVersion,
-    sourceRecordField: inputs.sourceRecordField, fields: selected(inputs.fields),
+    ...(sourceRecordField && {sourceRecordField}),
+    fields: mappedFields,
     ...(inputs.copyDetails && {sourceDetailId: inputs.sourceDetailId, targetDetailId: inputs.targetDetailId,
       sourceRowField: inputs.sourceRowField, detailFields}),
+    ...(inputs.targetState && {targetState: inputs.targetState}),
+    ...(constants && {constants}),
   }};
 }
 
@@ -105,6 +117,7 @@ export const receiptIdentityTarget = (field: RuleField) => field.writable && ide
   && (field.type === 'UUID' || field.length == null || field.length >= 36);
 
 export function assignableField(source: RuleField, target: RuleField) {
+  if ((source.referenceTargetFormId ?? null) !== (target.referenceTargetFormId ?? null)) return false;
   if (source.type !== target.type || target.length != null && (source.length == null || source.length > target.length)) return false;
   if (source.type !== 'DECIMAL') return true;
   return source.precision != null && source.scale != null && target.precision != null && target.scale != null

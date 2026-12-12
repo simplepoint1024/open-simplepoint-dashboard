@@ -207,7 +207,9 @@ public class FormSubmissionSnapshotService {
             projected.systemLabels(),
             labels);
     return new ApplicationFormSubmissionSnapshot(
-        snapshot.view(), descriptor, identityLabels.decorate(form.tenantId(), authorized));
+        snapshot.view(),
+        descriptor,
+        identityLabels.decorate(form.tenantId(), form.document(), authorized));
   }
 
   private static Map<String, Object> projectFields(

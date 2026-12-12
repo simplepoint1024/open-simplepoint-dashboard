@@ -53,6 +53,7 @@ export default function BindingEditor({elementId, binding: saved, startBinding, 
           onButtonEvents={{retry: () => void query.refetch()}}/>}/>
     ))}
     {binding && query.data && <>
+      <Alert type="info" showIcon title={t('app.workflow.approverPagePermissionHint', '提示：审批节点查看或提交该业务表单时，审批人角色也需具备对应已发布业务页面的访问权限。')}/>
       <SForm hideSubmit disabled={readOnly} schema={{type: 'object', properties: {
         sceneId: {type: 'string', title: t('app.workflow.scene', '展示场景'), oneOf: scenes.map(scene => ({const: scene.sceneId, title: scene.name}))},
       }}} formData={{sceneId: binding.sceneId}} onChange={event => onChange({...binding, sceneId: event.formData?.sceneId})}/>

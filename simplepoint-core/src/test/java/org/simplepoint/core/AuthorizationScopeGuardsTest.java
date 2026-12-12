@@ -51,4 +51,33 @@ class AuthorizationScopeGuardsTest {
 
     assertThat(AuthorizationScopeGuards.isTenantManager(ctx, "owner1")).isFalse();
   }
+
+  @Test
+  void hasEffectiveAuthority_matchesAsAuthoritiesSemanticsAcrossScopes() {
+    AuthorizationContext platformAdmin = new AuthorizationContext();
+    platformAdmin.setIsAdministrator(true);
+    platformAdmin.setScopeType(AuthorizationScopeType.PLATFORM);
+
+    AuthorizationContext tenantAdminWithoutPackage = new AuthorizationContext();
+    tenantAdminWithoutPackage.setIsAdministrator(true);
+    tenantAdminWithoutPackage.setScopeType(AuthorizationScopeType.TENANT);
+
+    AuthorizationContext tenantAdminWithGrant = new AuthorizationContext();
+    tenantAdminWithGrant.setIsAdministrator(true);
+    tenantAdminWithGrant.setScopeType(AuthorizationScopeType.TENANT);
+    tenantAdminWithGrant.setResources(java.util.List.of("workflow.tasks.view"));
+
+    assertThat(AuthorizationScopeGuards.hasEffectiveAuthority(platformAdmin, "workflow.tasks.view"))
+        .isTrue();
+    assertThat(
+            AuthorizationScopeGuards.hasEffectiveAuthority(
+                tenantAdminWithoutPackage, "workflow.tasks.view"))
+        .isFalse();
+    assertThat(
+            AuthorizationScopeGuards.hasEffectiveAuthority(
+                tenantAdminWithGrant, "workflow.tasks.view"))
+        .isTrue();
+    assertThat(AuthorizationScopeGuards.hasEffectiveAuthority(null, "workflow.tasks.view"))
+        .isFalse();
+  }
 }

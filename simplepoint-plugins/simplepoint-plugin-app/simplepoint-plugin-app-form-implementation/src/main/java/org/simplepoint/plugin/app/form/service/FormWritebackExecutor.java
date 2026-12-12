@@ -79,7 +79,9 @@ class FormWritebackExecutor {
           executions.skipped(work);
           return;
         }
-        var changes = FormWritebackMapping.changes(form, spec, approved, work.signal(), policy);
+        var changes =
+            FormWritebackMapping.changes(
+                form, spec, approved, work.signal(), policy, contexts.workCalendars(form.tenantId()));
         var current = records.get(form, approved.id());
         submissions.requireCurrentAttempt(snapshot);
         var preceding = plans.priorWrites(work, approved.id());
@@ -154,7 +156,14 @@ class FormWritebackExecutor {
         }
         var inputs =
             FormWritebackMapping.relatedInputs(
-                sourceForm, targetForm, spec, approved, work.signal(), sourcePolicy, targetPolicy);
+                sourceForm,
+                targetForm,
+                spec,
+                approved,
+                work.signal(),
+                sourcePolicy,
+                targetPolicy,
+                contexts.workCalendars(sourceForm.tenantId()));
         submissions.requireCurrentAttempt(snapshot);
         var currentTarget = records.get(targetForm, targetRecordId);
         var mutation =
@@ -187,7 +196,7 @@ class FormWritebackExecutor {
       }
       final var recordId = prepared.targetRecordId();
       try {
-        var result = records.captureUpdate(targetForm, recordId, prepared.command());
+        var result = records.updateInternal(targetForm, recordId, prepared.command()).currentRecord();
         executions.written(
             work,
             result.id(),

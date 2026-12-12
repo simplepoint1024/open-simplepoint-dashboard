@@ -41,10 +41,8 @@ final class WorkflowAccess {
   }
 
   static boolean allowed(String authority) {
-    var context = AuthorizationContextHolder.getContext();
-    return context != null
-        && (Boolean.TRUE.equals(context.getIsAdministrator())
-            || context.getResources() != null && context.getResources().contains(authority));
+    return AuthorizationScopeGuards.hasEffectiveAuthority(
+        AuthorizationContextHolder.getContext(), authority);
   }
 
   static void requireAuthority(String authority) {

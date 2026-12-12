@@ -48,5 +48,7 @@
   "clients.title.jwkSetUrl": "JWK Set URL",
   "clients.description.jwkSetUrl": "Optional JWK Set URL used for client JWT authentication",
   "clients.title.x509CertificateBoundAccessTokens": "Bind X.509 Certificate",
-  "clients.description.x509CertificateBoundAccessTokens": "Bind access tokens to the client certificate"
+  "clients.description.x509CertificateBoundAccessTokens": "Bind access tokens to the client certificate",
+  "oidc.error.invalidRequest": "Invalid OIDC client configuration.",
+  "oidc.error.operationConflict": "This OIDC operation is not allowed in the current state."
 }

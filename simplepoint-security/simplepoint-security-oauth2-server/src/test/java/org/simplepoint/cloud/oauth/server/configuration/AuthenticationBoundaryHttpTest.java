@@ -156,6 +156,76 @@ class AuthenticationBoundaryHttpTest {
   }
 
   @Test
+  void expiredLoginFormRedirectsToSessionExpiredWhileStrictCsrfRejectionRemains() throws Exception {
+    mvc.perform(
+            post("/login")
+                .with(
+                    req -> {
+                      req.setRequestedSessionId("expired-session-id");
+                      req.setRequestedSessionIdValid(false);
+                      return req;
+                    })
+                .param("_csrf", "stale-csrf-token")
+                .param("username", "alice@example.test")
+                .param("password", "wrong"))
+        .andExpect(status().isFound())
+        .andExpect(redirectedUrl("/login?error=session_expired"));
+    mvc.perform(
+            post("/login")
+                .header("X-Forwarded-Prefix", "/authorization")
+                .with(
+                    req -> {
+                      req.setRequestedSessionId("expired-session-id");
+                      req.setRequestedSessionIdValid(false);
+                      return req;
+                    })
+                .param("_csrf", "stale-csrf-token")
+                .param("username", "alice@example.test")
+                .param("password", "wrong"))
+        .andExpect(status().isFound())
+        .andExpect(redirectedUrl("/authorization/login?gateway=true&error=session_expired"));
+    mvc.perform(
+            post("/login")
+                .with(
+                    req -> {
+                      req.setRequestedSessionId("expired-session-id");
+                      req.setRequestedSessionIdValid(false);
+                      return req;
+                    })
+                .param("username", "alice@example.test")
+                .param("password", "wrong"))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            post("/login")
+                .param("_csrf", "stale-csrf-token")
+                .param("username", "alice@example.test")
+                .param("password", "wrong"))
+        .andExpect(status().isForbidden());
+    var liveLogin = mvc.perform(get("/login")).andReturn().getRequest();
+    ((CsrfToken) liveLogin.getAttribute(CsrfToken.class.getName())).getToken();
+    var liveSession = (MockHttpSession) liveLogin.getSession();
+    mvc.perform(
+            post("/login")
+                .session(liveSession)
+                .param("_csrf", "tampered-token")
+                .param("username", "alice@example.test")
+                .param("password", "wrong"))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            post("/logout")
+                .with(
+                    req -> {
+                      req.setRequestedSessionId("expired-session-id");
+                      req.setRequestedSessionIdValid(false);
+                      return req;
+                    })
+                .param("_csrf", "stale-csrf-token"))
+        .andExpect(status().isForbidden());
+    verifyNoInteractions(context.getBean(LoginProtection.class));
+    verifyNoInteractions(context.getBean(LoginAuditEventPublisher.class));
+  }
+
+  @Test
   void realPasswordLoginPersistsChallengeWithoutIssuingFullAuthentication() throws Exception {
     User user = new User();
     user.setId("alice");

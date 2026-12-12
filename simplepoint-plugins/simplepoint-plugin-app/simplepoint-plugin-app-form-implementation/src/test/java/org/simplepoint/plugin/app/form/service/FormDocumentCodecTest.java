@@ -76,6 +76,44 @@ class FormDocumentCodecTest {
         .isInstanceOf(com.fasterxml.jackson.databind.JsonMappingException.class);
   }
 
+  @Test
+  void dynamicDefaultParticipatesInCanonicalChecksumAndLegacySnapshotsOmitIt() {
+    var legacy = document(List.of(field("reporter")), List.of());
+    var legacyEncoded = codec.encode(legacy);
+    assertThat(legacyEncoded.json()).doesNotContain("dynamicDefault");
+
+    var withDynamic =
+        document(
+            List.of(
+                new FormFieldDefinition(
+                    "reporter",
+                    "reporter",
+                    "reporter",
+                    "reporter",
+                    FormFieldType.STRING,
+                    FormStorageMode.STORED,
+                    false,
+                    false,
+                    120,
+                    null,
+                    null,
+                    null,
+                    List.of(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    org.simplepoint.plugin.app.form.api.model.FormDynamicDefault.CURRENT_USER)),
+            List.of());
+    var dynamicEncoded = codec.encode(withDynamic);
+    assertThat(dynamicEncoded.json()).contains("\"dynamicDefault\":\"CURRENT_USER\"");
+    assertThat(dynamicEncoded.checksum()).isNotEqualTo(legacyEncoded.checksum());
+    assertThat(codec.decode(dynamicEncoded.json()).fields().getFirst().dynamicDefault())
+        .isEqualTo(org.simplepoint.plugin.app.form.api.model.FormDynamicDefault.CURRENT_USER);
+  }
+
   private static ApplicationFormDocument document(
       final List<FormFieldDefinition> fields, final List<FormIndexDefinition> indexes) {
     return new ApplicationFormDocument(

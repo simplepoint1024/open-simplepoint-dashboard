@@ -127,6 +127,10 @@
   "workflow.designer.fit": "Fit diagram",
   "workflow.designer.groupHint": "Groups are visual categories, not execution or approval boundaries. Groups sharing a category share its label.",
   "workflow.designer.initiator": "Process starter",
+  "workflow.designer.initiatorDeptId": "Starter department",
+  "workflow.designer.initiatorDeptLeader": "Starter direct department leader",
+  "workflow.designer.initiatorParentDeptLeader": "Starter parent department leader",
+  "workflow.designer.initiatorTopDeptLeader": "Starter top department leader",
   "workflow.designer.laneHint": "Lanes describe responsibilities. Task assignments still determine who can act; lanes do not grant access.",
   "workflow.designer.name": "Name",
   "workflow.designer.noSelection": "Select a process element to edit its properties.",
@@ -405,5 +409,11 @@
   "workflow.definition.offlineConfirmation": "Taking “{name}” offline stops new starts.",
   "workflow.definition.offlineFailed": "Failed to take the process offline",
   "workflow.status.offline": "Offline",
-  "workflow.designer.receiptWait": "Wait for business receipt"
+  "workflow.designer.receiptWait": "Wait for business receipt",
+  "workflow.personal.fallbackActive": "Switched automatically to the lightweight personal view so you can continue managing personal records.",
+  "workflow.error.formPageAccessDenied": "The approver lacks access to the bound business form page. Ask an administrator to grant page access.",
+  "workflow.personal.openMyItems": "Open My Items",
+  "workflow.personal.openMyMessages": "Open My Messages",
+  "workflow.personal.openPersonalItems": "Open Personal Items",
+  "workflow.personal.todosPermissionGuide": "To manage personal items or read system notifications, open My Items or My Messages."
 }

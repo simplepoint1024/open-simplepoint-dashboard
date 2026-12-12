@@ -10,14 +10,13 @@ import java.util.Set;
 import org.simplepoint.core.base.controller.BaseController;
 import org.simplepoint.core.http.Response;
 import org.simplepoint.core.utils.StringUtil;
+import org.simplepoint.dna.http.DnaHttpErrors;
 import org.simplepoint.plugin.dna.core.api.constants.DnaPaths;
 import org.simplepoint.plugin.dna.core.api.entity.JdbcDataSourceDefinition;
 import org.simplepoint.plugin.dna.core.api.service.JdbcDataSourceDefinitionService;
 import org.simplepoint.plugin.dna.core.api.vo.DataSourceHealthStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -199,7 +198,7 @@ public class JdbcDataSourceDefinitionController
    * @param message error message
    * @return bad-request response
    */
-  private Response<String> badRequest(final String message) {
-    return Response.of(ResponseEntity.badRequest().contentType(MediaType.TEXT_PLAIN).body(message));
+  private Response<Map<String, String>> badRequest(final String message) {
+    return DnaHttpErrors.badRequest(message);
   }
 }

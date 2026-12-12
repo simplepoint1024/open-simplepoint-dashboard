@@ -18,6 +18,20 @@ class GlobalExceptionHandlerTest {
   }
 
   @Test
+  void autoConfigurationRegistersHandlerOnlyInServletWebContexts() {
+    new org.springframework.boot.test.context.runner.WebApplicationContextRunner()
+        .withConfiguration(
+            org.springframework.boot.autoconfigure.AutoConfigurations.of(
+                GlobalExceptionHandlerAutoConfiguration.class))
+        .run(context -> assertThat(context).hasSingleBean(GlobalExceptionHandler.class));
+    new org.springframework.boot.test.context.runner.ApplicationContextRunner()
+        .withConfiguration(
+            org.springframework.boot.autoconfigure.AutoConfigurations.of(
+                GlobalExceptionHandlerAutoConfiguration.class))
+        .run(context -> assertThat(context).doesNotHaveBean(GlobalExceptionHandler.class));
+  }
+
+  @Test
   void decimalFailureHasStableSafeClientError() {
     var response =
         new GlobalExceptionHandler()

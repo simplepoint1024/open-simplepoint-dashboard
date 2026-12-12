@@ -531,7 +531,8 @@ public class ApplicationBundleService {
         field.access(),
         field.calculation(),
         field.labelLocalization(),
-        field.serialNumber());
+        field.serialNumber(),
+        field.dynamicDefault());
   }
 
   private Navigation exportNavigation(

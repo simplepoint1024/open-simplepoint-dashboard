@@ -10,5 +10,7 @@
   "messages.title.message": "Message",
   "messages.description.message": "The translated message content",
   "messages.title.namespace": "Namespace",
-  "messages.description.namespace": "Namespace this message key belongs to"
+  "messages.description.namespace": "Namespace this message key belongs to",
+  "i18n.error.invalidRequest": "Invalid i18n request parameters.",
+  "i18n.error.operationConflict": "This i18n operation is not allowed in the current state."
 }

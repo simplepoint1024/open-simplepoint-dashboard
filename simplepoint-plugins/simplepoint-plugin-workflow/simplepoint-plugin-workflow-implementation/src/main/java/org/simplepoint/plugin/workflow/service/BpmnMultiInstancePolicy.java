@@ -126,7 +126,17 @@ final class BpmnMultiInstancePolicy {
     var tasks = document.getElementsByTagNameNS(BPMN, "userTask");
     for (int index = 0; index < tasks.getLength(); index++) {
       Element task = (Element) tasks.item(index);
-      Set<String> names = new HashSet<>(Set.of("initiator", "true", "false", "null"));
+      Set<String> names =
+          new HashSet<>(
+              Set.of(
+                  "initiator",
+                  "initiatorDeptId",
+                  "initiatorDeptLeader",
+                  "initiatorParentDeptLeader",
+                  "initiatorTopDeptLeader",
+                  "true",
+                  "false",
+                  "null"));
       contract.variables().forEach(variable -> names.add(variable.name()));
       for (Node owner = task; owner instanceof Element; owner = owner.getParentNode()) {
         for (Node node = owner.getFirstChild(); node != null; node = node.getNextSibling()) {

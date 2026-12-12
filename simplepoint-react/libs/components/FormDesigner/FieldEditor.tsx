@@ -16,7 +16,7 @@ import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import SForm, {type SFormHandle} from '../SForm';
 import type {ComponentDescriptor, DesignDocument, DesignField} from './contracts.ts';
 import type {FormFieldType, FormFieldWritePolicy} from '../FormRuntime/contracts.ts';
-import {allowedFieldTypes, applyFieldEdit, changeFieldType, persistentField, calculableField, type FieldEdit} from './dataModel.ts';
+import {allowedFieldTypes, applyFieldEdit, changeFieldType, dynamicDefaultsForType, persistentField, calculableField, type FieldEdit} from './dataModel.ts';
 import {businessReferenceField} from './relations/model';
 import SerialRuleControl from '../SerialNumberDesigner/RuleControl';
 
@@ -82,15 +82,29 @@ export default function FieldEditor({initialTab = 'general', calculationScope, d
         {const: 'UNTIL_SUBMITTED', title: t('app.designer.writeUntilSubmitted', '提交后不可修改')},
       ].filter(item => writePolicies.includes(item.const as FormFieldWritePolicy))};
   }
+  const dynamicOptions = !reference && !value.choices.length && field.storageMode === 'STORED'
+    ? dynamicDefaultsForType(value.type) : [];
   if (!calculated) properties.defaultMode = {type: 'string', title: t('app.designer.defaultMode', '默认值'), oneOf: [
     {const: 'NONE', title: t('app.designer.defaultNone', '不设置')},
     ...(!reference || !value.storageRequired ? [{const: 'NULL', title: t('app.designer.defaultNull', '空值（NULL）')}] : []),
     ...(!reference ? [{const: 'VALUE', title: t('app.designer.defaultValue', '指定值')}] : []),
+    ...(dynamicOptions.length ? [{const: 'DYNAMIC', title: t('app.designer.defaultDynamic', '动态上下文')}] : []),
   ]};
   if (!calculated && value.defaultMode === 'VALUE') {
     properties.defaultText = {type: 'string', maxLength: 16384, title: t('app.designer.defaultText', '默认内容'),
       description: t('app.designer.defaultHint', '按字段类型填写：布尔值 true/false，日期 YYYY-MM-DD，时间 HH:mm:ss，日期时间使用带时区的 ISO 格式。数字保留精度，JSON 保留原文。')};
     required.push('defaultText');
+  }
+  if (!calculated && value.defaultMode === 'DYNAMIC' && dynamicOptions.length) {
+    const dynamicLabels: Record<string, string> = {
+      CURRENT_USER: t('app.designer.dynamicCurrentUser', '当前登录用户'),
+      CURRENT_DEPT: t('app.designer.dynamicCurrentDept', '当前所属部门'),
+      TODAY: t('app.designer.dynamicToday', '当前日期'),
+      NOW: t('app.designer.dynamicNow', '当前日期时间'),
+    };
+    properties.dynamicDefault = {type: 'string', title: t('app.designer.dynamicDefault', '动态来源'),
+      oneOf: dynamicOptions.map(item => ({const: item, title: dynamicLabels[item] ?? item}))};
+    required.push('dynamicDefault');
   }
   if (!reference && (value.type !== 'JSON' || value.choices.length)) properties.choices = {type: 'array', maxItems: 200,
     title: t('app.designer.choices', '选项'), items: {type: 'object', required: ['value', 'labelLocalization'], properties: {

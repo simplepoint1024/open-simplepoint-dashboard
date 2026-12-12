@@ -68,6 +68,8 @@ final class FormDetailEvolutionPolicy {
         field.validation(),
         field.access(),
         field.calculation(),
-        null, field.serialNumber());
+        null,
+        field.serialNumber(),
+        field.dynamicDefault());
   }
 }

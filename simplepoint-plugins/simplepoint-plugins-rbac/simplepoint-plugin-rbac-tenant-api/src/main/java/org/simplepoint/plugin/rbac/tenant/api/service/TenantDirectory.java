@@ -3,6 +3,7 @@ package org.simplepoint.plugin.rbac.tenant.api.service;
 import java.util.Collection;
 import java.util.Set;
 import org.simplepoint.plugin.rbac.tenant.api.vo.NamedTenantVo;
+import org.simplepoint.plugin.rbac.tenant.api.vo.OrganizationLeadershipVo;
 import org.simplepoint.remoting.RemoteContract;
 
 /** Tenant directory for authenticated platform services; contains no entity management API. */
@@ -21,4 +22,10 @@ public interface TenantDirectory {
   /** Returns at most 200 members of up to 50 roles, after an optional stable user ID cursor. */
   Collection<String> resolveActiveRoleMemberIds(
       String tenantId, Collection<String> authorities, String afterUserId, int limit);
+
+  /** Resolves an active member's organization and upward active department leaders. */
+  default OrganizationLeadershipVo resolveUserOrganizationLeadership(
+      String tenantId, String userId) {
+    return OrganizationLeadershipVo.empty();
+  }
 }

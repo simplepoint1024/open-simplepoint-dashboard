@@ -99,7 +99,8 @@ export function invalidAssignmentVariableNodes(document: Document, variables: re
   const bpmn = 'http://www.omg.org/spec/BPMN/20100524/MODEL', flowable = 'http://flowable.org/bpmn';
   const invalid: string[] = [];
   for (const task of Array.from(document.getElementsByTagNameNS(bpmn, 'userTask'))) {
-    const names = new Set(['initiator', 'true', 'false', 'null', ...variables.map(variable => variable.name)]);
+    const names = new Set(['initiator', 'initiatorDeptId', 'initiatorDeptLeader', 'initiatorParentDeptLeader',
+      'initiatorTopDeptLeader', 'true', 'false', 'null', ...variables.map(variable => variable.name)]);
     for (let owner: Element | null = task; owner; owner = owner.parentElement) {
       for (const loop of Array.from(owner.children).filter(item => item.namespaceURI === bpmn && item.localName === 'multiInstanceLoopCharacteristics')) {
         for (const attribute of ['elementVariable', 'elementIndexVariable']) {

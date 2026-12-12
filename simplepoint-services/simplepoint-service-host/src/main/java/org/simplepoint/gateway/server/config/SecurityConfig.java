@@ -10,6 +10,8 @@ package org.simplepoint.gateway.server.config;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.server.reactive.ServerHttpRequest;
@@ -34,6 +36,7 @@ import reactor.core.publisher.Mono;
  * to support OAuth2 login and logout functionality.
  */
 @Configuration
+@EnableConfigurationProperties(GatewaySessionProperties.class)
 public class SecurityConfig {
 
   private static final String END_SESSION_ENDPOINT = "end_session_endpoint";
@@ -51,10 +54,13 @@ public class SecurityConfig {
   @Bean
   public SecurityWebFilterChain securityWebFilterChain(
       final ServerHttpSecurity http,
-      final ReactiveClientRegistrationRepository clientRegistrationRepository
+      final ReactiveClientRegistrationRepository clientRegistrationRepository,
+      final ObjectProvider<GatewaySessionProperties> sessionPropertiesProvider
   ) {
     var csrfTokens = new WebSessionServerCsrfTokenRepository();
-    BrowserSessionLifetime lifetime = new BrowserSessionLifetime(csrfTokens);
+    BrowserSessionLifetime lifetime =
+        new BrowserSessionLifetime(
+            csrfTokens, sessionPropertiesProvider.getIfAvailable(GatewaySessionProperties::defaults));
     http.addFilterBefore(lifetime, org.springframework.security.config.web.server.SecurityWebFiltersOrder.AUTHORIZATION);
     http.csrf(csrf -> csrf.csrfTokenRepository(csrfTokens)
         .requireCsrfProtectionMatcher(new BrowserCsrfMatcher()));
@@ -99,10 +105,26 @@ public class SecurityConfig {
   /** Restricts the browser session cookie to secure, HTTP-only, same-site transport. */
   @Bean
   public org.springframework.web.server.session.WebSessionIdResolver browserSessionCookie(
-      @org.springframework.beans.factory.annotation.Value("${simplepoint.security.session.secure-cookie:true}") boolean secure) {
+      @org.springframework.beans.factory.annotation.Value("${simplepoint.security.session.secure-cookie:true}") boolean secure,
+      final ObjectProvider<GatewaySessionProperties> sessionPropertiesProvider) {
+    GatewaySessionProperties policy =
+        sessionPropertiesProvider == null
+            ? GatewaySessionProperties.defaults()
+            : sessionPropertiesProvider.getIfAvailable(GatewaySessionProperties::defaults);
     var resolver = new org.springframework.web.server.session.CookieWebSessionIdResolver();
-    resolver.addCookieInitializer(cookie -> cookie.httpOnly(true).secure(secure).sameSite("Lax").path("/"));
+    resolver.addCookieInitializer(
+        cookie -> {
+          cookie.httpOnly(true).secure(secure).sameSite("Lax").path("/");
+          if (policy.isPersistentCookie()) {
+            cookie.maxAge(policy.effectiveIdleTimeout());
+          }
+        });
     return resolver;
+  }
+
+  /** Backward-compatible helper retained for unit tests exercising secure cookie flags directly. */
+  org.springframework.web.server.session.WebSessionIdResolver browserSessionCookie(boolean secure) {
+    return browserSessionCookie(secure, null);
   }
 
   private OidcClientInitiatedServerLogoutSuccessHandler oidcLogoutSuccessHandler(

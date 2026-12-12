@@ -68,6 +68,15 @@ class PhysicalOwnershipInstallationDatabaseTest {
                         .isEqualTo(PhysicalOwnershipException.Code.NAMESPACE_NOT_ACTIVATED));
       }
       assertThat(execute("verify", sources, properties)).containsEntry("verified", true);
+      assertThat(execute("activate-fresh", sources, properties))
+          .containsEntry("applied", false)
+          .containsEntry("verified", true)
+          .containsEntry("legacyAdopted", false)
+          .containsEntry("activated", true);
+      try (var connection = target.source.getConnection();
+          var session = PhysicalOwnershipSession.open(connection, target.name)) {
+        assertThat(session.namespaceId()).isEqualTo(identity);
+      }
       execute("install", sources, properties);
       assertThat(
               new JdbcTemplate(control.source)
@@ -164,6 +173,13 @@ class PhysicalOwnershipInstallationDatabaseTest {
       properties.setProperty(
           "installation.ownership.review-fingerprint", review.get("reviewFingerprint").toString());
       execute("install", sources, properties);
+      assertThatThrownBy(() -> execute("activate-fresh", sources, properties))
+          .isInstanceOfSatisfying(
+              PhysicalOwnershipException.class,
+              failure ->
+                  assertThat(failure.code())
+                      .isEqualTo(
+                          PhysicalOwnershipException.Code.EXISTING_OBJECT_REQUIRES_ADOPTION));
       try (var connection = target.source.getConnection()) {
         assertThatThrownBy(
                 () -> PhysicalOwnershipInstaller.activateFresh(connection, target.name, identity))

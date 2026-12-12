@@ -13,6 +13,11 @@ import ReferenceProperties from '../../FormComponents/Reference/Properties';
 import SerialNumberProperties from '../../FormComponents/SerialNumber/Properties';
 import SerialNumberPreview from '../../FormComponents/SerialNumber/Preview';
 import {SERIAL_NUMBER} from '../../FormComponents/SerialNumber/model';
+import IdentityProperties from '../../FormComponents/Identity/Properties';
+import {ROLE_COMPONENT, USER_COMPONENT} from '../../FormComponents/Identity/model';
+import ScheduleRuleProperties from '../../FormComponents/ScheduleRule/Properties';
+import ScheduleRulePreview from '../../FormComponents/ScheduleRule/Preview';
+import {SCHEDULE_RULE_COMPONENT} from '../../FormComponents/ScheduleRule/model';
 
 export type DesignerPropertyEditorProps = {
   node: FormComponentDefinition; document: DesignDocument; components: readonly ComponentDescriptor[];
@@ -41,6 +46,9 @@ export class DesignerPropertyRegistry {
 }
 export const designerPropertyEditors = new DesignerPropertyRegistry([
   [SERIAL_NUMBER + '@1', [{key: 'numbering', labelKey: 'numbering.rule', label: '流水号规则', icon: 'NumberOutlined', component: SerialNumberProperties}]],
+  [USER_COMPONENT + '@1', [{key: 'identity', labelKey: 'app.designer.identity.settings', label: '身份配置', icon: 'UserOutlined', component: IdentityProperties}]],
+  [ROLE_COMPONENT + '@1', [{key: 'identity', labelKey: 'app.designer.identity.settings', label: '角色配置', icon: 'SafetyCertificateOutlined', component: IdentityProperties}]],
+  [SCHEDULE_RULE_COMPONENT + '@1', [{key: 'scheduleRule', labelKey: 'app.designer.scheduleRule.settings', label: '调度规则配置', icon: 'ClockCircleOutlined', component: ScheduleRuleProperties}]],
   ['field.reference@1', [{key: 'relation', labelKey: 'app.relation.settings', label: '关联配置', icon: 'LinkOutlined', component: ReferenceProperties}]],
   ...standardComponentTypes.filter(type => type !== 'display.divider').map(type => [type + '@1', [{key: 'content', labelKey: 'app.designer.componentSettings', label: '组件配置', icon: 'SettingOutlined', component: StandardProperties}]] as const),
   ['layout.matrix@1', [{key: 'layout', labelKey: 'app.designer.groupLayout', label: '布局与展示', icon: 'LayoutOutlined', component: MatrixProperties}]],
@@ -53,6 +61,7 @@ export const designerPropertyEditors = new DesignerPropertyRegistry([
 
 export const designerPreviews = new Map<string, ComponentType<Pick<DesignerPropertyEditorProps, 'node' | 'document'>>>([
   [SERIAL_NUMBER + '@1', SerialNumberPreview],
+  [SCHEDULE_RULE_COMPONENT + '@1', ScheduleRulePreview],
   ['data.detail@1', DetailPreview],
   ...[...standardComponentTypes, 'field.switch'].map(type => [type + '@1', StandardPreview] as const),
 ]);

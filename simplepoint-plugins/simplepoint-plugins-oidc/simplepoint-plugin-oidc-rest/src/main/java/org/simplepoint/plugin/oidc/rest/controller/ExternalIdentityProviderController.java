@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Set;
 import org.simplepoint.core.base.controller.BaseController;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.core.query.InvalidQueryException;
 import org.simplepoint.core.utils.StringUtil;
 import org.simplepoint.plugin.oidc.api.constants.ExternalIdentityProviderPaths;
 import org.simplepoint.plugin.oidc.api.entity.ExternalIdentityProvider;
@@ -13,8 +14,10 @@ import org.simplepoint.plugin.oidc.api.model.ExternalIdentityProviderConnectionT
 import org.simplepoint.plugin.oidc.api.service.ExternalIdentityProviderService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -108,5 +111,28 @@ public class ExternalIdentityProviderController
       @PathVariable("id") final String id
   ) {
     return ok(service.testConnection(id));
+  }
+
+  /** Translates provider configuration validation failures into structured HTTP 400 responses. */
+  @ExceptionHandler(IllegalArgumentException.class)
+  public ResponseEntity<Map<String, String>> invalidArgument(
+      final IllegalArgumentException error
+  ) {
+    if (error instanceof InvalidQueryException) {
+      return ResponseEntity.badRequest()
+          .body(Map.of("code", "INVALID_QUERY", "message", error.getMessage()));
+    }
+    String message = error.getMessage() == null || error.getMessage().isBlank()
+        ? "Invalid external identity provider request"
+        : error.getMessage();
+    return ResponseEntity.badRequest()
+        .body(
+            Map.of(
+                "code",
+                "EXTERNAL_IDP:INVALID_REQUEST",
+                "messageKey",
+                "identityProviders.error.invalidRequest",
+                "message",
+                message));
   }
 }

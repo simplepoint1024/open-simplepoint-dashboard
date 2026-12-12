@@ -19,7 +19,6 @@ import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Writeback;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionRule;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Action;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Binding;
-import org.simplepoint.plugin.app.form.api.model.FormRecordState;
 import org.simplepoint.plugin.app.form.api.model.UpdateApplicationFormRecordCommand;
 import org.simplepoint.plugin.app.form.service.FormExecutionPlanJournal.Receipt;
 import org.simplepoint.plugin.app.form.service.FormExecutionPlanJournal.Signal;
@@ -44,6 +43,8 @@ class FormRecordAutomationDispatcher {
   private final DnaInvocationContextFactory contexts;
   private final FormRequestContext actors;
   private final FormNotificationExecutor notifications;
+  private final @org.jspecify.annotations.Nullable FormPermissionChangeExecutor permissionChanges;
+  private final @org.jspecify.annotations.Nullable FormScheduleExecutor schedules;
   private final FormSubmissionCodec codec;
   private final Clock clock;
   private final ObjectProvider<ApplicationFormRecordServiceImpl> recordsProvider;
@@ -58,12 +59,45 @@ class FormRecordAutomationDispatcher {
       FormSubmissionCodec codec,
       Clock clock,
       ObjectProvider<ApplicationFormRecordServiceImpl> recordsProvider) {
+    this(
+        rules,
+        forms,
+        relations,
+        contexts,
+        actors,
+        notifications,
+        null,
+        null,
+        codec,
+        clock,
+        recordsProvider);
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired
+  FormRecordAutomationDispatcher(
+      FormExecutionRuleStore rules,
+      PublishedApplicationFormResolver forms,
+      FormRelationTargetResolver relations,
+      DnaInvocationContextFactory contexts,
+      FormRequestContext actors,
+      FormNotificationExecutor notifications,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          @org.jspecify.annotations.Nullable
+          FormPermissionChangeExecutor permissionChanges,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          @org.jspecify.annotations.Nullable
+          FormScheduleExecutor schedules,
+      FormSubmissionCodec codec,
+      Clock clock,
+      ObjectProvider<ApplicationFormRecordServiceImpl> recordsProvider) {
     this.rules = rules;
     this.forms = forms;
     this.relations = relations;
     this.contexts = contexts;
     this.actors = actors;
     this.notifications = notifications;
+    this.permissionChanges = permissionChanges;
+    this.schedules = schedules;
     this.codec = codec;
     this.clock = clock;
     this.recordsProvider = recordsProvider;
@@ -204,6 +238,34 @@ class FormRecordAutomationDispatcher {
               sourcePolicy);
       return sent ? StepOutcome.succeeded(sourceRecord.id(), null) : StepOutcome.skippedOutcome();
     }
+    if (step.permissionChange() != null) {
+      if (permissionChanges == null) {
+        throw new ApplicationFormException(
+            ApplicationFormErrorCode.RUNTIME_UNAVAILABLE,
+            "Permission automation service is unavailable");
+      }
+      boolean applied =
+          permissionChanges.executeForRecordEvent(
+              form,
+              step.permissionChange(),
+              sourceRecord,
+              actorId,
+              operationId,
+              step.key(),
+              sourcePolicy);
+      return applied ? StepOutcome.succeeded(sourceRecord.id(), null) : StepOutcome.skippedOutcome();
+    }
+    if (step.schedule() != null) {
+      if (schedules == null) {
+        throw new ApplicationFormException(
+            ApplicationFormErrorCode.RUNTIME_UNAVAILABLE,
+            "Unified scheduler service is unavailable");
+      }
+      boolean applied =
+          schedules.executeForRecordEvent(
+              form, step.schedule(), sourceRecord, null, actorId, sourcePolicy);
+      return applied ? StepOutcome.succeeded(sourceRecord.id(), null) : StepOutcome.skippedOutcome();
+    }
     if (step.writeback() != null) {
       return step.writeback().relatedTarget() != null
           ? executeRelatedWriteback(
@@ -232,7 +294,9 @@ class FormRecordAutomationDispatcher {
     if (!FormExecutionRules.matches(writeback.condition(), form, current, sourcePolicy)) {
       return StepOutcome.skippedOutcome();
     }
-    var changes = FormWritebackMapping.changes(form, writeback, current, signal, sourcePolicy);
+    var changes =
+        FormWritebackMapping.changes(
+            form, writeback, current, signal, sourcePolicy, contexts.workCalendars(form.tenantId()));
     var mutation =
         FormWritebackMapping.prepare(
             form, writeback, current, current, changes, List.of(), current.version(), sourcePolicy);
@@ -277,7 +341,14 @@ class FormRecordAutomationDispatcher {
         sourceForm, targetForm, writeback, sourcePolicy, targetPolicy);
     var inputs =
         FormWritebackMapping.relatedInputs(
-            sourceForm, targetForm, writeback, sourceRecord, signal, sourcePolicy, targetPolicy);
+            sourceForm,
+            targetForm,
+            writeback,
+            sourceRecord,
+            signal,
+            sourcePolicy,
+            targetPolicy,
+            contexts.workCalendars(sourceForm.tenantId()));
     for (int attempt = 1; attempt <= MAX_RELATED_CONFLICT_RETRIES; attempt++) {
       var currentTarget = recordService.get(targetForm, targetRecordId);
       var mutation =
@@ -338,7 +409,7 @@ class FormRecordAutomationDispatcher {
             new CreateApplicationFormRecordCommand(
                 new ApplicationFormRuntimeIdentity(target.formId(), target.formVersion()),
                 "rec-auto:" + operationId,
-                FormRecordState.DRAFT,
+                plan.effectiveTargetState(),
                 input));
     return StepOutcome.succeeded(created.id(), null);
   }

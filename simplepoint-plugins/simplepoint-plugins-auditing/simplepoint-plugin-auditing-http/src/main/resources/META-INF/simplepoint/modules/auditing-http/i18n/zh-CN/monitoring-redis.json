@@ -46,5 +46,7 @@
   "monitoring.redis.unsavedChanges": "放弃未保存的修改？",
   "monitoring.redis.value": "Value",
   "monitoring.redis.valuePreview": "值预览",
-  "monitoring.redis.view": "查看"
+  "monitoring.redis.view": "查看",
+  "redis.error.invalidRequest": "Redis 请求参数无效，请检查后重试",
+  "redis.error.notFound": "指定的 Redis 键不存在"
 }

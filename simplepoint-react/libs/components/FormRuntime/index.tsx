@@ -32,6 +32,7 @@ export type FormRuntimeProps = {
   value?: FormValues;
   systemValues?: Record<string, unknown>;
   systemLabels?: Record<string, unknown>;
+  valueLabels?: Record<string, unknown>;
   recordState?: RecordState;
   disabled?: boolean;
   /** Browse immutable snapshots and secondary scenes without enabling any editing actions. */
@@ -129,7 +130,7 @@ function FormRuntimeSession(props: FormRuntimeProps) {
   return <ReferenceSnapshotContext.Provider value={frozenLabels}><ReferenceRuntimeContext.Provider value={frozenLabels === undefined ? props.references : undefined}>
     <PageSection selected={stack.length === 0}>
       {stack.length === 0 && feedback}
-      <SceneForm calculationPreview={props.calculationPreview} document={document} sceneId={sceneId} value={value} disabled={disabled} readOnly={readOnly} externalSubmit={externalSubmit} recordState={recordState}
+      <SceneForm calculationPreview={props.calculationPreview} document={document} sceneId={sceneId} value={value} valueLabels={props.valueLabels} disabled={disabled} readOnly={readOnly} externalSubmit={externalSubmit} recordState={recordState}
         fixedReferenceField={props.fixedReferenceField}
         submitting={busy} formRef={formRef} registry={registry} onChange={values => changeRoot(values)}
         mappingDraft={mappings} onMappingChange={changeRoot}
@@ -143,7 +144,7 @@ function FormRuntimeSession(props: FormRuntimeProps) {
       const top = index === stack.length - 1;
       const content = <PageSection selected={top && !discard}>
         {top && feedback}
-        <SceneForm calculationPreview={props.calculationPreview} document={document} sceneId={frame.sceneId} value={frame.values} recordState={recordState}
+        <SceneForm calculationPreview={props.calculationPreview} document={document} sceneId={frame.sceneId} value={frame.values} valueLabels={props.valueLabels} recordState={recordState}
           fixedReferenceField={props.fixedReferenceField}
           disabled={disabled} readOnly={readOnly} externalSubmit={externalSubmit} submitting={busy} registry={registry} onChange={replaceTop}
           mappingDraft={frame.mappings} onMappingChange={replaceTop}

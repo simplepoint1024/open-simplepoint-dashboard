@@ -73,7 +73,7 @@ final class ProviderHttpSupport {
       Thread.currentThread().interrupt();
       throw new IllegalStateException("调用供应商接口时线程被中断", ex);
     } catch (IOException ex) {
-      throw new IllegalStateException("无法连接供应商接口: " + ex.getMessage(), ex);
+      throw new IllegalStateException("无法连接供应商接口: " + describeFailure(ex), ex);
     }
   }
 
@@ -154,7 +154,7 @@ final class ProviderHttpSupport {
       if (cancellation.isCancelled()) {
         throw new CancellationException("AI 流式调用已取消");
       }
-      throw new IllegalStateException("无法连接供应商接口: " + ex.getMessage(), ex);
+      throw new IllegalStateException("无法连接供应商接口: " + describeFailure(ex), ex);
     } finally {
       cancellation.releaseResponseBody(input);
     }
@@ -285,9 +285,23 @@ final class ProviderHttpSupport {
       return runtimeException;
     }
     return new IllegalStateException(
-        "无法连接供应商接口: " + (cause == null ? "未知错误" : cause.getMessage()),
+        "无法连接供应商接口: " + describeFailure(cause),
         cause
     );
+  }
+
+  static String describeFailure(final Throwable failure) {
+    Throwable current = failure;
+    int depth = 0;
+    while (current != null && depth < 8) {
+      String message = current.getMessage();
+      if (message != null && !message.isBlank()) {
+        return message.trim();
+      }
+      current = current.getCause();
+      depth++;
+    }
+    return failure == null ? "未知错误" : failure.getClass().getSimpleName();
   }
 
   private static void readStreamLines(

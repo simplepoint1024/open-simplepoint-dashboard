@@ -27,6 +27,7 @@
   "menu.system": "系统配置",
   "menu.system.resource": "资源管理",
   "menu.system.notifications": "通知管理",
+  "menu.system.workCalendars": "工作日历",
   "menu.system.identityProvider": "外部登录接入",
   "menu.system.oauthClient": "客户端管理",
   "menu.system.role": "角色管理",

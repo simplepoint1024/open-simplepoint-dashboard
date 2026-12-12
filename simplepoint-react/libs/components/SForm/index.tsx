@@ -59,6 +59,7 @@ const Time = lazyWidget(() => import('./widgets/StandardInputs').then(module => 
 const Cascader = lazyWidget(() => import('./widgets/StandardInputs').then(module => ({default: module.CascaderInput})));
 const Transfer = lazyWidget(() => import('./widgets/StandardInputs').then(module => ({default: module.TransferInput})));
 const Decimal = lazyWidget(() => import('./widgets/DecimalWidget'));
+const ScheduleRule = lazyWidget(() => import('../FormComponents/ScheduleRule/Widget'));
 
 type SFormProps = Omit<FormProps, "validator">& {
   i18nNamespaces?: string[];
@@ -122,6 +123,7 @@ const defaultWidgets = {Switch, Rating, Time, Cascader, Transfer, SelectWidget,
   RoleSelect,
   TenantSelect,
   Decimal,
+  ScheduleRule,
   OssFile: OssFileWidget,
   FormAttachments: FormAttachmentsWidget,
   OssImage: OssImageWidget,

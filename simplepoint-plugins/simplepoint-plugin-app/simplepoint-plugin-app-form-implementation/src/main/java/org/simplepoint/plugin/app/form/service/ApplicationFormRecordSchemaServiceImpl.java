@@ -166,6 +166,7 @@ public class ApplicationFormRecordSchemaServiceImpl implements ApplicationFormRe
               int index = defaults.indexOf(field.fieldId());
               return index < 0 ? Integer.MAX_VALUE : index;
             }));
+    final Set<String> identityFields = FormRecordIdentityLabels.identityFieldIds(form.document());
     for (ApplicationFormRuntimeFieldDefinition field : orderedFields) {
       FormFieldDefinition storedField = storedFields.get(field.fieldId());
       if (storedField == null) {
@@ -183,13 +184,17 @@ public class ApplicationFormRecordSchemaServiceImpl implements ApplicationFormRe
               form.physicalModelId(),
               storedField.fieldId(),
               storedField.storageCode());
-      properties.put(
-          field.fieldId(),
-          fieldProperty(
-              field,
-              order++,
-              permission != null && !"EDITABLE".equals(permission)
-                  || !editableFields.contains(field.fieldId())));
+      Map<String, Object> fieldProp =
+          new LinkedHashMap<>(
+              fieldProperty(
+                  field,
+                  order++,
+                  permission != null && !"EDITABLE".equals(permission)
+                      || !editableFields.contains(field.fieldId())));
+      if (identityFields.contains(field.fieldId()) && !"MASKED".equals(permission)) {
+        fieldProp.put("x-reference-labels", "$valueLabels");
+      }
+      properties.put(field.fieldId(), immutable(fieldProp));
       if (!"MASKED".equals(permission)) {
         queryFields.put(field.fieldId(), queryField(field.type()));
       }

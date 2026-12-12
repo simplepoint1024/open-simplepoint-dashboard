@@ -1,6 +1,6 @@
 import {resolveResourceLabel} from '@simplepoint/shared/i18n/resourceLabel';
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {ApiOutlined, AppstoreOutlined, DownOutlined, FileOutlined, FolderOutlined, ReloadOutlined, RightOutlined, SearchOutlined} from '@ant-design/icons';
+import {ApiOutlined, AppstoreOutlined, DownOutlined, FileOutlined, FolderOutlined, ReloadOutlined, RightOutlined, SearchOutlined} from '@simplepoint/shared/types/icon';
 import {Alert, Checkbox, Empty, Input, Modal, Pagination, Select, Spin, Typography} from 'antd';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {useOwnedData} from '@simplepoint/shared/hooks/useOwnedData';

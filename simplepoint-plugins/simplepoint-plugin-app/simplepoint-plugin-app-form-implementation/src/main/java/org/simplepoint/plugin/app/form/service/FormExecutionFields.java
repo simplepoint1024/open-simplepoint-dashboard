@@ -18,13 +18,15 @@ final class FormExecutionFields {
       Map<String, String> policy,
       ApplicationFormRuntimeCapabilities capabilities,
       boolean includeMasked) {
+    var componentTypes = componentTypesByField(form.document());
     var fields =
         fields(
             form.document().fields(),
             form.physicalModelId(),
             policy,
             capabilities.canCreate(),
-            includeMasked);
+            includeMasked,
+            componentTypes);
     var details =
         form.document().details().stream()
             .map(
@@ -39,7 +41,8 @@ final class FormExecutionFields {
                                 .physicalModelId(),
                             policy,
                             capabilities.canCreate(),
-                            includeMasked)))
+                            includeMasked,
+                            Map.of())))
             .toList();
     return new FormExecutionRule.FieldCatalog(
         fields, details, capabilities.canCreate(), capabilities.canStartProcess());
@@ -50,7 +53,8 @@ final class FormExecutionFields {
       String model,
       Map<String, String> policy,
       boolean allowCreate,
-      boolean includeMasked) {
+      boolean includeMasked,
+      Map<String, String> componentTypes) {
     var result = new java.util.ArrayList<FormExecutionRule.Field>();
     for (var field : fields) {
       if (!FormExecutionRules.storedScalar(field)) {
@@ -63,9 +67,40 @@ final class FormExecutionFields {
       }
       result.add(
           FormExecutionRule.Field.from(
-              field, allowCreate && writable(field, access), "MASKED".equals(access)));
+              field,
+              allowCreate && writable(field, access),
+              "MASKED".equals(access),
+              componentTypes.get(field.fieldId())));
     }
     return List.copyOf(result);
+  }
+
+  static Map<String, String> componentTypesByField(
+      org.simplepoint.plugin.app.form.api.model.ApplicationFormDocument document) {
+    if (document == null || document.scenes() == null) {
+      return Map.of();
+    }
+    var map = new java.util.LinkedHashMap<String, String>();
+    for (var scene : document.scenes()) {
+      collectComponentTypes(scene.root(), map);
+    }
+    return map;
+  }
+
+  private static void collectComponentTypes(
+      org.simplepoint.plugin.app.form.api.model.FormComponentDefinition node,
+      Map<String, String> map) {
+    if (node == null) {
+      return;
+    }
+    if (node.fieldId() != null && node.componentType() != null) {
+      map.putIfAbsent(node.fieldId(), node.componentType());
+    }
+    if (node.children() != null) {
+      for (var child : node.children()) {
+        collectComponentTypes(child, map);
+      }
+    }
   }
 
   static boolean assignable(FormFieldDefinition source, FormFieldDefinition target) {

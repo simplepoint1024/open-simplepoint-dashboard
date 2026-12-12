@@ -34,6 +34,11 @@ public enum RuntimeInfrastructureTable {
     return this != WRITE_FENCES && this != SERIAL_COUNTERS;
   }
 
+  /** Returns whether rows are directly keyed by a {@code model_id} column for ledger purging. */
+  boolean hasModelColumn() {
+    return this != PUBLICATION_CHUNKS && this != SERIAL_COUNTERS;
+  }
+
   String description() {
     return description;
   }

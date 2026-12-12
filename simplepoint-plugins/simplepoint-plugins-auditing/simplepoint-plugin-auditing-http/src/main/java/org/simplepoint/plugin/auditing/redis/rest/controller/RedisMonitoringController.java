@@ -10,7 +10,9 @@ package org.simplepoint.plugin.auditing.redis.rest.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import org.simplepoint.core.http.Response;
 import org.simplepoint.plugin.auditing.redis.api.model.RedisValueUpsertCommand;
@@ -118,11 +120,21 @@ public class RedisMonitoringController {
     }
   }
 
-  private Response<String> badRequest(final String message) {
-    return Response.of(ResponseEntity.badRequest().contentType(MediaType.TEXT_PLAIN).body(message));
+  private Response<Map<String, String>> badRequest(final String message) {
+    Map<String, String> body = new LinkedHashMap<>();
+    body.put("code", "REDIS_INVALID_REQUEST");
+    body.put("messageKey", "redis.error.invalidRequest");
+    body.put("message", message == null || message.isBlank() ? "请求参数无效" : message);
+    return Response.of(
+        ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON).body(body));
   }
 
-  private Response<String> notFound(final String message) {
-    return Response.of(ResponseEntity.status(404).contentType(MediaType.TEXT_PLAIN).body(message));
+  private Response<Map<String, String>> notFound(final String message) {
+    Map<String, String> body = new LinkedHashMap<>();
+    body.put("code", "REDIS_ENTRY_NOT_FOUND");
+    body.put("messageKey", "redis.error.notFound");
+    body.put("message", message == null || message.isBlank() ? "Redis 键不存在" : message);
+    return Response.of(
+        ResponseEntity.status(404).contentType(MediaType.APPLICATION_JSON).body(body));
   }
 }

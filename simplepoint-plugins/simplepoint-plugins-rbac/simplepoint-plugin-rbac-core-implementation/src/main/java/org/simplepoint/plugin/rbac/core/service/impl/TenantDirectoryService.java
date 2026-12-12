@@ -27,11 +27,13 @@ public class TenantDirectoryService {
 
   private static final Set<String> USER_ACCESS = Set.of(
       "users.view", "users.config.role", "organizations.view",
-      "workflow.definitions.view", "workflow.definitions.edit", "workflow.instances.start", "workflow.tasks.complete"
+      "workflow.definitions.view", "workflow.definitions.edit", "workflow.instances.start", "workflow.tasks.complete",
+      "app.workbench.view", "app.applications.view", "app.forms.edit", "app.forms.publish"
   );
   private static final Set<String> ROLE_ACCESS = Set.of(
       "roles.view", "roles.config.resource", "users.config.role", "workflow.definitions.view", "workflow.definitions.edit",
-      "workflow.instances.start", "workflow.tasks.complete"
+      "workflow.instances.start", "workflow.tasks.complete",
+      "app.workbench.view", "app.applications.view", "app.forms.edit", "app.forms.publish"
   );
   private static final String USER_NAME = org.simplepoint.security.identity.UserDisplayName.HQL;
   private static final String USER_WHERE = "u.deletedAt is null and coalesce(u.enabled, true) = true"
@@ -40,6 +42,7 @@ public class TenantDirectoryService {
       + " and coalesce(m.enabled, true) = true))";
   private static final String ROLE_WHERE = "r.tenantId = :tenant and r.deletedAt is null"
       + " and r.authority is not null and r.authority <> ''";
+  private static final String ROLE_ID_WHERE = "r.tenantId = :tenant and r.deletedAt is null";
 
   private final EntityManager entityManager;
 
@@ -112,6 +115,48 @@ public class TenantDirectoryService {
         "select new org.simplepoint.plugin.rbac.core.api.pojo.vo.TenantDirectoryItem"
             + "(r.id, r.roleName, r.authority) from Role r where " + ROLE_WHERE
             + " and r.authority in :values", TenantDirectoryItem.class
+    ).setParameter("tenant", tenant.getId()).setParameter("values", requested).getResultList();
+  }
+
+  /** Searches tenant-owned roles returning stable role IDs as selection values. */
+  public Page<TenantDirectoryItem> roleIds(
+      final String keyword, final boolean excludeAdmin, final Pageable pageable) {
+    Tenant tenant = requireTenant(ROLE_ACCESS);
+    requirePage(pageable);
+    String where = ROLE_ID_WHERE
+        + (excludeAdmin
+            ? " and (r.authority is null or r.authority not in :protectedAuthorities)"
+            : "")
+        + " and (lower(r.roleName) like :pattern escape '!'"
+        + " or lower(coalesce(r.authority, '')) like :pattern escape '!')";
+    var data = entityManager.createQuery(
+        "select new org.simplepoint.plugin.rbac.core.api.pojo.vo.TenantDirectoryItem"
+            + "(r.id, r.roleName, r.id) from Role r where " + where
+            + " order by lower(r.roleName), r.id", TenantDirectoryItem.class
+    ).setParameter("tenant", tenant.getId()).setParameter("pattern", pattern(keyword));
+    var count = entityManager.createQuery("select count(r) from Role r where " + where, Long.class)
+        .setParameter("tenant", tenant.getId()).setParameter("pattern", pattern(keyword));
+    if (excludeAdmin) {
+      data.setParameter("protectedAuthorities",
+          IdentityPermissionAutomationServiceImpl.PROTECTED_ADMIN_AUTHORITIES);
+      count.setParameter("protectedAuthorities",
+          IdentityPermissionAutomationServiceImpl.PROTECTED_ADMIN_AUTHORITIES);
+    }
+    return new PageImpl<>(data.setFirstResult((int) pageable.getOffset())
+        .setMaxResults(pageable.getPageSize()).getResultList(), pageable, count.getSingleResult());
+  }
+
+  /** Resolves requested stable role IDs only from the active tenant. */
+  public List<TenantDirectoryItem> selectedRoleIds(final Collection<String> values) {
+    Tenant tenant = requireTenant(ROLE_ACCESS);
+    Set<String> requested = requested(values);
+    if (requested.isEmpty()) {
+      return List.of();
+    }
+    return entityManager.createQuery(
+        "select new org.simplepoint.plugin.rbac.core.api.pojo.vo.TenantDirectoryItem"
+            + "(r.id, r.roleName, r.id) from Role r where " + ROLE_ID_WHERE
+            + " and r.id in :values", TenantDirectoryItem.class
     ).setParameter("tenant", tenant.getId()).setParameter("values", requested).getResultList();
   }
 

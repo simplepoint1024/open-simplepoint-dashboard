@@ -106,12 +106,26 @@ public class AuditIdentityDirectoryImpl implements AuditIdentityDirectory {
       }
       grouped.forEach((authority, labels) -> roles.put(authority, String.join(" / ", labels)));
     }
+    Map<String, String> roleLabelsById = new LinkedHashMap<>();
+    if (!request.roleIds().isEmpty()) {
+      entities
+          .createQuery(
+              "select r.id, r.roleName from Role r where r.tenantId = :tenant and r.id in :ids"
+                  + " and r.deletedAt is null",
+              Object[].class)
+          .setParameter("tenant", request.tenantId())
+          .setParameter("ids", request.roleIds())
+          .setMaxResults(100)
+          .getResultList()
+          .forEach(row -> putLabel(roleLabelsById, row));
+    }
     return new AuditIdentityLabels(
         request.tenantId(),
         request.includeTenant() ? UserDisplayName.text((String) tenants.getFirst()[0]) : null,
         users,
         departments,
-        roles);
+        roles,
+        roleLabelsById);
   }
 
   private static void putLabel(Map<String, String> labels, Object[] row) {

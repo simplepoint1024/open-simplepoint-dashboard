@@ -3,6 +3,7 @@ package org.simplepoint.plugin.app.form.service;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView;
@@ -29,13 +30,25 @@ final class FormApprovalMapping {
     var input =
         convert(
             plan.fields(),
+            source,
+            null,
             source.document().fields(),
+            target,
+            null,
             target.document().fields(),
             source.physicalModelId(),
             record.values(),
             policy);
-    requireRecordIdTarget(field(target.document().fields(), plan.sourceRecordField()));
-    input.put(plan.sourceRecordField(), record.id());
+    for (var constant : plan.constants().entrySet()) {
+      var targetField = field(target.document().fields(), constant.getKey());
+      input.put(
+          constant.getKey(),
+          FormWritebackMapping.constant(constant.getValue(), targetField));
+    }
+    if (plan.sourceRecordField() != null) {
+      requireSourceRecordTarget(source, target, plan.sourceRecordField());
+      input.put(plan.sourceRecordField(), record.id());
+    }
     if (plan.detail() == null) {
       return input;
     }
@@ -56,7 +69,11 @@ final class FormApprovalMapping {
                   var values =
                       convert(
                           plan.detail().fields(),
+                          source,
+                          sourceDetail.detailId(),
                           sourceDetail.fields(),
+                          target,
+                          targetDetail.detailId(),
                           targetDetail.fields(),
                           model,
                           row.values(),
@@ -81,7 +98,11 @@ final class FormApprovalMapping {
 
   private static Map<String, Object> convert(
       Map<String, String> mapping,
+      PublishedApplicationForm sourceForm,
+      String sourceDetailId,
       List<FormFieldDefinition> from,
+      PublishedApplicationForm targetForm,
+      String targetDetailId,
       List<FormFieldDefinition> to,
       String sourceModel,
       Map<String, Object> values,
@@ -89,11 +110,13 @@ final class FormApprovalMapping {
     var result = new LinkedHashMap<String, Object>();
     mapping.forEach(
         (source, target) -> {
-          var input = field(from, source);
-          var output = field(to, target);
+          var input = receiptField(from, source);
+          var output = receiptField(to, target);
           if (input.type() != output.type()) {
             throw invalid("Approval field types are incompatible");
           }
+          requireCompatibleReference(
+              sourceForm, sourceDetailId, input, targetForm, targetDetailId, output);
           result.put(target, read(input, sourceModel, values, policy));
         });
     return result;
@@ -126,6 +149,67 @@ final class FormApprovalMapping {
         .filter(field -> id.equals(field.fieldId()) && FormExecutionRules.storedScalar(field))
         .findFirst()
         .orElseThrow(() -> invalid("Approval mapping must reference a stored scalar field"));
+  }
+
+  static FormFieldDefinition receiptField(List<FormFieldDefinition> fields, String id) {
+    return fields.stream()
+        .filter(
+            field ->
+                id.equals(field.fieldId())
+                    && (FormExecutionRules.storedScalar(field) || referenceField(field)))
+        .findFirst()
+        .orElseThrow(
+            () -> invalid("Approval mapping must reference a stored scalar or reference field"));
+  }
+
+  static String referenceTargetKey(
+      PublishedApplicationForm form, String detailId, String fieldId) {
+    return form.document().relations().stream()
+        .filter(
+            relation ->
+                !relation.retired()
+                    && relation.sourceField() != null
+                    && Objects.equals(detailId, relation.sourceField().detailId())
+                    && fieldId.equals(relation.sourceField().fieldId()))
+        .map(relation -> relation.target().applicationId() + ":" + relation.target().formId())
+        .findFirst()
+        .orElse(null);
+  }
+
+  static void requireCompatibleReference(
+      PublishedApplicationForm sourceForm,
+      String sourceDetailId,
+      FormFieldDefinition input,
+      PublishedApplicationForm targetForm,
+      String targetDetailId,
+      FormFieldDefinition output) {
+    boolean sourceRef = referenceField(input);
+    boolean targetRef = referenceField(output);
+    if (!sourceRef && !targetRef) {
+      return;
+    }
+    if (!sourceRef || !targetRef) {
+      throw invalid("Reference fields can only map to reference fields of the same target form");
+    }
+    String sourceTarget = referenceTargetKey(sourceForm, sourceDetailId, input.fieldId());
+    String targetTarget = referenceTargetKey(targetForm, targetDetailId, output.fieldId());
+    if (sourceTarget == null || !sourceTarget.equals(targetTarget)) {
+      throw invalid("Mapped reference fields must target the same published form");
+    }
+  }
+
+  static void requireSourceRecordTarget(
+      PublishedApplicationForm source, PublishedApplicationForm target, String fieldId) {
+    var candidate = receiptField(target.document().fields(), fieldId);
+    if (referenceField(candidate)) {
+      String refTarget = referenceTargetKey(target, null, fieldId);
+      String expected = source.applicationId() + ":" + source.formId();
+      if (!expected.equals(refTarget)) {
+        throw invalid("A reference source record field must target the source form");
+      }
+      return;
+    }
+    requireRecordIdTarget(candidate);
   }
 
   static boolean referenceField(FormFieldDefinition field) {

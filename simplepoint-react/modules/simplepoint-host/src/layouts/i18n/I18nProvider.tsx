@@ -2,16 +2,21 @@
 import React, {createContext, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {fetchLanguages, fetchMessages, Language, Messages} from '@/fetches/i18n';
 import {createTranslator, normalizeNamespaces} from '@simplepoint/shared/i18n/translator';
-import {isRTL, mapDayjsLocale, normalizeLocale} from '@/utils/i18nUtils';
+import {isRTL, normalizeLocale} from '@/utils/i18nUtils';
 import {
     cacheKey,
+    cacheNsKey,
     cacheTsKey,
     checkAndUpgradeCacheVersion,
+    clearI18nCaches,
+    readStoredLanguages,
     readStoredMessages,
-    writeStoredMessages
+    readStoredNamespaces,
+    writeStoredLanguages,
+    writeStoredMessages,
+    writeStoredNamespaces
 } from '@/utils/i18nCache';
 import {emitAsync} from '@/utils/i18nEvents';
-import dayjs from 'dayjs';
 
 export type I18nContextValue = {
     locale: string;
@@ -28,10 +33,13 @@ export type I18nContextValue = {
 export const I18nContext = createContext<I18nContextValue | undefined>(undefined);
 
 export const I18nProvider: React.FC<{ children?: React.ReactNode }> = ({children}) => {
-    const initialLocale = normalizeLocale(localStorage.getItem('sp.locale') || undefined);
+    const [initialLocale] = useState<string>(() => {
+        checkAndUpgradeCacheVersion();
+        return normalizeLocale(localStorage.getItem('sp.locale') || undefined);
+    });
     const [locale, setLocaleState] = useState<string>(initialLocale);
-    const [languages, setLanguages] = useState<Language[]>([]);
-    const [messages, setMessages] = useState<Messages>(readStoredMessages(initialLocale) || {});
+    const [languages, setLanguages] = useState<Language[]>(() => readStoredLanguages() || []);
+    const [messages, setMessages] = useState<Messages>(() => readStoredMessages(initialLocale) || {});
     const [loading, setLoading] = useState<boolean>(false);
     const [initialLoadSettled, setInitialLoadSettled] = useState<boolean>(
         () => Object.keys(readStoredMessages(initialLocale) || {}).length > 0
@@ -44,6 +52,7 @@ export const I18nProvider: React.FC<{ children?: React.ReactNode }> = ({children
     const missingDebounceRef = useRef<number | null>(null);
 
     const loadedNsRef = useRef<Map<string, Set<string>>>(new Map());
+    const inflightNsRef = useRef<Map<string, Set<string>>>(new Map());
     const ensurePendingNsRef = useRef<Set<string>>(new Set());
     const ensureTimerRef = useRef<number | null>(null);
     const ensureWaitersRef = useRef<Array<() => void>>([]);
@@ -73,13 +82,13 @@ export const I18nProvider: React.FC<{ children?: React.ReactNode }> = ({children
     }), [reportMissingKey]);
 
     useEffect(() => {
-        checkAndUpgradeCacheVersion();
-    }, []);
-
-    useEffect(() => {
         const initial = readStoredMessages(initialLocale);
         if (initial && Object.keys(initial).length > 0) {
             cache.current.set(initialLocale, initial);
+            const storedNs = readStoredNamespaces(initialLocale);
+            if (storedNs.length > 0) {
+                loadedNsRef.current.set(initialLocale, new Set(storedNs));
+            }
             setInitialLoadSettled(true);
             window.spI18n = {t: makeTranslator(initial, initialLocale), locale: initialLocale, setLocale, messages: initial, ensure};
         }
@@ -88,8 +97,17 @@ export const I18nProvider: React.FC<{ children?: React.ReactNode }> = ({children
     const getLoadedNs = useCallback((lng: string): Set<string> => {
         let set = loadedNsRef.current.get(lng);
         if (!set) {
-            set = new Set();
+            set = new Set(readStoredNamespaces(lng));
             loadedNsRef.current.set(lng, set);
+        }
+        return set;
+    }, []);
+
+    const getInflightNs = useCallback((lng: string): Set<string> => {
+        let set = inflightNsRef.current.get(lng);
+        if (!set) {
+            set = new Set();
+            inflightNsRef.current.set(lng, set);
         }
         return set;
     }, []);
@@ -117,9 +135,15 @@ export const I18nProvider: React.FC<{ children?: React.ReactNode }> = ({children
     }, [locale]);
 
     useEffect(() => {
+        const cached = readStoredLanguages();
+        if (cached && cached.length > 0) {
+            setLanguages(cached);
+            return;
+        }
         void (async () => {
             const list = await fetchLanguages();
             setLanguages(list);
+            writeStoredLanguages(list);
         })();
     }, []);
 
@@ -143,6 +167,11 @@ export const I18nProvider: React.FC<{ children?: React.ReactNode }> = ({children
         const stored = readStoredMessages(lang);
         if (stored && Object.keys(stored).length > 0) {
             cache.current.set(lang, stored);
+            const storedNs = readStoredNamespaces(lang);
+            if (storedNs.length > 0) {
+                const target = getLoadedNs(lang);
+                storedNs.forEach(k => target.add(k));
+            }
             if (mySeq !== loadSeqRef.current) return;
             setMessages(stored);
             updateGlobalI18n(stored, lang);
@@ -172,14 +201,17 @@ export const I18nProvider: React.FC<{ children?: React.ReactNode }> = ({children
         const normalized = normalizeNamespaces(ns);
         if (normalized.length === 0) return;
 
-        const loadedNs = getLoadedNs(localeRef.current);
-        const missing = normalized.filter((key) => !loadedNs.has(key));
-        if (missing.length === 0 && !ensureInflightRef.current && ensurePendingNsRef.current.size === 0) {
+        const currentLng = localeRef.current;
+        const loadedNs = getLoadedNs(currentLng);
+        const inflightNs = getInflightNs(currentLng);
+        const missing = normalized.filter((key) => !loadedNs.has(key) && !inflightNs.has(key));
+        const waitingInflight = normalized.some((key) => inflightNs.has(key));
+        if (missing.length === 0 && !waitingInflight) {
             return;
         }
 
-        normalized.forEach(k => {
-            if (k && !loadedNs.has(k)) {
+        missing.forEach(k => {
+            if (k && !loadedNs.has(k) && !inflightNs.has(k)) {
                 ensurePendingNsRef.current.add(k);
             }
         });
@@ -190,7 +222,12 @@ export const I18nProvider: React.FC<{ children?: React.ReactNode }> = ({children
 
         const flush = async () => {
             if (ensureInflightRef.current) return;
-            const list = Array.from(ensurePendingNsRef.current.values());
+            const lng = localeRef.current;
+            const loadedForLng = getLoadedNs(lng);
+            const inflightForLng = getInflightNs(lng);
+            const list = Array.from(ensurePendingNsRef.current.values())
+                .filter(k => k && !loadedForLng.has(k) && !inflightForLng.has(k));
+            ensurePendingNsRef.current.clear();
             if (list.length === 0) {
                 const waiters = ensureWaitersRef.current.splice(0, ensureWaitersRef.current.length);
                 waiters.forEach(fn => {
@@ -202,15 +239,16 @@ export const I18nProvider: React.FC<{ children?: React.ReactNode }> = ({children
                 return;
             }
 
-            ensurePendingNsRef.current.clear();
-            const lng = localeRef.current;
+            list.forEach(k => inflightForLng.add(k));
 
             ensureInflightRef.current = fetchMessages(lng, list)
                 .then((data) => {
                     const validData = data && typeof data === 'object' ? data : {};
                     const hasData = Object.keys(validData).length > 0;
 
-                    list.forEach(k => getLoadedNs(lng).add(k));
+                    const loadedTarget = getLoadedNs(lng);
+                    list.forEach(k => loadedTarget.add(k));
+                    writeStoredNamespaces(lng, loadedTarget);
 
                     if (hasData) {
                         // 无论 locale 是否已切换，都缓存到正确的 locale
@@ -230,6 +268,7 @@ export const I18nProvider: React.FC<{ children?: React.ReactNode }> = ({children
                     console.warn('[i18n] ensure failed:', err);
                 })
                 .finally(() => {
+                    list.forEach(k => inflightForLng.delete(k));
                     ensureInflightRef.current = null;
 
                     if (ensurePendingNsRef.current.size > 0) {
@@ -253,22 +292,30 @@ export const I18nProvider: React.FC<{ children?: React.ReactNode }> = ({children
             await ensureInflightRef.current;
         };
 
-        if (ensureTimerRef.current) window.clearTimeout(ensureTimerRef.current);
-        ensureTimerRef.current = window.setTimeout(() => {
-            ensureTimerRef.current = null;
-            void flush();
-        }, 30);
+        if (missing.length > 0 && !ensureInflightRef.current) {
+            if (ensureTimerRef.current) window.clearTimeout(ensureTimerRef.current);
+            ensureTimerRef.current = window.setTimeout(() => {
+                ensureTimerRef.current = null;
+                void flush();
+            }, 30);
+        }
 
         return p;
-    }, [locale, getLoadedNs]);
+    }, [locale, getLoadedNs, getInflightNs]);
 
     const t = useMemo<I18nContextValue['t']>(() => makeTranslator(messages, locale), [makeTranslator, messages, locale]);
 
     const refresh = useCallback(async () => {
         cache.current.delete(locale);
         loadedNsRef.current.delete(locale);
+        inflightNsRef.current.delete(locale);
         localStorage.removeItem(cacheKey(locale));
         localStorage.removeItem(cacheTsKey(locale));
+        localStorage.removeItem(cacheNsKey(locale));
+        clearI18nCaches();
+        const list = await fetchLanguages();
+        setLanguages(list);
+        writeStoredLanguages(list);
         await loadMessages(locale);
     }, [locale, loadMessages]);
 
@@ -314,10 +361,6 @@ export const I18nProvider: React.FC<{ children?: React.ReactNode }> = ({children
         const el = document.documentElement;
         el.setAttribute('lang', locale);
         el.setAttribute('dir', isRTL(locale) ? 'rtl' : 'ltr');
-        void import(`dayjs/locale/${mapDayjsLocale(locale)}.js`).then(() => {
-            dayjs.locale(mapDayjsLocale(locale));
-        }).catch(() => {
-        });
     }, [locale]);
 
     return (

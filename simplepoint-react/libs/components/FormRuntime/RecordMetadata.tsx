@@ -1,5 +1,5 @@
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
-import SForm from '../SForm';
+import SForm from '../SForm/Lazy';
 
 const fields = [
   ['tenantId', '所属租户'], ['createOrgDeptId', '创建部门'], ['createdBy', '创建人'],

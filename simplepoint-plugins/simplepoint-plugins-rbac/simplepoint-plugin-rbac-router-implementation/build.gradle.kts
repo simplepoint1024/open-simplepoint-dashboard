@@ -30,6 +30,7 @@ val navigationDeclarations = mapOf(
     "common-ui" to "simplepoint-plugins/simplepoint-plugin-common-ui",
     "app-http" to "simplepoint-plugins/simplepoint-plugin-app/simplepoint-plugin-app-http",
     "workflow-http" to "simplepoint-plugins/simplepoint-plugin-workflow/simplepoint-plugin-workflow-http",
+    "scheduler-http" to "simplepoint-plugins/simplepoint-plugin-scheduler/simplepoint-plugin-scheduler-http",
     "dna-http" to "simplepoint-plugins/simplepoint-plugin-dna/simplepoint-plugin-dna-http",
     "ai-http" to "simplepoint-plugins/simplepoint-plugin-ai/simplepoint-plugin-ai-http",
     "auditing-http" to "simplepoint-plugins/simplepoint-plugins-auditing/simplepoint-plugin-auditing-http"

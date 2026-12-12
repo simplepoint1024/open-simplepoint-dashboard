@@ -25,6 +25,7 @@ export type FormValueKind =
   | 'NULL';
 
 export type FormValue = {kind: FormValueKind; value?: string | null};
+export type FormDynamicDefault = 'CURRENT_USER' | 'CURRENT_DEPT' | 'TODAY' | 'NOW';
 export type FormChoiceOption = {value: string; label: string; labelLocalization?: LocalizedText | null};
 export type FormFieldWritePolicy = 'EDITABLE' | 'CREATE_ONLY' | 'UNTIL_SUBMITTED';
 
@@ -53,6 +54,7 @@ export type FormFieldDefinition = {
   precision?: number | null;
   scale?: number | null;
   defaultValue?: FormValue | null;
+  dynamicDefault?: FormDynamicDefault | null;
   choices: FormChoiceOption[];
   writePolicy?: FormFieldWritePolicy | null;
 };
@@ -114,9 +116,19 @@ export type FormRuleDefinition = {
 export type FormDetailDefinition = {detailId: string; label: string; labelLocalization?: LocalizedText | null; fields: FormFieldDefinition[]; readOnlyFieldIds?: string[]};
 
 export type FormValidationConstraint = {
-  constraintId: string; kind: 'RANGE' | 'AFTER' | 'DETAIL_COUNT' | 'DETAIL_RANGE' | 'DETAIL_SUM';
+  constraintId: string;
+  kind: 'RANGE' | 'AFTER' | 'COMPARE' | 'DETAIL_COUNT' | 'DETAIL_RANGE' | 'DETAIL_SUM' | 'NO_OVERLAP' | 'RELATION_LIMIT';
   fieldId?: string | null; otherFieldId?: string | null; detailId?: string | null; detailFieldId?: string | null;
   minimum?: string | null; maximum?: string | null; message: string;
+  operator?: 'LT' | 'LE' | 'GT' | 'GE' | 'EQ' | 'NE' | null;
+  scopeFieldIds?: string[] | null;
+  startFieldId?: string | null;
+  endFieldId?: string | null;
+  excludeFieldId?: string | null;
+  excludeValues?: string[] | null;
+  relationId?: string | null;
+  targetFieldId?: string | null;
+  condition?: FormCondition | null;
 };
 
 export type ApplicationFormDocument = {

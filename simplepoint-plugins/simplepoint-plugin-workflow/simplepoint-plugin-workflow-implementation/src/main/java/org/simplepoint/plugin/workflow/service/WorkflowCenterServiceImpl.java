@@ -652,7 +652,14 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
     }
     String starter = userId();
     Set<String> watchers = copiedUsers(command, definition.getTenantId(), starter);
+    var leadership =
+        tenantService.resolveUserOrganizationLeadership(definition.getTenantId(), starter);
     variables.put("initiator", starter);
+    variables.put("initiatorDeptId", leadership == null ? null : leadership.departmentId());
+    variables.put("initiatorDeptLeader", leadership == null ? null : leadership.directLeaderId());
+    variables.put(
+        "initiatorParentDeptLeader", leadership == null ? null : leadership.parentLeaderId());
+    variables.put("initiatorTopDeptLeader", leadership == null ? null : leadership.topLeaderId());
     variables.put("workflowDefinitionId", definition.getId());
     variables.put("workflowVersion", requestedVersion);
     variables.put("workflowTitle", title);
@@ -1907,7 +1914,7 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
     return new org.simplepoint.plugin.workflow.api.model.WorkflowInvocationContext(
         tenantId(),
         userId(),
-        Boolean.TRUE.equals(authority.getIsAdministrator()),
+        org.simplepoint.core.AuthorizationScopeGuards.isPlatformAdministrator(authority),
         authority.getResources() == null ? Set.of() : Set.copyOf(authority.getResources()),
         Set.copyOf(roles()));
   }

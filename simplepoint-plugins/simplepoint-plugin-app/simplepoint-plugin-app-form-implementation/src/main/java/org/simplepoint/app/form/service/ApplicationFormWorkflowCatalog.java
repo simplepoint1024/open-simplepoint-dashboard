@@ -170,7 +170,7 @@ public class ApplicationFormWorkflowCatalog {
     var actor = actors.requireActor();
     var authority = AuthorizationContextHolder.getContext();
     var bounds = bounds(page, size);
-    boolean admin = Boolean.TRUE.equals(authority.getIsAdministrator());
+    boolean admin = org.simplepoint.core.AuthorizationScopeGuards.isPlatformAdministrator(authority);
     Set<String> resources =
         authority.getResources() == null ? Set.of() : Set.copyOf(authority.getResources());
     if (!admin && resources.isEmpty()) {

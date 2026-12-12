@@ -13,6 +13,8 @@ public final class BuiltInTenantCodes {
 
   public static final String WORKFLOW_APPLICATION = "simplepoint-workflow";
 
+  public static final String SCHEDULER_APPLICATION = "simplepoint-scheduler";
+
   public static final String STORAGE_APPLICATION = "simplepoint-storage";
 
   /** Explicit public distribution policy; publicAccess alone never makes a resource a tenant entitlement. */

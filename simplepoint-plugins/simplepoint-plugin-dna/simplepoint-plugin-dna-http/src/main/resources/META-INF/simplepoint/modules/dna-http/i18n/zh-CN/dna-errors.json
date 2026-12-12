@@ -21,5 +21,6 @@
   "dna.error.socket.invalidFrameSize": "DNA JDBC Socket 请求长度不合法: {0}",
   "dna.error.socket.missingAction": "DNA JDBC Socket 请求缺少 action",
   "dna.error.socket.notAuthenticated": "DNA JDBC Socket 连接尚未认证，请先发送 CONNECT",
-  "dna.error.socket.concurrencyLimit": "服务器查询并发数已达上限，请稍后重试"
+  "dna.error.socket.concurrencyLimit": "服务器查询并发数已达上限，请稍后重试",
+  "dna.error.invalidRequest": "数据服务请求参数无效，请检查后重试"
 }

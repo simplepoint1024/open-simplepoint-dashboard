@@ -55,6 +55,14 @@ public interface ObjectStorageObjectService extends BaseService<ObjectStorageObj
   ObjectStorageReadResult download(String id);
 
   /**
+   * Verifies that the image exists, has an image content type, and is readable by the current
+   * caller without opening remote object storage streams or rendering thumbnails.
+   *
+   * @param id object ID
+   */
+  default void assertImageReadable(String id) {}
+
+  /**
    * Downloads an active image by ID for authenticated image rendering.
    * Tenant-owned form images stay tenant-isolated, while identity avatars can
    * be rendered across the user's workspace switches.
@@ -63,6 +71,18 @@ public interface ObjectStorageObjectService extends BaseService<ObjectStorageObj
    * @return image content descriptor
    */
   ObjectStorageReadResult downloadImage(String id);
+
+  /**
+   * Downloads an active image by ID, optionally resized to a bounded thumbnail width while
+   * enforcing the exact same authorization checks as {@link #downloadImage(String)}.
+   *
+   * @param id object ID
+   * @param maxWidth optional maximum pixel width for thumbnail rendering
+   * @return image content descriptor
+   */
+  default ObjectStorageReadResult downloadImage(String id, Integer maxWidth) {
+    return downloadImage(id);
+  }
 
   /**
    * Removes objects from remote storage and metadata tables.

@@ -5,10 +5,11 @@ import {get} from '@simplepoint/shared/api/methods';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {tenantDirectoryLookupBatches, tenantRoleAuthoritySelectable} from './query';
 
-export type TenantDirectoryKind = 'users' | 'roles';
+export type TenantDirectoryKind = 'users' | 'roles' | 'role-ids';
 type DirectoryProps<P> = P extends EntitySelectProps ? Omit<P, 'endpoint' | 'source' | 'filters'> : never;
 export type TenantDirectorySelectProps = DirectoryProps<EntitySelectProps> & {
   kind: TenantDirectoryKind;
+  excludeAdmin?: boolean;
 };
 
 type DirectoryItem = {id: string; name: string; value: string};
@@ -26,8 +27,8 @@ const option = (row: Record<string, unknown>, unnamed: string): EntityOption | u
     ? {value: row.value, label: typeof row.name === 'string' && row.name.trim() ? row.name.trim() : unnamed}
     : undefined;
 
-/** User IDs and role authorities use the same authorized, paged, scope-keyed selector. */
-export default function TenantDirectorySelect({kind, ...props}: TenantDirectorySelectProps) {
+/** User IDs and role directories use the same authorized, paged, scope-keyed selector. */
+export default function TenantDirectorySelect({kind, excludeAdmin = false, ...props}: TenantDirectorySelectProps) {
   const {t, locale} = useI18n();
   const endpoint = `/common/tenant-directory/${kind}`;
   const source = useMemo<EntitySelectSource>(() => {
@@ -38,14 +39,17 @@ export default function TenantDirectorySelect({kind, ...props}: TenantDirectoryS
       return item;
     };
     return {
-      key: JSON.stringify(['tenant-directory', kind, locale]),
-      searchParams: (keyword, page, size) => ({keyword: keyword.trim(), page, size}),
+      key: JSON.stringify(['tenant-directory', kind, excludeAdmin, locale]),
+      searchParams: (keyword, page, size) => ({
+        keyword: keyword.trim(), page, size,
+        ...(kind === 'role-ids' && excludeAdmin ? {excludeAdmin: 'true'} : {}),
+      }),
       option: toOption,
       resolve: async (ids, signal) => (await loadTenantDirectorySelection(kind, ids, signal)).flatMap(item => {
         const resolved = toOption(item);
         return resolved ? [resolved] : [];
       }),
     };
-  }, [endpoint, kind, locale, t]);
+  }, [endpoint, kind, excludeAdmin, locale, t]);
   return <EntitySelect {...props} endpoint={endpoint} source={source}/>;
 }

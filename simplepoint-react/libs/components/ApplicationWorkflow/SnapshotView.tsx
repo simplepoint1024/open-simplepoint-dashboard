@@ -24,7 +24,7 @@ export default function SnapshotView({url, onValidityChange}: {url: string; onVa
   if (!query.data || query.isFetching) return <Spin/>;
   const {form, record} = query.data;
   return <FormRuntime key={JSON.stringify([url, form.formId, form.formVersion, record.id, record.version])}
-    document={form.document} sceneId={form.sceneId} value={record.values}
+    document={form.document} sceneId={form.sceneId} value={record.values} valueLabels={record.valueLabels}
     referenceSnapshots={record.referenceSnapshots ?? EMPTY_REFERENCE_SNAPSHOTS}
     systemValues={record.systemValues} systemLabels={record.systemLabels} recordState={record.state} readOnly/>;
 }

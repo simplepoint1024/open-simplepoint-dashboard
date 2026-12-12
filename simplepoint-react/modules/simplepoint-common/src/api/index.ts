@@ -131,4 +131,14 @@ export default {
     i18nNamespaces: ['notifications', 'table', 'common'],
     name: 'notifications',
   },
+  'system.work-calendars': {
+    baseUrl: `${contextPath}/system/work-calendars`,
+    i18nNamespaces: ['work-calendars', 'table', 'common'],
+    name: 'work-calendars',
+  },
+  'system.work-calendar-days': {
+    baseUrl: `${contextPath}/system/work-calendar-days`,
+    i18nNamespaces: ['work-calendars', 'table', 'common'],
+    name: 'work-calendar-days',
+  },
 }

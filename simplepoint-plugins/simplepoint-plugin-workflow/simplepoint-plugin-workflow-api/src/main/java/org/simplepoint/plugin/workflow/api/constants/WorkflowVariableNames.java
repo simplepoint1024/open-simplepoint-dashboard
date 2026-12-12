@@ -6,7 +6,8 @@ import java.util.Set;
 public final class WorkflowVariableNames {
 
   public static final Set<String> RESERVED = Set.of(
-      "initiator", "workflowDefinitionId", "workflowVersion", "workflowTitle",
+      "initiator", "initiatorDeptId", "initiatorDeptLeader", "initiatorParentDeptLeader",
+      "initiatorTopDeptLeader", "workflowDefinitionId", "workflowVersion", "workflowTitle",
       "execution", "task", "processEngine", "processEngineConfiguration", "delegateTask",
       "class", "Runtime", "ProcessBuilder", "new", "true", "false", "null", "and", "or", "not",
       "eq", "ne", "gt", "lt", "ge", "le", "empty", "div", "mod", "instanceof",

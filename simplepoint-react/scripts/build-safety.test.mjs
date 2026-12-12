@@ -22,7 +22,7 @@ test('translation discovery ignores deployment snapshots while retaining duplica
 });
 
 test('every production host/remote disables the persistent module graph that returned stale App sources', () => {
-  for (const name of ['common', 'audit', 'dna', 'ai', 'workflow', 'app', 'host']) {
+  for (const name of ['common', 'audit', 'dna', 'ai', 'workflow', 'scheduler', 'app', 'host']) {
     const file = `../modules/simplepoint-${name}/${name === 'host' ? 'rsbuild' : 'rslib'}.config.ts`;
     const ast = parse(readFileSync(new URL(file, import.meta.url), 'utf8'), {sourceType: 'module', plugins: ['typescript']});
     const config = ast.program.body.find(node => node.type === 'ExportDefaultDeclaration')?.declaration?.arguments?.[0];

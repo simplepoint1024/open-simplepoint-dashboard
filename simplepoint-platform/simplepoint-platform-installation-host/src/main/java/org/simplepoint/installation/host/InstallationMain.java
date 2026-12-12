@@ -40,6 +40,7 @@ public final class InstallationMain {
                 "ownership-review",
                 "ownership-install",
                 "ownership-verify",
+                "ownership-activate-fresh",
                 "ownership-inventory-review",
                 "ownership-inventory-verify",
                 "ownership-target-review",
@@ -58,7 +59,7 @@ public final class InstallationMain {
               + " plan|migrate|verify|provision-review|provision|broker-review|broker"
               + "|legacy-review|legacy-adopt"
               + "|schema-review|schema-adopt|tenants-review|tenants-adopt"
-              + "|ownership-review|ownership-install|ownership-verify"
+              + "|ownership-review|ownership-install|ownership-verify|ownership-activate-fresh"
               + "|ownership-inventory-review|ownership-inventory-verify"
               + "|ownership-target-review|ownership-target-verify"
               + "|ownership-schema-review|ownership-schema-verify"

@@ -492,7 +492,8 @@ public class ApplicationBundleRebindService {
         field.access(),
         field.calculation(),
         field.labelLocalization(),
-        field.serialNumber());
+        field.serialNumber(),
+        field.dynamicDefault());
   }
 
   private Map<String, WorkspaceApplicationPage> matchPagesByKey(

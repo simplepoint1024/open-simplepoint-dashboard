@@ -38,11 +38,19 @@ final class FormCalculationValidationProjection {
         detail.detailId(), rules));
     FormAggregateValidation.validateDefinition(document);
     for (var rule : document.constraints()) {
+      if (rule.kind() == org.simplepoint.plugin.app.form.api.model.FormValidationConstraint.Kind.NO_OVERLAP
+          || rule.kind()
+              == org.simplepoint.plugin.app.form.api.model.FormValidationConstraint.Kind
+                  .RELATION_LIMIT) {
+        continue;
+      }
       var kind = switch (rule.kind()) {
         case RANGE, DETAIL_RANGE -> RecordValidationRule.Kind.RANGE;
         case AFTER -> RecordValidationRule.Kind.AFTER;
+        case COMPARE -> RecordValidationRule.Kind.COMPARE;
         case DETAIL_COUNT -> RecordValidationRule.Kind.DETAIL_COUNT;
         case DETAIL_SUM -> RecordValidationRule.Kind.DETAIL_SUM;
+        default -> throw new IllegalStateException("Unexpected constraint kind: " + rule.kind());
       };
       var field = switch (rule.kind()) {
         case DETAIL_COUNT -> null;
@@ -50,14 +58,15 @@ final class FormCalculationValidationProjection {
         default -> reference(document, "parent", rule.fieldId());
       };
       var other = switch (rule.kind()) {
-        case AFTER -> reference(document, "parent", rule.otherFieldId());
+        case AFTER, COMPARE -> reference(document, "parent", rule.otherFieldId());
         case DETAIL_SUM -> reference(document, rule.detailId(), rule.detailFieldId());
         default -> null;
       };
       boolean range = kind == RecordValidationRule.Kind.RANGE || kind == RecordValidationRule.Kind.DETAIL_COUNT;
       rules.add(new RecordValidationRule(identity("aggregate", rule.constraintId()), kind, field, other,
           kind == RecordValidationRule.Kind.DETAIL_COUNT ? rule.detailId() : null,
-          range ? rule.minimum() : null, range ? rule.maximum() : null, state(FormRecordState.SUBMITTED)));
+          range ? rule.minimum() : null, range ? rule.maximum() : null, state(FormRecordState.SUBMITTED),
+          null, kind == RecordValidationRule.Kind.COMPARE ? rule.operator() : null));
     }
     return List.copyOf(rules);
   }

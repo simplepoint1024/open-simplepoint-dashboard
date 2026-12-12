@@ -46,5 +46,7 @@
   "monitoring.redis.unsavedChanges": "Discard unsaved changes?",
   "monitoring.redis.value": "Value",
   "monitoring.redis.valuePreview": "Value Preview",
-  "monitoring.redis.view": "View"
+  "monitoring.redis.view": "View",
+  "redis.error.invalidRequest": "Invalid Redis request parameters.",
+  "redis.error.notFound": "The requested Redis key was not found."
 }

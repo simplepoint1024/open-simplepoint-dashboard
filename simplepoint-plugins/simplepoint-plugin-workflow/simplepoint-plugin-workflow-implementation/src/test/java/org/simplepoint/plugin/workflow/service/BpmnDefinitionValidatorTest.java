@@ -133,4 +133,35 @@ class BpmnDefinitionValidatorTest {
           .isInstanceOf(WorkflowException.class);
     }
   }
+
+  @Test
+  void acceptsBuiltInOrganizationLeadershipVariablesInAssignmentScope() {
+    var contract =
+        new org.simplepoint.plugin.workflow.api.model.WorkflowFormContract(
+            1,
+            java.util.List.of(
+                new org.simplepoint.plugin.workflow.api.model.WorkflowFormContract.Variable(
+                    "leaveDays", "Leave Days", "number", "start", false, null)),
+            null,
+            java.util.Map.of());
+    for (String builtIn :
+        java.util.List.of(
+            "${initiatorDeptLeader}",
+            "${initiatorParentDeptLeader}",
+            "${initiatorTopDeptLeader}",
+            "${initiatorDeptId}")) {
+      validator.validate(
+          WorkflowBpmnTemplates.approval("approval", "Approval").replace("${initiator}", builtIn),
+          "approval",
+          contract);
+    }
+    assertThatThrownBy(
+            () ->
+                validator.validate(
+                    WorkflowBpmnTemplates.approval("approval", "Approval")
+                        .replace("${initiator}", "${unknownLeader}"),
+                    "approval",
+                    contract))
+        .isInstanceOf(WorkflowException.class);
+  }
 }

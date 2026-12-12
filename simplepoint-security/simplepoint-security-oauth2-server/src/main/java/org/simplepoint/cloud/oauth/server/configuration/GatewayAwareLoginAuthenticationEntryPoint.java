@@ -35,14 +35,18 @@ final class GatewayAwareLoginAuthenticationEntryPoint implements AuthenticationE
       final HttpServletResponse response,
       final AuthenticationException exception
   ) throws IOException {
-    String location = isGatewayRequest(request)
-        ? GATEWAY_LOGIN_LOCATION
-        : request.getContextPath() + DIRECT_LOGIN_LOCATION;
+    String location = loginLocation(request);
     response.setStatus(HttpStatus.FOUND.value());
     response.setHeader(HttpHeaders.LOCATION, location);
   }
 
-  private boolean isGatewayRequest(final HttpServletRequest request) {
+  static String loginLocation(final HttpServletRequest request) {
+    return isGatewayRequest(request)
+        ? GATEWAY_LOGIN_LOCATION
+        : request.getContextPath() + DIRECT_LOGIN_LOCATION;
+  }
+
+  private static boolean isGatewayRequest(final HttpServletRequest request) {
     if (Boolean.parseBoolean(request.getParameter("gateway"))) {
       return true;
     }

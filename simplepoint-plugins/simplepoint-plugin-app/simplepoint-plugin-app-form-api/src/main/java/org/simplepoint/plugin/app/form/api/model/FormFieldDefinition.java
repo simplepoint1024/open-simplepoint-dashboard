@@ -27,7 +27,52 @@ public record FormFieldDefinition(
         @org.simplepoint.api.schema.LocalizedField(maxLength = 120)
         org.simplepoint.api.locale.LocalizedText labelLocalization,
     @JsonInclude(JsonInclude.Include.NON_NULL)
-        org.simplepoint.api.numbering.SerialNumberRule serialNumber) {
+        org.simplepoint.api.numbering.SerialNumberRule serialNumber,
+    @JsonInclude(JsonInclude.Include.NON_NULL) FormDynamicDefault dynamicDefault) {
+  /** Creates a field definition without a dynamic contextual default. */
+  public FormFieldDefinition(
+      String fieldId,
+      String storageCode,
+      String label,
+      String storageLabel,
+      FormFieldType type,
+      FormStorageMode storageMode,
+      boolean submitRequired,
+      boolean storageRequired,
+      Integer length,
+      Integer precision,
+      Integer scale,
+      FormValue defaultValue,
+      List<FormChoiceOption> choices,
+      FormFieldWritePolicy writePolicy,
+      FormFieldValidation validation,
+      FormFieldAccess access,
+      FormCalculation calculation,
+      org.simplepoint.api.locale.LocalizedText labelLocalization,
+      org.simplepoint.api.numbering.SerialNumberRule serialNumber) {
+    this(
+        fieldId,
+        storageCode,
+        label,
+        storageLabel,
+        type,
+        storageMode,
+        submitRequired,
+        storageRequired,
+        length,
+        precision,
+        scale,
+        defaultValue,
+        choices,
+        writePolicy,
+        validation,
+        access,
+        calculation,
+        labelLocalization,
+        serialNumber,
+        null);
+  }
+
   /** Creates a field definition without a serial-number generation rule. */
   public FormFieldDefinition(
       String fieldId,

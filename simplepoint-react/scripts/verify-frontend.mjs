@@ -34,7 +34,7 @@ async function testsIn(directory) {
   return tests;
 }
 
-for (const module of ['common', 'audit', 'dna', 'ai', 'app', 'workflow', 'host', 'mocks']) {
+for (const module of ['common', 'audit', 'dna', 'ai', 'app', 'workflow', 'scheduler', 'host', 'mocks']) {
   const directory = module === 'mocks' ? module : `simplepoint-${module}`;
   await pnpm('exec', 'tsc', '-p', `modules/${directory}/tsconfig.json`, '--noEmit');
 }

@@ -13,7 +13,7 @@
       "description": "menu.ai.workbench",
       "sort": 20,
       "publicAccess": false,
-      "grantable": true,
+      "grantable": false,
       "disabled": false,
       "scopeTypes": [
         "SYSTEM",

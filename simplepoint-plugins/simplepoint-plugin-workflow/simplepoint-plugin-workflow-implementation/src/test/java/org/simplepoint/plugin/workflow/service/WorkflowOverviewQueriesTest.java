@@ -19,7 +19,7 @@ import org.simplepoint.plugin.workflow.api.model.WorkflowModels.StartProcessComm
 class WorkflowOverviewQueriesTest extends WorkflowDirectoryFixture {
   @Test
   void homeUsesFullCountsFiveRowPreviewsAndEngineAuthoritativeStatus() {
-    var overview =
+    final var overview =
         new WorkflowOverviewQueries(
             new WorkflowInboxQueries(em, labelReader()),
             new WorkflowMatterQueries(em, labelReader()));
@@ -33,6 +33,14 @@ class WorkflowOverviewQueriesTest extends WorkflowDirectoryFixture {
     var oldest = engine.getTaskService().createTaskQuery().orderByTaskCreateTime().asc().list().getFirst();
     var deadline = Instant.parse("2020-01-01T12:00:00Z");
     engine.getTaskService().setDueDate(oldest.getId(), Date.from(deadline));
+    authorize(
+        "actor",
+        AuthorizationScopeType.TENANT,
+        false,
+        List.of(
+            WorkflowResourceCodes.TASKS_VIEW,
+            WorkflowResourceCodes.TASKS_COMPLETE,
+            WorkflowResourceCodes.INSTANCES_STARTED_VIEW));
     var before = transaction.execute(status -> overview.overview());
     assertThat(before.todos().getFirst().taskId()).isEqualTo(oldest.getId());
     assertThat(before.todos().getFirst().dueAt()).isEqualTo(deadline);
@@ -47,10 +55,29 @@ class WorkflowOverviewQueriesTest extends WorkflowDirectoryFixture {
     var after = transaction.execute(status -> overview.overview());
     assertThat(after.pendingTodos()).isEqualTo(6);
     assertThat(after.activeMatters()).isEqualTo(6);
-    authorize("reviewer", AuthorizationScopeType.TENANT, true, List.of());
+    authorize(
+        "reviewer",
+        AuthorizationScopeType.TENANT,
+        true,
+        List.of(WorkflowResourceCodes.TASKS_VIEW, WorkflowResourceCodes.INSTANCES_STARTED_VIEW));
     var other = transaction.execute(status -> overview.overview());
     assertThat(other.pendingTodos()).isZero();
     assertThat(other.activeMatters()).isZero();
+  }
+
+  @Test
+  void platformSuperAdminInTenantWithoutWorkflowEntitlementSeesDisabledCapabilities() {
+    var inbox = mock(WorkflowInboxQueries.class);
+    var matters = mock(WorkflowMatterQueries.class);
+    var overview = new WorkflowOverviewQueries(inbox, matters);
+    authorize("platform-admin", AuthorizationScopeType.TENANT, true, List.of("personal.items.view"));
+    var result = overview.overview();
+    assertThat(result.tenantWorkspace()).isTrue();
+    assertThat(result.canViewTodos()).isFalse();
+    assertThat(result.canViewMatters()).isFalse();
+    assertThat(result.todos()).isEmpty();
+    assertThat(result.matters()).isEmpty();
+    verifyNoInteractions(inbox, matters);
   }
 
   @Test
@@ -73,7 +100,7 @@ class WorkflowOverviewQueriesTest extends WorkflowDirectoryFixture {
 
   @Test
   void taskOnlyPermissionDoesNotExposeStarterRows() {
-    var overview =
+    final var overview =
         new WorkflowOverviewQueries(
             new WorkflowInboxQueries(em, labelReader()),
             new WorkflowMatterQueries(em, labelReader()));

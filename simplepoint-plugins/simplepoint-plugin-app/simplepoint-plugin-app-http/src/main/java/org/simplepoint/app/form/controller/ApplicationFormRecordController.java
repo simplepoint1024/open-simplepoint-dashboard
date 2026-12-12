@@ -2,7 +2,9 @@ package org.simplepoint.app.form.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.simplepoint.core.http.Response;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordMutationView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordPageQuery;
@@ -21,6 +23,8 @@ import org.simplepoint.plugin.app.form.api.service.ApplicationFormRecordSchemaSe
 import org.simplepoint.plugin.app.form.api.service.ApplicationFormRecordService;
 import org.simplepoint.plugin.app.form.service.FormRecordExportService;
 import org.simplepoint.plugin.app.form.service.FormRecordSummaryService;
+import org.simplepoint.plugin.app.form.service.FormScheduleExecutor;
+import org.simplepoint.plugin.scheduler.api.model.ScheduledJobView;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -44,25 +48,37 @@ public class ApplicationFormRecordController {
   private final ApplicationFormRecordSchemaService schemas;
   private final FormRecordExportService exports;
   private final FormRecordSummaryService summaries;
+  private final @Nullable FormScheduleExecutor schedules;
 
   /** Creates the thin runtime record transport. */
   public ApplicationFormRecordController(
       final ApplicationFormRecordService records,
       final ApplicationFormRecordSchemaService schemas) {
-    this(records, schemas, null, null);
+    this(records, schemas, null, null, null);
   }
 
   /** Creates the runtime record transport with controlled record export and summary metrics. */
-  @Autowired
   public ApplicationFormRecordController(
       final ApplicationFormRecordService records,
       final ApplicationFormRecordSchemaService schemas,
       final FormRecordExportService exports,
       final FormRecordSummaryService summaries) {
+    this(records, schemas, exports, summaries, null);
+  }
+
+  /** Creates the runtime record transport with export, summary, and record schedule queries. */
+  @Autowired
+  public ApplicationFormRecordController(
+      final ApplicationFormRecordService records,
+      final ApplicationFormRecordSchemaService schemas,
+      final FormRecordExportService exports,
+      final FormRecordSummaryService summaries,
+      @Autowired(required = false) @Nullable final FormScheduleExecutor schedules) {
     this.records = records;
     this.schemas = schemas;
     this.exports = exports;
     this.summaries = summaries;
+    this.schedules = schedules;
   }
 
   /** Returns the platform SimpleTable schema filtered by dynamic field and action policy. */
@@ -122,6 +138,19 @@ public class ApplicationFormRecordController {
       @PathVariable("pageId") final String pageId,
       @PathVariable("recordId") final String recordId) {
     return Response.okay(records.get(applicationId, pageId, recordId));
+  }
+
+  /** Lists managed scheduled jobs attached to one authorized business record. */
+  @GetMapping("/{recordId}/scheduled-jobs")
+  @Operation(summary = "读取表单记录关联的定时任务")
+  public Response<List<ScheduledJobView>> scheduledJobs(
+      @PathVariable("applicationId") final String applicationId,
+      @PathVariable("pageId") final String pageId,
+      @PathVariable("recordId") final String recordId) {
+    if (schedules == null) {
+      return Response.okay(List.of());
+    }
+    return Response.okay(schedules.listForRecord(applicationId, pageId, recordId));
   }
 
   /** Creates one draft or submitted record idempotently. */

@@ -1,6 +1,7 @@
 package org.simplepoint.plugin.rbac.tenant.rest.controller;
 
 import java.util.Map;
+import org.simplepoint.core.query.InvalidQueryException;
 import org.simplepoint.platform.dictionary.registration.DictionaryRegistrationException;
 import org.simplepoint.plugin.rbac.tenant.api.error.DictionaryWriteException;
 import org.springframework.http.ResponseEntity;
@@ -34,5 +35,26 @@ public class DictionaryExceptionHandler {
         };
     return ResponseEntity.status(status)
         .body(Map.of("code", error.remoteErrorCode(), "messageKey", error.messageKey()));
+  }
+
+  /** Handles dictionary and item validation errors as structured HTTP 400 responses. */
+  @ExceptionHandler(IllegalArgumentException.class)
+  public ResponseEntity<Map<String, String>> invalidArgument(IllegalArgumentException error) {
+    if (error instanceof InvalidQueryException) {
+      return ResponseEntity.badRequest()
+          .body(Map.of("code", "INVALID_QUERY", "message", error.getMessage()));
+    }
+    String message = error.getMessage() == null || error.getMessage().isBlank()
+        ? "Invalid dictionary request"
+        : error.getMessage();
+    return ResponseEntity.badRequest()
+        .body(
+            Map.of(
+                "code",
+                "DICTIONARY:INVALID_REQUEST",
+                "messageKey",
+                "dictionaries.error.invalidRequest",
+                "message",
+                message));
   }
 }

@@ -78,7 +78,9 @@ function ReferenceDetailContent({frame, locked, renderDetail, onInteractionLockC
     action={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[
       {key: 'retry', sort: 0, icon: 'ReloadOutlined', text: t('table.retry', '重试')},
     ]} onButtonEvents={{retry: () => {if (selected) void query.refetch();}}}/>}/>}
-    {query.data && !query.isError && <div hidden={!selected || query.isFetching} style={{minHeight: 0}}>
+    {query.data && !query.isError && <div hidden={!selected || query.isFetching}
+      style={{flex: 1, minHeight: 0, minWidth: 0, height: '100%',
+        display: !selected || query.isFetching ? 'none' : 'flex', flexDirection: 'column'}}>
       <PageSection selected={selected && !query.isFetching}>{renderDetail(query.data, {onInteractionLockChange})}</PageSection>
     </div>}
   </>;

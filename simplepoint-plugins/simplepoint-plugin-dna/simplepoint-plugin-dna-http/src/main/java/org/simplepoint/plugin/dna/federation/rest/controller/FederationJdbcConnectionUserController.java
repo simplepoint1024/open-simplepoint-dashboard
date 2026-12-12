@@ -9,6 +9,7 @@ import java.util.Set;
 import org.simplepoint.core.base.controller.BaseController;
 import org.simplepoint.core.http.Response;
 import org.simplepoint.core.utils.StringUtil;
+import org.simplepoint.dna.http.DnaHttpErrors;
 import org.simplepoint.plugin.dna.federation.api.constants.DnaFederationPaths;
 import org.simplepoint.plugin.dna.federation.api.entity.FederationJdbcConnectionUser;
 import org.simplepoint.plugin.dna.federation.api.pojo.dto.FederationJdbcUserDataSourceAssignDto;
@@ -17,8 +18,6 @@ import org.simplepoint.plugin.dna.federation.api.vo.FederationJdbcUserDataSource
 import org.simplepoint.plugin.dna.federation.api.vo.FederationJdbcUserOptionVo;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -271,7 +270,7 @@ public class FederationJdbcConnectionUserController
     }
   }
 
-  private static Response<String> badRequest(final String message) {
-    return Response.of(ResponseEntity.badRequest().contentType(MediaType.TEXT_PLAIN).body(message));
+  private static Response<Map<String, String>> badRequest(final String message) {
+    return DnaHttpErrors.badRequest(message);
   }
 }

@@ -274,6 +274,12 @@ public class FormRecordExportService {
     if (column.masked()) {
       return new SimpleXlsxWriter.Cell(raw.toString(), false);
     }
+    var identityLabel = record.valueLabels().get(column.key());
+    if (identityLabel != null
+        && identityLabel.label() != null
+        && !identityLabel.label().isBlank()) {
+      return new SimpleXlsxWriter.Cell(identityLabel.label(), false);
+    }
     var refLabel =
         record.referenceSnapshots().stream()
             .filter(snap -> snap.detailId() == null && column.key().equals(snap.fieldId()))

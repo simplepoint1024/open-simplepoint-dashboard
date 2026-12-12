@@ -43,7 +43,13 @@ export type RuntimeFormAction = {
   disabled: boolean;
 };
 
-export type RuntimeFormModelOptions = {enforceRequired?: boolean; registry?: FormComponentRegistry; recordState?: RecordState; readOnly?: boolean};
+export type RuntimeFormModelOptions = {
+  enforceRequired?: boolean;
+  registry?: FormComponentRegistry;
+  recordState?: RecordState;
+  readOnly?: boolean;
+  valueLabels?: Record<string, unknown>;
+};
 type ComponentState = {hidden: boolean; disabled: boolean; required: boolean};
 
 /** Compiles one scene while evaluating its rules against the complete shared record. */
@@ -97,6 +103,9 @@ export function runtimeFormModel(
       state.disabled ||= Boolean(options.readOnly) || Boolean(serial) || !fieldWriteAllowed(field, options.recordState);
       state.disabled ||= Boolean(document.constraints?.some(rule => rule.kind === 'DETAIL_SUM' && rule.fieldId === field.fieldId));
       properties[field.fieldId] = fieldSchema(field, component);
+      if (options.valueLabels && Object.prototype.hasOwnProperty.call(options.valueLabels, field.fieldId)) {
+        properties[field.fieldId]['x-reference-label'] = options.valueLabels[field.fieldId];
+      }
       if (state.disabled) Object.assign(properties[field.fieldId], {readOnly: true, 'x-display-only': true});
       const requiredOnCreate = options.recordState === undefined && !fieldWriteAllowed(field, 'DRAFT')
         && (field.submitRequired || state.required && !state.hidden);

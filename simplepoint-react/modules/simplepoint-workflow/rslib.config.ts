@@ -11,7 +11,7 @@ export default defineConfig({
   lib: [
     {
       format: 'mf',
-      output: {distPath: {root: './dist/mf'}},
+      output: {legalComments: 'none', distPath: {root: './dist/mf'}},
       plugins: [pluginModuleFederation({
         name: 'workflow',
         manifest: true,

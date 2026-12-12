@@ -17,6 +17,7 @@ export default defineConfig({
     {
       format: 'mf',
       output: {
+        legalComments: 'none',
         distPath: {
           root: './dist/mf',
         },

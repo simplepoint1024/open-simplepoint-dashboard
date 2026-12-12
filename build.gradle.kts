@@ -69,6 +69,7 @@ registerFrontendBuildTask("buildDnaFrontend", "build:dna", "simplepoint-dna")
 registerFrontendBuildTask("buildAiFrontend", "build:ai", "simplepoint-ai")
 registerFrontendBuildTask("buildAppFrontend", "build:app", "simplepoint-app")
 registerFrontendBuildTask("buildWorkflowFrontend", "build:workflow", "simplepoint-workflow")
+registerFrontendBuildTask("buildSchedulerFrontend", "build:scheduler", "simplepoint-scheduler")
 
 java {
     toolchain.languageVersion.set(JavaLanguageVersion.of(21))
@@ -119,7 +120,8 @@ subprojects {
                 "simplepoint-platform-installation-dictionary", "simplepoint-platform-installation-ownership", "simplepoint-platform-bootstrap-registry-api",
                 "simplepoint-remoting-core", "simplepoint-data-migrations", "simplepoint-data-migrations-api", "simplepoint-data-ownership",
                 "simplepoint-events-api", "simplepoint-events-migrations",
-                "simplepoint-plugin-workflow-migrations")) {
+                "simplepoint-plugin-workflow-migrations",
+                "simplepoint-plugin-scheduler-migrations")) {
             implementation(platform("org.springframework.boot:spring-boot-dependencies:${rootProject.libs.versions.spring.boot.get()}"))
             implementation(platform("org.springframework.cloud:spring-cloud-dependencies:${rootProject.libs.versions.spring.cloud.get()}"))
             implementation(platform("org.springframework.security:spring-security-bom:${rootProject.libs.versions.spring.security.get()}"))

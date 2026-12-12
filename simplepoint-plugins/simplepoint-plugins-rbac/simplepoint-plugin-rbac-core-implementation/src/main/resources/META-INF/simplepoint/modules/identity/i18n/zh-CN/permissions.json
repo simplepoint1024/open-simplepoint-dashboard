@@ -82,5 +82,7 @@
   "permissions.values.NONE": "无",
   "permissions.values.ALL": "全部",
   "permissions.values.OPENAI": "OpenAI",
-  "permissions.values.CUSTOM": "自定义"
+  "permissions.values.CUSTOM": "自定义",
+  "rbac.error.invalidRequest": "权限或身份请求参数无效，请检查后重试",
+  "rbac.error.operationConflict": "当前状态不允许执行该操作，请刷新后重试"
 }

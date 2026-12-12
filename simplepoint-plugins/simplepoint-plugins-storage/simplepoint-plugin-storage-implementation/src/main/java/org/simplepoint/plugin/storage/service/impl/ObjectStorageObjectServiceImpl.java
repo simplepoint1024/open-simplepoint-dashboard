@@ -75,6 +75,8 @@ public class ObjectStorageObjectServiceImpl
 
   private final String applicationName;
 
+  private final ImageThumbnailRenderer thumbnailRenderer = new ImageThumbnailRenderer();
+
   private ObjectStorageProviderConfigService providerConfigService;
 
   private TenantService tenantService;
@@ -172,15 +174,37 @@ public class ObjectStorageObjectServiceImpl
   }
 
   @Override
+  public void assertImageReadable(final String id) {
+    requireReadableImage(id);
+  }
+
+  @Override
   public ObjectStorageReadResult downloadImage(final String id) {
-    ObjectStorageObject object = repository.findActiveById(id)
+    return downloadImage(id, null);
+  }
+
+  @Override
+  public ObjectStorageReadResult downloadImage(final String id, final Integer maxWidth) {
+    ObjectStorageObject object = requireReadableImage(id);
+    Integer bucketWidth = ImageThumbnailRenderer.normalizeWidth(maxWidth);
+    if (bucketWidth == null) {
+      return read(object);
+    }
+    ObjectStorageReadResult cached = thumbnailRenderer.getCached(object.getId(), bucketWidth);
+    if (cached != null) {
+      return cached;
+    }
+    return thumbnailRenderer.renderAndCache(object.getId(), read(object), bucketWidth);
+  }
+
+  private ObjectStorageObject requireReadableImage(final String id) {
+    return repository.findActiveById(id)
         .filter(candidate -> {
           String contentType = trimToNull(candidate.getContentType());
           return contentType != null && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("image/");
         })
         .filter(this::canRenderImage)
         .orElseThrow(() -> new NoSuchElementException("图片不存在: " + id));
-    return read(object);
   }
 
   private boolean canRenderImage(final ObjectStorageObject object) {
@@ -350,7 +374,9 @@ public class ObjectStorageObjectServiceImpl
           object.getObjectKey()
       );
     }
-    super.removeByIds(objects.stream().map(ObjectStorageObject::getId).toList());
+    List<String> deletedIds = objects.stream().map(ObjectStorageObject::getId).toList();
+    super.removeByIds(deletedIds);
+    thumbnailRenderer.evictByObjectIds(deletedIds);
   }
 
   @Override

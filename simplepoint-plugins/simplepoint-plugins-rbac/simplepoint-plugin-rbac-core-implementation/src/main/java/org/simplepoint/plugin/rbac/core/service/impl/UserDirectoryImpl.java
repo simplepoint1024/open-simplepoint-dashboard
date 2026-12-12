@@ -1,8 +1,12 @@
 package org.simplepoint.plugin.rbac.core.service.impl;
 
 import jakarta.persistence.EntityManager;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import org.simplepoint.core.security.ServiceClientIdentity;
 import org.simplepoint.plugin.rbac.core.api.pojo.vo.UserDirectoryEntry;
@@ -49,6 +53,37 @@ public class UserDirectoryImpl implements UserDirectory {
         .getResultList()
         .stream()
         .findFirst();
+  }
+
+  @Override
+  public Map<String, UserDirectoryEntry> resolveByIds(Collection<String> userIds) {
+    requireServiceCaller();
+    if (userIds == null || userIds.isEmpty()) {
+      return Map.of();
+    }
+    LinkedHashSet<String> normalized = new LinkedHashSet<>();
+    for (String id : userIds) {
+      if (id == null || id.isBlank() || id.length() > 64) {
+        throw new IllegalArgumentException("Invalid user directory identifier");
+      }
+      normalized.add(id.trim());
+    }
+    if (normalized.size() > 100) {
+      throw new IllegalArgumentException("At most 100 user IDs may be resolved per batch");
+    }
+    var rows =
+        entityManager
+            .createQuery(
+                PROJECTION + " where u.deletedAt is null and u.id in :ids",
+                UserDirectoryEntry.class)
+            .setParameter("ids", normalized)
+            .setMaxResults(100)
+            .getResultList();
+    Map<String, UserDirectoryEntry> result = new LinkedHashMap<>();
+    for (UserDirectoryEntry entry : rows) {
+      result.put(entry.id(), entry);
+    }
+    return Map.copyOf(result);
   }
 
   @Override

@@ -22,6 +22,7 @@ dependencies {
     implementation(project(":simplepoint-plugins:simplepoint-plugin-app:simplepoint-plugin-app-http"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-dna:simplepoint-plugin-dna-http"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-workflow:simplepoint-plugin-workflow-http"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-scheduler:simplepoint-plugin-scheduler-http"))
     implementation(project(":simplepoint-plugins:simplepoint-plugins-auditing:simplepoint-plugin-auditing-http"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-http"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-mcp-gateway"))
@@ -29,6 +30,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
     implementation("org.springframework.boot:spring-boot-starter-validation")
+    implementation("org.springframework.session:spring-session-data-redis")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.security:spring-security-test")
 }
@@ -37,7 +39,9 @@ dependencies {
 val frontend = rootProject.file("simplepoint-react/modules")
 val remotes = mapOf("simplepoint-common" to "buildCommonFrontend",
     "simplepoint-app" to "buildAppFrontend", "simplepoint-dna" to "buildDnaFrontend",
-    "simplepoint-workflow" to "buildWorkflowFrontend", "simplepoint-audit" to "buildAuditFrontend",
+    "simplepoint-workflow" to "buildWorkflowFrontend",
+    "simplepoint-scheduler" to "buildSchedulerFrontend",
+    "simplepoint-audit" to "buildAuditFrontend",
     "simplepoint-ai" to "buildAiFrontend")
 extra["aggregateFrontendExpectedRemotes"] = remotes.size
 
@@ -45,11 +49,15 @@ tasks.named<ProcessResources>("processResources") {
     duplicatesStrategy = DuplicatesStrategy.FAIL
     if (!providers.gradleProperty("simplepoint.frontend.skip").map(String::toBoolean).getOrElse(false)) {
         dependsOn(rootProject.tasks.named("buildHostFrontend"))
-        from(frontend.resolve("simplepoint-host/dist")) { into("static") }
+        from(frontend.resolve("simplepoint-host/dist")) {
+            exclude("**/*.LICENSE.txt", "mockServiceWorker.js")
+            into("static")
+        }
         remotes.forEach { (name, buildTask) ->
             dependsOn(rootProject.tasks.named(buildTask))
             val distribution = frontend.resolve("$name/dist/mf")
             from(distribution) {
+                exclude("@mf-types/**", "@mf-types.zip", "@mf-types.d.ts", "mf-stats.json", "**/*.LICENSE.txt")
                 into(provider {
                     val document = JsonSlurper().parse(distribution.resolve("mf-manifest.json")) as Map<*, *>
                     val metadata = document["metaData"] as Map<*, *>

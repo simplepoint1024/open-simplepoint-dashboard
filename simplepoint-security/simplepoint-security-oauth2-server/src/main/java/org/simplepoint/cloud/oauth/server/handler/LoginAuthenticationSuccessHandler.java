@@ -6,12 +6,15 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import lombok.extern.slf4j.Slf4j;
 import org.simplepoint.cloud.oauth.server.client.ExternalIdentityLinkFlow;
+import org.simplepoint.cloud.oauth.server.configuration.BrowserSessionProperties;
 import org.simplepoint.cloud.oauth.server.event.LoginAuditEventPublisher;
 import org.simplepoint.cloud.oauth.server.provider.PendingMfaAuthentication;
 import org.simplepoint.cloud.oauth.server.service.LoginSession;
 import org.simplepoint.plugin.rbac.authentication.LoginProtection;
 import org.simplepoint.plugin.rbac.core.api.service.UserManagementService;
 import org.simplepoint.security.entity.User;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
@@ -29,17 +32,58 @@ public final class LoginAuthenticationSuccessHandler implements AuthenticationSu
   private final UserManagementService usersService;
   private final ExternalIdentityLinkFlow externalIdentityLinkFlow;
   private final LoginProtection protection;
+  private final BrowserSessionProperties sessionProperties;
+  private final LoginSession.CookieWriter cookieWriter;
 
-  /** Login Authentication Success Handler. */
+  /** Login Authentication Success Handler using default session lifetime policy. */
   public LoginAuthenticationSuccessHandler(
       final LoginAuditEventPublisher loginAuditEventPublisher,
       final UserManagementService usersService,
       final ExternalIdentityLinkFlow externalIdentityLinkFlow,
       final LoginProtection protection) {
+    this(
+        loginAuditEventPublisher,
+        usersService,
+        externalIdentityLinkFlow,
+        protection,
+        BrowserSessionProperties.defaults(),
+        null);
+  }
+
+  /** Login Authentication Success Handler with configured session lifetime and cookie strategy. */
+  @Autowired
+  public LoginAuthenticationSuccessHandler(
+      final LoginAuditEventPublisher loginAuditEventPublisher,
+      final UserManagementService usersService,
+      final ExternalIdentityLinkFlow externalIdentityLinkFlow,
+      final LoginProtection protection,
+      final ObjectProvider<BrowserSessionProperties> sessionPropertiesProvider,
+      final ObjectProvider<LoginSession.CookieWriter> cookieWriterProvider) {
+    this(
+        loginAuditEventPublisher,
+        usersService,
+        externalIdentityLinkFlow,
+        protection,
+        sessionPropertiesProvider == null
+            ? BrowserSessionProperties.defaults()
+            : sessionPropertiesProvider.getIfAvailable(BrowserSessionProperties::defaults),
+        cookieWriterProvider == null ? null : cookieWriterProvider.getIfAvailable());
+  }
+
+  private LoginAuthenticationSuccessHandler(
+      final LoginAuditEventPublisher loginAuditEventPublisher,
+      final UserManagementService usersService,
+      final ExternalIdentityLinkFlow externalIdentityLinkFlow,
+      final LoginProtection protection,
+      final BrowserSessionProperties sessionProperties,
+      final LoginSession.CookieWriter cookieWriter) {
     this.loginAuditEventPublisher = loginAuditEventPublisher;
     this.usersService = usersService;
     this.externalIdentityLinkFlow = externalIdentityLinkFlow;
     this.protection = protection;
+    this.sessionProperties =
+        sessionProperties == null ? BrowserSessionProperties.defaults() : sessionProperties;
+    this.cookieWriter = cookieWriter;
   }
 
   @Override
@@ -48,6 +92,8 @@ public final class LoginAuthenticationSuccessHandler implements AuthenticationSu
       throws IOException, ServletException {
     // The framework already persisted the password result. Remove it before any
     // callback/audit can fail, and persist only a restricted challenge or final identity.
+    boolean rememberMe =
+        sessionProperties.isPersistentEnabled() && LoginSession.isRememberMeRequested(request);
     LoginSession.save(request, response, null);
     User currentUser = resolveLocalUser(authentication);
     if (currentUser != null && Boolean.TRUE.equals(currentUser.getTwoFactorEnabled())) {
@@ -58,9 +104,17 @@ public final class LoginAuthenticationSuccessHandler implements AuthenticationSu
               currentUser.getId(),
               currentUser.getAuthorizationVersion(),
               java.time.Instant.now().plusSeconds(300)));
+      if (rememberMe) {
+        request.getSession().setAttribute(LoginSession.PENDING_PERSISTENT, Boolean.TRUE);
+      } else if (request.getSession(false) != null) {
+        request.getSession(false).removeAttribute(LoginSession.PENDING_PERSISTENT);
+      }
       resetInputBudget(request);
       response.sendRedirect(request.getContextPath() + "/two-factor/verify");
       return;
+    }
+    if (rememberMe) {
+      request.getSession().setAttribute(LoginSession.PENDING_PERSISTENT, Boolean.TRUE);
     }
     complete(
         request,
@@ -113,6 +167,14 @@ public final class LoginAuthenticationSuccessHandler implements AuthenticationSu
     try {
       loginAuditEventPublisher.publishSuccess(request, authentication);
       resetInputBudget(request);
+      boolean persistent = resolvePersistentOptIn(request);
+      if (persistent) {
+        request.setAttribute(
+            LoginSession.PERSISTENT_COOKIE_MAX_AGE_ATTR,
+            sessionProperties.effectiveIdleTimeoutSeconds(true));
+      } else {
+        request.removeAttribute(LoginSession.PERSISTENT_COOKIE_MAX_AGE_ATTR);
+      }
       if (request.getSession(false) != null) {
         request.changeSessionId();
       }
@@ -124,11 +186,24 @@ public final class LoginAuthenticationSuccessHandler implements AuthenticationSu
           || !org.springframework.util.StringUtils.hasText(token.getToken())) {
         throw new IllegalStateException("Browser session protection was not initialized");
       }
-      LoginSession.save(request, response, authentication);
+      LoginSession.save(
+          request, response, authentication, persistent, sessionProperties, cookieWriter);
     } catch (RuntimeException ex) {
       LoginSession.clear(request, response);
       throw ex;
     }
+  }
+
+  private boolean resolvePersistentOptIn(final HttpServletRequest request) {
+    if (!sessionProperties.isPersistentEnabled()) {
+      return false;
+    }
+    if (LoginSession.isRememberMeRequested(request)) {
+      return true;
+    }
+    var session = request.getSession(false);
+    return session != null
+        && Boolean.TRUE.equals(session.getAttribute(LoginSession.PENDING_PERSISTENT));
   }
 
   private User resolveLocalUser(final Authentication authentication) {

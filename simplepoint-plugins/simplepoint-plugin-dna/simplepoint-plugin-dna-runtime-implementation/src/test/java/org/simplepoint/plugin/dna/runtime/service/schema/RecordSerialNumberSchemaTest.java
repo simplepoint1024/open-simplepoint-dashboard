@@ -1,5 +1,6 @@
 package org.simplepoint.plugin.dna.runtime.service.schema;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
@@ -48,5 +49,17 @@ class RecordSerialNumberSchemaTest {
       assertThatThrownBy(() -> RecordSerialNumberSchema.validateEvolution(old, candidate))
           .isInstanceOf(DnaRuntimeException.class);
     }
+  }
+
+  @Test
+  void modelColumnFlagMatchesInfrastructureTableDefinitions() {
+    for (var table : RuntimeInfrastructureTable.values()) {
+      boolean declaresModelId =
+          table.definition().fields().stream().anyMatch(field -> "model_id".equals(field.code()));
+      assertThat(table.hasModelColumn())
+          .as("RuntimeInfrastructureTable.%s hasModelColumn()", table.name())
+          .isEqualTo(declaresModelId);
+    }
+    assertThat(RuntimeInfrastructureTable.SERIAL_COUNTERS.hasModelColumn()).isFalse();
   }
 }

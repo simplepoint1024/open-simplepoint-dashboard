@@ -1,4 +1,4 @@
-import {CompressOutlined, ZoomInOutlined, ZoomOutOutlined} from '@ant-design/icons';
+import {CompressOutlined, ZoomInOutlined, ZoomOutOutlined} from '@simplepoint/shared/types/icon';
 import NavigatedViewer from 'bpmn-js/lib/NavigatedViewer';
 import {Button, Space, Tooltip} from 'antd';
 import {useEffect, useMemo, useRef, useState} from 'react';

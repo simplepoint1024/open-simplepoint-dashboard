@@ -3,6 +3,7 @@ package org.simplepoint.plugin.rbac.tenant.service.impl;
 import static org.simplepoint.plugin.rbac.tenant.api.constants.BuiltInTenantCodes.AI_APPLICATION;
 import static org.simplepoint.plugin.rbac.tenant.api.constants.BuiltInTenantCodes.APP_APPLICATION;
 import static org.simplepoint.plugin.rbac.tenant.api.constants.BuiltInTenantCodes.CORE_APPLICATION;
+import static org.simplepoint.plugin.rbac.tenant.api.constants.BuiltInTenantCodes.SCHEDULER_APPLICATION;
 import static org.simplepoint.plugin.rbac.tenant.api.constants.BuiltInTenantCodes.STORAGE_APPLICATION;
 import static org.simplepoint.plugin.rbac.tenant.api.constants.BuiltInTenantCodes.WORKFLOW_APPLICATION;
 
@@ -77,6 +78,10 @@ public class BuiltInTenantProvisionerImpl implements BuiltInTenantProvisioner {
     }
     if ("workflow".equals(owner)) {
       provisionApplicationResources(WORKFLOW_APPLICATION, tenantCodes, personalCodes);
+      return;
+    }
+    if ("scheduler".equals(owner)) {
+      provisionApplicationResources(SCHEDULER_APPLICATION, tenantCodes, personalCodes);
       return;
     }
     if ("dna".equals(owner)) {

@@ -48,5 +48,7 @@
   "clients.title.jwkSetUrl": "JWK Set URL",
   "clients.description.jwkSetUrl": "客户端 JWT 认证使用的 JWK Set 地址，可选",
   "clients.title.x509CertificateBoundAccessTokens": "绑定 X.509 证书",
-  "clients.description.x509CertificateBoundAccessTokens": "访问令牌是否绑定客户端证书"
+  "clients.description.x509CertificateBoundAccessTokens": "访问令牌是否绑定客户端证书",
+  "oidc.error.invalidRequest": "OIDC 客户端配置无效，请检查后重试",
+  "oidc.error.operationConflict": "当前状态不允许执行该 OIDC 操作"
 }

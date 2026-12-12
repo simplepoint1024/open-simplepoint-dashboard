@@ -5,7 +5,6 @@ import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeIdentity;
 import org.simplepoint.plugin.app.form.api.model.CreateApplicationFormRecordCommand;
-import org.simplepoint.plugin.app.form.api.model.FormRecordState;
 import org.simplepoint.security.context.AuthorizationContextService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -29,6 +28,8 @@ public class FormApprovalWorker {
   private final FormExternalResultService external;
   private final FormWritebackExecutor writebacks;
   private final @Nullable FormNotificationExecutor notifications;
+  private final @Nullable FormPermissionChangeExecutor permissionChanges;
+  private final @Nullable FormScheduleExecutor schedules;
 
   /** Creates the approval worker with journal, form, record, external, and writeback services. */
   public FormApprovalWorker(
@@ -57,7 +58,6 @@ public class FormApprovalWorker {
   }
 
   /** Creates the approval worker with all step executors including in-app notifications. */
-  @Autowired
   public FormApprovalWorker(
       FormApprovalExecutionJournal executions,
       FormSubmissionJournal submissions,
@@ -70,6 +70,38 @@ public class FormApprovalWorker {
       FormExternalResultService external,
       FormWritebackExecutor writebacks,
       @Nullable FormNotificationExecutor notifications) {
+    this(
+        executions,
+        submissions,
+        authorization,
+        forms,
+        contexts,
+        history,
+        records,
+        codec,
+        external,
+        writebacks,
+        notifications,
+        null,
+        null);
+  }
+
+  /** Creates the approval worker with notification, permission, and schedule step executors. */
+  @Autowired
+  public FormApprovalWorker(
+      FormApprovalExecutionJournal executions,
+      FormSubmissionJournal submissions,
+      AuthorizationContextService authorization,
+      PublishedApplicationFormResolver forms,
+      DnaInvocationContextFactory contexts,
+      FormSubmissionHistory history,
+      ApplicationFormRecordServiceImpl records,
+      FormSubmissionCodec codec,
+      FormExternalResultService external,
+      FormWritebackExecutor writebacks,
+      @Nullable FormNotificationExecutor notifications,
+      @Autowired(required = false) @Nullable FormPermissionChangeExecutor permissionChanges,
+      @Autowired(required = false) @Nullable FormScheduleExecutor schedules) {
     this.executions = executions;
     this.submissions = submissions;
     this.authorization = authorization;
@@ -81,6 +113,8 @@ public class FormApprovalWorker {
     this.external = external;
     this.writebacks = writebacks;
     this.notifications = notifications;
+    this.permissionChanges = permissionChanges;
+    this.schedules = schedules;
   }
 
   /** Expires overdue external waits and dispatches all currently due approval executions. */
@@ -157,6 +191,20 @@ public class FormApprovalWorker {
       notifications.execute(work, snapshot, step.notification());
       return;
     }
+    if (step.permissionChange() != null) {
+      if (permissionChanges == null) {
+        throw unavailable();
+      }
+      permissionChanges.execute(work, snapshot, step.permissionChange());
+      return;
+    }
+    if (step.schedule() != null) {
+      if (schedules == null) {
+        throw unavailable();
+      }
+      schedules.execute(work, snapshot, step.schedule());
+      return;
+    }
     submissions.requireCurrentAttempt(snapshot);
     execute(
         work,
@@ -203,7 +251,7 @@ public class FormApprovalWorker {
           new CreateApplicationFormRecordCommand(
               new ApplicationFormRuntimeIdentity(target.formId(), target.formVersion()),
               "approval:" + work.id(),
-              FormRecordState.DRAFT,
+              plan.effectiveTargetState(),
               input);
       if (!executions.pin(work, codec.write(command))) {
         return;

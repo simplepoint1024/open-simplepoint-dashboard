@@ -33,6 +33,7 @@ export type SceneFormProps = {
   document: ApplicationFormDocument;
   sceneId: string;
   value: FormValues;
+  valueLabels?: Record<string, unknown>;
   disabled?: boolean;
   readOnly?: boolean;
   externalSubmit?: boolean;
@@ -54,7 +55,7 @@ const templates = {ObjectFieldTemplate: SceneLayout};
 
 /** One SForm per scene, using shared values for rules and a bounded field projection for edits. */
 export default function SceneForm(props: SceneFormProps) {
-  const {document, sceneId, value, disabled = false, readOnly = false, externalSubmit = false, submitting = false, registry, recordState,
+  const {document, sceneId, value, valueLabels, disabled = false, readOnly = false, externalSubmit = false, submitting = false, registry, recordState,
     calculationPreview, mappingDraft = emptyMappings, onMappingChange, formRef, onChange, onSubmit, onAction, onApply, onClose, onOpen, canOpen} = props;
   const {t} = useI18n();
   const selected = usePageSelected();
@@ -86,9 +87,10 @@ export default function SceneForm(props: SceneFormProps) {
   }, [selected, validationNotice, validationAttempt]);
   const compilation = useMemo(() => {
     try { return {model: runtimeFormModel(document, sceneId, displayValues, {
-      enforceRequired: !onAction && !onApply || recordState === 'SUBMITTED' || validationAction === 'submit', registry, recordState, readOnly,
+      enforceRequired: !onAction && !onApply || recordState === 'SUBMITTED' || validationAction === 'submit',
+      registry, recordState, readOnly, valueLabels,
     })}; } catch (error) { return {error}; }
-  }, [document, sceneId, displayValues, onAction, onApply, validationAction, registry, recordState, readOnly]);
+  }, [document, sceneId, displayValues, onAction, onApply, validationAction, registry, recordState, readOnly, valueLabels]);
   const bindForm = useCallback((handle: SFormHandle | null) => {
     localForm.current = handle;
     if (typeof formRef === 'function') formRef(handle);

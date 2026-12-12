@@ -25,7 +25,10 @@ public record DnaInvocationContext(
     Map<String, String> fieldPermissions,
     @com.fasterxml.jackson.annotation.JsonInclude(
             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
-        Map<String, DnaResourcePolicy> additionalResourcePolicies) {
+        Map<String, DnaResourcePolicy> additionalResourcePolicies,
+    @com.fasterxml.jackson.annotation.JsonInclude(
+            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+        List<DnaWorkCalendar> workCalendars) {
 
   /** Legacy single-resource invocations retain their exact wire shape. */
   public DnaInvocationContext(
@@ -52,7 +55,38 @@ public record DnaInvocationContext(
         dataScopeIncludeSelf,
         dataScopeExpressions,
         fieldPermissions,
-        Map.of());
+        Map.of(),
+        List.of());
+  }
+
+  /** Multi-resource invocations without explicit work-calendar snapshots retain compatibility. */
+  public DnaInvocationContext(
+      String tenantId,
+      String actorId,
+      String organizationId,
+      String resourceCode,
+      boolean administrator,
+      Set<String> resources,
+      String dataScopeType,
+      Set<String> departmentIds,
+      boolean dataScopeIncludeSelf,
+      List<String> dataScopeExpressions,
+      Map<String, String> fieldPermissions,
+      Map<String, DnaResourcePolicy> additionalResourcePolicies) {
+    this(
+        tenantId,
+        actorId,
+        organizationId,
+        resourceCode,
+        administrator,
+        resources,
+        dataScopeType,
+        departmentIds,
+        dataScopeIncludeSelf,
+        dataScopeExpressions,
+        fieldPermissions,
+        additionalResourcePolicies,
+        List.of());
   }
 
   /** Validates the service boundary and defensively copies all policy collections. */
@@ -109,6 +143,14 @@ public record DnaInvocationContext(
       throw new IllegalArgumentException("Related resource policy aggregate budget exceeded");
     }
     additionalResourcePolicies = java.util.Collections.unmodifiableMap(policies);
+    if (workCalendars == null || workCalendars.isEmpty()) {
+      workCalendars = List.of();
+    } else {
+      if (workCalendars.size() > DnaWorkCalendar.MAX_CALENDARS) {
+        throw new IllegalArgumentException("Work calendar snapshot budget exceeded");
+      }
+      workCalendars = List.copyOf(workCalendars);
+    }
   }
 
   private static long policyText(

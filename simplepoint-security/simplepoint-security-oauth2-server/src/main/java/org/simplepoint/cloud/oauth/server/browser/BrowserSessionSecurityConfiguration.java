@@ -1,12 +1,17 @@
 package org.simplepoint.cloud.oauth.server.browser;
 
+import jakarta.servlet.DispatcherType;
+import org.simplepoint.cloud.oauth.server.configuration.BrowserSessionProperties;
+import org.simplepoint.cloud.oauth.server.service.LoginSession;
 import org.simplepoint.plugin.rbac.core.api.service.UserManagementService;
 import org.simplepoint.security.oauth2.resourceserver.composition.ModuleAuthorizationContexts;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 
@@ -18,7 +23,11 @@ public class BrowserSessionSecurityConfiguration {
   @Bean
   @Order(5)
   public SecurityFilterChain browserSessionSecurityFilterChain(
-      HttpSecurity http, ModuleAuthorizationContexts contexts, UserManagementService users)
+      final HttpSecurity http,
+      final ModuleAuthorizationContexts contexts,
+      final UserManagementService users,
+      final ObjectProvider<BrowserSessionProperties> sessionPropertiesProvider,
+      final ObjectProvider<LoginSession.CookieWriter> cookieWriterProvider)
       throws Exception {
     java.util.Set<String> endpoints =
         java.util.Set.of(
@@ -36,24 +45,33 @@ public class BrowserSessionSecurityConfiguration {
     http.authorizeHttpRequests(
         authorize ->
             authorize
+                // Internal container ERROR/ASYNC dispatches (e.g. SSE disconnect/completion)
+                // occur only after initial REQUEST authentication has already been enforced.
+                .dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC)
+                .permitAll()
                 .requestMatchers(BrowserSessionController.AUTHORIZE)
                 .permitAll()
                 .anyRequest()
                 .authenticated());
-    http.exceptionHandling(
-        exceptions ->
-            exceptions.authenticationEntryPoint(
-                (request, response, failure) -> {
-                  response.setStatus(401);
-                  response.setContentType("application/json");
-                  response
-                      .getWriter()
-                      .write(
-                          "{\"code\":\"SECURITY_AUTHENTICATION_REQUIRED\","
-                              + "\"messageKey\":\"common.error.authenticationRequired\"}");
-                }));
+    AuthenticationEntryPoint entryPoint =
+        (request, response, failure) -> {
+          response.setStatus(401);
+          response.setContentType("application/json");
+          response
+              .getWriter()
+              .write(
+                  "{\"code\":\"SECURITY_AUTHENTICATION_REQUIRED\","
+                      + "\"messageKey\":\"common.error.authenticationRequired\"}");
+        };
+    http.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(entryPoint));
     // The public login alias does not need an existing session.
-    var identity = new BrowserSessionIdentityFilter(users, java.time.Clock.systemUTC());
+    var identity =
+        new BrowserSessionIdentityFilter(
+            users,
+            java.time.Clock.systemUTC(),
+            entryPoint,
+            sessionPropertiesProvider.getIfAvailable(BrowserSessionProperties::defaults),
+            cookieWriterProvider.getIfAvailable());
     http.addFilterBefore(identity, AuthorizationFilter.class);
     http.addFilterAfter(
         contexts.browserFilter(BrowserSessionIdentityFilter::subject),

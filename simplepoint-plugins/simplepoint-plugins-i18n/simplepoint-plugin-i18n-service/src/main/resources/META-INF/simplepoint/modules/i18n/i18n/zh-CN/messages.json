@@ -10,5 +10,7 @@
   "messages.title.message": "消息内容",
   "messages.description.message": "国际化消息的具体内容",
   "messages.title.namespace": "命名空间",
-  "messages.description.namespace": "消息键所属的命名空间"
+  "messages.description.namespace": "消息键所属的命名空间",
+  "i18n.error.invalidRequest": "国际化配置参数无效，请检查后重试",
+  "i18n.error.operationConflict": "当前状态不允许执行该国际化操作"
 }

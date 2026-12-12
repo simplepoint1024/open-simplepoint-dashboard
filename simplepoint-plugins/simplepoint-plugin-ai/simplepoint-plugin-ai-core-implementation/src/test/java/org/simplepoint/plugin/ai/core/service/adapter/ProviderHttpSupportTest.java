@@ -144,6 +144,16 @@ class ProviderHttpSupportTest {
     assertTrue(error.getCause() instanceof CancellationException);
   }
 
+  @Test
+  void describeFailureAvoidsNullMessageForUnmessagedIoExceptions() {
+    assertEquals("IOException", ProviderHttpSupport.describeFailure(new IOException()));
+    assertEquals(
+        "connection refused",
+        ProviderHttpSupport.describeFailure(
+            new IOException(null, new IOException("connection refused"))));
+    assertEquals("未知错误", ProviderHttpSupport.describeFailure(null));
+  }
+
   private void startServer(final ExchangeHandler handler) throws IOException {
     server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     server.createContext("/", exchange -> handler.handle(exchange));

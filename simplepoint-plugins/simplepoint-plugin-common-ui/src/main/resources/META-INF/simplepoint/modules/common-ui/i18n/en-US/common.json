@@ -530,5 +530,13 @@
   "numbering.preview": "Sample numbers",
   "numbering.invalid": "Check the expression, reset period, and time zone.",
   "numbering.periodHint": "Use one counter token. For yearly, monthly, or daily resets, include a date format that identifies the full period.",
-  "numbering.generatedOnSave": "Generated on first save"
+  "numbering.generatedOnSave": "Generated on first save",
+  "session.expiring.title": "Session expiring soon",
+  "session.expiring.idleDescription": "Your session will expire in about {minutes} minute(s) due to inactivity. Click \"Stay signed in\" to extend your session and avoid losing unsaved changes.",
+  "session.expiring.absoluteDescription": "Your session is nearing its maximum lifetime and will require signing in again in about {minutes} minute(s). Please save any unsaved changes.",
+  "session.expiring.continue": "Stay signed in",
+  "session.expiring.acknowledge": "Got it",
+  "session.expiring.logout": "Sign out",
+  "dictionaries.error.invalidRequest": "Invalid dictionary request. Please review the input and try again.",
+  "identityProviders.error.invalidRequest": "Invalid external identity provider configuration. Please review the input and try again."
 }

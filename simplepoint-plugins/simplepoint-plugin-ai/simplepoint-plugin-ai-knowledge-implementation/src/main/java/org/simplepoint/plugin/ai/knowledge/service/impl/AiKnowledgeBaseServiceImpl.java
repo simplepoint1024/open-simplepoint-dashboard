@@ -18,6 +18,7 @@ import org.simplepoint.plugin.ai.core.service.support.AiScopeAccessPolicy;
 import org.simplepoint.plugin.ai.core.service.support.AiScopeAccessPolicy.ScopeAssignment;
 import org.simplepoint.plugin.ai.knowledge.api.entity.AiKnowledgeBase;
 import org.simplepoint.plugin.ai.knowledge.api.entity.AiKnowledgeDocument;
+import org.simplepoint.plugin.ai.knowledge.api.error.AiKnowledgeValidationException;
 import org.simplepoint.plugin.ai.knowledge.api.model.AiKnowledgeRetrievalMode;
 import org.simplepoint.plugin.ai.knowledge.api.properties.AiKnowledgeProperties;
 import org.simplepoint.plugin.ai.knowledge.api.repository.AiKnowledgeBaseRepository;
@@ -192,7 +193,7 @@ public class AiKnowledgeBaseServiceImpl
   ) {
     AiKnowledgeBase knowledgeBase = findOwned(knowledgeBaseId);
     if (!Boolean.TRUE.equals(knowledgeBase.getEnabled())) {
-      throw new IllegalStateException("知识库未启用");
+      throw AiKnowledgeValidationException.disabled();
     }
     if (request == null) {
       throw new IllegalArgumentException("检索请求不能为空");
@@ -251,7 +252,7 @@ public class AiKnowledgeBaseServiceImpl
     validateRange(entity.getChunkSize(), 100, 8000, "分块大小");
     validateRange(entity.getChunkOverlap(), 0, 2000, "分块重叠");
     if (entity.getChunkOverlap() >= entity.getChunkSize()) {
-      throw new IllegalArgumentException("分块重叠必须小于分块大小");
+      throw AiKnowledgeValidationException.chunkOverlapInvalid();
     }
     validateRange(entity.getTopK(), 1, 100, "Top K");
     validateUnitInterval(entity.getScoreThreshold(), "最低相关度");
@@ -259,7 +260,7 @@ public class AiKnowledgeBaseServiceImpl
     validateUnitInterval(entity.getKeywordWeight(), "关键词权重");
     double totalWeight = entity.getVectorWeight() + entity.getKeywordWeight();
     if (totalWeight <= 0.0D) {
-      throw new IllegalArgumentException("向量权重和关键词权重不能同时为 0");
+      throw AiKnowledgeValidationException.weightsInvalid();
     }
     entity.setVectorWeight(entity.getVectorWeight() / totalWeight);
     entity.setKeywordWeight(entity.getKeywordWeight() / totalWeight);
@@ -278,22 +279,22 @@ public class AiKnowledgeBaseServiceImpl
         entity.getCode(), entity.getScopeType(), entity.getTenantId()
     ).filter(existing -> currentId == null || !existing.getId().equals(currentId))
         .ifPresent(existing -> {
-          throw new IllegalArgumentException("当前作用域已存在知识库编码: " + entity.getCode());
+          throw AiKnowledgeValidationException.duplicateCode();
         });
   }
 
   private void validateEmbeddingModel(final AiKnowledgeBase knowledgeBase) {
-    String modelId = requireValue(
-        knowledgeBase.getEmbeddingModelId(),
-        "向量或混合检索必须配置 Embedding 模型"
-    );
+    String modelId = trimToNull(knowledgeBase.getEmbeddingModelId());
+    if (modelId == null) {
+      throw AiKnowledgeValidationException.embeddingModelRequired();
+    }
     AiModelDefinition model = modelRepository.findActiveById(modelId)
-        .orElseThrow(() -> new IllegalArgumentException("Embedding 模型不存在: " + modelId));
+        .orElseThrow(AiKnowledgeValidationException::embeddingModelUnavailable);
     if (model.getModelType() != AiModelType.EMBEDDING
         || !Boolean.TRUE.equals(model.getEnabled())
         || !Boolean.TRUE.equals(model.getAvailable())
         || !scopeAccessPolicy.canUseResource(model.getScopeType(), model.getTenantId())) {
-      throw new IllegalArgumentException("所选模型不是当前作用域可用的 Embedding 模型");
+      throw AiKnowledgeValidationException.embeddingModelUnavailable();
     }
   }
 
@@ -302,16 +303,11 @@ public class AiKnowledgeBaseServiceImpl
       final int actualDimensions
   ) {
     if (actualDimensions > properties.getStoredVectorDimensions()) {
-      throw new IllegalArgumentException(
-          "模型返回 " + actualDimensions + " 维向量，当前 pgvector 索引最多存储 "
-              + properties.getStoredVectorDimensions() + " 维；请配置较小的输出维度"
-      );
+      throw AiKnowledgeValidationException.embeddingDimensionsExceeded();
     }
     if (knowledgeBase.getEmbeddingDimensions() != null
         && knowledgeBase.getEmbeddingDimensions() != actualDimensions) {
-      throw new IllegalStateException(
-          "模型实际返回维度与知识库配置不一致: " + actualDimensions
-      );
+      throw AiKnowledgeValidationException.embeddingDimensionsMismatch();
     }
   }
 
@@ -326,13 +322,13 @@ public class AiKnowledgeBaseServiceImpl
     if (!java.util.Objects.equals(current.getEmbeddingModelId(), requested.getEmbeddingModelId())
         || !java.util.Objects.equals(
             current.getEmbeddingDimensions(), requested.getEmbeddingDimensions())) {
-      throw new IllegalArgumentException("知识库已有文档，修改 Embedding 配置前请先清空文档");
+      throw AiKnowledgeValidationException.embeddingChangeBlocked();
     }
   }
 
   private AiKnowledgeBase findOwned(final String id) {
     AiKnowledgeBase knowledgeBase = repository.findActiveById(requireValue(id, "知识库 ID 不能为空"))
-        .orElseThrow(() -> new IllegalArgumentException("知识库不存在"));
+        .orElseThrow(AiKnowledgeValidationException::notFound);
     scopeAccessPolicy.assertCanManageOwnedResource(
         knowledgeBase.getScopeType(), knowledgeBase.getTenantId()
     );

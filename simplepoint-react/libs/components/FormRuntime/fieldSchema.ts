@@ -36,6 +36,9 @@ export function fieldSchema(field: FormFieldDefinition, component: FormComponent
     base['x-display-selection'] = {kind: component.componentType === 'field.cascader' ? 'path' : 'multiple',
       options: selectionOptions(component.properties.options?.value ?? undefined)};
   }
+  if (component.componentType === 'field.schedule-rule') {
+    base['x-ui'] = {widget: 'ScheduleRule'};
+  }
   if (field.choices.length) {
     base.type = field.type === 'BOOLEAN' ? 'boolean' : field.type === 'INT32' ? 'integer' : 'string';
     delete base['x-ui'];

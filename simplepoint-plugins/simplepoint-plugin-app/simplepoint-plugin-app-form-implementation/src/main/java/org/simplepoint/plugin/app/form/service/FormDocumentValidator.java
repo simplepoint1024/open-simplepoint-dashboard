@@ -215,9 +215,19 @@ public class FormDocumentValidator {
       if (field.serialNumber() != null
           && (field.type() != FormFieldType.STRING || field.storageMode() != FormStorageMode.STORED
               || field.storageRequired() || field.submitRequired() || field.defaultValue() != null
+              || field.dynamicDefault() != null
               || field.validation() != null || field.writePolicy() != null || field.calculation() != null || !field.choices().isEmpty()
               || field.length() < org.simplepoint.api.numbering.SerialNumberFormat.maximumLength(field.serialNumber()))) {
         invalid("A serial number requires an optional server-owned stored text field");
+      }
+      if (field.dynamicDefault() != null) {
+        if (field.storageMode() != FormStorageMode.STORED
+            || !field.dynamicDefault().supports(field.type())
+            || field.calculation() != null
+            || !field.choices().isEmpty()
+            || (field.defaultValue() != null && field.defaultValue().kind() != FormValueKind.NULL)) {
+          invalid("Dynamic default is incompatible with the field type or storage definition");
+        }
       }
       try {
         FormFieldValidations.definition(field);

@@ -16,6 +16,7 @@ export type FormRecord = {
   values: Record<string, unknown>;
   systemValues?: Record<string, unknown>;
   systemLabels?: Record<string, unknown>;
+  valueLabels?: Record<string, unknown>;
   referenceSnapshots?: FormReferenceSnapshot[];
 };
 export type FormRecordMutation = {
@@ -69,6 +70,7 @@ export function recordPage(page: FormRecordPage): Page<RecordRow> {
       ...record.values,
       ...record.systemValues,
       ...(record.systemLabels ? {$displayLabels: record.systemLabels} : {}),
+      ...(record.valueLabels ? {$valueLabels: record.valueLabels} : {}),
       id: record.id,
       version: record.version,
       recordState: record.state,

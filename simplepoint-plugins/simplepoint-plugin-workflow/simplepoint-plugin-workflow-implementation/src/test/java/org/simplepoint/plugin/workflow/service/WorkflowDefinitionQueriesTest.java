@@ -22,7 +22,12 @@ class WorkflowDefinitionQueriesTest extends WorkflowEngineFixture {
         "actor",
         "tenant",
         true,
-        List.of("workflow.definitions.view", "workflow.definitions.delete"));
+        List.of(
+            "workflow.definitions.view",
+            "workflow.definitions.create",
+            "workflow.definitions.publish",
+            "workflow.definitions.offline",
+            "workflow.definitions.delete"));
     var draft =
         transaction.execute(
             status ->

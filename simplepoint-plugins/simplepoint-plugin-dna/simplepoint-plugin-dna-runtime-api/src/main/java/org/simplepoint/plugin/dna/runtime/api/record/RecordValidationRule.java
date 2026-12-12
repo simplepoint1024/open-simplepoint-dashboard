@@ -7,15 +7,27 @@ import java.util.Objects;
 public record RecordValidationRule(String ruleId, Kind kind, RecordValidationField field,
     RecordValidationField other, String detailId, String minimum, String maximum, RecordValidationCondition when,
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-    RecordFieldConstraints constraints) {
+    RecordFieldConstraints constraints,
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    String operator) {
   /** Supported invariants; RANGE on a detail field applies independently to every owned row. */
-  public enum Kind { REQUIRED, RANGE, AFTER, DETAIL_COUNT, DETAIL_SUM, FIELD }
+  public enum Kind { REQUIRED, RANGE, AFTER, COMPARE, DETAIL_COUNT, DETAIL_SUM, FIELD }
+
+  private static final java.util.Set<String> COMPARE_OPERATORS =
+      java.util.Set.of("LT", "LE", "GT", "GE", "EQ", "NE");
+
+  /** Preserves the shape of existing immutable aggregate rules with field constraints. */
+  public RecordValidationRule(final String ruleId, final Kind kind, final RecordValidationField field,
+      final RecordValidationField other, final String detailId, final String minimum, final String maximum,
+      final RecordValidationCondition when, final RecordFieldConstraints constraints) {
+    this(ruleId, kind, field, other, detailId, minimum, maximum, when, constraints, null);
+  }
 
   /** Preserves the shape of existing immutable aggregate rules. */
   public RecordValidationRule(final String ruleId, final Kind kind, final RecordValidationField field,
       final RecordValidationField other, final String detailId, final String minimum, final String maximum,
       final RecordValidationCondition when) {
-    this(ruleId, kind, field, other, detailId, minimum, maximum, when, null);
+    this(ruleId, kind, field, other, detailId, minimum, maximum, when, null, null);
   }
 
   /** Rejects unused attributes and invalid bounds so immutable definitions have one meaning. */
@@ -24,8 +36,10 @@ public record RecordValidationRule(String ruleId, Kind kind, RecordValidationFie
     Objects.requireNonNull(kind, "kind");
     Objects.requireNonNull(when, "when").complexity();
     boolean range = kind == Kind.RANGE || kind == Kind.DETAIL_COUNT;
-    boolean pair = kind == Kind.AFTER || kind == Kind.DETAIL_SUM;
+    boolean pair = kind == Kind.AFTER || kind == Kind.COMPARE || kind == Kind.DETAIL_SUM;
     if ((kind == Kind.FIELD) != (constraints != null)
+        || (kind == Kind.COMPARE) != (operator != null)
+        || operator != null && !COMPARE_OPERATORS.contains(operator)
         || (kind == Kind.DETAIL_COUNT) != (detailId != null)
         || (kind != Kind.DETAIL_COUNT) != (field != null) || pair != (other != null)
         || !range && (minimum != null || maximum != null)
@@ -38,7 +52,8 @@ public record RecordValidationRule(String ruleId, Kind kind, RecordValidationFie
         throw new IllegalArgumentException("A detail count requires an owned scope");
       }
     }
-    if (kind == Kind.AFTER && (!field.scope().equals(other.scope()) || field.equals(other))
+    if ((kind == Kind.AFTER || kind == Kind.COMPARE)
+            && (!field.scope().equals(other.scope()) || field.equals(other))
         || kind == Kind.DETAIL_SUM && (!"parent".equals(field.scope()) || "parent".equals(other.scope()))) {
       throw new IllegalArgumentException("Invalid aggregate validation relation");
     }

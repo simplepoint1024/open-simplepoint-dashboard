@@ -79,5 +79,17 @@
   "ai.knowledge-documents.title.storageObjectId": "Storage Object ID",
   "ai.knowledge-documents.title.status": "Status",
   "ai.knowledge-documents.error.indexFailed": "Document indexing failed. Check the document content and embedding model configuration, then try again.",
-  "ai.knowledge-documents.error.unknown": "Document processing failed. Check the configuration and try again."
+  "ai.knowledge-documents.error.unknown": "Document processing failed. Check the configuration and try again.",
+  "ai.knowledge.error.requestInvalid": "Knowledge base configuration or request parameters are invalid.",
+  "ai.knowledge.error.operationConflict": "This operation is not allowed in the current knowledge base state.",
+  "ai.knowledge.error.embeddingModelRequired": "Vector or hybrid retrieval requires an embedding model.",
+  "ai.knowledge.error.embeddingModelUnavailable": "The selected model is not an available embedding model in the current scope.",
+  "ai.knowledge.error.duplicateCode": "A knowledge base with the same code already exists in the current scope.",
+  "ai.knowledge.error.chunkOverlapInvalid": "Chunk overlap must be smaller than chunk size.",
+  "ai.knowledge.error.weightsInvalid": "Vector weight and keyword weight cannot both be zero.",
+  "ai.knowledge.error.embeddingChangeBlocked": "Clear existing documents before changing the embedding configuration.",
+  "ai.knowledge.error.embeddingDimensionsExceeded": "Embedding dimensions exceed the configured index limit.",
+  "ai.knowledge.error.embeddingDimensionsMismatch": "Actual model embedding dimensions do not match the knowledge base configuration.",
+  "ai.knowledge.error.notFound": "Knowledge base not found.",
+  "ai.knowledge.error.disabled": "Knowledge base is disabled."
 }

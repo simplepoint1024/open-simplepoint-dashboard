@@ -50,6 +50,22 @@ public class I18nMessageServiceImpl extends BaseServiceImpl<I18nMessageRepositor
     return false;
   }
 
+  @Override
+  public <S extends Message> S create(S entity) {
+    if (entity != null && entity.getGlobal() == null) {
+      entity.setGlobal(Boolean.FALSE);
+    }
+    return super.create(entity);
+  }
+
+  @Override
+  public <S extends Message> Message modifyById(S entity) {
+    if (entity != null && entity.getGlobal() == null) {
+      entity.setGlobal(Boolean.FALSE);
+    }
+    return super.modifyById(entity);
+  }
+
   /**
    * Retrieves global messages based on the provided locale and namespace.
    *

@@ -32,6 +32,7 @@
   "organizations.title.leaderId": "Organization leader",
   "organizations.description.leaderId": "Select an active tenant member; membership and permissions remain unchanged",
   "organizations.error.invalidLeader": "Select an active member of the current tenant as the organization leader",
+  "organizations.error.invalidRequest": "Invalid organization request. Please review the input and try again.",
   "organizations.info": "Organization information",
   "organizations.selectInfo": "Select an organization on the left",
   "organizations.infoFailed": "Failed to load organization information",

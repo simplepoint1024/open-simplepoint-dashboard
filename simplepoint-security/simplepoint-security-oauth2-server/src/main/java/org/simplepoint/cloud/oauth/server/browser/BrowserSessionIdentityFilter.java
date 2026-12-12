@@ -8,12 +8,16 @@ import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
+import org.simplepoint.cloud.oauth.server.configuration.BrowserSessionProperties;
+import org.simplepoint.cloud.oauth.server.provider.PendingMfaAuthentication;
 import org.simplepoint.cloud.oauth.server.service.LoginSession;
 import org.simplepoint.plugin.rbac.core.api.service.UserManagementService;
 import org.simplepoint.security.entity.User;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -22,35 +26,66 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public final class BrowserSessionIdentityFilter extends OncePerRequestFilter {
   private final UserManagementService users;
   private final Clock clock;
-  private final org.springframework.security.web.AuthenticationEntryPoint rejected;
+  private final AuthenticationEntryPoint rejected;
+  private final BrowserSessionProperties sessionProperties;
+  private final LoginSession.CookieWriter cookieWriter;
 
   /** Uses identity-owned management; never reads identity persistence from this HTTP adapter. */
-  public BrowserSessionIdentityFilter(UserManagementService users, Clock clock) {
-    this(users, clock, (request, response, failure) -> {
-      response.setStatus(401);
-      response.setContentType("application/json");
-      response.getWriter().write("{\"code\":\"SECURITY_AUTHENTICATION_REQUIRED\","
-          + "\"messageKey\":\"common.error.authenticationRequired\"}");
-    });
+  public BrowserSessionIdentityFilter(final UserManagementService users, final Clock clock) {
+    this(users, clock, defaultEntryPoint(), BrowserSessionProperties.defaults(), null);
   }
 
   /** Allows the document boundary to redirect to login while APIs retain their JSON 401. */
-  public BrowserSessionIdentityFilter(UserManagementService users, Clock clock,
-      org.springframework.security.web.AuthenticationEntryPoint rejected) {
+  public BrowserSessionIdentityFilter(
+      final UserManagementService users,
+      final Clock clock,
+      final AuthenticationEntryPoint rejected) {
+    this(users, clock, rejected, BrowserSessionProperties.defaults(), null);
+  }
+
+  /** Configures bounded session lifetimes and optional sliding persistent-cookie refresh. */
+  public BrowserSessionIdentityFilter(
+      final UserManagementService users,
+      final Clock clock,
+      final AuthenticationEntryPoint rejected,
+      final BrowserSessionProperties sessionProperties,
+      final LoginSession.CookieWriter cookieWriter) {
     this.users = users;
     this.clock = clock;
-    this.rejected = java.util.Objects.requireNonNull(rejected);
+    this.rejected = Objects.requireNonNull(rejected);
+    this.sessionProperties =
+        sessionProperties == null ? BrowserSessionProperties.defaults() : sessionProperties;
+    this.cookieWriter = cookieWriter;
+  }
+
+  private static AuthenticationEntryPoint defaultEntryPoint() {
+    return (request, response, failure) -> {
+      response.setStatus(401);
+      response.setContentType("application/json");
+      response
+          .getWriter()
+          .write(
+              "{\"code\":\"SECURITY_AUTHENTICATION_REQUIRED\","
+                  + "\"messageKey\":\"common.error.authenticationRequired\"}");
+    };
   }
 
   @Override
-  protected boolean shouldNotFilter(HttpServletRequest request) {
+  protected boolean shouldNotFilter(final HttpServletRequest request) {
+    var dispatcherType = request.getDispatcherType();
+    if (dispatcherType == jakarta.servlet.DispatcherType.ERROR
+        || dispatcherType == jakarta.servlet.DispatcherType.ASYNC) {
+      return true;
+    }
     return BrowserSessionController.AUTHORIZE.equals(
         request.getRequestURI().substring(request.getContextPath().length()));
   }
 
   @Override
   protected void doFilterInternal(
-      HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+      final HttpServletRequest request,
+      final HttpServletResponse response,
+      final FilterChain chain)
       throws ServletException, IOException {
     var previous = SecurityContextHolder.getContext();
     var auth = previous.getAuthentication();
@@ -62,11 +97,12 @@ public final class BrowserSessionIdentityFilter extends OncePerRequestFilter {
                 && auth.getPrincipal() instanceof User user
             ? user
             : null;
+    Instant now = clock.instant();
     if (original == null
-        || !(completed instanceof Instant instant)
-        || instant.isAfter(clock.instant())
-        || !clock.instant().isBefore(instant.plusSeconds(28800))) {
-      reject(request, response);
+        || !LoginSession.isWithinAbsoluteLifetime(session, now, sessionProperties)) {
+      // Anonymous pre-login requests and active MFA challenges share the same origin cookie jar;
+      // invalidating their session here destroys the CSRF token or pending challenge mid-login.
+      reject(request, response, shouldClearSession(auth, completed));
       return;
     }
     var current = users.findByIdForAuthorization(original.getId()).orElse(null);
@@ -77,9 +113,11 @@ public final class BrowserSessionIdentityFilter extends OncePerRequestFilter {
         || !current.isAccountNonExpired()
         || !current.isCredentialsNonExpired()
         || !Objects.equals(original.getAuthorizationVersion(), current.getAuthorizationVersion())) {
-      reject(request, response);
+      reject(request, response, true);
       return;
     }
+    LoginSession.maybeRefreshPersistentCookie(
+        request, response, session, now, sessionProperties, cookieWriter);
     var context = SecurityContextHolder.createEmptyContext();
     context.setAuthentication(LoginSession.authenticated(current));
     SecurityContextHolder.setContext(context);
@@ -91,7 +129,7 @@ public final class BrowserSessionIdentityFilter extends OncePerRequestFilter {
   }
 
   /** Only the preceding revalidation filter may establish this completed session principal. */
-  public static String subject(Authentication authentication) {
+  public static String subject(final Authentication authentication) {
     if (authentication instanceof UsernamePasswordAuthenticationToken
         && authentication.isAuthenticated()
         && authentication.getPrincipal() instanceof User user) {
@@ -101,10 +139,31 @@ public final class BrowserSessionIdentityFilter extends OncePerRequestFilter {
         "Completed login required");
   }
 
-  private void reject(HttpServletRequest request, HttpServletResponse response)
+  private static boolean shouldClearSession(final Authentication auth, final Object completed) {
+    if (completed != null) {
+      return true;
+    }
+    if (auth == null || auth instanceof AnonymousAuthenticationToken) {
+      return false;
+    }
+    if (auth instanceof PendingMfaAuthentication pending) {
+      return pending.expired();
+    }
+    return true;
+  }
+
+  private void reject(
+      final HttpServletRequest request,
+      final HttpServletResponse response,
+      final boolean clearSession)
       throws IOException, ServletException {
-    LoginSession.clear(request, response);
-    rejected.commence(request, response,
-        new org.springframework.security.authentication.InsufficientAuthenticationException("Completed login required"));
+    if (clearSession) {
+      LoginSession.clear(request, response);
+    }
+    rejected.commence(
+        request,
+        response,
+        new org.springframework.security.authentication.InsufficientAuthenticationException(
+            "Completed login required"));
   }
 }

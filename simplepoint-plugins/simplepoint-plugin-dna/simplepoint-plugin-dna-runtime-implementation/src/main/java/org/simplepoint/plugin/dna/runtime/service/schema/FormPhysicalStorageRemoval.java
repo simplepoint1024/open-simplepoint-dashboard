@@ -106,7 +106,7 @@ public class FormPhysicalStorageRemoval {
           true);
     }
     for (var table : present) {
-      if (table == chunks) {
+      if (!table.hasModelColumn()) {
         continue;
       }
       delete(

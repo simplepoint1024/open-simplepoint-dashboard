@@ -13,6 +13,7 @@ import org.simplepoint.calculation.FormulaAggregatePlan;
 import org.simplepoint.calculation.FormulaEngine;
 import org.simplepoint.calculation.FormulaException;
 import org.simplepoint.calculation.StandardFunctions;
+import org.simplepoint.calculation.WorkCalendarLookup;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormDocument;
@@ -28,9 +29,14 @@ public final class FormCalculationCompiler {
 
   /** Uses one UTC microsecond clock, matching the platform's persisted timestamp precision. */
   public FormCalculationCompiler(Clock clock) {
+    this(clock, WorkCalendarLookup.DEFAULT);
+  }
+
+  /** Uses one UTC microsecond clock with tenant-resolved work calendars. */
+  public FormCalculationCompiler(Clock clock, WorkCalendarLookup calendars) {
     engine =
         new FormulaEngine(
-            StandardFunctions.all(),
+            StandardFunctions.all(calendars == null ? WorkCalendarLookup.DEFAULT : calendars),
             Clock.tick(clock.withZone(ZoneOffset.UTC), Duration.ofNanos(1000)));
   }
 
@@ -168,6 +174,10 @@ public final class FormCalculationCompiler {
           throw new FormulaException("COMPUTED_WRITE");
         }
         if (!declaration.inputs().contains(id)) {
+          var field = fields.get(scope + "." + id);
+          if (field != null && field.serialNumber() != null) {
+            continue;
+          }
           throw new FormulaException("UNKNOWN_FIELD");
         }
       }

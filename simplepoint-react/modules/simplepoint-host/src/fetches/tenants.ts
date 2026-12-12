@@ -1,7 +1,6 @@
 import {useQuery} from '@tanstack/react-query';
 import {useEffect} from 'react';
 import {get} from '@simplepoint/shared/api/methods';
-import {getStoredTenantId} from '@simplepoint/shared/api/contextId';
 import {scopedQueryOptions} from '@simplepoint/shared/api/queryScope';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 
@@ -105,9 +104,9 @@ export function useCurrentTenantProfile(tenantId?: string, enabled = true) {
 // }
 
 export function useCurrentTenants() {
-    // 会话级缓存，避免每次打开下拉都拉取
-    const tenantId = getStoredTenantId();
-    const cacheKey = tenantId ? `sp.currentTenants:${tenantId}` : 'sp.currentTenants';
+    // /common/tenants/current is user-scoped (global); keep a stable key so selecting the initial
+    // tenant does not trigger a duplicate startup fetch.
+    const cacheKey = 'sp.currentTenants';
 
     let cached: CurrentTenant[] | undefined;
     try {
@@ -118,7 +117,7 @@ export function useCurrentTenants() {
     }
 
     const result = useQuery({
-        queryKey: ['common', 'tenants', 'current', tenantId],
+        queryKey: ['common', 'tenants', 'current'],
         queryFn: fetchCurrentTenants,
         staleTime: 2 * 60 * 1000,
         refetchOnWindowFocus: false,

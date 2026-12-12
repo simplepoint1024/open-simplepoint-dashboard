@@ -9,7 +9,12 @@
 package org.simplepoint.cloud.oauth.server.configuration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.simplepoint.cloud.oauth.server.client.ClientIdMetadataDocumentProperties;
 import org.simplepoint.cloud.oauth.server.client.ClientIdMetadataDocumentRegisteredClientRepository;
@@ -20,8 +25,10 @@ import org.simplepoint.cloud.oauth.server.client.DevicePublicClientAuthenticatio
 import org.simplepoint.cloud.oauth.server.expansion.oidc.OidcConfigurerExpansion;
 import org.simplepoint.cloud.oauth.server.handler.LoginAuthenticationFailureHandler;
 import org.simplepoint.cloud.oauth.server.handler.LoginAuthenticationSuccessHandler;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
@@ -42,16 +49,21 @@ import org.springframework.security.oauth2.server.authorization.client.Registere
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
 import org.springframework.security.web.session.HttpSessionEventPublisher;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.util.StringUtils;
+import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Configuration class for the authorization server. 授权服务器的配置类 */
 @Slf4j
 @Configuration
 @EnableWebSecurity
+@EnableConfigurationProperties(BrowserSessionProperties.class)
 public class AuthorizationServerConfiguration {
 
   /** Single logout path shared by the security adapter and metadata planner. */
@@ -59,6 +71,9 @@ public class AuthorizationServerConfiguration {
 
   private static final AuthenticationEntryPoint LOGIN_AUTHENTICATION_ENTRY_POINT =
       new GatewayAwareLoginAuthenticationEntryPoint();
+
+  private static final AccessDeniedHandler LOGIN_CSRF_ACCESS_DENIED_HANDLER =
+      new LoginCsrfAccessDeniedHandler();
 
   /**
    * Adds standards-based Client ID Metadata Document lookup around persistent clients.
@@ -122,12 +137,14 @@ public class AuthorizationServerConfiguration {
       final AuthorizationServerSettings authorizationServerSettings,
       final RegisteredClientRepository registeredClientRepository,
       final ClientIdMetadataDocumentProperties clientMetadataProperties,
+      final ObjectProvider<BrowserSessionProperties> sessionPropertiesProvider,
       @Autowired(required = false) final OidcConfigurerExpansion oidcConfigurerExpansion)
       throws Exception {
     OAuth2AuthorizationServerConfigurer authorizationServerConfigurer =
         new OAuth2AuthorizationServerConfigurer();
     http.addFilterAfter(
-        new PendingMfaFilter(),
+        new PendingMfaFilter(
+            sessionPropertiesProvider.getIfAvailable(BrowserSessionProperties::defaults)),
         org.springframework.security.web.context.SecurityContextHolderFilter.class);
     // Protocol endpoints authenticate clients; browser authorization/consent and logout keep CSRF.
     // SAS itself ignores its entire endpoint matcher during init. Set the final filter's
@@ -224,6 +241,7 @@ public class AuthorizationServerConfiguration {
       final DatabaseOauth2UserService databaseOauth2UserService,
       final DatabaseOidcUserService databaseOidcUserService,
       final org.simplepoint.plugin.rbac.authentication.LoginProtection protection,
+      final ObjectProvider<BrowserSessionProperties> sessionPropertiesProvider,
       org.springframework.beans.factory.ObjectProvider<
               org.simplepoint.platform.composition.ModulePlan>
           modules)
@@ -236,8 +254,10 @@ public class AuthorizationServerConfiguration {
               .toArray(String[]::new));
     }
     http.logout(logout -> logout.logoutUrl(LOGOUT_PATH));
+    http.addFilterAfter(eagerFormCsrfFilter(), CsrfFilter.class);
     http.addFilterAfter(
-        new PendingMfaFilter(),
+        new PendingMfaFilter(
+            sessionPropertiesProvider.getIfAvailable(BrowserSessionProperties::defaults)),
         org.springframework.security.web.context.SecurityContextHolderFilter.class);
     http.addFilterBefore(
         new LoginAttemptFilter(protection, loginAuthenticationFailureHandler),
@@ -245,6 +265,8 @@ public class AuthorizationServerConfiguration {
     http.authorizeHttpRequests(
             authorize ->
                 authorize
+                    .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR)
+                    .permitAll()
                     .requestMatchers(
                         "/actuator/**",
                         "/static/**",
@@ -287,10 +309,40 @@ public class AuthorizationServerConfiguration {
               configurer.failureHandler(loginAuthenticationFailureHandler);
             })
         .exceptionHandling(
-            configurer -> configurer.authenticationEntryPoint(LOGIN_AUTHENTICATION_ENTRY_POINT))
+            configurer ->
+                configurer
+                    .authenticationEntryPoint(LOGIN_AUTHENTICATION_ENTRY_POINT)
+                    .accessDeniedHandler(LOGIN_CSRF_ACCESS_DENIED_HANDLER))
         .requestCache(configurer -> configurer.requestCache(new HttpSessionRequestCache()));
 
     return http.build();
+  }
+
+  private static final Set<String> HTML_CSRF_FORM_PATHS =
+      Set.of("/login", "/register", "/activate", "/two-factor/verify", "/external-account/link");
+
+  /**
+   * Materializes deferred CSRF tokens before Thymeleaf renders auth HTML pages whose CSS/header
+   * can exceed Tomcat's 8 KB buffer and flush headers before the form element evaluates {@code _csrf}.
+   */
+  private static OncePerRequestFilter eagerFormCsrfFilter() {
+    return new OncePerRequestFilter() {
+      @Override
+      protected void doFilterInternal(
+          final HttpServletRequest request,
+          final HttpServletResponse response,
+          final FilterChain filterChain)
+          throws ServletException, IOException {
+        if (HttpMethod.GET.matches(request.getMethod())) {
+          String path = request.getRequestURI().substring(request.getContextPath().length());
+          if (HTML_CSRF_FORM_PATHS.contains(path)
+              && request.getAttribute(CsrfToken.class.getName()) instanceof CsrfToken token) {
+            token.getToken();
+          }
+        }
+        filterChain.doFilter(request, response);
+      }
+    };
   }
 
   /** Installs the guarded password provider for all local password authentication. */

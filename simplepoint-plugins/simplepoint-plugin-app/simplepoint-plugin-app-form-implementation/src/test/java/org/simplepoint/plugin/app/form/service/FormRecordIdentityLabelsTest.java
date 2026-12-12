@@ -145,6 +145,99 @@ class FormRecordIdentityLabelsTest {
     assertThat(mapper.readValue(json, ApplicationFormRecordView.class)).isEqualTo(unavailable);
   }
 
+  @Test
+  void resolvesAuthorizedUserAndOrganizationBusinessFieldsWhileIgnoringMaskedValues() {
+    when(directory.resolve(any()))
+        .thenReturn(
+            new AuditIdentityLabels(
+                "tenant",
+                "示例组织",
+                Map.of("u-owner", "张三"),
+                Map.of("d-platform", "平台部")));
+    var root =
+        new org.simplepoint.plugin.app.form.api.model.FormComponentDefinition(
+            "root",
+            "layout.form",
+            "1",
+            null,
+            12,
+            null,
+            null,
+            null,
+            null,
+            false,
+            Map.of(),
+            List.of(
+                new org.simplepoint.plugin.app.form.api.model.FormComponentDefinition(
+                    "c1",
+                    "field.user",
+                    "1",
+                    "ownerId",
+                    6,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    Map.of(),
+                    List.of()),
+                new org.simplepoint.plugin.app.form.api.model.FormComponentDefinition(
+                    "c2",
+                    "field.organization",
+                    "1",
+                    "deptId",
+                    6,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    Map.of(),
+                    List.of()),
+                new org.simplepoint.plugin.app.form.api.model.FormComponentDefinition(
+                    "c3",
+                    "field.user",
+                    "1",
+                    "maskedUser",
+                    6,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    Map.of(),
+                    List.of())));
+    var document =
+        new org.simplepoint.plugin.app.form.api.model.ApplicationFormDocument(
+            "1",
+            List.of(),
+            List.of(),
+            List.of(
+                new org.simplepoint.plugin.app.form.api.model.FormSceneDefinition(
+                    "main",
+                    "main",
+                    "Main",
+                    org.simplepoint.plugin.app.form.api.model.FormSceneType.MAIN,
+                    null,
+                    root)),
+            List.of());
+    var record =
+        new ApplicationFormRecordView(
+            "rec-1",
+            1,
+            FormRecordState.SUBMITTED,
+            Map.of("ownerId", "u-owner", "deptId", "d-platform", "maskedUser", "***"),
+            Map.of());
+    var decorated = labels.decorate("tenant", document, record);
+    var request = ArgumentCaptor.forClass(AuditIdentityRequest.class);
+    verify(directory).resolve(request.capture());
+    assertThat(request.getValue().userIds()).containsExactly("u-owner");
+    assertThat(request.getValue().departmentIds()).containsExactly("d-platform");
+    assertThat(decorated.valueLabels().get("ownerId").label()).isEqualTo("张三");
+    assertThat(decorated.valueLabels().get("deptId").label()).isEqualTo("平台部");
+    assertThat(decorated.valueLabels()).doesNotContainKey("maskedUser");
+  }
+
   private static ApplicationFormRecordView record(Map<String, Object> system) {
     return new ApplicationFormRecordView(
         "record", 1, FormRecordState.SUBMITTED, Map.of("amount", "10.01"), system);

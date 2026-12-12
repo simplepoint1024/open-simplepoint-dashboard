@@ -1,6 +1,7 @@
 {
   "name": "@simplepoint/shared",
   "version": "1.0.0",
+  "type": "module",
   "exports": {
     "./page/Section": "./page/Section.tsx",
     "./*.ts": "./*.ts",

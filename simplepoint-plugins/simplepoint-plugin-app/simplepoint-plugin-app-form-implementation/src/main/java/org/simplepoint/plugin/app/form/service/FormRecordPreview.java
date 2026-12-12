@@ -1,6 +1,7 @@
 package org.simplepoint.plugin.app.form.service;
 
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordPreviewView;
@@ -12,6 +13,7 @@ import org.simplepoint.plugin.app.form.api.model.SubmitApplicationFormCommand;
 import org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.PublishedApplicationForm;
 import org.simplepoint.plugin.dna.runtime.api.error.DnaRuntimeException;
 import org.simplepoint.plugin.dna.runtime.api.record.RelatedRecordScope;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /** Validates and projects proposed edits and submissions without writing a durable record. */
@@ -24,10 +26,24 @@ final class FormRecordPreview {
   private final FormDetailRecordCoordinator details;
   private final FormRecordQueries queries;
   private final FormReferenceMappingAuthority mappingAuthority;
+  private final @Nullable FormCrossRecordConstraintValidator crossRecordValidator;
 
   FormRecordPreview(PublishedApplicationFormResolver resolver, FormRecordPayloadCompiler payloads,
       DnaInvocationContextFactory contexts, FormRecordInvariantValidator invariants, FormDetailRecordCoordinator details,
       FormRecordQueries queries, FormReferenceMappingAuthority mappingAuthority) {
+    this(resolver, payloads, contexts, invariants, details, queries, mappingAuthority, null);
+  }
+
+  @Autowired
+  FormRecordPreview(
+      PublishedApplicationFormResolver resolver,
+      FormRecordPayloadCompiler payloads,
+      DnaInvocationContextFactory contexts,
+      FormRecordInvariantValidator invariants,
+      FormDetailRecordCoordinator details,
+      FormRecordQueries queries,
+      FormReferenceMappingAuthority mappingAuthority,
+      @Nullable FormCrossRecordConstraintValidator crossRecordValidator) {
     this.resolver = resolver;
     this.payloads = payloads;
     this.contexts = contexts;
@@ -35,17 +51,19 @@ final class FormRecordPreview {
     this.details = details;
     this.queries = queries;
     this.mappingAuthority = mappingAuthority;
+    this.crossRecordValidator = crossRecordValidator;
   }
 
   ApplicationFormRecordPreviewView preview(
       final PublishedApplicationForm form, final PreviewApplicationFormRecordCommand command) {
-    return preview(form, command, null);
+    return preview(form, command, null, false);
   }
 
   private ApplicationFormRecordPreviewView preview(
       PublishedApplicationForm form,
       PreviewApplicationFormRecordCommand command,
-      RelatedRecordScope relatedScope) {
+      RelatedRecordScope relatedScope,
+      boolean enforceCrossRecord) {
     if (command == null) {
       throw invalid("Record preview command is required");
     }
@@ -67,8 +85,16 @@ final class FormRecordPreview {
       }
       var existing = current == null ? Map.<String, Object>of() : current.values();
       var state = current == null ? null : current.state();
-      var parentValues = details.parentValues(form, command.values());
-      var values =
+      var effectiveValues =
+          current == null
+              ? FormDynamicDefaults.fillMissingForCreate(
+                  form.document(),
+                  command.values(),
+                  validationContext == null ? null : validationContext.actorId(),
+                  validationContext == null ? null : validationContext.organizationId())
+              : command.values();
+      var parentValues = details.parentValues(form, effectiveValues);
+      final var values =
           payloads.compile(
               form.document(),
               existing,
@@ -78,7 +104,7 @@ final class FormRecordPreview {
               FormRecordValueProviders.forRow(
                   form.document(), null, null, command.referenceMappings()));
       details.validate(
-          form, existing, command.values(), state, command.state(), command.referenceMappings());
+          form, existing, effectiveValues, state, command.state(), command.referenceMappings());
       if (current == null) {
         invariants.create(form, parentValues, command.state(), command.referenceMappings());
       } else {
@@ -90,6 +116,15 @@ final class FormRecordPreview {
             parentValues,
             command.state(),
             command.referenceMappings());
+      }
+      if (enforceCrossRecord && crossRecordValidator != null) {
+        crossRecordValidator.validate(
+            form,
+            current == null ? null : current.id(),
+            existing,
+            effectiveValues,
+            state,
+            command.state());
       }
       org.simplepoint.plugin.dna.runtime.api.record.RecordMutation mutation =
           current == null
@@ -104,7 +139,7 @@ final class FormRecordPreview {
               form,
               mutation,
               "preview:" + java.util.UUID.randomUUID(),
-              command.values(),
+              effectiveValues,
               command.state());
       if (command.referenceMappings() != null) {
         var mapped =
@@ -142,7 +177,8 @@ final class FormRecordPreview {
                   FormRecordState.SUBMITTED,
                   command.values(),
                   command.referenceMappings()),
-              relatedScope)
+              relatedScope,
+              true)
           .values();
     }
     resolver.requireAction(form, command.recordId() == null ? "records.create" : "records.edit");
@@ -162,13 +198,32 @@ final class FormRecordPreview {
     }
     var existing = current == null ? Map.<String, Object>of() : current.values();
     var state = current == null ? null : current.state();
-    details.validate(form, existing, command.values(), state, FormRecordState.SUBMITTED);
-    return payloads.validatedValues(
-        form.document(),
-        existing,
-        details.parentValues(form, command.values()),
-        state,
-        FormRecordState.SUBMITTED);
+    var effectiveValues =
+        current == null
+            ? FormDynamicDefaults.fillMissingForCreate(
+                form.document(),
+                command.values(),
+                context == null ? null : context.actorId(),
+                context == null ? null : context.organizationId())
+            : command.values();
+    details.validate(form, existing, effectiveValues, state, FormRecordState.SUBMITTED);
+    var validated =
+        payloads.validatedValues(
+            form.document(),
+            existing,
+            details.parentValues(form, effectiveValues),
+            state,
+            FormRecordState.SUBMITTED);
+    if (crossRecordValidator != null) {
+      crossRecordValidator.validate(
+          form,
+          current == null ? null : current.id(),
+          existing,
+          effectiveValues,
+          state,
+          FormRecordState.SUBMITTED);
+    }
+    return validated;
   }
 
   private static ApplicationFormException invalid(String message) {

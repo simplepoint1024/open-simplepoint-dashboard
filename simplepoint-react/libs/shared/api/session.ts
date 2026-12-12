@@ -125,14 +125,49 @@ export async function clearClientCaches(options?: {
   }
 }
 
+const RETURN_HASH_KEY = 'sp.returnHash';
+const MAX_RETURN_HASH_LENGTH = 512;
+const DISALLOWED_RETURN_PREFIXES = ['/login', '/logout', '/register', '/oauth2', '/two-factor'];
+
+/** Validates an internal HashRouter fragment so post-login restoration cannot open-redirect. */
+export function sanitizeReturnHash(raw?: string | null): string | undefined {
+  if (!raw || typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('#/') || trimmed.length > MAX_RETURN_HASH_LENGTH) return undefined;
+  if (trimmed === '#/' || trimmed.startsWith('#//') || /[\r\n\u0000]/.test(trimmed)) return undefined;
+  const path = trimmed.slice(1).split(/[?#]/)[0].toLowerCase();
+  if (DISALLOWED_RETURN_PREFIXES.some(prefix => path === prefix || path.startsWith(prefix + '/'))) {
+    return undefined;
+  }
+  return trimmed;
+}
+
+/** Reads and clears the saved post-login hash route once after authentication succeeds. */
+export function consumeReturnHash(): string | undefined {
+  try {
+    if (typeof sessionStorage === 'undefined') return undefined;
+    const raw = sessionStorage.getItem(RETURN_HASH_KEY);
+    if (raw !== null) sessionStorage.removeItem(RETURN_HASH_KEY);
+    return sanitizeReturnHash(raw);
+  } catch {
+    return undefined;
+  }
+}
+
 let loginRedirectPromise: Promise<void> | undefined;
 
 export function redirectToLogin() {
   if (loginRedirectPromise) {
     return loginRedirectPromise;
   }
+  const returnHash = typeof window !== 'undefined' ? sanitizeReturnHash(window.location.hash) : undefined;
   beginSessionExit();
   const cleanup = clearClientCaches({ preserveSessionContext: false });
+  if (returnHash) {
+    try {
+      if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(RETURN_HASH_KEY, returnHash);
+    } catch {}
+  }
   try {
     window.location.assign('/login');
   } catch {

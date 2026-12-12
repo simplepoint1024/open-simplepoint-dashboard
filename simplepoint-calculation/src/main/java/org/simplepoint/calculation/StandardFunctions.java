@@ -24,6 +24,16 @@ public final class StandardFunctions {
 
   /** Returns the built-in functions through the public extension contract. */
   public static List<FormulaFunction> all() {
+    return all(WorkCalendarLookup.DEFAULT);
+  }
+
+  /**
+   * Returns the built-in functions bound to an immutable work-calendar lookup for deterministic
+   * workday and holiday calculations.
+   */
+  public static List<FormulaFunction> all(WorkCalendarLookup calendars) {
+    final WorkCalendarLookup calendarLookup =
+        calendars == null ? WorkCalendarLookup.DEFAULT : calendars;
     var functions = new ArrayList<FormulaFunction>();
     add(
         functions,
@@ -406,6 +416,63 @@ public final class StandardFunctions {
         2,
         "NUMBER",
         a -> BigDecimal.valueOf(ChronoUnit.DAYS.between(date(a.get(1)), date(a.get(0)))));
+    add(
+        functions,
+        "WEEKDAY",
+        "DATE",
+        1,
+        2,
+        "NUMBER",
+        a -> {
+          int isoDay = date(a.get(0)).getDayOfWeek().getValue();
+          int returnType = a.size() == 2 && a.get(1) != null ? integer(a.get(1), 1, 3) : 1;
+          int result =
+              switch (returnType) {
+                case 1 -> isoDay == 7 ? 1 : isoDay + 1;
+                case 2 -> isoDay;
+                case 3 -> isoDay - 1;
+                default -> throw new FormulaException("NUMBER_RANGE");
+              };
+          return BigDecimal.valueOf(result);
+        });
+    add(
+        functions,
+        "ISWORKDAY",
+        "DATE",
+        1,
+        2,
+        "BOOLEAN",
+        a -> {
+          LocalDate target = date(a.get(0));
+          String code = a.size() == 2 && a.get(1) != null ? text(a.get(1)) : null;
+          return calendarLookup.resolve(code).isWorkday(target);
+        });
+    add(
+        functions,
+        "NETWORKDAYS",
+        "DATE",
+        2,
+        3,
+        "NUMBER",
+        a -> {
+          LocalDate start = date(a.get(0));
+          LocalDate end = date(a.get(1));
+          String code = a.size() == 3 && a.get(2) != null ? text(a.get(2)) : null;
+          return BigDecimal.valueOf(calendarLookup.resolve(code).networkdays(start, end));
+        });
+    add(
+        functions,
+        "WORKDAY",
+        "DATE",
+        2,
+        3,
+        "DATE",
+        a -> {
+          LocalDate start = date(a.get(0));
+          int offset = integer(a.get(1), -WorkCalendar.MAX_SPAN_DAYS, WorkCalendar.MAX_SPAN_DAYS);
+          String code = a.size() == 3 && a.get(2) != null ? text(a.get(2)) : null;
+          return calendarLookup.resolve(code).workday(start, offset);
+        });
     return List.copyOf(functions);
   }
 
@@ -438,6 +505,10 @@ public final class StandardFunctions {
       case "TEXTJOIN" -> List.of("delimiter", "ignoreEmpty", "values");
       case "DATE" -> List.of("year", "month", "day");
       case "DAYS" -> List.of("endDate", "startDate");
+      case "WEEKDAY" -> List.of("date", "returnType");
+      case "ISWORKDAY" -> List.of("date", "calendarCode");
+      case "NETWORKDAYS" -> List.of("startDate", "endDate", "calendarCode");
+      case "WORKDAY" -> List.of("startDate", "days", "calendarCode");
       case "PI", "TODAY", "NOW" -> List.of();
       default -> List.of("value");
     };

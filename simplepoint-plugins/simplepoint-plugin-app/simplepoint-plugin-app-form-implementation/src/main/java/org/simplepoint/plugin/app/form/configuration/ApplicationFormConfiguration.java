@@ -6,6 +6,7 @@ import java.util.List;
 import org.simplepoint.events.api.ModuleEvents;
 import org.simplepoint.platform.composition.ModuleMigrations;
 import org.simplepoint.platform.composition.PlatformModule;
+import org.simplepoint.plugin.app.form.api.service.AppFormScheduleCallbackPort;
 import org.simplepoint.plugin.app.form.api.service.ApplicationFormWorkflowPort;
 import org.simplepoint.plugin.app.form.api.service.FormComponentContributor;
 import org.simplepoint.plugin.app.form.api.service.FormComponentRegistry;
@@ -18,8 +19,12 @@ import org.simplepoint.plugin.app.form.service.FormStorageProjectionCompiler;
 import org.simplepoint.plugin.dna.runtime.api.service.DnaFormRuntimeService;
 import org.simplepoint.plugin.dna.runtime.api.service.DnaOwnedRecordService;
 import org.simplepoint.plugin.notification.api.service.NotificationDeliveryService;
+import org.simplepoint.plugin.rbac.core.api.service.IdentityPermissionAutomationPort;
+import org.simplepoint.plugin.rbac.core.api.service.UserDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.service.AuditIdentityDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.service.ManagedTenantResourceService;
+import org.simplepoint.plugin.rbac.tenant.api.service.WorkCalendarDirectory;
+import org.simplepoint.plugin.scheduler.api.service.SchedulerControlPort;
 import org.simplepoint.plugin.storage.api.service.ObjectStorageSourceService;
 import org.simplepoint.plugin.workflow.api.service.WorkflowBusinessRuntimeService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -38,16 +43,20 @@ import org.springframework.context.annotation.Configuration;
       "org.simplepoint.app.form.service",
       "org.simplepoint.app.form.entity"
     },
-    provides = ApplicationFormWorkflowPort.class,
+    provides = {ApplicationFormWorkflowPort.class, AppFormScheduleCallbackPort.class},
     consumes = {
       org.simplepoint.security.context.AuthorizationContextService.class,
       DnaFormRuntimeService.class,
       DnaOwnedRecordService.class,
+      IdentityPermissionAutomationPort.class,
+      UserDirectory.class,
       AuditIdentityDirectory.class,
       ManagedTenantResourceService.class,
+      WorkCalendarDirectory.class,
       NotificationDeliveryService.class,
       ObjectStorageSourceService.class,
-      WorkflowBusinessRuntimeService.class
+      WorkflowBusinessRuntimeService.class,
+      SchedulerControlPort.class
     })
 @Configuration
 @org.springframework.scheduling.annotation.EnableScheduling
@@ -129,7 +138,8 @@ public class ApplicationFormConfiguration {
   @ConditionalOnMissingBean
   public DnaInvocationContextFactory dnaInvocationContextFactory(
       final FormRequestContext requestContext,
-      final org.simplepoint.plugin.app.form.service.FormRelationTargetResolver relations) {
-    return new DnaInvocationContextFactory(requestContext, relations);
+      final org.simplepoint.plugin.app.form.service.FormRelationTargetResolver relations,
+      final org.simplepoint.plugin.app.form.service.FormWorkCalendarResolver workCalendars) {
+    return new DnaInvocationContextFactory(requestContext, relations, workCalendars);
   }
 }

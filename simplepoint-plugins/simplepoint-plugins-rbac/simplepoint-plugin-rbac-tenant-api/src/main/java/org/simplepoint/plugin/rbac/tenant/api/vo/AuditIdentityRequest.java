@@ -8,11 +8,22 @@ public record AuditIdentityRequest(
     boolean includeTenant,
     Set<String> userIds,
     Set<String> departmentIds,
-    Set<String> roleAuthorities) {
+    Set<String> roleAuthorities,
+    Set<String> roleIds) {
   /** Preserves source compatibility for callers that only resolve record audit references. */
   public AuditIdentityRequest(
       String tenantId, boolean includeTenant, Set<String> userIds, Set<String> departmentIds) {
-    this(tenantId, includeTenant, userIds, departmentIds, Set.of());
+    this(tenantId, includeTenant, userIds, departmentIds, Set.of(), Set.of());
+  }
+
+  /** Preserves source compatibility for callers that also resolve role authorities. */
+  public AuditIdentityRequest(
+      String tenantId,
+      boolean includeTenant,
+      Set<String> userIds,
+      Set<String> departmentIds,
+      Set<String> roleAuthorities) {
+    this(tenantId, includeTenant, userIds, departmentIds, roleAuthorities, Set.of());
   }
 
   /** Validates without normalizing opaque identities into a different reference. */
@@ -23,7 +34,8 @@ public record AuditIdentityRequest(
     userIds = copy(userIds, 64);
     departmentIds = copy(departmentIds, 64);
     roleAuthorities = copy(roleAuthorities, 100);
-    if (userIds.size() + departmentIds.size() + roleAuthorities.size() > 100) {
+    roleIds = copy(roleIds, 64);
+    if (userIds.size() + departmentIds.size() + roleAuthorities.size() + roleIds.size() > 100) {
       throw new IllegalArgumentException("Audit identity batches are limited to 100 references");
     }
   }

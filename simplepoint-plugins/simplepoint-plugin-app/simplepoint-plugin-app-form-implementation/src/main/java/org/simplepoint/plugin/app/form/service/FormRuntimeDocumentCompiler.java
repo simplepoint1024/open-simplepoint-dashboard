@@ -138,7 +138,13 @@ public class FormRuntimeDocumentCompiler {
         form.document().constraints().stream()
             .filter(
                 rule ->
-                    (rule.fieldId() == null || readableFields.contains(rule.fieldId()))
+                    rule.kind()
+                            != org.simplepoint.plugin.app.form.api.model.FormValidationConstraint
+                                .Kind.NO_OVERLAP
+                        && rule.kind()
+                            != org.simplepoint.plugin.app.form.api.model.FormValidationConstraint
+                                .Kind.RELATION_LIMIT
+                        && (rule.fieldId() == null || readableFields.contains(rule.fieldId()))
                         && (rule.otherFieldId() == null
                             || readableFields.contains(rule.otherFieldId()))
                         && (rule.detailFieldId() == null
@@ -189,7 +195,7 @@ public class FormRuntimeDocumentCompiler {
         field.length(),
         field.precision(),
         field.scale(),
-        access == FieldAccess.MASKED ? null : field.defaultValue(),
+        access == FieldAccess.MASKED ? null : FormDynamicDefaults.runtimeDefault(field),
         access == FieldAccess.MASKED ? List.of() : field.choices(),
         field.writePolicy(),
         access == FieldAccess.MASKED ? null : field.validation(),

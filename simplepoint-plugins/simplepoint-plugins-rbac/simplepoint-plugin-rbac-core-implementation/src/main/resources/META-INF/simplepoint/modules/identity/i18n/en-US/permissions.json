@@ -82,5 +82,7 @@
   "permissions.values.NONE": "None",
   "permissions.values.ALL": "All",
   "permissions.values.OPENAI": "OpenAI",
-  "permissions.values.CUSTOM": "Custom"
+  "permissions.values.CUSTOM": "Custom",
+  "rbac.error.invalidRequest": "Invalid identity or permission request parameters.",
+  "rbac.error.operationConflict": "This operation is not allowed in the current state."
 }

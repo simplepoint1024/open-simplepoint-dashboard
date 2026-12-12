@@ -93,9 +93,16 @@ public class FormPublicationInspectionService {
             + "and b.applicationId = :app and b.formId = :form and b.status = :status order by b.id", ApplicationFormPageBindingEntity.class)
         .setParameter("tenant", tenant).setParameter("app", appId).setParameter("form", formId)
         .setParameter("status", ApplicationFormPageBindingStatus.ACTIVE).setMaxResults(1000).getResultList();
-    return pages.stream().filter(page -> page.getResourceCode() != null && (Boolean.TRUE.equals(actor.getIsAdministrator())
-        || actor.getResources() != null && actor.getResources().contains(page.getResourceCode())
-        && actor.getResources().contains(page.getResourceCode() + ".records.edit")))
+    return pages.stream()
+        .filter(
+            page ->
+                page.getResourceCode() != null
+                    && (org.simplepoint.core.AuthorizationScopeGuards.isPlatformAdministrator(actor)
+                        || actor.getResources() != null
+                            && actor.getResources().contains(page.getResourceCode())
+                            && actor
+                                .getResources()
+                                .contains(page.getResourceCode() + ".records.edit")))
         .map(ApplicationFormPageBindingEntity::getPageId).findFirst().orElse(null);
   }
 

@@ -1,6 +1,9 @@
 package org.simplepoint.cloud.oauth.server.controller;
 
+import org.simplepoint.cloud.oauth.server.configuration.BrowserSessionProperties;
 import org.simplepoint.plugin.oidc.api.service.ExternalIdentityProviderService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -16,14 +19,40 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class LoginController {
 
   private final ExternalIdentityProviderService providerService;
+  private final BrowserSessionProperties sessionProperties;
 
   /**
-   * Creates the login controller.
+   * Creates the login controller with default session properties.
    *
    * @param providerService external identity-provider service
    */
   public LoginController(final ExternalIdentityProviderService providerService) {
+    this(providerService, BrowserSessionProperties.defaults());
+  }
+
+  /**
+   * Creates the login controller with configured browser session policy.
+   *
+   * @param providerService external identity-provider service
+   * @param sessionPropertiesProvider optional session policy provider
+   */
+  @Autowired
+  public LoginController(
+      final ExternalIdentityProviderService providerService,
+      final ObjectProvider<BrowserSessionProperties> sessionPropertiesProvider) {
+    this(
+        providerService,
+        sessionPropertiesProvider == null
+            ? BrowserSessionProperties.defaults()
+            : sessionPropertiesProvider.getIfAvailable(BrowserSessionProperties::defaults));
+  }
+
+  private LoginController(
+      final ExternalIdentityProviderService providerService,
+      final BrowserSessionProperties sessionProperties) {
     this.providerService = providerService;
+    this.sessionProperties =
+        sessionProperties == null ? BrowserSessionProperties.defaults() : sessionProperties;
   }
 
   /**
@@ -42,6 +71,8 @@ public class LoginController {
     model.addAttribute("loginAction", prefix + "/login");
     model.addAttribute("providerAuthorizationPrefix", prefix + "/oauth2/authorization/");
     model.addAttribute("registerUrl", prefix + "/register" + (gateway ? "?gateway=true" : ""));
+    model.addAttribute("persistentEnabled", sessionProperties.isPersistentEnabled());
+    model.addAttribute("persistentDays", sessionProperties.persistentDisplayDays());
     return "login";
   }
 

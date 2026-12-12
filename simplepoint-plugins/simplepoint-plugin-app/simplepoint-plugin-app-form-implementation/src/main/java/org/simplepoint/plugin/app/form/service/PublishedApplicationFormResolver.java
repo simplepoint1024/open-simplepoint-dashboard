@@ -235,11 +235,8 @@ public class PublishedApplicationFormResolver {
   }
 
   private static boolean hasResource(final String resourceCode) {
-    AuthorizationContext context = AuthorizationContextHolder.getContext();
-    Collection<String> resources =
-        context == null || context.getResources() == null ? List.of() : context.getResources();
-    return context != null
-        && (Boolean.TRUE.equals(context.getIsAdministrator()) || resources.contains(resourceCode));
+    return org.simplepoint.core.AuthorizationScopeGuards.hasEffectiveAuthority(
+        AuthorizationContextHolder.getContext(), resourceCode);
   }
 
   private static String required(final String value, final String name) {

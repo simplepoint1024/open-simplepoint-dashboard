@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import org.simplepoint.calculation.WorkCalendarLookup;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.ResourceDataScope;
@@ -20,12 +21,28 @@ public class DnaInvocationContextFactory {
 
   private final FormRequestContext requestContext;
   private final FormRelationTargetResolver relations;
+  private final FormWorkCalendarResolver workCalendars;
 
   /** Creates the factory over the canonical form actor resolver. */
   public DnaInvocationContextFactory(
       final FormRequestContext requestContext, final FormRelationTargetResolver relations) {
+    this(requestContext, relations, FormWorkCalendarResolver.noop());
+  }
+
+  /** Creates the factory over the canonical form actor and tenant work-calendar resolvers. */
+  public DnaInvocationContextFactory(
+      final FormRequestContext requestContext,
+      final FormRelationTargetResolver relations,
+      final FormWorkCalendarResolver workCalendars) {
     this.requestContext = requestContext;
     this.relations = java.util.Objects.requireNonNull(relations, "relations");
+    this.workCalendars =
+        workCalendars == null ? FormWorkCalendarResolver.noop() : workCalendars;
+  }
+
+  /** Resolves active tenant work calendars for writeback or execution-rule formula evaluation. */
+  WorkCalendarLookup workCalendars(final String tenantId) {
+    return workCalendars.lookup(tenantId);
   }
 
   /**
@@ -62,12 +79,14 @@ public class DnaInvocationContextFactory {
         policy.departmentIds(),
         policy.dataScopeIncludeSelf(),
         policy.dataScopeExpressions(),
-        policy.fieldPermissions());
+        policy.fieldPermissions(),
+        Map.of(),
+        combined.workCalendars());
   }
 
   /** Produces a bounded immutable snapshot; DNA revalidates its model and resource bindings. */
   public DnaInvocationContext current() {
-    return snapshot(ResourcePolicyContext.get(), true);
+    return snapshot(ResourcePolicyContext.get(), true, true);
   }
 
   /** Produces policy for a server-resolved dynamic APP page resource. */
@@ -75,13 +94,19 @@ public class DnaInvocationContextFactory {
     if (resourceCode == null || resourceCode.isBlank() || resourceCode.length() > 200) {
       throw new IllegalArgumentException("resourceCode is required");
     }
-    return snapshot(resourceCode.trim(), true);
+    return snapshot(resourceCode.trim(), true, true);
   }
 
   /** Applies derived-field restrictions to the trusted policy used for queries and mutations. */
   public DnaInvocationContext forForm(
       final PublishedApplicationFormResolver.PublishedApplicationForm form) {
-    var context = forResource(form.resourceCode());
+    return forForm(form, true);
+  }
+
+  private DnaInvocationContext forForm(
+      final PublishedApplicationFormResolver.PublishedApplicationForm form,
+      final boolean includeWorkCalendars) {
+    var context = snapshot(form.resourceCode().trim(), true, includeWorkCalendars);
     var permissions = FormCalculationPermissions.restrict(form, context.fieldPermissions());
     if (permissions == context.fieldPermissions()) {
       return context;
@@ -98,7 +123,8 @@ public class DnaInvocationContextFactory {
         context.dataScopeIncludeSelf(),
         context.dataScopeExpressions(),
         permissions,
-        context.additionalResourcePolicies());
+        context.additionalResourcePolicies(),
+        context.workCalendars());
   }
 
   /** A delegated publication must supply the target's policy, never the initiating page's defaults. */
@@ -109,7 +135,7 @@ public class DnaInvocationContextFactory {
         || !authorization.isResourcePolicyDefaultsResolved()
             && (resourceScope(authorization, target.resourceCode()) == null
                 || resourceFields(authorization, target.resourceCode()) == null)
-            && !Boolean.TRUE.equals(authorization.getIsAdministrator())) {
+            && !org.simplepoint.core.AuthorizationScopeGuards.isPlatformAdministrator(authorization)) {
       throw new org.simplepoint.plugin.app.form.api.error.ApplicationFormException(
           org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED,
           "The target page's record policy is unavailable");
@@ -161,7 +187,7 @@ public class DnaInvocationContextFactory {
         // Missing target policy cannot be reconstructed from the source page's top-level scope.
         continue;
       }
-      var selected = forForm(target);
+      var selected = forForm(target, false);
       if (target.resourceCode().equals(primary.resourceCode())) {
         primaryFields = restrictTogether(primaryFields, selected.fieldPermissions());
         continue;
@@ -197,7 +223,8 @@ public class DnaInvocationContextFactory {
         primary.dataScopeIncludeSelf(),
         primary.dataScopeExpressions(),
         primaryFields,
-        policies);
+        policies,
+        primary.workCalendars());
   }
 
   private static Map<String, String> restrictTogether(
@@ -221,6 +248,34 @@ public class DnaInvocationContextFactory {
   }
 
   /**
+   * Produces a tenant-scoped server-only invariant context (never exposed to browser responses or
+   * mutations) for cross-record uniqueness/overlap and cross-form quota validation.
+   */
+  DnaInvocationContext forTenantInvariantCheck(final String resourceCode) {
+    if (resourceCode == null || resourceCode.isBlank() || resourceCode.length() > 200) {
+      throw new IllegalArgumentException("resourceCode is required");
+    }
+    FormRequestContext.FormActor actor = requestContext.requireActor();
+    AuthorizationContext authorization = AuthorizationContextHolder.getContext();
+    return new DnaInvocationContext(
+        actor.tenantId(),
+        actor.actorId(),
+        authorization == null ? null : authorization.getAttribute(ORGANIZATION_ATTRIBUTE),
+        resourceCode.trim(),
+        true,
+        authorization == null || authorization.getResources() == null
+            ? Set.of()
+            : Set.copyOf(authorization.getResources()),
+        "ALL",
+        Set.of(),
+        true,
+        List.of(),
+        Map.of(),
+        Map.of(),
+        List.of());
+  }
+
+  /**
    * Produces the same page and row scope while allowing server-only invariant validation to read
    * the complete record. The returned context must never be used to render a response or mutate.
    */
@@ -228,11 +283,13 @@ public class DnaInvocationContextFactory {
     if (resourceCode == null || resourceCode.isBlank() || resourceCode.length() > 200) {
       throw new IllegalArgumentException("resourceCode is required");
     }
-    return snapshot(resourceCode.trim(), false);
+    return snapshot(resourceCode.trim(), false, false);
   }
 
   private DnaInvocationContext snapshot(
-      final String resourceCode, final boolean includeFieldPermissions) {
+      final String resourceCode,
+      final boolean includeFieldPermissions,
+      final boolean includeWorkCalendars) {
     FormRequestContext.FormActor actor = requestContext.requireActor();
     AuthorizationContext authorization = AuthorizationContextHolder.getContext();
     ResourceDataScope scope = resourceScope(authorization, resourceCode);
@@ -242,7 +299,7 @@ public class DnaInvocationContextFactory {
         actor.actorId(),
         authorization == null ? null : authorization.getAttribute(ORGANIZATION_ATTRIBUTE),
         resourceCode,
-        authorization != null && Boolean.TRUE.equals(authorization.getIsAdministrator()),
+        org.simplepoint.core.AuthorizationScopeGuards.isPlatformAdministrator(authorization),
         authorization == null || authorization.getResources() == null
             ? Set.of()
             : Set.copyOf(authorization.getResources()),
@@ -250,7 +307,9 @@ public class DnaInvocationContextFactory {
         scope == null ? departmentIds(authorization) : scope.departmentIds(),
         scope == null ? includeSelf(authorization) : scope.includeSelf(),
         scope == null ? List.of() : scope.expressions(),
-        includeFieldPermissions && fieldPermissions != null ? fieldPermissions : Map.of());
+        includeFieldPermissions && fieldPermissions != null ? fieldPermissions : Map.of(),
+        Map.of(),
+        includeWorkCalendars ? workCalendars.dnaSnapshots(actor.tenantId()) : List.of());
   }
 
   private static ResourceDataScope resourceScope(

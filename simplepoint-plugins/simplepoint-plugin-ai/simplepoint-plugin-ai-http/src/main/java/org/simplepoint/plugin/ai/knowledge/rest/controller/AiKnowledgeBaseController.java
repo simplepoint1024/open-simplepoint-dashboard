@@ -13,6 +13,7 @@ import org.simplepoint.plugin.ai.core.api.service.AiModelDefinitionService;
 import org.simplepoint.plugin.ai.knowledge.api.constants.AiKnowledgePaths;
 import org.simplepoint.plugin.ai.knowledge.api.entity.AiKnowledgeBase;
 import org.simplepoint.plugin.ai.knowledge.api.entity.AiKnowledgeDocument;
+import org.simplepoint.plugin.ai.knowledge.api.error.AiKnowledgeValidationException;
 import org.simplepoint.plugin.ai.knowledge.api.service.AiKnowledgeBaseService;
 import org.simplepoint.plugin.ai.knowledge.api.service.AiKnowledgeDocumentService;
 import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeRetrievalRequest;
@@ -46,7 +47,12 @@ public class AiKnowledgeBaseController
 
   private static final String REQUEST_INVALID = "AI_KNOWLEDGE_REQUEST_INVALID";
 
+  private static final String REQUEST_INVALID_MESSAGE_KEY = "ai.knowledge.error.requestInvalid";
+
   private static final String OPERATION_CONFLICT = "AI_KNOWLEDGE_OPERATION_CONFLICT";
+
+  private static final String OPERATION_CONFLICT_MESSAGE_KEY =
+      "ai.knowledge.error.operationConflict";
 
   private final AiKnowledgeDocumentService documentService;
 
@@ -217,29 +223,45 @@ public class AiKnowledgeBaseController
   private Response<?> invoke(final java.util.function.Supplier<?> operation) {
     try {
       return ok(operation.get());
+    } catch (AiKnowledgeValidationException ex) {
+      return rejected(ex, ex.getErrorCode(), ex.getMessageKey(), ex.isConflict());
     } catch (IllegalArgumentException ex) {
-      return rejected(ex, REQUEST_INVALID, false);
+      return rejected(ex, REQUEST_INVALID, REQUEST_INVALID_MESSAGE_KEY, false);
     } catch (IllegalStateException ex) {
-      return rejected(ex, OPERATION_CONFLICT, true);
+      return rejected(ex, OPERATION_CONFLICT, OPERATION_CONFLICT_MESSAGE_KEY, true);
     }
   }
 
   private Response<?> accepted(final java.util.function.Supplier<?> operation) {
     try {
       return Response.of(ResponseEntity.accepted().body(operation.get()));
+    } catch (AiKnowledgeValidationException ex) {
+      return rejected(ex, ex.getErrorCode(), ex.getMessageKey(), ex.isConflict());
     } catch (IllegalArgumentException ex) {
-      return rejected(ex, REQUEST_INVALID, false);
+      return rejected(ex, REQUEST_INVALID, REQUEST_INVALID_MESSAGE_KEY, false);
     } catch (IllegalStateException ex) {
-      return rejected(ex, OPERATION_CONFLICT, true);
+      return rejected(ex, OPERATION_CONFLICT, OPERATION_CONFLICT_MESSAGE_KEY, true);
     }
   }
 
   private Response<?> rejected(
-      final RuntimeException exception, final String errorCode, final boolean conflict) {
+      final RuntimeException exception,
+      final String errorCode,
+      final String messageKey,
+      final boolean conflict) {
     LOG.warn("Knowledge API request rejected with {}", errorCode, exception);
     ResponseEntity.BodyBuilder response =
         conflict ? ResponseEntity.status(409) : ResponseEntity.badRequest();
     return Response.of(
-        response.contentType(MediaType.APPLICATION_JSON).body(Map.of("errorCode", errorCode)));
+        response
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(
+                Map.of(
+                    "code",
+                    errorCode,
+                    "errorCode",
+                    errorCode,
+                    "messageKey",
+                    messageKey)));
   }
 }

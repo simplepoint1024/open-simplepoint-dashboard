@@ -6,6 +6,7 @@ import org.simplepoint.plugin.app.form.api.model.FormCalculationPreview;
 import org.simplepoint.plugin.app.form.api.model.PreviewFormCalculationCommand;
 import org.simplepoint.plugin.app.form.api.service.ApplicationFormCalculationService;
 import org.simplepoint.plugin.app.form.api.service.ApplicationFormService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /** Tenant-scoped designer trials sharing the authoritative typed calculation compiler. */
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Service;
 public class ApplicationFormCalculationServiceImpl implements ApplicationFormCalculationService {
   private final ApplicationFormService forms;
   private final FormDocumentValidator validator;
+  private final FormWorkCalendarResolver workCalendars;
   private final FormCalculationCompiler compiler = new FormCalculationCompiler(Clock.systemUTC());
   private final FormCalculationCatalog catalog =
       new FormCalculationCatalog(
@@ -33,8 +35,19 @@ public class ApplicationFormCalculationServiceImpl implements ApplicationFormCal
   /** Uses the existing form ownership resolver and bounded document validator. */
   public ApplicationFormCalculationServiceImpl(
       ApplicationFormService forms, FormDocumentValidator validator) {
+    this(forms, validator, FormWorkCalendarResolver.noop());
+  }
+
+  /** Uses tenant-resolved work calendars for live formula designer trials. */
+  @Autowired
+  public ApplicationFormCalculationServiceImpl(
+      ApplicationFormService forms,
+      FormDocumentValidator validator,
+      FormWorkCalendarResolver workCalendars) {
     this.forms = forms;
     this.validator = validator;
+    this.workCalendars =
+        workCalendars == null ? FormWorkCalendarResolver.noop() : workCalendars;
   }
 
   @Override
@@ -48,7 +61,10 @@ public class ApplicationFormCalculationServiceImpl implements ApplicationFormCal
       String applicationId, String formId, PreviewFormCalculationCommand command) {
     forms.get(applicationId, formId);
     validator.validate(command.document());
-    var result = compiler.compile(command.document()).evaluate(command.values(), command.details());
+    var scopedCompiler =
+        new FormCalculationCompiler(Clock.systemUTC(), workCalendars.lookupForCurrentTenant());
+    var result =
+        scopedCompiler.compile(command.document()).evaluate(command.values(), command.details());
     return new FormCalculationPreview(result.parent(), result.details());
   }
 }

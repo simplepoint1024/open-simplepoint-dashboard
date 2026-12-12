@@ -12,6 +12,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.simplepoint.data.migration.ModuleMigrationEngine;
+import org.simplepoint.data.ownership.PhysicalOwnershipInstaller;
 import org.simplepoint.platform.installation.InstallationRunner;
 import org.simplepoint.platform.installation.jdbc.InstallationJournalMigrations;
 import org.simplepoint.platform.installation.jdbc.JdbcInstallationJournal;
@@ -30,7 +31,12 @@ final class PhysicalOwnershipInstallation {
       Properties properties,
       String artifact)
       throws Exception {
-    if (!List.of("ownership-review", "ownership-install", "ownership-verify").contains(command)) {
+    if (!List.of(
+            "ownership-review",
+            "ownership-install",
+            "ownership-verify",
+            "ownership-activate-fresh")
+        .contains(command)) {
       throw new IllegalArgumentException("Unknown physical ownership installation command");
     }
     UUID operation = InstallationOperation.stage(properties, "physical-ownership");
@@ -126,6 +132,14 @@ final class PhysicalOwnershipInstallation {
         }
       }
       prepared.verifyComplete();
+      if ("ownership-activate-fresh".equals(command)) {
+        for (var namespace : review.namespaces()) {
+          try (var connection = sources.get(namespace.key()).getConnection()) {
+            PhysicalOwnershipInstaller.activateFresh(
+                connection, namespace.descriptor().namespace(), namespace.namespaceId());
+          }
+        }
+      }
     }
     return Map.of(
         "reviewFingerprint",
@@ -139,7 +153,7 @@ final class PhysicalOwnershipInstallation {
         "legacyAdopted",
         false,
         "activated",
-        false);
+        "ownership-activate-fresh".equals(command));
   }
 
   private static List<String> keys(Properties properties) {

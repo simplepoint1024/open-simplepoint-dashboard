@@ -9,6 +9,7 @@ import {TenantMark, TenantTypeTag} from '@simplepoint/components/TenantSelect/Id
 import RoleSelect from '@simplepoint/components/RoleSelect';
 import type {EntityOption} from '@simplepoint/components/EntitySelect/query';
 import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
+import {optimizedImageUrl} from '@simplepoint/shared/utils/imageUrl';
 import {userDisplayName} from '@simplepoint/shared/utils/userIdentity';
 import {useI18n} from "@/layouts/i18n/useI18n.ts";
 import { useUserInfo } from '@/fetches/user';
@@ -310,7 +311,7 @@ export const HeaderLogo: React.FC<{ navigate: (path: string) => void }> = ({ nav
   }, []);
 
   const currentTenant = data?.find(tenant => tenant.tenantId === tenantId);
-  const logo = currentTenant?.tenantLogo || '/svg.svg';
+  const logo = optimizedImageUrl(currentTenant?.tenantLogo, 128) || '/svg.svg';
 
   return (
     <div className="nb-header-brand">
@@ -350,7 +351,7 @@ const HeaderUser: React.FC = () => {
   const { t } = useI18n();
   const { data: info } = useUserInfo();
   const nickname: string = userDisplayName(info) || t('user.defaultName', '用户');
-  const picture: string | undefined = info?.picture || undefined;
+  const picture: string | undefined = optimizedImageUrl(info?.picture, 128);
   const greeting = t(getGreetingKeyByTime());
   return (
     <div className="nb-header-user" title={nickname}>

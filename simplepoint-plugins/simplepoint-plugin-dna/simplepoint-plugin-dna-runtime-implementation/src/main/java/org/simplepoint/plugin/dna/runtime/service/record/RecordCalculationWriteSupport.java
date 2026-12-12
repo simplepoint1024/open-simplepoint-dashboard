@@ -806,6 +806,9 @@ public class RecordCalculationWriteSupport {
       final RuntimeRecordModel model, final RecordView prior, final Map<String, Object> patch) {
     Map<String, Object> values = new LinkedHashMap<>();
     for (var field : model.activeSchema().fields()) {
+      if (prior == null && field.serialNumber() != null && !patch.containsKey(field.code())) {
+        continue;
+      }
       Object value =
           prior != null
               ? prior.values().get(field.code())

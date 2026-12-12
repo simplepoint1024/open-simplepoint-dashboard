@@ -12,6 +12,7 @@ const representativePages = {
   ai: ['workbench/Models'],
   app: ['Workbench', 'FormRuntime'],
   workflow: ['Definitions', 'Tasks', 'Instances'],
+  scheduler: ['Jobs'],
 };
 const hostProvidedShared = new Set([
   'react',
@@ -28,7 +29,7 @@ const hostProvidedShared = new Set([
   '@simplepoint/shared/api/feedbackBridge',
 ]);
 let failed = false;
-for (const name of ['common', 'ai', 'dna', 'audit', 'app', 'workflow']) {
+for (const name of ['common', 'ai', 'dna', 'audit', 'app', 'workflow', 'scheduler']) {
   const dir = path.join(root, 'modules', `simplepoint-${name}`, 'dist', 'mf');
   const manifest = JSON.parse(readFileSync(path.join(dir, 'mf-manifest.json'), 'utf8'));
   const entry = manifest.metaData.remoteEntry;

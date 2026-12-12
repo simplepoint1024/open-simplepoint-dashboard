@@ -73,9 +73,10 @@ public class WorkflowSubmissionWorker {
     } catch (RuntimeException failure) {
       String rejection = rejection(failure);
       LOG.warn(
-          "Workflow submission deferred or rejected: submission={}, error={}",
+          "Workflow submission deferred or rejected: submission={}, decision={}, error={}",
           start.id(),
-          rejection == null ? failure.getClass().getSimpleName() : rejection);
+          rejection == null ? "DEFER" : rejection,
+          describeFailure(failure));
       transactions.executeWithoutResult(
           status -> {
             var row = journal.lockDue(start);
@@ -92,11 +93,24 @@ public class WorkflowSubmissionWorker {
     }
   }
 
-  private static String rejection(RuntimeException failure) {
+  static String rejection(RuntimeException failure) {
     if (failure instanceof ApplicationFormException form) {
       return switch (form.errorCode()) {
-        case RESOURCE_ACCESS_DENIED -> "WORKFLOW_FORBIDDEN";
-        case RECORD_NOT_FOUND, RECORD_INVALID, PAGE_NOT_PUBLISHED -> "WORKFLOW_VALIDATION";
+        case RESOURCE_ACCESS_DENIED, TENANT_CONTEXT_REQUIRED, ACTOR_CONTEXT_REQUIRED ->
+            "WORKFLOW_FORBIDDEN";
+        case APPLICATION_NOT_FOUND,
+            FORM_NOT_FOUND,
+            VERSION_NOT_FOUND,
+            PAGE_NOT_FOUND,
+            FORM_ARCHIVED,
+            DOCUMENT_INVALID,
+            RECORD_NOT_FOUND,
+            RECORD_INVALID,
+            PAGE_NOT_PUBLISHED,
+            RECORD_OPERATION_REJECTED,
+            RECORD_REFERENCE_CONFLICT,
+            PERSISTENCE_FAILED ->
+            "WORKFLOW_VALIDATION";
         default -> null;
       };
     }
@@ -108,5 +122,16 @@ public class WorkflowSubmissionWorker {
       };
     }
     return null;
+  }
+
+  private static String describeFailure(RuntimeException failure) {
+    if (failure instanceof ApplicationFormException form) {
+      return "ApplicationFormException[" + form.errorCode() + "]: " + form.getMessage();
+    }
+    if (failure instanceof WorkflowException workflow) {
+      return "WorkflowException[" + workflow.getCode() + "]: " + workflow.getMessage();
+    }
+    return failure.getClass().getSimpleName()
+        + (failure.getMessage() == null ? "" : ": " + failure.getMessage());
   }
 }

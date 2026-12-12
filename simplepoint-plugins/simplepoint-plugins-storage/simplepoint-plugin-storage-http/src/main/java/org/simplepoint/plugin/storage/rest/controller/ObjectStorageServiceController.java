@@ -21,6 +21,7 @@ import org.simplepoint.plugin.storage.api.spi.ObjectStorageReadResult;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -29,6 +30,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -121,9 +123,22 @@ public class ObjectStorageServiceController {
   @GetMapping("/images/{id}")
   @PreAuthorize("isAuthenticated()")
   @Operation(summary = "显示 OSS 图片", description = "以内联方式显示头像和 JSON Schema 图片")
-  public ResponseEntity<?> image(@PathVariable("id") final String id) {
+  public ResponseEntity<?> image(
+      @PathVariable("id") final String id,
+      @RequestParam(name = "w", required = false) final Integer width,
+      @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false)
+          final String ifNoneMatch) {
+    String etag = imageEtag(id, width);
+    String cacheControl = "private, max-age=86400";
     try {
-      ObjectStorageReadResult result = objectService.downloadImage(id);
+      if (matchesIfNoneMatch(ifNoneMatch, etag)) {
+        objectService.assertImageReadable(id);
+        return ResponseEntity.status(HttpStatus.NOT_MODIFIED)
+            .header(HttpHeaders.CACHE_CONTROL, cacheControl)
+            .eTag(etag)
+            .build();
+      }
+      ObjectStorageReadResult result = objectService.downloadImage(id, width);
       ResponseEntity.BodyBuilder builder =
           ResponseEntity.ok()
               .header(
@@ -133,7 +148,8 @@ public class ObjectStorageServiceController {
                       .build()
                       .toString())
               .contentType(MediaType.parseMediaType(result.getContentType()))
-              .header(HttpHeaders.CACHE_CONTROL, "private, max-age=300");
+              .header(HttpHeaders.CACHE_CONTROL, cacheControl)
+              .eTag(etag);
       if (result.getContentLength() != null && result.getContentLength() >= 0) {
         builder.contentLength(result.getContentLength());
       }
@@ -141,6 +157,40 @@ public class ObjectStorageServiceController {
     } catch (NoSuchElementException ex) {
       return ResponseEntity.status(404).contentType(UTF8_TEXT_PLAIN).body(ex.getMessage());
     }
+  }
+
+  private static String imageEtag(final String id, final Integer requestedWidth) {
+    Integer bucket = normalizeWidthBucket(requestedWidth);
+    return bucket == null ? "\"img-" + id + "\"" : "\"img-" + id + "-w" + bucket + "\"";
+  }
+
+  private static Integer normalizeWidthBucket(final Integer requestedWidth) {
+    if (requestedWidth == null || requestedWidth <= 0) {
+      return null;
+    }
+    if (requestedWidth <= 64) {
+      return 64;
+    }
+    if (requestedWidth <= 128) {
+      return 128;
+    }
+    if (requestedWidth <= 256) {
+      return 256;
+    }
+    return 512;
+  }
+
+  private static boolean matchesIfNoneMatch(final String header, final String etag) {
+    if (header == null || header.isBlank()) {
+      return false;
+    }
+    for (String candidate : header.split(",")) {
+      String trimmed = candidate.trim();
+      if ("*".equals(trimmed) || etag.equals(trimmed) || ("W/" + etag).equals(trimmed)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Deletes one tenant-owned object. */

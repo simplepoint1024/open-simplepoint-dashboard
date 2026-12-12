@@ -1,6 +1,7 @@
 import {Avatar, Tag} from 'antd';
 import {ApartmentOutlined, GlobalOutlined, HomeOutlined} from '@simplepoint/shared/types/icon';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import {optimizedImageUrl} from '@simplepoint/shared/utils/imageUrl';
 import type {EntityOption} from '../EntitySelect/query';
 import {tenantLogo, tenantType, type TenantType} from './model';
 import './style.css';
@@ -10,7 +11,7 @@ export function TenantMark({type, logo, size = 20, className = ''}: {
   type?: TenantType; logo?: unknown; size?: number; className?: string;
 }) {
   return <Avatar className={`sp-tenant-mark ${className}`} shape="square" size={size} aria-hidden="true"
-    src={tenantLogo(logo)} alt="" icon={type === 'PLATFORM' ? <GlobalOutlined/>
+    src={optimizedImageUrl(tenantLogo(logo), Math.max(64, size * 2))} alt="" icon={type === 'PLATFORM' ? <GlobalOutlined/>
       : type === 'PERSONAL' ? <HomeOutlined/> : <ApartmentOutlined/>}/>;
 }
 

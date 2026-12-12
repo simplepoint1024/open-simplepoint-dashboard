@@ -225,7 +225,7 @@ public class ApplicationFormRelationCatalogServiceImpl
   private Query authorized(String applicationId, String formId) {
     String tenant = context.requireActor().tenantId();
     var authorization = AuthorizationContextHolder.getContext();
-    boolean admin = Boolean.TRUE.equals(authorization.getIsAdministrator());
+    boolean admin = org.simplepoint.core.AuthorizationScopeGuards.isPlatformAdministrator(authorization);
     var resources =
         authorization.getResources() == null
             ? Set.<String>of()

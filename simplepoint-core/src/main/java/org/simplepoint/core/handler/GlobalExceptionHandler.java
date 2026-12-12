@@ -11,12 +11,15 @@ package org.simplepoint.core.handler;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.simplepoint.core.query.InvalidQueryException;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /** Global Http response Exception handler. */
 @Slf4j
+@Order(Ordered.HIGHEST_PRECEDENCE + 100)
 @RestControllerAdvice
 public class GlobalExceptionHandler {
   /** Handles bean validation errors on request bodies and returns a structured bad request. */

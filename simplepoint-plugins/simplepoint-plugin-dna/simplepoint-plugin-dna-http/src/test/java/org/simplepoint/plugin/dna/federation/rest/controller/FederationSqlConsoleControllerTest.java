@@ -77,6 +77,25 @@ class FederationSqlConsoleControllerTest {
     assertEquals("仅支持只读查询 SQL", new String(response.getBody(), StandardCharsets.UTF_8));
   }
 
+  @Test
+  void queryShouldReturnStructuredJsonBadRequestWhenServiceRejectsQuery() {
+    final RecordingSqlConsoleService service = new RecordingSqlConsoleService();
+    service.failure = new IllegalArgumentException("仅支持只读查询 SQL");
+    final FederationSqlConsoleController controller = controller(service);
+
+    final var response =
+        controller.query(
+            new FederationQueryModels.SqlConsoleRequest("cat1", "delete from t", null, null, null));
+
+    assertEquals(400, response.getStatusCode().value());
+    assertEquals("application/json", response.getHeaders().getContentType().toString());
+    @SuppressWarnings("unchecked")
+    var body = (java.util.Map<String, String>) response.getBody();
+    assertEquals("DNA_INVALID_REQUEST", body.get("code"));
+    assertEquals("dna.error.invalidRequest", body.get("messageKey"));
+    assertEquals("仅支持只读查询 SQL", body.get("message"));
+  }
+
   private static FederationSqlConsoleController controller(
       final RecordingSqlConsoleService service) {
     return new FederationSqlConsoleController(service, OBJECT_MAPPER);

@@ -50,7 +50,7 @@ public class NotificationSseBroker implements DisposableBean {
               entry -> {
                 Client removed = clients.remove(entry.getKey());
                 if (removed != null) {
-                  removed.emitter().complete();
+                  completeQuietly(removed.emitter());
                 }
               });
     }
@@ -58,7 +58,11 @@ public class NotificationSseBroker implements DisposableBean {
     SseEmitter emitter = new SseEmitter(CONNECTION_TIMEOUT_MILLIS);
     clients.put(clientId, new Client(audience, emitter, Instant.now()));
     emitter.onCompletion(() -> clients.remove(clientId));
-    emitter.onTimeout(() -> clients.remove(clientId));
+    emitter.onTimeout(
+        () -> {
+          clients.remove(clientId);
+          completeQuietly(emitter);
+        });
     emitter.onError(error -> clients.remove(clientId));
     send(clientId, "ready", Map.of("connectedAt", Instant.now()));
     return emitter;
@@ -87,7 +91,7 @@ public class NotificationSseBroker implements DisposableBean {
     closed = true;
     var connected = java.util.List.copyOf(clients.values());
     clients.clear();
-    connected.forEach(client -> client.emitter().complete());
+    connected.forEach(client -> completeQuietly(client.emitter()));
   }
 
   private static boolean matches(
@@ -118,7 +122,23 @@ public class NotificationSseBroker implements DisposableBean {
       client.emitter().send(SseEmitter.event().name(eventName).data(data));
     } catch (IOException | IllegalStateException ex) {
       clients.remove(clientId);
-      client.emitter().complete();
+      // Do not call complete() after IOException: Tomcat's AsyncContext already entered
+      // its error/closed lifecycle and calling complete() from a scheduler thread raises
+      // IllegalStateException, aborting heartbeats for remaining clients.
+      if (!(ex instanceof IOException)) {
+        completeQuietly(client.emitter());
+      }
+    } catch (RuntimeException ex) {
+      clients.remove(clientId);
+      completeQuietly(client.emitter());
+    }
+  }
+
+  private static void completeQuietly(final SseEmitter emitter) {
+    try {
+      emitter.complete();
+    } catch (IllegalStateException ignored) {
+      // AsyncContext already completed or errored on container disconnect.
     }
   }
 

@@ -130,7 +130,7 @@ final class FormSubmissionAuthorization implements AutoCloseable {
     return new WorkflowInvocationContext(
         current.getAttribute("X-Tenant-Id"),
         current.getUserId(),
-        Boolean.TRUE.equals(current.getIsAdministrator()),
+        org.simplepoint.core.AuthorizationScopeGuards.isPlatformAdministrator(current),
         current.getResources() == null ? Set.of() : Set.copyOf(current.getResources()),
         current.getRoles() == null ? Set.of() : Set.copyOf(current.getRoles()));
   }

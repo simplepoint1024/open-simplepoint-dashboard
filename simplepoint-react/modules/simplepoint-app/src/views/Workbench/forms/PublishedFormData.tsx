@@ -17,7 +17,8 @@ export default function PublishedFormData({applicationId, formId, pageId, onClos
     get<ApplicationFormRuntimeView>(`/app/runtime/applications/${encodeURIComponent(applicationId)}/pages/${encodeURIComponent(pageId)}`,
       undefined, {signal, notifyOnError: false}), {retry: false});
   return <Drawer rootClassName="app-published-form-data" title={query.data?.pageName ?? t('app.publication.viewData', '查看数据')}
-    open={selected} width="85%" onClose={() => {if (!locked) onClose();}} closable={!locked} maskClosable={!locked} keyboard={!locked}>
+    open={selected} width="85%" onClose={() => {if (!locked) onClose();}} closable={!locked} maskClosable={!locked} keyboard={!locked}
+    styles={{body: {display: 'flex', flexDirection: 'column', minHeight: 0}}}>
     {query.isPending && <Spin/>}
     {(query.error || query.data && query.data.formId !== formId) && <Alert type="error" showIcon title={t('app.publication.dataUnavailable', '数据页面暂不可用，请确认已获得该页面的数据权限。')}
       action={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'retry', sort: 0, text: t('app.retry', '重试')}]}

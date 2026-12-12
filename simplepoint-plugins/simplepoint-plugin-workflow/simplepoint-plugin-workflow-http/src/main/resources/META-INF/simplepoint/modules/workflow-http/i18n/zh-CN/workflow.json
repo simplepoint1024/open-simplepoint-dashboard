@@ -127,6 +127,10 @@
   "workflow.designer.fit": "适配画布",
   "workflow.designer.groupHint": "分组仅用于视觉归类，不改变执行顺序或审批范围。共享同一分类的分组会同步显示分类名称。",
   "workflow.designer.initiator": "流程发起人",
+  "workflow.designer.initiatorDeptId": "发起人所属部门",
+  "workflow.designer.initiatorDeptLeader": "发起人直属部门负责人",
+  "workflow.designer.initiatorParentDeptLeader": "发起人上级部门负责人",
+  "workflow.designer.initiatorTopDeptLeader": "发起人顶级部门负责人",
   "workflow.designer.laneHint": "泳道用于划分职责。实际办理人仍由任务的办理范围决定，不会自动授权。",
   "workflow.designer.name": "名称",
   "workflow.designer.noSelection": "选择画布中的流程元素以编辑属性",
@@ -405,5 +409,11 @@
   "workflow.definition.offlineConfirmation": "下线「{name}」后将停止发起新流程。",
   "workflow.definition.offlineFailed": "流程下线失败",
   "workflow.status.offline": "已下线",
-  "workflow.designer.receiptWait": "等待业务回执"
+  "workflow.designer.receiptWait": "等待业务回执",
+  "workflow.personal.fallbackActive": "已自动切换为轻量个人视图，您仍可正常查看和管理个人记录。",
+  "workflow.error.formPageAccessDenied": "当前审批人缺少所绑定业务表单页面的访问权限，请联系管理员授予该业务页面权限。",
+  "workflow.personal.openMyItems": "查看我的事项",
+  "workflow.personal.openMyMessages": "查看我的消息",
+  "workflow.personal.openPersonalItems": "查看个人事项",
+  "workflow.personal.todosPermissionGuide": "如需处理个人事项或查看系统通知，可前往「我的事项」或「我的消息」。"
 }

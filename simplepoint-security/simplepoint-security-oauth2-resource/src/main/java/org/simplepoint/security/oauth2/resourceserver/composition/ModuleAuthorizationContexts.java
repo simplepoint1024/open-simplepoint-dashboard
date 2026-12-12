@@ -112,6 +112,13 @@ public final class ModuleAuthorizationContexts {
                         subject)));
     return new OncePerRequestFilter() {
       @Override
+      protected boolean shouldNotFilter(HttpServletRequest request) {
+        var dispatcherType = request.getDispatcherType();
+        return dispatcherType == jakarta.servlet.DispatcherType.ERROR
+            || dispatcherType == jakarta.servlet.DispatcherType.ASYNC;
+      }
+
+      @Override
       protected void doFilterInternal(
           HttpServletRequest request, HttpServletResponse response, FilterChain chain)
           throws ServletException, IOException {

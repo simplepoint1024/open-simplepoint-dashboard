@@ -9,11 +9,12 @@ import type {EntityOption} from '../EntitySelect/query';
 
 type Selection<P> = P extends EntitySelectProps ? Omit<P, 'endpoint' | 'source' | 'filters' | 'lookupFilters'> : never;
 export type RoleSelectProps = Selection<EntitySelectProps> & {
-  /** Workflow candidates persist authorities; context switching persists role IDs. Never convert implicitly. */
-  directory?: 'tenant-authorities' | 'current';
+  /** Workflow candidates persist authorities; form role fields persist stable tenant role IDs; context switching persists current role IDs. */
+  directory?: 'tenant-authorities' | 'tenant-ids' | 'current';
+  excludeAdmin?: boolean;
 };
 const endpoint = '/common/current-directory/roles';
-export default function RoleSelect({directory = 'tenant-authorities', ...props}: RoleSelectProps) {
+export default function RoleSelect({directory = 'tenant-authorities', excludeAdmin = false, ...props}: RoleSelectProps) {
   const {t, locale} = useI18n(), [tenantId] = useQueryScope();
   const source = useMemo<EntitySelectSource>(() => {
     const option = (row: Record<string, unknown>): EntityOption | undefined => typeof row.id === 'string' && !!row.id && !/^\*+$/.test(row.id)
@@ -34,6 +35,7 @@ export default function RoleSelect({directory = 'tenant-authorities', ...props}:
   const placeholder = props.placeholder ?? t('form.roleSelect.placeholder', '搜索名称或权限标识选择角色');
   return <div className="sp-domain-select" data-domain-select="role" data-directory={directory}>
     {directory === 'tenant-authorities' ? <TenantDirectorySelect {...props} kind="roles" placeholder={placeholder}/>
+      : directory === 'tenant-ids' ? <TenantDirectorySelect {...props} kind="role-ids" excludeAdmin={excludeAdmin} placeholder={placeholder}/>
       : <EntitySelect {...props} disabled={props.disabled || !tenantId} endpoint={endpoint} source={source} placeholder={placeholder}/>}
   </div>;
 }

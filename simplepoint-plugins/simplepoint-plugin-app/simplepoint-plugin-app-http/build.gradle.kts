@@ -1,6 +1,7 @@
 dependencies {
     implementation(project(":simplepoint-events:simplepoint-events-api"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-workflow:simplepoint-plugin-workflow-api"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-scheduler:simplepoint-plugin-scheduler-api"))
     implementation(project(":simplepoint-security:simplepoint-security-oauth2-resource"))
     api(project(":simplepoint-plugins:simplepoint-plugin-app:simplepoint-plugin-app-form-implementation"))
     implementation(project(":simplepoint-platform:simplepoint-platform-http-servlet"))

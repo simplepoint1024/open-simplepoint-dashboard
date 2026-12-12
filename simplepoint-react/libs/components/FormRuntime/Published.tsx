@@ -9,7 +9,10 @@ import {ReferenceActionsScope} from '../FormComponents/Reference/NavigationConte
 
 type Props = Omit<FormRuntimeProps, 'document' | 'sceneId' | 'calculationPreview' | 'recordState'> & {
   descriptor: ApplicationFormRuntimeView;
-  record?: Pick<FormRecord, 'id' | 'version' | 'state'> & {values?: Record<string, unknown>} | null;
+  record?: Pick<FormRecord, 'id' | 'version' | 'state'> & {
+    values?: Record<string, unknown>;
+    valueLabels?: Record<string, unknown>;
+  } | null;
   previewState?: RecordState;
 };
 
@@ -21,7 +24,8 @@ export default function PublishedFormRuntime({descriptor, record, previewState, 
   const references = useRecordReferences(descriptor, JSON.stringify([record?.id, record?.version]), record ?? undefined);
   return <ReferenceInspector ownerKey={JSON.stringify([descriptor.applicationId, descriptor.pageId, descriptor.formId, descriptor.formVersion, record?.id])}>
     <ReferenceActionsScope disabled={!!props.disabled || !!props.submitting}>
-      <FormRuntime {...props} document={descriptor.document} sceneId={descriptor.sceneId}
+      <FormRuntime {...props} valueLabels={props.valueLabels ?? record?.valueLabels}
+        document={descriptor.document} sceneId={descriptor.sceneId}
         recordState={record?.state} calculationPreview={preview} references={references}/>
     </ReferenceActionsScope>
   </ReferenceInspector>;

@@ -530,5 +530,13 @@
   "numbering.preview": "生成示例",
   "numbering.invalid": "请检查表达式、重置周期和时区。",
   "numbering.periodHint": "规则须包含一个序号。按年、月或日重置时，日期格式须能标识完整周期。",
-  "numbering.generatedOnSave": "首次保存时生成"
+  "numbering.generatedOnSave": "首次保存时生成",
+  "session.expiring.title": "登录会话即将过期",
+  "session.expiring.idleDescription": "当前登录状态将在约 {minutes} 分钟后因长时间未操作而失效。点击“继续保持登录”即可延长会话，避免未保存内容丢失。",
+  "session.expiring.absoluteDescription": "当前登录已接近最大有效时长，将在约 {minutes} 分钟后需要重新登录，请先保存当前未提交的编辑内容。",
+  "session.expiring.continue": "继续保持登录",
+  "session.expiring.acknowledge": "我知道了",
+  "session.expiring.logout": "退出登录",
+  "dictionaries.error.invalidRequest": "字典参数无效，请检查后重试",
+  "identityProviders.error.invalidRequest": "外部身份提供商配置无效，请检查后重试"
 }

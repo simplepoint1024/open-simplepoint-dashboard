@@ -25,6 +25,8 @@ import org.simplepoint.plugin.dna.runtime.entity.PhysicalModelEntity;
 import org.simplepoint.plugin.dna.runtime.service.relation.PhysicalRelationCatalog;
 import org.simplepoint.plugin.dna.runtime.service.schema.FormPhysicalStorageRemoval;
 import org.simplepoint.plugin.dna.runtime.service.support.PhysicalSchemaCodec;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -35,6 +37,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 @ConditionalOnProperty(prefix = "simplepoint.events", name = "enabled", havingValue = "true")
 public class FormStorageRemoval implements EventHandler {
+  private static final Logger log = LoggerFactory.getLogger(FormStorageRemoval.class);
   private static final Set<PhysicalModelStatus> AVAILABLE =
       Set.of(PhysicalModelStatus.ACTIVE, PhysicalModelStatus.DRAFT, PhysicalModelStatus.FAILED);
   private final EntityManager entities;
@@ -311,6 +314,12 @@ public class FormStorageRemoval implements EventHandler {
       }
       transaction.executeWithoutResult(status -> complete(work));
     } catch (java.sql.SQLException | RuntimeException failure) {
+      log.warn(
+          "Form storage removal {} for tenant {} failed and will retry: {}",
+          work.id(),
+          work.tenant(),
+          failure.getMessage(),
+          failure);
       transaction.executeWithoutResult(status -> retry(work));
     }
   }

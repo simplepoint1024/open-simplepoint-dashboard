@@ -1,0 +1,614 @@
+package org.simplepoint.plugin.scheduler.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+import java.sql.Connection;
+import java.sql.Statement;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import org.h2.jdbcx.JdbcDataSource;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.simplepoint.core.AuthorizationContext;
+import org.simplepoint.core.AuthorizationScopeType;
+import org.simplepoint.core.RequestContextHolder;
+import org.simplepoint.plugin.app.form.api.model.FormScheduleCallbackResult;
+import org.simplepoint.plugin.app.form.api.service.AppFormScheduleCallbackPort;
+import org.simplepoint.plugin.notification.api.service.NotificationDeliveryService;
+import org.simplepoint.plugin.rbac.tenant.api.service.WorkCalendarDirectory;
+import org.simplepoint.plugin.rbac.tenant.api.vo.WorkCalendarSnapshot;
+import org.simplepoint.plugin.scheduler.api.error.SchedulerErrorCode;
+import org.simplepoint.plugin.scheduler.api.error.SchedulerException;
+import org.simplepoint.plugin.scheduler.api.model.ExecutionStatus;
+import org.simplepoint.plugin.scheduler.api.model.HolidayPolicy;
+import org.simplepoint.plugin.scheduler.api.model.ScheduleMode;
+import org.simplepoint.plugin.scheduler.api.model.ScheduleRuleSpec;
+import org.simplepoint.plugin.scheduler.api.model.ScheduledJobCommand;
+import org.simplepoint.plugin.scheduler.api.model.ScheduledJobHandlerType;
+import org.simplepoint.plugin.scheduler.api.model.ScheduledJobStatus;
+import org.simplepoint.plugin.scheduler.api.model.ScheduledJobUpsertRequest;
+import org.simplepoint.plugin.scheduler.api.model.SchedulerScope;
+import org.simplepoint.plugin.scheduler.config.SchedulerProperties;
+import org.simplepoint.plugin.scheduler.engine.DbSchedulerDispatchBackend;
+import org.simplepoint.plugin.scheduler.engine.SchedulerDispatchBackend;
+import org.simplepoint.plugin.scheduler.engine.SchedulerTaskPayload;
+import org.simplepoint.plugin.scheduler.entity.ScheduledJobDefinitionEntity;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
+import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
+
+/** Real JPA + db-scheduler verification for dual-scope scheduler services and calendar rules. */
+class SchedulerJobServiceDatabaseTest {
+
+  private EntityManagerFactory emf;
+  private EntityManager em;
+  private JdbcDataSource h2DataSource;
+  private SchedulerProperties properties;
+  private WorkCalendarDirectory calendarDirectory;
+  private NotificationDeliveryService notificationDelivery;
+  private AppFormScheduleCallbackPort appFormCallbacks;
+  private List<ScheduledCall> recordedSchedules;
+  private List<String> recordedCancels;
+  private SchedulerDispatchBackend fakeBackend;
+  private SchedulerExecutionService executionService;
+  private SchedulerJobService jobService;
+
+  private record ScheduledCall(String instanceId, SchedulerTaskPayload payload, Instant fireAt) {}
+
+  @BeforeEach
+  void setUp() {
+    String dbName = "sched_" + UUID.randomUUID().toString().replace("-", "");
+    String jdbcUrl = "jdbc:h2:mem:" + dbName + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
+    h2DataSource = new JdbcDataSource();
+    h2DataSource.setURL(jdbcUrl);
+    h2DataSource.setUser("sa");
+    h2DataSource.setPassword("");
+
+    var factoryBean = new LocalContainerEntityManagerFactoryBean();
+    factoryBean.setDataSource(h2DataSource);
+    factoryBean.setPackagesToScan(ScheduledJobDefinitionEntity.class.getPackageName());
+    var vendor = new HibernateJpaVendorAdapter();
+    vendor.setGenerateDdl(true);
+    factoryBean.setJpaVendorAdapter(vendor);
+    factoryBean.setJpaPropertyMap(
+        Map.of(
+            "hibernate.hbm2ddl.auto",
+            "create-drop",
+            "hibernate.hbm2ddl.halt_on_error",
+            "true",
+            "hibernate.physical_naming_strategy",
+            "org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl"));
+    factoryBean.afterPropertiesSet();
+    emf = factoryBean.getObject();
+    em = emf.createEntityManager();
+
+    properties = new SchedulerProperties();
+    properties.setTenantMaxActiveJobs(2);
+    calendarDirectory = mock(WorkCalendarDirectory.class);
+    notificationDelivery = mock(NotificationDeliveryService.class);
+    appFormCallbacks = mock(AppFormScheduleCallbackPort.class);
+
+    recordedSchedules = new ArrayList<>();
+    recordedCancels = new ArrayList<>();
+    fakeBackend =
+        new SchedulerDispatchBackend() {
+          @Override
+          public void schedule(
+              final String instanceId, final SchedulerTaskPayload payload, final Instant fireAt) {
+            recordedSchedules.add(new ScheduledCall(instanceId, payload, fireAt));
+          }
+
+          @Override
+          public void cancel(final String instanceId) {
+            recordedCancels.add(instanceId);
+          }
+
+          @Override
+          public String nodeName() {
+            return "test-node-1";
+          }
+        };
+
+    @SuppressWarnings("unchecked")
+    ObjectProvider<SchedulerDispatchBackend> backendProvider = mock(ObjectProvider.class);
+    when(backendProvider.getIfAvailable()).thenReturn(fakeBackend);
+
+    var calendarService = new SchedulerCalendarService(calendarDirectory);
+    executionService =
+        new SchedulerExecutionService(
+            em,
+            calendarService,
+            properties,
+            backendProvider,
+            notificationDelivery,
+            appFormCallbacks);
+    jobService =
+        new SchedulerJobService(em, calendarService, properties, backendProvider, executionService);
+  }
+
+  @AfterEach
+  void tearDown() {
+    RequestContextHolder.clearContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY);
+    if (em != null && em.isOpen()) {
+      if (em.getTransaction().isActive()) {
+        em.getTransaction().rollback();
+      }
+      em.close();
+    }
+    if (emf != null && emf.isOpen()) {
+      emf.close();
+    }
+  }
+
+  @Test
+  void scheduleCalculatorHonorsMinIntervalAndWorkCalendarHolidayPolicies() {
+    var fastInterval =
+        new ScheduleRuleSpec(
+            ScheduleMode.INTERVAL,
+            null,
+            null,
+            15,
+            "Asia/Shanghai",
+            null,
+            HolidayPolicy.RUN,
+            null,
+            null);
+    assertThatThrownBy(() -> ScheduleCalculator.validateRule(fastInterval, SchedulerScope.TENANT))
+        .isInstanceOf(SchedulerException.class)
+        .extracting(ex -> ((SchedulerException) ex).errorCode())
+        .isEqualTo(SchedulerErrorCode.INTERVAL_TOO_FREQUENT);
+    assertThat(ScheduleCalculator.validateRule(fastInterval, SchedulerScope.PLATFORM))
+        .isEqualTo(ZoneId.of("Asia/Shanghai"));
+
+    // 5-field cron (0 9 * * *) on national holiday (2026-10-01 Thu, 10-02 Fri) with make-up
+    // Saturday (2026-10-03).
+    var calendar =
+        new WorkCalendarSnapshot(
+            "CN_LEGAL",
+            "中国法定节假日",
+            Set.of("SATURDAY", "SUNDAY"),
+            List.of("2026-10-01", "2026-10-02"),
+            List.of("2026-10-03"));
+    var cronSkip =
+        new ScheduleRuleSpec(
+            ScheduleMode.CRON,
+            null,
+            "0 9 * * *",
+            null,
+            "Asia/Shanghai",
+            "CN_LEGAL",
+            HolidayPolicy.SKIP,
+            null,
+            null);
+    Instant sep30Morning =
+        ZonedDateTime.of(2026, 9, 30, 8, 0, 0, 0, ZoneId.of("Asia/Shanghai")).toInstant();
+    var preview =
+        ScheduleCalculator.preview(cronSkip, sep30Morning, calendar, SchedulerScope.TENANT, 3);
+    assertThat(preview).hasSize(3);
+    var dates =
+        preview.stream()
+            .map(i -> i.atZone(ZoneId.of("Asia/Shanghai")).toLocalDate())
+            .toList();
+    assertThat(dates)
+        .containsExactly(
+            LocalDate.of(2026, 9, 30), LocalDate.of(2026, 10, 3), LocalDate.of(2026, 10, 5));
+
+    // ONCE scheduled on holiday 2026-10-01 10:30 with NEXT_WORKDAY defers to 2026-10-03 10:30.
+    Instant oct1At1030 =
+        ZonedDateTime.of(2026, 10, 1, 10, 30, 0, 0, ZoneId.of("Asia/Shanghai")).toInstant();
+    var onceDefer =
+        new ScheduleRuleSpec(
+            ScheduleMode.ONCE,
+            oct1At1030,
+            null,
+            null,
+            "Asia/Shanghai",
+            "CN_LEGAL",
+            HolidayPolicy.NEXT_WORKDAY,
+            null,
+            null);
+    Instant deferred =
+        ScheduleCalculator.nextFireTime(onceDefer, sep30Morning, calendar, SchedulerScope.TENANT)
+            .orElseThrow();
+    assertThat(deferred.atZone(ZoneId.of("Asia/Shanghai")).toLocalDate())
+        .isEqualTo(LocalDate.of(2026, 10, 3));
+    assertThat(deferred.atZone(ZoneId.of("Asia/Shanghai")).getHour()).isEqualTo(10);
+    assertThat(deferred.atZone(ZoneId.of("Asia/Shanghai")).getMinute()).isEqualTo(30);
+  }
+
+  @Test
+  void dualScopeIsolationTenantQuotaAndLifecycleWorkEndToEnd() {
+    setPlatformContext("super-1");
+    em.getTransaction().begin();
+    var platformJob =
+        jobService.create(
+            new ScheduledJobCommand(
+                "heartbeat",
+                "平台心跳任务",
+                "平台内置健康检查",
+                ScheduledJobHandlerType.PLATFORM_BUILTIN,
+                Map.of("taskKey", "scheduler.heartbeat.ping"),
+                new ScheduleRuleSpec(
+                    ScheduleMode.INTERVAL,
+                    null,
+                    null,
+                    30,
+                    "Asia/Shanghai",
+                    null,
+                    HolidayPolicy.RUN,
+                    null,
+                    null),
+                2,
+                10,
+                3,
+                true));
+    em.getTransaction().commit();
+    assertThat(platformJob.scope()).isEqualTo(SchedulerScope.PLATFORM);
+    assertThat(platformJob.tenantId()).isNull();
+    assertThat(recordedSchedules).hasSize(1);
+
+    // Tenant A cannot create PLATFORM_BUILTIN, and cannot see platform or Tenant B jobs.
+    setTenantContext("user-a", "tenant-a");
+    var badTenantCmd =
+        new ScheduledJobCommand(
+            "illegal",
+            "非法内置任务",
+            null,
+            ScheduledJobHandlerType.PLATFORM_BUILTIN,
+            Map.of("taskKey", "scheduler.heartbeat.ping"),
+            new ScheduleRuleSpec(
+                ScheduleMode.INTERVAL,
+                null,
+                null,
+                120,
+                "Asia/Shanghai",
+                null,
+                HolidayPolicy.RUN,
+                null,
+                null),
+            1,
+            30,
+            3,
+            true);
+    assertThatThrownBy(() -> jobService.create(badTenantCmd))
+        .isInstanceOf(SchedulerException.class)
+        .extracting(ex -> ((SchedulerException) ex).errorCode())
+        .isEqualTo(SchedulerErrorCode.ACCESS_DENIED);
+
+    // Create 2 active tenant jobs (reaching quota=2), 3rd must fail with TENANT_QUOTA_EXCEEDED.
+    em.getTransaction().begin();
+    final var jobA1 =
+        jobService.create(
+            new ScheduledJobCommand(
+                "remind-1",
+                "租户提醒 1",
+                "每日提醒",
+                ScheduledJobHandlerType.NOTIFICATION_DISPATCH,
+                Map.of(
+                    "title",
+                    "日报提醒",
+                    "content",
+                    "请填写日报",
+                    "recipientUserIds",
+                    List.of("user-a")),
+                new ScheduleRuleSpec(
+                    ScheduleMode.INTERVAL,
+                    null,
+                    null,
+                    300,
+                    "Asia/Shanghai",
+                    null,
+                    HolidayPolicy.RUN,
+                    null,
+                    null),
+                2,
+                30,
+                3,
+                true));
+    var jobA2 =
+        jobService.create(
+            new ScheduledJobCommand(
+                "remind-2",
+                "租户提醒 2",
+                "每周提醒",
+                ScheduledJobHandlerType.NOTIFICATION_DISPATCH,
+                Map.of(
+                    "title",
+                    "周报提醒",
+                    "content",
+                    "请填写周报",
+                    "recipientUserIds",
+                    List.of("user-a")),
+                new ScheduleRuleSpec(
+                    ScheduleMode.INTERVAL,
+                    null,
+                    null,
+                    600,
+                    "Asia/Shanghai",
+                    null,
+                    HolidayPolicy.RUN,
+                    null,
+                    null),
+                2,
+                30,
+                3,
+                true));
+    em.getTransaction().commit();
+
+    var jobA3Cmd =
+        new ScheduledJobCommand(
+            "remind-3",
+            "超配额任务",
+            null,
+            ScheduledJobHandlerType.NOTIFICATION_DISPATCH,
+            Map.of("title", "超额", "recipientUserIds", List.of("user-a")),
+            new ScheduleRuleSpec(
+                ScheduleMode.INTERVAL,
+                null,
+                null,
+                600,
+                "Asia/Shanghai",
+                null,
+                HolidayPolicy.RUN,
+                null,
+                null),
+            1,
+            30,
+            3,
+            true);
+    assertThatThrownBy(() -> jobService.create(jobA3Cmd))
+        .isInstanceOf(SchedulerException.class)
+        .extracting(ex -> ((SchedulerException) ex).errorCode())
+        .isEqualTo(SchedulerErrorCode.TENANT_QUOTA_EXCEEDED);
+
+    // Pause jobA2, verify cancel recorded; resume restores ACTIVE.
+    em.getTransaction().begin();
+    var paused = jobService.pause(jobA2.id());
+    em.getTransaction().commit();
+    assertThat(paused.status()).isEqualTo(ScheduledJobStatus.PAUSED);
+    assertThat(paused.nextFireAt()).isNull();
+    assertThat(recordedCancels).contains(jobA2.id());
+
+    em.getTransaction().begin();
+    var resumed = jobService.resume(jobA2.id());
+    em.getTransaction().commit();
+    assertThat(resumed.status()).isEqualTo(ScheduledJobStatus.ACTIVE);
+    assertThat(resumed.nextFireAt()).isNotNull();
+
+    // Tenant B sees 0 jobs and gets ACCESS_DENIED when probing Tenant A's job ID.
+    setTenantContext("user-b", "tenant-b");
+    assertThat(jobService.list(Map.of(), PageRequest.of(0, 50)).getTotalElements()).isZero();
+    assertThatThrownBy(() -> jobService.get(jobA1.id()))
+        .isInstanceOf(SchedulerException.class)
+        .extracting(ex -> ((SchedulerException) ex).errorCode())
+        .isEqualTo(SchedulerErrorCode.ACCESS_DENIED);
+
+    // Platform admin sees all 3 jobs (1 platform + 2 tenant) and can filter by scope=PLATFORM.
+    setPlatformContext("super-1");
+    assertThat(jobService.list(Map.of(), PageRequest.of(0, 50)).getTotalElements()).isEqualTo(3);
+    assertThat(
+            jobService.list(Map.of("scope", "PLATFORM"), PageRequest.of(0, 50)).getTotalElements())
+        .isEqualTo(1);
+  }
+
+  @Test
+  void managedAppCallbackRetryAndCircuitBreakerPersistExecutionHistory() {
+    em.getTransaction().begin();
+    final var managed =
+        jobService.upsertManagedJob(
+            new ScheduledJobUpsertRequest(
+                "tenant-hr",
+                "app-form",
+                "page-temp:rec-100:expire_revoke",
+                "rec-100",
+                "临时权限到期回收",
+                "自动收回临时角色",
+                ScheduledJobHandlerType.APP_FORM_CALLBACK,
+                Map.of(
+                    "applicationId",
+                    "app-hr",
+                    "pageId",
+                    "page-temp",
+                    "recordId",
+                    "rec-100",
+                    "triggerKey",
+                    "expire_revoke",
+                    "actorId",
+                    "admin-1"),
+                new ScheduleRuleSpec(
+                    ScheduleMode.ONCE,
+                    Instant.now().plusSeconds(120),
+                    null,
+                    null,
+                    "Asia/Shanghai",
+                    null,
+                    HolidayPolicy.RUN,
+                    null,
+                    null),
+                1,
+                10,
+                "admin-1"));
+    em.getTransaction().commit();
+    assertThat(jobService.listManagedJobs("tenant-hr", "app-form", "rec-100")).hasSize(1);
+
+    // 1st attempt fails -> RETRYING with attempt=2 scheduled.
+    when(appFormCallbacks.onScheduleTriggered(any()))
+        .thenThrow(new IllegalStateException("downstream timeout"))
+        .thenReturn(new FormScheduleCallbackResult(true, "已自动收回临时财务只读角色", null));
+
+    em.getTransaction().begin();
+    executionService.executeTask(
+        new SchedulerTaskPayload(managed.id(), 1L, "SCHEDULED", 1, null), Instant.now());
+    em.getTransaction().commit();
+
+    setTenantContext("admin-1", "tenant-hr");
+    var afterFail = jobService.get(managed.id());
+    assertThat(afterFail.lastStatus()).isEqualTo(ExecutionStatus.RETRYING);
+    assertThat(afterFail.consecutiveFailures()).isEqualTo(1);
+    assertThat(afterFail.status()).isEqualTo(ScheduledJobStatus.ACTIVE);
+
+    // 2nd attempt succeeds -> ONCE job transitions to COMPLETED and records SUCCEEDED execution.
+    em.getTransaction().begin();
+    executionService.executeTask(
+        new SchedulerTaskPayload(managed.id(), 1L, "SCHEDULED", 2, null), Instant.now());
+    em.getTransaction().commit();
+
+    var afterSuccess = jobService.get(managed.id());
+    assertThat(afterSuccess.status()).isEqualTo(ScheduledJobStatus.COMPLETED);
+    assertThat(afterSuccess.lastStatus()).isEqualTo(ExecutionStatus.SUCCEEDED);
+    assertThat(afterSuccess.consecutiveFailures()).isZero();
+    var executions = jobService.executions(managed.id(), PageRequest.of(0, 50)).getContent();
+    assertThat(executions).hasSize(2);
+    assertThat(executions.get(0).resultSummary()).contains("已自动收回临时财务只读角色");
+
+    // Verify circuit breaker opens on consecutive failures reaching threshold=5 (default).
+    em.getTransaction().begin();
+    var flaky =
+        jobService.upsertManagedJob(
+            new ScheduledJobUpsertRequest(
+                "tenant-hr",
+                "app-form",
+                "page-temp:rec-200:flaky",
+                "rec-200",
+                "熔断测试任务",
+                null,
+                ScheduledJobHandlerType.APP_FORM_CALLBACK,
+                Map.of(
+                    "applicationId",
+                    "app-hr",
+                    "pageId",
+                    "page-temp",
+                    "recordId",
+                    "rec-200",
+                    "triggerKey",
+                    "flaky"),
+                new ScheduleRuleSpec(
+                    ScheduleMode.INTERVAL,
+                    null,
+                    null,
+                    300,
+                    "Asia/Shanghai",
+                    null,
+                    HolidayPolicy.RUN,
+                    null,
+                    null),
+                5,
+                5,
+                "admin-1"));
+    em.getTransaction().commit();
+
+    when(appFormCallbacks.onScheduleTriggered(any()))
+        .thenThrow(new IllegalStateException("persistent error"));
+    for (int attempt = 1; attempt <= 5; attempt++) {
+      em.getTransaction().begin();
+      executionService.executeTask(
+          new SchedulerTaskPayload(flaky.id(), 1L, "SCHEDULED", attempt, null), Instant.now());
+      em.getTransaction().commit();
+    }
+
+    var opened = jobService.get(flaky.id());
+    assertThat(opened.status()).isEqualTo(ScheduledJobStatus.CIRCUIT_OPEN);
+    assertThat(opened.consecutiveFailures()).isEqualTo(5);
+    assertThat(opened.nextFireAt()).isNull();
+  }
+
+  @Test
+  void realDbSchedulerEngineDispatchesJsonPayloadUsingExactMigrationSchema() throws Exception {
+    try (Connection conn = h2DataSource.getConnection();
+        Statement stmt = conn.createStatement()) {
+      stmt.execute(
+          """
+          create table sp_scheduler_tasks (
+              task_name varchar(128) not null,
+              task_instance varchar(128) not null,
+              task_data bytea,
+              execution_time timestamp(6) with time zone not null,
+              picked boolean not null,
+              picked_by varchar(128),
+              last_success timestamp(6) with time zone,
+              last_failure timestamp(6) with time zone,
+              consecutive_failures integer,
+              last_heartbeat timestamp(6) with time zone,
+              version bigint not null,
+              priority smallint,
+              primary key (task_name, task_instance)
+          )
+          """);
+    }
+
+    CountDownLatch fired = new CountDownLatch(1);
+    AtomicReference<SchedulerTaskPayload> received = new AtomicReference<>();
+    var engine =
+        new DbSchedulerDispatchBackend(
+            h2DataSource,
+            2,
+            1,
+            true,
+            (payload, scheduledAt) -> {
+              received.set(payload);
+              fired.countDown();
+            });
+    try {
+      engine.start();
+      var payload = new SchedulerTaskPayload("job-real-1", 3L, "SCHEDULED", 1, "tester");
+      engine.schedule("job-real-1", payload, Instant.now().minusSeconds(1));
+      assertThat(fired.await(10, TimeUnit.SECONDS)).isTrue();
+      assertThat(received.get()).isEqualTo(payload);
+      engine.cancel("non-existent-id");
+    } finally {
+      engine.stop();
+      assertThat(engine.isRunning()).isFalse();
+    }
+  }
+
+  private static void setPlatformContext(final String userId) {
+    AuthorizationContext ctx = new AuthorizationContext();
+    ctx.setUserId(userId);
+    ctx.setIsAdministrator(true);
+    ctx.setScopeType(AuthorizationScopeType.PLATFORM);
+    ctx.setResources(
+        Set.of(
+            "scheduler.jobs.view",
+            "scheduler.jobs.create",
+            "scheduler.jobs.edit",
+            "scheduler.jobs.control",
+            "scheduler.jobs.delete",
+            "scheduler.executions.view"));
+    RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, ctx);
+  }
+
+  private static void setTenantContext(final String userId, final String tenantId) {
+    AuthorizationContext ctx = new AuthorizationContext();
+    ctx.setUserId(userId);
+    ctx.setIsAdministrator(false);
+    ctx.setScopeType(AuthorizationScopeType.TENANT);
+    ctx.setAttributes(Map.of("X-Tenant-Id", tenantId));
+    ctx.setResources(
+        Set.of(
+            "scheduler.jobs.view",
+            "scheduler.jobs.create",
+            "scheduler.jobs.edit",
+            "scheduler.jobs.control",
+            "scheduler.jobs.delete",
+            "scheduler.executions.view"));
+    RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, ctx);
+  }
+}

@@ -19,7 +19,8 @@ export type WorkflowFormContract = {
 
 export const emptyFormContract = (): WorkflowFormContract => ({schemaVersion: 1, variables: [], taskBindings: {}});
 
-const reservedVariableNames = new Set(['initiator', 'workflowDefinitionId', 'workflowVersion', 'workflowTitle',
+const reservedVariableNames = new Set(['initiator', 'initiatorDeptId', 'initiatorDeptLeader',
+  'initiatorParentDeptLeader', 'initiatorTopDeptLeader', 'workflowDefinitionId', 'workflowVersion', 'workflowTitle',
   'execution', 'task', 'processEngine', 'processEngineConfiguration', 'delegateTask', 'class', 'Runtime',
   'ProcessBuilder', 'new', 'true', 'false', 'null', 'and', 'or', 'not', 'eq', 'ne', 'gt', 'lt', 'ge', 'le',
   'empty', 'div', 'mod', 'instanceof', '__proto__', 'constructor', 'prototype',

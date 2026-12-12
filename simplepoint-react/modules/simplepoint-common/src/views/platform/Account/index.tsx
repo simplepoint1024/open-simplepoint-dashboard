@@ -8,7 +8,8 @@ import {
   updateAccount,
 } from '@/api/system/platform-account';
 import SimpleTable from '@simplepoint/components/SimpleTable';
-import SForm, {type SFormHandle} from '@simplepoint/components/SForm';
+import SForm from '@simplepoint/components/SForm/Lazy';
+import type {SFormHandle} from '@simplepoint/components/SForm';
 import type {TableButtonProps} from '@simplepoint/components/Table';
 import {useData} from '@simplepoint/shared/api/methods';
 import {EMPTY_QUERY_SCOPE, getQueryScopeSnapshot, subscribeQueryScope} from '@simplepoint/shared/api/queryScope';

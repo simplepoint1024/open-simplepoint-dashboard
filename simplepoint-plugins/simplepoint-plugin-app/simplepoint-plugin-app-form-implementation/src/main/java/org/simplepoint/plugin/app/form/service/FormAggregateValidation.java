@@ -21,6 +21,7 @@ final class FormAggregateValidation {
       Set.of(FormFieldType.DECIMAL, FormFieldType.INT32, FormFieldType.INT64);
   private static final Set<FormFieldType> TEMPORAL =
       Set.of(FormFieldType.DATE, FormFieldType.TIME, FormFieldType.DATETIME);
+  static final Set<String> COMPARE_OPERATORS = Set.of("LT", "LE", "GT", "GE", "EQ", "NE");
 
   private FormAggregateValidation() {}
 
@@ -48,6 +49,73 @@ final class FormAggregateValidation {
               || left.type() != right.type()
               || left.fieldId().equals(right.fieldId())) {
             invalidDefinition("AFTER requires two different fields of the same temporal type");
+          }
+        }
+        case COMPARE -> {
+          var left = field(document.fields(), rule.fieldId());
+          var right = field(document.fields(), rule.otherFieldId());
+          numeric(left);
+          numeric(right);
+          if (left.fieldId().equals(right.fieldId())
+              || rule.operator() == null
+              || !COMPARE_OPERATORS.contains(rule.operator())) {
+            invalidDefinition(
+                "COMPARE requires two different numeric fields and a valid comparison operator");
+          }
+        }
+        case NO_OVERLAP -> {
+          if (rule.scopeFieldIds() == null
+              || rule.scopeFieldIds().isEmpty()
+              || rule.scopeFieldIds().size() > 6) {
+            invalidDefinition("NO_OVERLAP requires 1 to 6 scope fields");
+          }
+          for (String scopeFieldId : rule.scopeFieldIds()) {
+            var scopeField = field(document.fields(), scopeFieldId);
+            if (!scopeField.persistent()) {
+              invalidDefinition("NO_OVERLAP scope fields must be persistent");
+            }
+          }
+          var start = field(document.fields(), rule.startFieldId());
+          var end = field(document.fields(), rule.endFieldId());
+          if (!start.persistent()
+              || !end.persistent()
+              || !TEMPORAL.contains(start.type())
+              || start.type() != end.type()
+              || start.fieldId().equals(end.fieldId())) {
+            invalidDefinition(
+                "NO_OVERLAP requires two different persistent fields of the same temporal type");
+          }
+          if (rule.excludeFieldId() != null) {
+            var excludeField = field(document.fields(), rule.excludeFieldId());
+            if (!excludeField.persistent()
+                || rule.excludeValues() == null
+                || rule.excludeValues().isEmpty()
+                || rule.excludeValues().size() > 20) {
+              invalidDefinition("NO_OVERLAP exclusion requires a persistent field and 1-20 values");
+            }
+          }
+        }
+        case RELATION_LIMIT -> {
+          var source = field(document.fields(), rule.fieldId());
+          numeric(source);
+          if (!source.persistent()
+              || rule.relationId() == null
+              || rule.targetFieldId() == null
+              || !rule.targetFieldId().matches("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+              || rule.operator() == null
+              || !COMPARE_OPERATORS.contains(rule.operator())) {
+            invalidDefinition("RELATION_LIMIT requires a numeric field, relation, target field, and operator");
+          }
+          boolean hasRelation =
+              document.relations().stream()
+                  .anyMatch(
+                      rel ->
+                          !rel.retired()
+                              && rel.relationId().equals(rule.relationId())
+                              && rel.sourceField() != null
+                              && rel.sourceField().detailId() == null);
+          if (!hasRelation) {
+            invalidDefinition("RELATION_LIMIT references an unknown root relation");
           }
         }
         case DETAIL_COUNT, DETAIL_RANGE, DETAIL_SUM -> {
@@ -174,6 +242,9 @@ final class FormAggregateValidation {
               field(document.fields(), rule.fieldId()).type(),
               values.get(rule.fieldId()),
               values.get(rule.otherFieldId()));
+      case COMPARE ->
+          compareNumeric(values.get(rule.fieldId()), values.get(rule.otherFieldId()), rule.operator());
+      case NO_OVERLAP, RELATION_LIMIT -> true;
       case DETAIL_COUNT -> inRange(BigDecimal.valueOf(details.get(rule.detailId()).size()), rule);
       case DETAIL_RANGE ->
           details.get(rule.detailId()).stream()
@@ -208,6 +279,22 @@ final class FormAggregateValidation {
   private static boolean inRange(BigDecimal value, FormValidationConstraint rule) {
     return (rule.minimum() == null || value.compareTo(bound(rule.minimum())) >= 0)
         && (rule.maximum() == null || value.compareTo(bound(rule.maximum())) <= 0);
+  }
+
+  static boolean compareNumeric(Object left, Object right, String operator) {
+    if (left == null || right == null) {
+      return true;
+    }
+    int cmp = decimal(left).compareTo(decimal(right));
+    return switch (operator) {
+      case "LT" -> cmp < 0;
+      case "LE" -> cmp <= 0;
+      case "GT" -> cmp > 0;
+      case "GE" -> cmp >= 0;
+      case "EQ" -> cmp == 0;
+      case "NE" -> cmp != 0;
+      default -> false;
+    };
   }
 
   private static boolean after(FormFieldType type, Object left, Object right) {

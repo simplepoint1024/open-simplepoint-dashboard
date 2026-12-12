@@ -21,5 +21,6 @@
   "dna.error.socket.invalidFrameSize": "Invalid DNA JDBC socket request frame size: {0}",
   "dna.error.socket.missingAction": "DNA JDBC socket request is missing the action field",
   "dna.error.socket.notAuthenticated": "DNA JDBC socket connection is not authenticated; send CONNECT first",
-  "dna.error.socket.concurrencyLimit": "Server query concurrency limit reached; please retry later"
+  "dna.error.socket.concurrencyLimit": "Server query concurrency limit reached; please retry later",
+  "dna.error.invalidRequest": "Invalid DNA request parameters. Check your input and try again."
 }

@@ -11,14 +11,15 @@ export const isRecordLifecycleBinding = (binding?: RuleBinding) =>
   && binding.definitionVersion === RECORD_LIFECYCLE_DEFINITION_VERSION;
 
 export const workflowTriggerKinds = [
-  'APPROVED', 'REJECTED', 'WITHDRAWN', 'APPROVAL_NODE', 'STEP_SUCCEEDED', 'STEP_FAILED',
+  'APPROVED', 'REJECTED', 'WITHDRAWN', 'APPROVAL_NODE', 'SCHEDULE_TRIGGERED', 'STEP_SUCCEEDED', 'STEP_FAILED',
 ] as const;
 export const recordTriggerKinds = [
-  'RECORD_CREATED', 'RECORD_UPDATED', 'RECORD_SUBMITTED', 'STEP_SUCCEEDED', 'STEP_FAILED',
+  'RECORD_CREATED', 'RECORD_UPDATED', 'RECORD_SUBMITTED', 'SCHEDULE_TRIGGERED', 'STEP_SUCCEEDED', 'STEP_FAILED',
 ] as const;
 export const triggerKinds = [
   'APPROVED', 'REJECTED', 'WITHDRAWN', 'APPROVAL_NODE',
   'RECORD_CREATED', 'RECORD_UPDATED', 'RECORD_SUBMITTED',
+  'SCHEDULE_TRIGGERED',
   'STEP_SUCCEEDED', 'STEP_FAILED',
 ] as const;
 export type TriggerKind = typeof triggerKinds[number];
@@ -75,11 +76,64 @@ export type NotificationSpec = {
   priority?: NotificationPriority;
 };
 
+export type PermissionOperation =
+  | 'GRANT_ROLES'
+  | 'REVOKE_ROLES'
+  | 'REPLACE_ROLES'
+  | 'REVOKE_ALL_NON_ADMIN_ROLES'
+  | 'OFFBOARD_TENANT_MEMBER'
+  | 'SYNC_MEMBER_ORG';
+export type PermissionUserMode = 'SUBMITTER' | 'USER_FIELD' | 'STATIC_USER';
+export type PermissionRoleSource = 'NONE' | 'DIRECT_ROLE_FIELD' | 'RELATED_FORM_ROLE_FIELD' | 'STATIC_ROLES';
+export type PermissionRoleBinding = {
+  source: PermissionRoleSource;
+  roleFieldId?: string;
+  relatedTarget?: RelatedTarget;
+  relatedRoleFieldId?: string;
+  staticRoleIds?: string[];
+};
+export type PermissionChangeSpec = {
+  condition?: FormCondition;
+  operation: PermissionOperation;
+  userMode: PermissionUserMode;
+  userFieldId?: string;
+  staticUserId?: string;
+  ensureTenantMembership: boolean;
+  organizationFieldId?: string;
+  grantRoles?: PermissionRoleBinding;
+  revokeRoles?: PermissionRoleBinding;
+};
+export type RelatedRoleTarget = RelatedTarget & {
+  sourceFieldLabel: string;
+  sourceFieldLabelLocalization?: LocalizedText;
+  targetPageName: string;
+  roleFields: RuleField[];
+};
+
+export type ScheduleAction = 'UPSERT' | 'CANCEL';
+export type ScheduleSource = 'DATETIME_FIELD' | 'SCHEDULE_RULE_FIELD' | 'RELATIVE_DELAY' | 'STATIC_CRON';
+export type ScheduleSpec = {
+  condition?: FormCondition;
+  action: ScheduleAction;
+  triggerKey: string;
+  scheduleSource?: ScheduleSource;
+  dateTimeFieldId?: string;
+  scheduleRuleFieldId?: string;
+  delaySeconds?: number;
+  cronExpression?: string;
+  timeZone?: string;
+  calendarCode?: string;
+  holidayPolicy?: 'RUN' | 'SKIP' | 'NEXT_WORKDAY';
+  jobNameTemplate?: string;
+};
+
 export type ExecutionStep = {key: string; label: string; trigger: PlanTrigger; resumeNode?: string}
   & (
-    | {action: RuleSpec; writeback?: never; notification?: never}
-    | {writeback: Writeback; action?: never; notification?: never}
-    | {notification: NotificationSpec; action?: never; writeback?: never}
+    | {action: RuleSpec; writeback?: never; notification?: never; permissionChange?: never; schedule?: never}
+    | {writeback: Writeback; action?: never; notification?: never; permissionChange?: never; schedule?: never}
+    | {notification: NotificationSpec; action?: never; writeback?: never; permissionChange?: never; schedule?: never}
+    | {permissionChange: PermissionChangeSpec; action?: never; writeback?: never; notification?: never; schedule?: never}
+    | {schedule: ScheduleSpec; action?: never; writeback?: never; notification?: never; permissionChange?: never}
   );
 export type ExecutionPlan = {steps: ExecutionStep[]};
 
@@ -112,7 +166,11 @@ export function executionPath(trigger: PlanTrigger, steps: ExecutionStep[], excl
     const parent = steps.find(step => step.key === current.reference);
     if (!parent) return undefined;
     unconditional &&= current.kind === 'STEP_SUCCEEDED'
-      && !parent.action?.condition && !parent.writeback?.condition && !parent.notification?.condition;
+      && !parent.action?.condition
+      && !parent.writeback?.condition
+      && !parent.notification?.condition
+      && !parent.permissionChange?.condition
+      && !parent.schedule?.condition;
     current = parent.trigger;
   }
   return {root: current, canResume: unconditional && current.kind === 'APPROVAL_NODE'};

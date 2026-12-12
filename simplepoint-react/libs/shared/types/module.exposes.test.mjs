@@ -11,6 +11,7 @@ for (const [module, service, contribution, project] of [
   ['ai', 'ai', 'ai-http', 'simplepoint-plugin-ai/simplepoint-plugin-ai-http'],
   ['app', 'app', 'app-http', 'simplepoint-plugin-app/simplepoint-plugin-app-http'],
   ['workflow', 'workflow', 'workflow-http', 'simplepoint-plugin-workflow/simplepoint-plugin-workflow-http'],
+  ['scheduler', 'scheduler', 'scheduler-http', 'simplepoint-plugin-scheduler/simplepoint-plugin-scheduler-http'],
 ]) {
   test(`${service}: every declared backend route remains exposed; private drawers do not`, () => {
     const directory = fileURLToPath(new URL(`../../../modules/simplepoint-${module}/`, import.meta.url));

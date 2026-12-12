@@ -5,6 +5,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.Instant;
 import org.simplepoint.cloud.oauth.server.provider.PendingMfaAuthentication;
 import org.simplepoint.cloud.oauth.server.service.LoginSession;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -12,18 +13,38 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Runs before authorization-server protocol filters as well as ordinary application filters. */
 public final class PendingMfaFilter extends OncePerRequestFilter {
+  private final BrowserSessionProperties sessionProperties;
+
+  /** Creates the filter with the default bounded session policy. */
+  public PendingMfaFilter() {
+    this(BrowserSessionProperties.defaults());
+  }
+
+  /** Creates the filter using the configured bounded session policy. */
+  public PendingMfaFilter(final BrowserSessionProperties sessionProperties) {
+    this.sessionProperties =
+        sessionProperties == null ? BrowserSessionProperties.defaults() : sessionProperties;
+  }
+
   @Override
-  protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
-      FilterChain chain) throws ServletException, IOException {
+  protected void doFilterInternal(
+      final HttpServletRequest request,
+      final HttpServletResponse response,
+      final FilterChain chain)
+      throws ServletException, IOException {
     var auth = SecurityContextHolder.getContext().getAuthentication();
-    if (auth != null && auth.isAuthenticated()
-        && (auth instanceof org.springframework.security.authentication.UsernamePasswordAuthenticationToken
-            || auth instanceof org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken)) {
-      Object completed = request.getSession(false) == null ? null
-          : request.getSession(false).getAttribute(LoginSession.COMPLETED_AT);
-      // Old sessions predate the MFA boundary; active use cannot extend login beyond eight hours.
-      if (!(completed instanceof java.time.Instant instant)
-          || !java.time.Instant.now().isBefore(instant.plusSeconds(28800))) {
+    if (auth != null
+        && auth.isAuthenticated()
+        && (auth
+                instanceof
+                org.springframework.security.authentication.UsernamePasswordAuthenticationToken
+            || auth
+                instanceof
+                org.springframework.security.oauth2.client.authentication
+                    .OAuth2AuthenticationToken)) {
+      var session = request.getSession(false);
+      // Old sessions predate the MFA boundary; active use cannot extend login beyond absolute cap.
+      if (!LoginSession.isWithinAbsoluteLifetime(session, Instant.now(), sessionProperties)) {
         LoginSession.clear(request, response);
         response.sendRedirect(request.getContextPath() + "/login");
         return;
@@ -39,7 +60,8 @@ public final class PendingMfaFilter extends OncePerRequestFilter {
       return;
     }
     String path = request.getRequestURI().substring(request.getContextPath().length());
-    if (("/two-factor/verify".equals(path) && ("GET".equals(request.getMethod()) || "POST".equals(request.getMethod())))
+    if (("/two-factor/verify".equals(path)
+            && ("GET".equals(request.getMethod()) || "POST".equals(request.getMethod())))
         || ("/logout".equals(path) && "POST".equals(request.getMethod()))
         || ("/two-factor.css".equals(path) && "GET".equals(request.getMethod()))) {
       chain.doFilter(request, response);

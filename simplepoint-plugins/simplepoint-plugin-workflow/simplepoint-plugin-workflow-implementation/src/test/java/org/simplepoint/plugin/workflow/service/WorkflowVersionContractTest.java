@@ -83,6 +83,7 @@ class WorkflowVersionContractTest {
     context.setUserId("actor");
     context.setIsAdministrator(true);
     context.setScopeType(AuthorizationScopeType.TENANT);
+    context.setResources(WorkflowEngineFixture.ALL_WORKFLOW_RESOURCES);
     context.setAttributes(Map.of("X-Tenant-Id", "tenant"));
     RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
     RepositoryService repository = mock(RepositoryService.class);

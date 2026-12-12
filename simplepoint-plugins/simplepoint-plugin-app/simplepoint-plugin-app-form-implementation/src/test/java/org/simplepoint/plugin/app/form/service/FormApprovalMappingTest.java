@@ -20,6 +20,12 @@ import org.simplepoint.plugin.app.form.api.model.FormFieldType;
 import org.simplepoint.plugin.app.form.api.model.FormFieldWritePolicy;
 import org.simplepoint.plugin.app.form.api.model.FormRecordState;
 import org.simplepoint.plugin.app.form.api.model.FormStorageMode;
+import org.simplepoint.plugin.app.form.api.model.FormValue;
+import org.simplepoint.plugin.app.form.api.model.FormValueKind;
+import org.simplepoint.plugin.app.form.api.model.relation.FormRelationCardinality;
+import org.simplepoint.plugin.app.form.api.model.relation.FormRelationDefinition;
+import org.simplepoint.plugin.app.form.api.model.relation.FormRelationField;
+import org.simplepoint.plugin.app.form.api.model.relation.FormRelationTarget;
 import org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.PublishedApplicationForm;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordPermissionModel;
 
@@ -133,6 +139,154 @@ class FormApprovalMappingTest {
                     projectedNull,
                     Map.of(RecordPermissionModel.key("model") + "#serial", "HIDDEN")))
         .isInstanceOf(ApplicationFormException.class);
+  }
+
+  @Test
+  void mapsMatchingReferencesConstantsAndOptionalSourceIdentityWithSubmittedState() {
+    var projectRef = referenceField("projectId");
+    var supplierRef = referenceField("supplierId");
+    var status = field("status", null, null, null);
+    var refSource =
+        formWithRelations(
+            "admission",
+            List.of(subject, projectRef, supplierRef),
+            List.of(
+                relation("rel_proj", "projectId", "projects"),
+                relation("rel_sup", "supplierId", "suppliers")));
+    var refTarget =
+        formWithRelations(
+            "contract",
+            List.of(subject, projectRef, supplierRef, status),
+            List.of(
+                relation("rel_proj_t", "projectId", "projects"),
+                relation("rel_sup_t", "supplierId", "suppliers")));
+    var refScope =
+        new FormExecutionRuleStore.Scope(
+            refSource, new FormExecutionRule.Binding(1, "approval", 1));
+    var receipt =
+        new FormExecutionRule.Receipt(
+            refTarget.pageId(),
+            refTarget.formId(),
+            1,
+            null,
+            Map.of("subject", "subject", "projectId", "projectId", "supplierId", "supplierId"),
+            null,
+            null,
+            null,
+            Map.of(),
+            FormRecordState.SUBMITTED,
+            Map.of("status", new FormValue(FormValueKind.STRING, "ACTIVE")));
+    var compiled =
+        FormExecutionRules.compile(
+                refScope,
+                new FormExecutionRule.Spec(
+                    FormExecutionRule.Action.CREATE_RECEIPT, null, receipt, null),
+                1)
+            .receipt();
+    assertThat(compiled.effectiveTargetState()).isEqualTo(FormRecordState.SUBMITTED);
+    var record =
+        new ApplicationFormRecordView(
+            "rec-1",
+            1,
+            FormRecordState.SUBMITTED,
+            Map.of(
+                "subject", "Contract A",
+                "projectId", "11111111-1111-1111-1111-111111111111",
+                "supplierId", "22222222-2222-2222-2222-222222222222"));
+    assertThat(FormApprovalMapping.create(compiled, refSource, refTarget, record, Map.of()))
+        .containsExactlyInAnyOrderEntriesOf(
+            Map.of(
+                "subject", "Contract A",
+                "projectId", "11111111-1111-1111-1111-111111111111",
+                "supplierId", "22222222-2222-2222-2222-222222222222",
+                "status", "ACTIVE"));
+
+    // Reject cross-target reference mapping (projectId -> supplierId).
+    var mismatched =
+        new FormExecutionRule.Receipt(
+            refTarget.pageId(),
+            refTarget.formId(),
+            1,
+            null,
+            Map.of("projectId", "supplierId"),
+            null,
+            null,
+            null,
+            Map.of(),
+            FormRecordState.SUBMITTED,
+            Map.of());
+    var mismatchedPlan =
+        FormExecutionRules.compile(
+                refScope,
+                new FormExecutionRule.Spec(
+                    FormExecutionRule.Action.CREATE_RECEIPT, null, mismatched, null),
+                1)
+            .receipt();
+    assertThatThrownBy(
+            () -> FormApprovalMapping.create(mismatchedPlan, refSource, refTarget, record, Map.of()))
+        .isInstanceOf(ApplicationFormException.class);
+  }
+
+  private static FormFieldDefinition referenceField(String id) {
+    return new FormFieldDefinition(
+        id,
+        id,
+        id,
+        id,
+        FormFieldType.UUID,
+        FormStorageMode.REFERENCE,
+        false,
+        false,
+        null,
+        null,
+        null,
+        null,
+        List.of(),
+        null,
+        null,
+        null,
+        null,
+        null,
+        null);
+  }
+
+  private static FormRelationDefinition relation(
+      String relationId, String fieldId, String targetFormId) {
+    return new FormRelationDefinition(
+        "1",
+        relationId,
+        FormRelationCardinality.MANY_TO_ONE,
+        new FormRelationField(null, fieldId),
+        new FormRelationTarget("app", targetFormId, "res-" + targetFormId),
+        null,
+        null,
+        List.of(),
+        null,
+        null,
+        null);
+  }
+
+  private static PublishedApplicationForm formWithRelations(
+      String id,
+      List<FormFieldDefinition> fields,
+      List<FormRelationDefinition> relations) {
+    return new PublishedApplicationForm(
+        "tenant",
+        "app",
+        id,
+        id,
+        id,
+        id,
+        1,
+        "app." + id,
+        "model",
+        1,
+        "f".repeat(64),
+        new ApplicationFormDocument(
+            "1", fields, List.of(), List.of(), List.of(), List.of(), List.of(), null, relations),
+        1,
+        1,
+        List.of());
   }
 
   private FormExecutionRules.ReceiptPlan compile(FormExecutionRule.Receipt receipt) {

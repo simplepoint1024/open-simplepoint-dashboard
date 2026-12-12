@@ -29,7 +29,11 @@ public class WorkflowExceptionHandler {
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("code", "WORKFLOW_" + exception.getCode().name());
     body.put("message", exception.getMessage());
-    body.put("messageKey", "workflow.error." + exception.getCode().name());
+    body.put(
+        "messageKey",
+        exception.getMessageKey() != null && !exception.getMessageKey().isBlank()
+            ? exception.getMessageKey()
+            : "workflow.error." + exception.getCode().name());
     if (exception instanceof WorkflowModelingException modeling) {
       body.put("messageKey", modeling.getMessageKey());
       body.put("elementId", modeling.getElementId());

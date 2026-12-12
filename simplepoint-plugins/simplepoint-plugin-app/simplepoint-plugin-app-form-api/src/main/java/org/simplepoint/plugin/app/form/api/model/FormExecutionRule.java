@@ -51,16 +51,55 @@ public final class FormExecutionRule {
       String targetPageId,
       String targetFormId,
       int targetFormVersion,
-      String sourceRecordField,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          String sourceRecordField,
       Map<String, String> fields,
       String sourceDetailId,
       String targetDetailId,
       String sourceRowField,
-      Map<String, String> detailFields) {
-    /** Normalizes field and detail-field mapping maps into immutable copies. */
+      Map<String, String> detailFields,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          FormRecordState targetState,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+          Map<String, FormValue> constants) {
+    /** Creates a legacy draft receipt mapping with an explicit source record identity field. */
+    public Receipt(
+        String targetPageId,
+        String targetFormId,
+        int targetFormVersion,
+        String sourceRecordField,
+        Map<String, String> fields,
+        String sourceDetailId,
+        String targetDetailId,
+        String sourceRowField,
+        Map<String, String> detailFields) {
+      this(
+          targetPageId,
+          targetFormId,
+          targetFormVersion,
+          sourceRecordField,
+          fields,
+          sourceDetailId,
+          targetDetailId,
+          sourceRowField,
+          detailFields,
+          null,
+          Map.of());
+    }
+
+    /** Normalizes field, detail-field, and constant mapping maps into immutable copies. */
     public Receipt {
       fields = fields == null ? Map.of() : Map.copyOf(fields);
       detailFields = detailFields == null ? Map.of() : Map.copyOf(detailFields);
+      constants = constants == null ? Map.of() : Map.copyOf(constants);
+    }
+
+    /** Returns the effective initial state for the created target record, defaulting to DRAFT. */
+    public FormRecordState effectiveTargetState() {
+      return targetState == null ? FormRecordState.DRAFT : targetState;
     }
   }
 
@@ -152,9 +191,91 @@ public final class FormExecutionRule {
           Integer precision,
       @com.fasterxml.jackson.annotation.JsonInclude(
               com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-          Integer scale) {
+          Integer scale,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          String referenceTargetFormId,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          String componentType) {
+    /** Creates a scalar field descriptor without reference target or component metadata. */
+    public Field(
+        String id,
+        String label,
+        FormFieldType type,
+        org.simplepoint.api.locale.LocalizedText labelLocalization,
+        boolean writable,
+        boolean masked,
+        Integer length,
+        Integer precision,
+        Integer scale) {
+      this(
+          id,
+          label,
+          type,
+          labelLocalization,
+          writable,
+          masked,
+          length,
+          precision,
+          scale,
+          null,
+          null);
+    }
+
+    /** Creates a field descriptor without explicit component type metadata. */
+    public Field(
+        String id,
+        String label,
+        FormFieldType type,
+        org.simplepoint.api.locale.LocalizedText labelLocalization,
+        boolean writable,
+        boolean masked,
+        Integer length,
+        Integer precision,
+        Integer scale,
+        String referenceTargetFormId) {
+      this(
+          id,
+          label,
+          type,
+          labelLocalization,
+          writable,
+          masked,
+          length,
+          precision,
+          scale,
+          referenceTargetFormId,
+          null);
+    }
+
     /** Projects a form field definition with its resolved write and masking flags. */
     public static Field from(FormFieldDefinition field, boolean writable, boolean masked) {
+      return fromReference(field, writable, masked, null, null);
+    }
+
+    /** Projects a form field definition with component type metadata. */
+    public static Field from(
+        FormFieldDefinition field, boolean writable, boolean masked, String componentType) {
+      return fromReference(field, writable, masked, null, componentType);
+    }
+
+    /** Projects a form field definition with optional target form identity for references. */
+    public static Field fromReference(
+        FormFieldDefinition field,
+        boolean writable,
+        boolean masked,
+        String referenceTargetFormId) {
+      return fromReference(field, writable, masked, referenceTargetFormId, null);
+    }
+
+    /** Projects a form field definition with reference target and component metadata. */
+    public static Field fromReference(
+        FormFieldDefinition field,
+        boolean writable,
+        boolean masked,
+        String referenceTargetFormId,
+        String componentType) {
       return new Field(
           field.fieldId(),
           field.label(),
@@ -164,7 +285,9 @@ public final class FormExecutionRule {
           masked,
           field.length(),
           field.precision(),
-          field.scale());
+          field.scale(),
+          referenceTargetFormId,
+          componentType);
     }
   }
 
@@ -206,6 +329,24 @@ public final class FormExecutionRule {
       int targetFormVersion,
       WritebackCatalog writeback) {}
 
+  /** Authorized related target page exposing readable role fields through a root reference. */
+  public record RelatedRoleTarget(
+      String relationId,
+      String sourceFieldId,
+      String sourceFieldLabel,
+      org.simplepoint.api.locale.LocalizedText sourceFieldLabelLocalization,
+      String targetApplicationId,
+      String targetPageId,
+      String targetPageName,
+      String targetFormId,
+      int targetFormVersion,
+      List<Field> roleFields) {
+    /** Copies role field descriptors into an immutable list. */
+    public RelatedRoleTarget {
+      roleFields = roleFields == null ? List.of() : List.copyOf(roleFields);
+    }
+  }
+
   /** Published page metadata and available targets used when authoring execution rules. */
   public record Page(
       String formId,
@@ -218,8 +359,17 @@ public final class FormExecutionRule {
       WritebackCatalog writeback,
       @com.fasterxml.jackson.annotation.JsonInclude(
               com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
-          List<RelatedWritebackTarget> relatedWritebacks) {
-    /** Creates page metadata without cross-form related writeback targets. */
+          List<RelatedWritebackTarget> relatedWritebacks,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+          List<Field> roleFields,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+          List<RelatedRoleTarget> relatedRoleTargets,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+          List<Field> scheduleRuleFields) {
+    /** Creates page metadata without cross-form related targets. */
     public Page(
         String formId,
         int formVersion,
@@ -238,13 +388,75 @@ public final class FormExecutionRule {
           actions,
           externalClients,
           writeback,
+          List.of(),
+          List.of(),
+          List.of(),
           List.of());
     }
 
-    /** Normalizes optional related writeback targets into an immutable list. */
+    /** Creates page metadata without role or schedule automation targets. */
+    public Page(
+        String formId,
+        int formVersion,
+        List<Field> fields,
+        List<Field> references,
+        List<Detail> details,
+        List<Action> actions,
+        List<String> externalClients,
+        WritebackCatalog writeback,
+        List<RelatedWritebackTarget> relatedWritebacks) {
+      this(
+          formId,
+          formVersion,
+          fields,
+          references,
+          details,
+          actions,
+          externalClients,
+          writeback,
+          relatedWritebacks,
+          List.of(),
+          List.of(),
+          List.of());
+    }
+
+    /** Creates page metadata without schedule rule field descriptors. */
+    public Page(
+        String formId,
+        int formVersion,
+        List<Field> fields,
+        List<Field> references,
+        List<Detail> details,
+        List<Action> actions,
+        List<String> externalClients,
+        WritebackCatalog writeback,
+        List<RelatedWritebackTarget> relatedWritebacks,
+        List<Field> roleFields,
+        List<RelatedRoleTarget> relatedRoleTargets) {
+      this(
+          formId,
+          formVersion,
+          fields,
+          references,
+          details,
+          actions,
+          externalClients,
+          writeback,
+          relatedWritebacks,
+          roleFields,
+          relatedRoleTargets,
+          List.of());
+    }
+
+    /** Normalizes optional related, role, and schedule targets into immutable lists. */
     public Page {
       relatedWritebacks =
           relatedWritebacks == null ? List.of() : List.copyOf(relatedWritebacks);
+      roleFields = roleFields == null ? List.of() : List.copyOf(roleFields);
+      relatedRoleTargets =
+          relatedRoleTargets == null ? List.of() : List.copyOf(relatedRoleTargets);
+      scheduleRuleFields =
+          scheduleRuleFields == null ? List.of() : List.copyOf(scheduleRuleFields);
     }
   }
 

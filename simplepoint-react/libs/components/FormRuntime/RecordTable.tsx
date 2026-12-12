@@ -24,7 +24,7 @@ import {useQueryClient} from '@tanstack/react-query';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 import {scopedQueryKey} from '@simplepoint/shared/api/queryScope';
 import {App, Modal, Segmented} from 'antd';
-import {AppstoreOutlined, TableOutlined} from '@ant-design/icons';
+import {AppstoreOutlined, TableOutlined} from '@simplepoint/shared/types/icon';
 import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode} from 'react';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
@@ -43,6 +43,7 @@ import {canUnlinkRecord, type InverseUnlink} from './inverseUnlink';
 
 const RecordImportDrawer = asyncComponent(() => import('./import/RecordImportDrawer'));
 const RecordExportModal = asyncComponent(() => import('./RecordExportModal'));
+const RecordScheduledJobs = lazy(() => import('./RecordScheduledJobs'));
 const RecordSummaryBar = asyncComponent(() => import('./RecordSummaryBar'));
 const RecordKanbanView = asyncComponent(() => import('./RecordKanbanView'));
 const RecordPrintDrawer = asyncComponent(() => import('./RecordPrintDrawer'));
@@ -349,6 +350,7 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
           </div>
           <PublishedFormRuntime descriptor={descriptor} record={detail} value={detail.values}
           systemValues={detail.systemValues} systemLabels={detail.systemLabels} readOnly/>
+          <Suspense fallback={null}><RecordScheduledJobs baseUrl={baseUrl} recordId={detail.id}/></Suspense>
           {showRelations && <Suspense fallback={null}><CollectionRecords parent={descriptor} recordId={detail.id} onInteractionLockChange={setCollectionLocked}/>
             <InverseRecords parent={descriptor} recordId={detail.id} onInteractionLockChange={setInverseLocked}/></Suspense>}
         </>}

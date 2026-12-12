@@ -32,6 +32,7 @@
   "organizations.title.leaderId": "组织负责人",
   "organizations.description.leaderId": "选择当前租户的有效成员，不改变其所属组织或权限",
   "organizations.error.invalidLeader": "负责人必须是当前租户的有效成员，请重新选择",
+  "organizations.error.invalidRequest": "组织机构参数无效，请检查后重试",
   "organizations.info": "组织信息",
   "organizations.selectInfo": "请从左侧选择组织",
   "organizations.infoFailed": "组织信息加载失败",

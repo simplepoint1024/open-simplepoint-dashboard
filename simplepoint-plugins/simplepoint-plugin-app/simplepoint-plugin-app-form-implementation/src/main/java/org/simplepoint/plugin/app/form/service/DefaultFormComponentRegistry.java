@@ -36,8 +36,6 @@ public class DefaultFormComponentRegistry implements FormComponentRegistry {
           field("field.date", FormFieldType.DATE),
           field("field.time", FormFieldType.TIME),
           field("field.datetime", FormFieldType.DATETIME),
-          field("field.user", FormFieldType.STRING),
-          field("field.role", FormFieldType.STRING),
           field("field.organization", FormFieldType.STRING),
           field("field.tenant", FormFieldType.STRING),
           field("field.attachment", FormFieldType.JSON),
@@ -65,6 +63,8 @@ public class DefaultFormComponentRegistry implements FormComponentRegistry {
     extensions.add(new org.simplepoint.plugin.app.form.component.MatrixComponentContributor());
     extensions.add(new org.simplepoint.plugin.app.form.component.DetailComponentContributor());
     extensions.add(new org.simplepoint.plugin.app.form.component.ReferenceComponentContributor());
+    extensions.add(new org.simplepoint.plugin.app.form.component.IdentityComponentsContributor());
+    extensions.add(new org.simplepoint.plugin.app.form.component.ScheduleRuleComponentContributor());
     extensions.add(new org.simplepoint.plugin.app.form.component.StandardComponentsContributor());
     extensions.addAll(contributors);
     extensions.forEach(
