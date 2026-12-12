@@ -1,5 +1,7 @@
 # 容器镜像构建规范
 
+> 相关部署与单机离线安装全流程请参阅新版运维指南：[`doc/06-operations-and-guides/02-local-development-and-deployment.md`](../06-operations-and-guides/02-local-development-and-deployment.md)。
+
 ## 命名
 
 平台自行构建的镜像统一使用 `somesimpled/open-simplepoint-<service>:<tag>`：
@@ -67,10 +69,12 @@ Compose 开发环境生成短期证书；PostgreSQL/pgvector 和 Consul bootstra
 ./scripts/shell/build_images.sh --load authorization common host
 ```
 
-构建脚本通过根目录 `docker-bake.hcl` 并行调度 BuildKit。7 个 Java 服务 Dockerfile
+构建脚本通过根目录 `docker-bake.hcl` 并行调度 BuildKit。各 Java 微服务 Dockerfile
 具有相同的多模块构建阶段，BuildKit 只执行一次完整 Gradle 任务图并复用 Gradle/pnpm
-cache mount；各运行时阶段随后只复制本服务的 `installDist`，不会把其他服务或构建工具带入镜像。
+cache mount；各运行时阶段随后只复制本服务的 `installDist`（含 `verifyFrontendDistribution` 校验后的微前端产物），不会把其他服务或构建工具带入镜像。
 三个 Tool 基础设施服务均在各自的 Go 多阶段构建中执行 `go test ./...` 并生成静态二进制。
+
+> **说明**：单机全模块聚合服务（`simplepoint-service-standalone`）与离线安装器（`simplepoint-platform-installation-host`）默认通过 Gradle `installDist`/`distZip`/`distTar` 交付；独立调度微服务（`simplepoint-service-scheduler`，默认端口 `2668`）及 `app`/`workflow` 在 `scripts/shell/build_images.sh` 中的一键构建补齐已纳入 [`doc/07-roadmap/01-architecture-roadmap.md`](../07-roadmap/01-architecture-roadmap.md) P0 计划。
 
 ## OCI 发布
 

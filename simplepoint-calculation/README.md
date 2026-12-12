@@ -87,7 +87,9 @@ adapt dates and timestamps to their storage contracts.
 | Math | ABS, SIGN, INT, ROUND, ROUNDUP, ROUNDDOWN, TRUNC, MOD, POWER, SQRT, PI, SIN, COS, TAN, EXP, LN, LOG10 |
 | Conversion | VALUE, NUMBER, BOOLEAN, STRING, TEXT |
 | Text | LEN, LOWER, UPPER, TRIM, CLEAN, EXACT, CONCAT, CONCATENATE, TEXTJOIN, LEFT, RIGHT, MID, REPT, SUBSTITUTE, REPLACE, FIND, SEARCH |
-| Date/time | DATE, DATEVALUE, TODAY, NOW, YEAR, MONTH, DAY, DAYS |
+| Date/time | DATE, DATEVALUE, TODAY, NOW, YEAR, MONTH, DAY, DAYS, WEEKDAY, ISWORKDAY, NETWORKDAYS, WORKDAY |
+
+`ISWORKDAY`, `NETWORKDAYS`, and `WORKDAY` resolve work calendars through an injected `WorkCalendarLookup` (defaulting to `STANDARD` Monday–Friday, with optional platform/tenant calendar codes such as `"CN_LEGAL"`). All 67 standard functions are verified by `StandardFunctionsTest`.
 
 SEARCH performs case-insensitive literal matching, without wildcard or regex
 execution. TEXT accepts `0`, `0.00` (up to 38 decimal places), optional `%`,
@@ -135,16 +137,8 @@ proves engine behavior; published-form acceptance is recorded separately in
 
 ## Platform integration status
 
-The independent engine and editor are implemented. APP now has optional versioned
-formula metadata, typed aggregate compilation, dependency-based permission
-restriction, and designer catalog/sample-preview endpoints. Formula-backed drafts
-are validated, but their publication is deliberately rejected until transactional
-DNA execution and backfill are available. Legacy COMPUTED placeholders remain
-non-persistent. Do not treat library or preview tests as evidence that published
-forms calculate and store values correctly.
+The independent calculation engine (67 functions, including work-calendar functions), browser syntax package, and visual formula editor are **fully integrated with the live APP form engine and DNA transactional record runtime**:
 
-Remaining integration must cover immutable optional formula metadata, server-owned
-calculation writes, original request idempotency, optimistic aggregate versions,
-transitive source-field permissions, historical schemas, formula-change backfill,
-runtime preview and real published-form tests. See
-`doc/design/application_form_engine_plan.md` for the overall work plan.
+- Published forms persist immutable versioned formula metadata snapshots and compile typed `FormulaAggregatePlan` graphs with `ResultAdapter` scale/range validation.
+- Server-owned calculation writes run transactionally in DNA record create/update/preview paths with transitive source-field permission intersection, historical schema support, and formula-change backfill.
+- See [`doc/03-business-engines/03-calculation-engine.md`](../doc/03-business-engines/03-calculation-engine.md) and [`doc/verification/form-calculation-acceptance-matrix.json`](../doc/verification/form-calculation-acceptance-matrix.json) for full technical documentation and acceptance coverage.

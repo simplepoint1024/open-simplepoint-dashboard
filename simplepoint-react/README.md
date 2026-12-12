@@ -1,22 +1,29 @@
 # SimplePoint Dashboard Frontend
 
-This repository contains the React frontend workspace for the SimplePoint dashboard system. It works with the backend in `open-simplepoint-dashboard` and is organized as a small Nx + pnpm monorepo.
+This repository contains the React frontend workspace for the SimplePoint dashboard system. It works with the backend in `open-simplepoint-dashboard` and is organized as a **pnpm 11 workspace** powered by **Rsbuild 2.1 / Rslib 0.23 + Module Federation 2.8 + React 19 + Ant Design 6 + TypeScript 7**.
+
+> Full Chinese architecture & UI standards guide:
+> - [`doc/05-frontend/01-microfrontend-architecture.md`](../doc/05-frontend/01-microfrontend-architecture.md)
+> - [`doc/05-frontend/02-platform-ui-standards.md`](../doc/05-frontend/02-platform-ui-standards.md)
 
 ## Workspace layout
 
-- `modules/simplepoint-host`: the shell application that loads remote modules and renders the dashboard routes.
-- `modules/simplepoint-common`: the shared platform remote.
-- `modules/simplepoint-audit`: the auditing and monitoring remote.
-- `modules/simplepoint-dna`: the DNA remote.
-- `modules/simplepoint-ai`: the AI workspace with separate platform-managed and tenant-owned provider/model views.
-- `modules/simplepoint-app`: the application workbench remote for application and form composition.
-- `modules/simplepoint-workflow`: the process center remote for definitions, tasks, and matters.
-- `libs/components/WorkflowDesigner` and `libs/components/ProcessStatusDiagram`: reusable BPMN authoring and read-only execution-state components.
-- `libs/`: shared UI and data-access utilities consumed by the apps.
+- `modules/simplepoint-host`: the shell application (`host`) that loads remote modules and renders the dashboard routes (provides 12 shared singletons; no MF exposes).
+- `modules/simplepoint-common`: the shared platform remote (`common`, 27 exposed views).
+- `modules/simplepoint-audit`: the auditing, monitoring, rate-limit, and Redis browser remote (`auditing`, 6 exposed views).
+- `modules/simplepoint-dna`: the DNA data platform remote (`dna`, 17 exposed views).
+- `modules/simplepoint-ai`: the AI workspace remote (`ai`) with platform-managed and tenant BYOK models, RAG knowledge bases, MCP, and sandbox runtime (7 exposed views).
+- `modules/simplepoint-app`: the application workbench and published dynamic form runtime remote (`app`, 2 exposed views).
+- `modules/simplepoint-workflow`: the process center remote (`workflow`) for definitions, tasks, and matters (4 exposed views).
+- `modules/simplepoint-scheduler`: the unified task scheduler remote (`scheduler`, 1 exposed view; `library.name: '__sp_mf_scheduler__'` to avoid browser `window.scheduler` conflicts).
+- `modules/mocks`: development-only MSW mock fixtures.
+- `libs/components`: `@simplepoint/components` (`SimpleTable`, `DataTable`, `TreeTable`, `SForm`, `TableActions`, `ResourceDrawer`, `EntitySelect`, `WorkflowDesigner`, `ProcessStatusDiagram`, etc.).
+- `libs/shared`: `@simplepoint/shared` (HTTP client, `useQueryScope`, icon registry, contexts, utilities).
+- `libs/calculation` & `libs/calculation-editor`: ANTLR4 browser formula syntax package (no evaluation) and controlled visual formula editor.
 
 ## Prerequisites
 
-- Node.js 22.22 or later
+- Node.js 24.19.0
 - Corepack-enabled `pnpm` 11.15.1
 
 ## Install dependencies
@@ -67,9 +74,7 @@ The frontend expects the SimplePoint backend APIs to be available, including the
 
 ## Frontend loading and bundle checks
 
-Run `pnpm check:frontend` as the release quality gate: it checks all six TypeScript
-projects, discovers frontend regression tests, validates i18n, builds every app,
-checks MF bundle budgets, and exercises the production artifacts in Chrome.
+Run `pnpm check:frontend` (or `node scripts/verify-frontend.mjs --no-browser` in headless CI) as the release quality gate: it checks all TypeScript projects across the workspace, runs strict UI standards & table AST audits (`scripts/ui-standards/audit.mjs --strict`, `scripts/audit-platform-tables.mjs --check`), discovers frontend regression tests, validates i18n bundles, builds every app (with `performance.buildCache: false`), checks MF bundle budgets, and optionally exercises the production artifacts in Chrome.
 Any failing step stops the gate. It requires Chrome (`CHROME_BIN` may override
 the executable). API fixtures never substitute for an authenticated staging E2E test.
 

@@ -1,0 +1,134 @@
+# APP 低代码应用与表单引擎
+
+**APP（`simplepoint-plugins/simplepoint-plugin-app/*`）** 是 SimplePoint 的企业级低代码应用构建与运行平台，提供“可视化表单设计 → 物理数据底座自动发布 → 标准列表/详情/看板运行态 → 审批流/权限/定时任务编排 → 跨环境应用包移植”的完整闭环。
+
+---
+
+## 一、核心领域模型与发布状态机
+
+### 1.1 应用、页面与导航树
+- **应用（`simpoint_app_definitions`）**：租户级低代码容器，包含若干业务页面（`simpoint_app_pages`）、表单（`simpoint_app_forms`）与独立草稿（`simpoint_app_form_drafts`）。
+- **不可变版本与页面绑定**：表单草稿先冻结为不可变版本（`simpoint_app_form_versions`），再通过可恢复发布流程绑定到页面（`simpoint_app_form_page_bindings`）。
+- **受管导航树（`ApplicationNavigation`）**：由目录（支持多语言 `LocalizedText` 与图标）与页面构成的有界树，通过 `identity` 的 `saas.managed-resource:1` 修订围栏原子同步到租户菜单，绝不跨库修改权限模块表。
+
+### 1.2 表单发布全链路（可中断恢复）
+
+```mermaid
+stateDiagram-v2
+    [*] --> VALIDATING
+    VALIDATING --> VERSION_FROZEN : 校验组件/字段/公式/关联/约束
+    VERSION_FROZEN --> DATA_PREPARING : 调用 DNA 准备物理表与迁移
+    DATA_PREPARING --> DATA_READY : DNA 物理模型 ACTIVE
+    DATA_READY --> RESOURCE_BINDING : 注册页面资源/字段与数据权限描述符
+    RESOURCE_BINDING --> ACTIVATING : 切换页面绑定至目标版本
+    ACTIVATING --> ACTIVE : 业务运行态可用
+    DATA_PREPARING --> RETRYING : 瞬时故障可 resume 重试
+    RETRYING --> DATA_PREPARING
+    ACTIVE --> RETIRED : 新版本发布替换或页面下线
+    VALIDATING --> FAILED
+    DATA_PREPARING --> FAILED
+    RESOURCE_BINDING --> FAILED
+```
+
+- **正式下线与恢复**：页面或应用批量下线（单批上限 `100` 表单 / `500` 页面）通过 `resource.offline.requested.v1` 协同 `common`（撤权）与 `dna`（投影失效），同时在事务提交后通过 `SchedulerControlPort` 自动取消该页面关联的全部托管定时任务；重新上线保留历史数据但不自动复活已撤销的普通授权。
+
+---
+
+## 二、完整 41 个表单组件契约清单（前后端 1:1 强一致）
+
+后端 `DefaultFormComponentRegistry` 与前端 `platformFormComponents`（`simplepoint-react/libs/components/FormRuntime/componentRegistry.ts`）共同锁定 **41 个版本化（`@1`）组件**：
+
+### 2.1 内置平台组件（25 个）
+
+| 类别 | 组件标识 | 支持字段类型 | 前端 Widget / 行为说明 |
+| --- | --- | --- | --- |
+| **布局容器 (4)** | `layout.form@1`、`layout.grid@1`、`layout.group@1`、`layout.tabs@1` | 容器 | 表单根容器、栅格、分组卡片、页签布局 |
+| **展示 (1)** | `display.text@1` | 无字段 | 静态标题与辅助说明文本（无自定义属性） |
+| **基础输入 (13)** | `field.text@1` | `STRING` | 单行文本（支持 RE2 正则与码点长度校验） |
+| | `field.serial-number@1` | `STRING` | `SerialNumber`（服务端自动编号，只读展示） |
+| | `field.textarea@1` | `STRING`, `TEXT` | 多行长文本（`TEXT` 支持至 `1,048,576` 码点） |
+| | `field.json@1` | `JSON` | JSON 文本编辑器与语法校验 |
+| | `field.number@1` | `INT32`, `INT64`, `DECIMAL` | 整数 / 无损高精度 `Decimal` 组件 |
+| | `field.switch@1` | `BOOLEAN` | `Switch` 布尔开关 |
+| | `field.select@1` | 全部 11 种字段类型 | 单选下拉（基于字段 `choices`） |
+| | `field.date@1` | `DATE` | 日历日期（保留日历值，不做时区偏移） |
+| | `field.time@1` | `TIME` | `Time` 本地时刻选择器 |
+| | `field.datetime@1` | `DATETIME` | 带时区瞬时时间戳选择器 |
+| | `field.organization@1` | `STRING` | `OrganizationSelect` 租户组织树选择器 |
+| | `field.tenant@1` | `STRING` | `TenantSelect` 租户选择器 |
+| | `field.attachment@1` | `JSON`（`storageMode=ATTACHMENT`） | `FormAttachments` 对象存储受控附件上传 |
+| **表单动作 (7)** | `action.save@1`、`action.submit@1`、`action.reset@1`、`action.open-dialog@1`、`action.open-drawer@1`、`action.close@1`、`action.apply@1` | 动作 | 保存草稿、提交、重置、弹窗/抽屉子场景导航、关闭、确认应用 |
+
+### 2.2 扩展 Contributor 组件（16 个，来自 6 个 Contributor）
+
+| Contributor | 组件标识 | 支持字段类型 | 关键声明属性与边界校验 |
+| --- | --- | --- | --- |
+| **Matrix (2)** | `layout.matrix@1`、`layout.cell@1` | 容器 | `rows` / `columns` 整数 `1..6`，子节点数量必须严格等于 `rows * columns` 且仅限 `layout.cell` |
+| **Detail (1)** | `data.detail@1` | 归属子表 | `detailId`（必填）、`showRowIdentifier`（布尔）；行内共享宿主表单字段注册表与校验，绝不建第二套未提交缓冲 |
+| **Reference (1)** | `field.reference@1` | `UUID`（`REFERENCE`） | `FormReference`；目标表信息定义在 `FormRelationDefinition`，不存于组件属性 |
+| **Identity (2)** | `field.user@1` | `STRING` | `UserSelect`；`directory`：`tenant`（租户成员）或 `accounts`（平台账号，供入职场景选未入租户人员） |
+| | `field.role@1` | `STRING`, `JSON` | `RoleSelect`；`multiple`、`directory`（`tenant-ids`/`tenant-authorities`）、`excludeAdminRoles`（默认 `true` 防越权）、`maxCount`（`1..50`，默认 `20`） |
+| **ScheduleRule (1)** | `field.schedule-rule@1` | `JSON` | `ScheduleRule` 可视化调度规则编辑器；`allowedModes`（`ONCE,CRON,INTERVAL` 子集）、`defaultTimeZone`（默认 `Asia/Shanghai`）、`allowHolidayPolicy`（默认 `true`） |
+| **Standard (9)** | `display.divider@1` | 无字段 | 分割线 |
+| | `display.image@1` | 无字段 | `src`（仅限安全 HTTP(S) 或站内绝对路径 `<=2048` 字符）、`height`（`40..800`） |
+| | `display.alert@1` | 无字段 | `text`（`<=4000`）、`severity`（`info`/`success`/`warning`/`error`） |
+| | `display.progress@1` | 无字段 | `percent`（`0..100`） |
+| | `display.icon@1` | 无字段 | `icon`（匹配 `*Outlined` 平台图标）、`size`（`12..96`） |
+| | `display.markdown@1` | 无字段 | `text`（`<=16000`；渲染禁用原始 HTML 与不安全 URL） |
+| | `field.rating@1` | `INT32` | `Rating` 评分星级（`count` `1..10`，默认 `5`） |
+| | `field.cascader@1` | `JSON` | `Cascader` 级联选择（`options` 最多 `6` 层、总计 `<=200` 节点） |
+| | `field.transfer@1` | `JSON` | `Transfer` 穿梭框（`options` 扁平列表 `<=200` 节点） |
+
+---
+
+## 三、高级数据建模与服务端校验体系
+
+1. **11 种数据类型 & 5 种存储模式**：`STRING`、`TEXT`、`BOOLEAN`、`INT32`、`INT64`、`DECIMAL`、`DATE`、`TIME`、`DATETIME`、`UUID`、`JSON`；存储模式支持 `STORED`、`COMPUTED`（带公式时持久化）、`REFERENCE`、`ATTACHMENT`、`TRANSIENT`。
+2. **字段读写策略与动态交互规则**：
+   - 写策略（`FormFieldWritePolicy`）：`EDITABLE`、`CREATE_ONLY`（仅新增可写）、`UNTIL_SUBMITTED`（草稿可写，提交后锁定）；与角色列级 `FieldScope` 取交集并在服务端强制拦截绕过。
+   - 交互规则：6 种效果（`SHOW`/`HIDE`/`ENABLE`/`DISABLE`/`REQUIRE`/`OPTIONAL`）+ 13 种条件运算符（`AND`/`OR`/`NOT`/比较/包含/判空）。
+3. **关联关系与值映射（`FormRelationDefinition` v1–v3）**：
+   - 支持 `ONE_TO_ONE`、`MANY_TO_ONE`、`ONE_TO_MANY`（反向视图复用既有 M:1）、`MANY_TO_MANY`（独立集合边表，支持将存量 M:1 平滑转换/替换为 M:N）。
+   - 单值关联最多配置 **32 条值映射（`FormReferenceMapping`）**，支持实时关联显示（`LIVE`）与服务端快照带出（`SERVER_SNAPSHOT` + 人工确认）。
+4. **服务端流水号（`SerialNumberRule` v1）**：支持 `UUID`、`SNOWFLAKE` 与 `CUSTOM`（模板如 `ALL-{date:yyyyMMdd}-{seq:4}`，支持 `NEVER`/`YEAR`/`MONTH`/`DAY` 重置周期与 IANA 时区，发布后规则不可篡改）。
+5. **动态默认值（`FormDynamicDefault`）**：`CURRENT_USER`、`CURRENT_DEPT`、`TODAY`、`NOW`，均在服务端按请求上下文安全解析。
+6. **无回溯 RE2 校验与 8 类聚合约束**：
+   - 字符串校验在前后端统一采用 **RE2**（Java `re2j` / 前端 `re2js`，模式 `<=512` 字符、程序体积 `<=4096`），杜绝恶意正则导致的 ReDoS 灾难性回溯；长度严格按 Unicode 码点计数。
+   - 8 类跨字段与主子表约束（`FormValidationConstraint.Kind`）：`RANGE`、`AFTER`、`COMPARE`、`DETAIL_COUNT`、`DETAIL_RANGE`、`DETAIL_SUM`、`NO_OVERLAP`、`RELATION_LIMIT`。
+
+---
+
+## 四、业务执行规则与自动化编排引擎（`FormExecutionPlan`）
+
+页面可绑定 **审批流程执行规则** 或 **无流程记录生命周期规则（`sp.record.lifecycle` v1）**，以 **1–24 步有向无环图（DAG）** 编排多步骤自动化动作：
+
+```mermaid
+flowchart LR
+    T["10 类触发源<br/>APPROVED / REJECTED / WITHDRAWN / APPROVAL_NODE<br/>RECORD_CREATED / UPDATED / SUBMITTED<br/>SCHEDULE_TRIGGERED / STEP_SUCCEEDED / STEP_FAILED"] --> Plan["FormExecutionPlan (1..24 步 DAG)"]
+    Plan --> A1["1. 单据动作<br/>CREATE_RECEIPT / REQUEST_EXTERNAL_RESULT"]
+    Plan --> A2["2. 原子回写 (Writeback)<br/>本表或跨表 SET/ADD/SUBTRACT (<=64 项)<br/>支持 PROTECT_FIELDS / REQUIRE_VERSION"]
+    Plan --> A3["3. 站内通知 (Notification)<br/>SUBMITTER / USER_FIELD / STATIC_USERS(<=20)<br/>占位符模板渲染"]
+    Plan --> A4["4. 权限自动化 (PermissionChange)<br/>6 种原子权限操作 · 岗位关联角色解析<br/>直连 IdentityPermissionAutomationPort"]
+    Plan --> A5["5. 定时调度 (Schedule)<br/>UPSERT / CANCEL · 4 种时间来源<br/>直连 SchedulerControlPort + 回调执行"]
+    Plan --> Resume["可选 resumeNode<br/>向 Flowable 发射收执信号恢复流程等待"]
+```
+
+- **关键闭环联动**：
+  - **入职/调岗/离职权限自动化**：结合 `field.user(directory=accounts)`、`field.role(multiple=true)`、`field.reference`（引用岗位角色目录）与 `PermissionChangeSpec`（`RELATED_FORM_ROLE_FIELD`），实现“审批通过 → 自动拉入租户 → 按岗位授权/差量换权/离职解除租户关联”。
+  - **临时权限到期自动回收**：结合 `field.schedule-rule@1` 与 `ScheduleSpec(UPSERT)` + `SCHEDULE_TRIGGERED` 分支，审批通过后自动在调度中心注册托管任务，到期由 `db-scheduler` 回调 `AppFormScheduleCallbackPort` 自动回收角色；若单据被删除或页面下线，自动取消关联托管任务。
+- **外部系统集成（`FormEventSubscription`）**：支持向已登记外部 OAuth 客户端定向投递出站事件（`form.integration.delivery.v1`、`form.external.delivery.v1`）及接收外部入站动作（`form.external.action.v1` 创建草稿/提交/回报结果）。
+
+---
+
+## 五、标准运行态交互与跨环境应用包移植
+
+### 5.1 标准运行态能力
+发布后的表单业务页直接以平台标准 `SimpleTable` 列表呈现，新增/编辑使用抽屉内嵌 `PublishedFormRuntime`，**绝不引入冗余顶层 Tab 或第二套 CRUD 控制器**：
+- **查询与统计**：17 种结构化过滤操作符、服务端公式/策略试算（`POST /records/preview`）、服务端数值指标汇总（`POST /records/summary`：`count`/`sum`/`average`/`min`/`max`）。
+- **批量导入与安全导出**：支持 CSV 模板下载、预演与最多 `100` 行事务批量导入（`FormRecordImport`）；支持最多 `10,000` 行 CSV / XLSX（`SimpleXlsxWriter`）导出，自动中和 `=`, `+`, `-`, `@` 等电子表格公式注入风险。
+- **可视化视图与辅助能力**：按选项字段分组拖拽的 **看板视图（`RecordKanbanView`）**、带授权过滤与子表展示的 **打印抽屉（`RecordPrintDrawer`）**、详情抽屉及直达视图内嵌的 **关联定时任务快捷管控（`RecordScheduledJobs`）**。
+
+### 5.2 应用包跨环境移植协议（`simplepoint.app.bundle/v1`）
+- **脱敏导出（`GET /app/applications/{id}/bundle?source=DRAFT|PUBLISHED`）**：自动剥离租户 ID、操作人、运行态数据、物理表名与 OAuth 密钥，附加规范 JSON 的 SHA-256 校验和（上限 `16 MiB`、`100` 页、`100` 表单、`99` 目录、`500` 重绑项）。
+- **智能迁移建议（`ApplicationBundleAdvisorySupport`）**：自动为 `FORM_RELATION`、`INVERSE_VIEW`、`RELATED_CALCULATION`、`EXECUTION_RULE`（明确标注 `PERMISSION:` 操作类型/自动入租户标记与 `SCHEDULE:` 模式/工作日历）与 `NAVIGATION_DIRECTORY` 生成脱敏重绑清单。
+- **干跑预览、导入与重绑**：提供 `POST /bundles/preview`、`POST /bundles/import`、`POST /{id}/bundles/rebind-preview` 与 `POST /{id}/bundles/rebind`，支持导入后一键重绑同应用/跨应用/流程与权限依赖。

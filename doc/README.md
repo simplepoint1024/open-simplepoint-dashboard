@@ -1,291 +1,79 @@
-# 📘 项目文档（doc/）
+# SimplePoint Dashboard 中文技术文档中心
 
-本目录用于存放后台系统的所有设计文档、架构文档、数据库文档、资源授权模型文档、API 文档等内容。
-文档结构遵循企业级 SaaS / IAM 系统的最佳实践，便于团队协作、系统维护与长期演进。
-
----
-
-## 📂 目录结构说明
-```
-doc/
-├── architecture/          # 系统架构设计文档
-│   ├── system_overview.md  # 系统概览
-│   ├── component_design.md  # 组件设计说明
-│   ├── deployment_diagram.md # 部署架构图
-│   └── project_structure_diagram.md # 项目结构图
-├── design_patterns/      # 设计模式与最佳实践
-│   ├── singleton_pattern.md # 单例模式
-│   ├── factory_pattern.md   # 工厂模式
-│   └── repository_pattern.md # 仓库模式
-├── database/              # 数据库设计文档
-│   ├── er_diagram.md       # 实体关系图
-│   ├── schema_definition.md # 数据库模式定义
-│   └── migration_strategy.md # 数据库迁移策略
-├── api/                   # API 文档
-│   ├── rest_api.md         # REST API 说明
-│   ├── graphql_api.md      # GraphQL API 说明
-│   └── api_versioning.md    # API 版本管理策略
-├── permissions/           # 资源授权模型文档
-│   ├── role_definitions.md  # 角色定义
-│   ├── access_control.md    # 访问控制策略
-│   └── permission_matrix.md # 权限矩阵
-├── resource_model/       # 资源模型文档
-│   ├── resource_definitions.md # 资源定义
-│   ├── resource_hierarchy.md   # 资源层级结构
-│   └── resource_audit.md       # 资源审计说明
-├── menu_structure/       # 菜单体系文档
-│   ├── menu_hierarchy.md      # 菜单层级结构
-│   ├── menu_permission_mapping.md # 菜单与权限映射
-│   └── routing_rules.md        # 路由规则说明
-├── workflow/             # 业务流程文档
-│   ├── user_registration.md    # 用户注册流程
-│   ├── login_process.md        # 登录流程
-│   └── approval_workflow.md    # 审批流程设计
-├── deployment/           # 部署文档
-│   ├── docker_deployment.md    # Docker 部署说明
-│   ├── k8s_deployment.md       # Kubernetes 部署说明
-│   └── ci_cd_pipeline.md       # CI/CD 流程说明
-├── config/               # 配置文档
-│   ├── environment_variables.md # 环境变量说明
-│   ├── logging_configuration.md  # 日志配置说明
-│   └── security_configuration.md # 安全配置说明
-├── troubleshooting/      # 故障排查文档
-│   ├── common_issues.md       # 常见问题与解决方案
-│   ├── performance_issues.md   # 性能问题排查指南
-│   └── permission_issues.md    # 权限问题排查指南
-├── release-notes/        # 发布与升级说明
-│   ├── dna-data-lineage-removal.md # DNA 数据血缘下线说明
-├── changelog/            # 版本变更记录
-│   ├── v1.0.0.md              # 版本 1.0.0 变更记录
-└── README.md              # 本文档说明
-
-```
-
+欢迎来到 **`open-simplepoint-dashboard`** 官方中文文档中心。本套文档基于当前仓库代码（JDK 21 / Spring Boot 4.0.1 / Spring Security 7.0.2 / React 19 / Ant Design 6 / Rsbuild + Module Federation 2.8 / Go 1.24）全面重构，力求做到 **架构边界清晰、技术细节准确、与源码 100% 对齐**。
 
 ---
 
-## 📐 各目录用途
+## 一、按角色推荐阅读路线
 
-AI 用户与运维指南：
-
-- [MCP 平台边界](design/ai_mcp_platform.md)
-- [AI 编排功能下线](release-notes/ai-orchestration-removal.md)
-
-- [模型兼容 API](ai/model_api.md)
-
-代码审查与演进：
-
-- [全仓代码组织审查与拆分计划（2026-10-13）](reviews/code-organization-review-20261013.md)
-- [数据权限实现评估（2026-09-21）](reviews/data-permission-review-20260921.md)
-
-### **architecture/**
-存放系统整体架构相关文档，包括：
-- 系统架构图
-- 模块划分
-- 服务依赖关系
-- 部署架构（单机 / 分布式 / 多租户）
-- 时序图、组件图
-
-适合新成员快速理解系统全貌。
+| 你的角色 | 推荐阅读顺序 |
+| --- | --- |
+| **系统架构师 / 技术负责人** | [01 系统总体架构](01-architecture/01-system-overview.md) → [02 模块化组合架构](01-architecture/02-modular-composition.md) → [04 持久化与离线迁移](01-architecture/04-data-persistence-and-migrations.md) → [05 可靠事件总线](01-architecture/05-reliable-events.md) → [07 演进规划](07-roadmap/01-architecture-roadmap.md) |
+| **后端开发工程师** | [01 系统总体架构](01-architecture/01-system-overview.md) → [02 安全与权控全册](02-security-governance/03-authorization-rbac-data-field-scope.md) → 对应业务引擎文档（`03-business-engines/`） → [API 与集成总览](06-operations-and-guides/01-api-and-integration-reference.md) → [贡献指南](../CONTRIBUTING.md) |
+| **前端开发工程师** | [微前端与模块联邦架构](05-frontend/01-microfrontend-architecture.md) → [平台 UI 组件与 Schema 规范](05-frontend/02-platform-ui-standards.md) → [APP 低代码表单引擎](03-business-engines/02-app-lowcode-form-engine.md) → [API 与查询协议](06-operations-and-guides/01-api-and-integration-reference.md) |
+| **运维 / 安全 / SRE** | [服务拓扑与路由](01-architecture/03-service-topology.md) → [认证加固与密钥轮换](02-security-governance/01-authentication-and-oauth2.md) → [本地开发、容器与单机离线安装](06-operations-and-guides/02-local-development-and-deployment.md) → [测试、CI 与故障排查](06-operations-and-guides/03-testing-ci-and-troubleshooting.md) |
+| **低代码 / 流程 / 数据实施顾问** | [多租户与权益账本](02-security-governance/02-multi-tenancy-and-entitlements.md) → [DNA 数据平台](03-business-engines/01-dna-data-platform.md) → [APP 低代码表单引擎](03-business-engines/02-app-lowcode-form-engine.md) → [公式引擎](03-business-engines/03-calculation-engine.md) → [流程中心](03-business-engines/04-workflow-center.md) → [统一调度中心](03-business-engines/05-scheduler-center.md) |
 
 ---
 
-### **design_patterns/**
-系统设计文档，包括：
-- 领域模型（DDD）
-- 核心模块设计
-- 登录/认证设计
-- 审计设计
-- 关键业务设计
-- 设计模式说明
-- 扩展性设计
-- 性能优化设计
-- 安全设计
-- 缓存设计
-- 异步处理设计
-- 日志设计
-- 错误处理设计
+## 二、全量文档地图
 
-适合深入理解系统内部机制。
+### 01 · 总体架构与核心底座（`doc/01-architecture/`）
+1. [系统总体架构与技术栈全景](01-architecture/01-system-overview.md) — 平台定位、技术栈锁定版本、分层架构图、133 模块与边界校验规则
+2. [模块化组合架构（单机 / 微服务 / 混合部署）](01-architecture/02-modular-composition.md) — `@PlatformModule` 元模型、37 个生产模块清单、`ServiceRouter` 虚拟线程隔离、逐模块 OAuth2 身份与两阶段引导
+3. [服务拓扑、网关路由与通信协议](01-architecture/03-service-topology.md) — 14 个服务端口矩阵、WebFlux 网关全量路由、SPA 分流与单机 `HashRouter`、南北向/东西向通信协议
+4. [数据持久化、多库存储绑定与离线迁移体系](01-architecture/04-data-persistence-and-migrations.md) — 实体/仓储基类、`$query` 协议、多库隔离、`@ModuleMigrations`、~185+ 核心数据表全景、物理所有权协议与离线安装器 CLI
+5. [平台可靠事件总线（Outbox / Inbox / RabbitMQ）](01-architecture/05-reliable-events.md) — 32 KiB 事件信封、三表租约状态机、事务提交与 ACK 语义、7 个逻辑归属方完整 Exchange/Queue 拓扑与死信审计重放
 
----
+### 02 · 安全、身份、多租户与权控（`doc/02-security-governance/`）
+6. [认证中心、OAuth2.1 / OIDC 与安全加固](02-security-governance/01-authentication-and-oauth2.md) — 过滤链顺序、`PS256` 密钥环轮换、MFA/TOTP、外部 IdP 绑定与 SSRF 防护、非浏览器凭证会话、Step-Up 二次确认与 S2S 认证
+7. [多租户架构、工作空间模型与套餐权益账本](02-security-governance/02-multi-tenancy-and-entitlements.md) — 三类运行时作用域 vs 四类资源受众兼容矩阵、组织与成员管理、套餐权益账本、老库纳管与受管导航树
+8. [RBAC、资源目录、行级数据权限、列级字段权限与权限自动化](02-security-governance/03-authorization-rbac-data-field-scope.md) — 鉴权与 `verified-v8` 缓存链路、部署世代与正式下线撤权、ANTLR4 数据权限表达式、列级字段四道防线、表单驱动权限自动化引擎与审计台账
 
-### **api/**
-接口相关文档，包括：
-- OpenAPI/Swagger
-- REST API 说明
-- 请求/响应示例
-- 错误码说明
+### 03 · 核心业务引擎设计（`doc/03-business-engines/`）
+9. [DNA 数据接入、联邦查询与运行时治理引擎](03-business-engines/01-dna-data-platform.md) — 隔离类加载器 JDBC 驱动、10 方言 + SPI、元数据工作台、Calcite 1.40 联邦 SQL、DNA JDBC 驱动（`:15432`）、表单物理表治理与所有权
+10. [APP 低代码应用与表单引擎](03-business-engines/02-app-lowcode-form-engine.md) — 41 个前后端对齐表单组件全表、主子表/关联关系/流水号/动态默认值/RE2 校验/8 类聚合约束、24 步 DAG 执行编排、导入导出/打印/看板、应用包移植与上下线生命周期
+11. [独立公式计算引擎与可视化公式编辑器](03-business-engines/03-calculation-engine.md) — 零依赖 Java 21 计算内核、ANTLR4 Java/TS 双端文法对齐、67 个标准函数全表（含工作日历）、38 位十进制精度与受控可视化编辑器
+12. [流程中心与 Flowable 8.0 审批引擎](03-business-engines/04-workflow-center.md) — 嵌入式 Flowable 8.0.0 安全硬化、表单契约绑定、待办/事项/重提模型、审批自动化双向协同、成员名称投影与三方协同删史
+13. [统一任务调度中心与工作日历体系](03-business-engines/05-scheduler-center.md) — `db-scheduler` 单队列持久化、平台/租户双作用域与配额、三种调度模式与 `HolidayPolicy`、代数围栏/重试/熔断告警、可信 RPC、删单撤任务与历史自举清理
+14. [AI 工作台、知识库 RAG、MCP 网关与 Go OCI 沙箱](03-business-engines/06-ai-and-mcp-platform.md) — 27 厂商与 `/v1` 兼容网关、API Key 限流与计费账本、`pgvector` RRF 混合检索、MCP `2025-11-25` 网关与 OAuth 2.1、3 个 Go 零信任沙箱服务
 
-适合前后端联调、第三方对接。
+### 04 · 平台公共治理与支撑服务（`doc/04-platform-services/`）
+15. [国际化、对象存储、通知与 SSE、个人工作台、审计限流与 Redis 浏览器](04-platform-services/01-common-governance-services.md) — 6 大公共基础能力域的存储模型、安全边界、性能护栏与接口契约
 
----
+### 05 · 前端微前端架构与 UI 开发规范（`doc/05-frontend/`）
+16. [微前端架构、模块联邦与运行时生命周期](05-frontend/01-microfrontend-architecture.md) — Host + 7 个 Remote 全景、12 个宿主单例、动态路由与预加载、工作区 Query 隔离、8 页签软保活、双外观预设与体积门禁
+17. [平台统一 UI 组件体系与 Schema 驱动开发规范](05-frontend/02-platform-ui-standards.md) — `/schema` 协议、`SimpleTable`/`DataTable`/`SForm`/`TableActions`/`ResourceDrawer` 选型矩阵与 AST 强制合规审计
 
-### **database/**
-数据库相关文档，包括：
-- ER 图（Mermaid）
-- 表结构说明
-- DDL 文件
-- 数据库迁移记录
+### 06 · API 规范、部署运维与排障指南（`doc/06-operations-and-guides/`）
+18. [HTTP API 规范、查询协议与全模块端点总览](06-operations-and-guides/01-api-and-integration-reference.md) — 统一响应/错误信封、`$query` 协议、7 大命名空间端点索引与外部集成接入方式
+19. [本地开发、Docker Compose、单机生产部署与离线安装指南](06-operations-and-guides/02-local-development-and-deployment.md) — Docker Compose、`./dev` CLI、单机聚合离线安装全流程、环境变量手册与容器构建签名规范
+20. [测试体系、CI/CD 质量门禁与故障排查手册](06-operations-and-guides/03-testing-ci-and-troubleshooting.md) — GitHub Actions 4 阶段流水线、`verify_platform.sh` 与高频故障定位清单
 
-适合 DBA、后端开发、数据分析人员。
+### 07 · 演进规划与路线图（`doc/07-roadmap/`）
+21. [平台演进规划、已知工程缺口与中长期路线图](07-roadmap/01-architecture-roadmap.md) — 阶段里程碑盘点、基于当前代码的 P0/P1 工程补齐项与中长期平台演进蓝图
 
 ---
 
-### **permission/**
-权限体系文档（重点），包括：
-- 资源授权模型（RBAC + PBAC + ABAC）
-- 权限点设计规范
-- 权限点与资源绑定规则
-- 数据权限（ABAC）表达式
-- 角色继承模型
+## 三、配套专项参考与历史归档
 
-适合理解系统的安全模型。
+为保障测试脚本、容器构建元数据与历史交付审计证据链完整，以下资产目录予以保留并与新版文档并存：
 
----
-
-### **resource/**
-资源模型文档，包括：
-- API 资源
-- 页面资源
-- 实体资源
-- 字段资源
-- 资源属性（owner、service、tags）
-- 资源审计
-
-适合权限点与资源映射、审计、可视化。
+| 目录 / 文件 | 用途与定位 |
+| --- | --- |
+| [`doc/deployment/container_images.md`](deployment/container_images.md) | 容器镜像命名、Bake 构建、SLSA Provenance、SBOM 与 Cosign 签名规范（与 Dockerfile OCI 元数据链接对齐） |
+| [`doc/deployment/sql/`](deployment/sql/) | 历史手工 SQL 演进脚本归档（由部分历史升级与纳管回归测试引用；新环境请统一使用 `@ModuleMigrations` + 离线安装器） |
+| [`doc/deployment/rabbitmq/`](deployment/rabbitmq/) | 独立微服务部署使用的 RabbitMQ 拓扑 JSON 定义与示例 Compose |
+| [`doc/design/`](design/) | 各大型专题（模块化组合、APP 表单引擎、DNA 数据底座、公式/关联交付、流程中心、权限泛化等）的历史设计计划与阶段验收记录 |
+| [`doc/reviews/`](reviews/) | 历史架构与代码组织评审归档 |
+| [`doc/release-notes/`](release-notes/) | 历史功能上下线与变更说明归档 |
+| [`doc/validation/`](validation/) 与 [`doc/verification/`](verification/) | 历史生产/准生产专项验收记录、矩阵 JSON 与部署证据 |
+| 各模块目录内 `README.md` | 贴近源码的模块级运行与契约说明（如 [`simplepoint-events/README.md`](../simplepoint-events/README.md)、[`simplepoint-calculation/README.md`](../simplepoint-calculation/README.md)、[`simplepoint-react/README.md`](../simplepoint-react/README.md)） |
 
 ---
 
-### **menu/**
-菜单体系文档，包括：
-- 菜单树结构
-- 菜单与权限点绑定
-- 路由规则
-- 菜单类型（menu/page/button）
+## 四、文档维护约定
 
-适合前端开发、权限可视化。
-
----
-
-### **workflow/**
-业务流程文档，包括：
-- BPMN 流程图
-- 审批流
-- 登录流程
-- 用户注册流程
-
-适合业务人员、开发人员理解业务逻辑。
-
----
-
-### **deployment/**
-部署相关文档，包括：
-- Docker 部署
-- Kubernetes 部署
-- CI/CD 流程
-- 环境变量说明
-
-适合运维、DevOps。
-
----
-
-### **release-notes/**
-发布与升级说明，包括：
-- 功能上下线说明
-- 数据库清理或迁移步骤
-- 发布前后的验证命令
-
-适合发布负责人、运维和二开团队确认升级影响。
-
----
-
-### **config/**
-配置文档，包括：
-- 环境变量
-- 日志配置
-- 安全配置
-- 第三方服务配置
-
-适合开发、运维。
-
----
-
-### **troubleshooting/**
-故障排查文档，包括：
-- 常见错误
-- 日志说明
-- 性能问题排查
-- 权限问题排查
-
-适合快速定位问题。
-
----
-
-### **changelog/**
-版本变更记录，包括：
-- 新功能
-- 修复内容
-- 兼容性变更
-
-适合版本管理与发布说明。
-
----
-
-## 📚 文档阅读顺序（推荐）
-
-1. **architecture/** —— 了解系统全貌
-2. **design/** —— 理解系统设计
-3. **permission/** —— 理解权限体系（本系统核心）
-4. **resource/** —— 理解资源模型
-5. **menu/** —— 理解菜单体系
-6. **db/** —— 理解数据库结构
-7. **api/** —— 使用接口
-8. **deployment/** —— 部署系统
-
----
-
-## ⭐ 当前推荐优先阅读
-
-- DNA 联邦查询平台设计：`doc/design/dna_federated_query_platform.md`
-- DNA 表单引擎数据底座实施计划：`doc/design/dna_form_engine_data_foundation_plan.md`
-- 应用工作台与表单引擎完整实施计划：`doc/design/application_form_engine_plan.md`
-- 表单引擎架构评审（2026-10-13）：`doc/reviews/application-form-engine-design-review-20261013.md`
-- 流程中心设计与交付基线：`doc/design/workflow_center.md`
-- DNA 表单 Runtime 支持矩阵与运维指南：`doc/architecture/dna_form_runtime_operations.md`
-- 服务拓扑：`doc/architecture/service_topology.md`
-- 授权流程：`doc/design/authorization_flow.md`
-
----
-
-## 🧩 文档规范
-
-- 所有图表优先使用 **Mermaid**
-- 所有接口文档使用 **OpenAPI**
-- 所有设计文档使用 Markdown
-- 所有流程图使用 BPMN 或 Mermaid
-
----
-
-## 📬 贡献文档
-
-提交文档前请确保：
-
-- 文档结构符合本 README
-- 文件命名清晰
-- 图表可渲染
-- 内容准确、可复现
-
----
-
-如果你愿意，我还能继续帮你：
-
-### ✔ 生成每个子目录的 README 模板
-### ✔ 自动生成资源授权模型文档
-### ✔ 自动生成 ER 图（Mermaid）
-### ✔ 生成 API 文档模板
-
-你想让我继续生成子目录的 README 模板吗？
-
-
-2026-10-14：表单数据底座的物理模型详情改为 `GET /platform/dna/runtime/models/{modelId}` 读取持久元数据和最新定义，按租户和软删除边界查询；不依赖数据源连通或迁移计划生成。迁移计划保留为独立的服务端 Schema 操作。RuntimeGovernance 四个页签传递剩余高度，表格内部滚动并保留分页栏。本次没有数据库结构迁移。
+1. **代码即事实源**：端口、模块数量、函数列表、组件清单、表名与门禁规则变更时，应同步更新对应分册文档，避免文档与代码漂移。
+2. **图表规范**：架构图、时序图与状态机图统一使用 Mermaid（`flowchart`、`sequenceDiagram`、`stateDiagram-v2`、`erDiagram`），节点含特殊字符时使用双引号包裹。
+3. **安全脱敏**：文档中严禁写入真实生产域名、公网 IP、私密密钥或内网凭据，统一使用占位符与环境变量说明。

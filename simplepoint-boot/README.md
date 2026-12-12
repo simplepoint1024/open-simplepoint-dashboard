@@ -39,5 +39,5 @@ public class DemoApplication {
 ./gradlew :simplepoint-boot:build
 ```
 
-更多设计细节见 `doc/architecture/`。
+更多设计细节见 [`doc/01-architecture/01-system-overview.md`](../doc/01-architecture/01-system-overview.md) 与 [`doc/README.md`](../doc/README.md)。
 
