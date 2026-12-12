@@ -9,6 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class SchedulerProperties {
 
   private boolean engineEnabled = true;
+  private boolean seedBuiltInMaintenanceJobs = true;
   private int threads = 4;
   private int pollingIntervalSeconds = 2;
   private int tenantMaxActiveJobs = 200;
@@ -23,6 +24,16 @@ public class SchedulerProperties {
   /** Enables or disables the polling worker loop (DDL is never run at startup). */
   public void setEngineEnabled(boolean engineEnabled) {
     this.engineEnabled = engineEnabled;
+  }
+
+  /** Returns whether built-in platform maintenance jobs are idempotently seeded on startup. */
+  public boolean isSeedBuiltInMaintenanceJobs() {
+    return seedBuiltInMaintenanceJobs;
+  }
+
+  /** Configures automatic seeding of built-in platform maintenance jobs. */
+  public void setSeedBuiltInMaintenanceJobs(boolean seedBuiltInMaintenanceJobs) {
+    this.seedBuiltInMaintenanceJobs = seedBuiltInMaintenanceJobs;
   }
 
   /** Returns the bounded worker thread count for scheduled job execution. */

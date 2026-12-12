@@ -60,7 +60,11 @@ import org.springframework.context.annotation.Configuration;
     })
 @Configuration
 @org.springframework.scheduling.annotation.EnableScheduling
-@EnableConfigurationProperties({ApplicationFormPublicationProperties.class, FormIntegrationChannels.class})
+@EnableConfigurationProperties({
+  ApplicationFormPublicationProperties.class,
+  ApplicationFormScheduleCallbackProperties.class,
+  FormIntegrationChannels.class
+})
 public class ApplicationFormConfiguration {
 
   /** Isolates downstream business writes from submission and publication recovery. */

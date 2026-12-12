@@ -334,6 +334,32 @@ class FormScheduleExecutorTest {
     verify(permExecutor)
         .executeForRecordEvent(
             eq(form), any(), eq(record), eq("admin-1"), any(), eq("revoke_on_expire"), any());
+
+    // Deleted record returns cancelJob=true so scheduler stops retrying immediately.
+    when(recordService.get(form, "rec-deleted"))
+        .thenThrow(
+            new ApplicationFormException(
+                org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode.RECORD_NOT_FOUND,
+                "Record not found"));
+    var goneCmd =
+        new FormScheduleCallbackCommand(
+            "exec-gone",
+            "job-gone",
+            "tenant-1",
+            "app-hr",
+            "page-temp",
+            "form-temp",
+            1,
+            "rec-deleted",
+            null,
+            "expire_revoke",
+            "RECORD_STEP",
+            "admin-1",
+            Instant.parse("2026-12-20T09:00:00Z"),
+            Map.of());
+    var goneResult = callbackPort.onScheduleTriggered(goneCmd);
+    assertThat(goneResult.succeeded()).isFalse();
+    assertThat(goneResult.cancelJob()).isTrue();
   }
 
   private static ApplicationFormDocument sampleDocument() {

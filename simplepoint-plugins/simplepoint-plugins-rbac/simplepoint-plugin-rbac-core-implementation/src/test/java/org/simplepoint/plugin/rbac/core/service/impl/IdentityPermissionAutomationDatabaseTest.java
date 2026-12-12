@@ -14,6 +14,9 @@ import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.simplepoint.core.AuthorizationContext;
+import org.simplepoint.core.AuthorizationScopeType;
+import org.simplepoint.core.RequestContextHolder;
 import org.simplepoint.plugin.auditing.logging.api.pojo.command.ResourceGrantLogRecordCommand;
 import org.simplepoint.plugin.auditing.logging.api.service.ResourceGrantLogRemoteService;
 import org.simplepoint.plugin.rbac.core.api.pojo.command.PermissionAutomationCommand;
@@ -30,6 +33,7 @@ import org.simplepoint.plugin.rbac.tenant.api.service.ResourceAuthorizationVersi
 import org.simplepoint.security.entity.Role;
 import org.simplepoint.security.entity.User;
 import org.simplepoint.security.entity.UserRoleRelevance;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -401,6 +405,69 @@ class IdentityPermissionAutomationDatabaseTest {
     authenticate("simplepoint-module-ai-runtime");
     assertThatThrownBy(() -> service.inspectCandidate(tenantA.getId(), candidate.getId()))
         .isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test
+  void ledgerQueryResolvesUsersRolesOrganizationsAndEnforcesTenantIsolation() {
+    authenticate("simplepoint-service-app");
+    service.execute(
+        new PermissionAutomationCommand(
+            "op-ledger-onboard",
+            tenantA.getId(),
+            PermissionAutomationOperation.GRANT_ROLES,
+            candidate.getId(),
+            List.of(roleDev.getId(), rolePm.getId()),
+            List.of(),
+            true,
+            orgEng.getId(),
+            false,
+            owner.getId(),
+            source("onboard_step")));
+    session.flush();
+
+    var ledgerService = new PermissionAutomationLedgerServiceImpl(session);
+    try {
+      AuthorizationContext tenantCtx = new AuthorizationContext();
+      tenantCtx.setUserId(owner.getId());
+      tenantCtx.setScopeType(AuthorizationScopeType.TENANT);
+      tenantCtx.setAttributes(Map.of("X-Tenant-Id", tenantA.getId()));
+      RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, tenantCtx);
+
+      var page =
+          ledgerService.listCurrentTenant(
+              Map.of("operation", "GRANT_ROLES", "keyword", "新员工小王"), PageRequest.of(0, 20));
+      assertThat(page.getTotalElements()).isEqualTo(1L);
+      var row = page.getContent().get(0);
+      assertThat(row.operationId()).isEqualTo("op-ledger-onboard");
+      assertThat(row.targetUserName()).isEqualTo("新员工小王");
+      assertThat(row.targetUserEmail()).isEqualTo("wang@example.com");
+      assertThat(row.actorName()).isEqualTo("租户负责人");
+      assertThat(row.organizationName()).isEqualTo("研发部");
+      assertThat(row.membershipCreated()).isTrue();
+      assertThat(row.grantedRoles()).extracting(r -> r.roleName()).containsExactlyInAnyOrder("研发工程师", "项目协作");
+      assertThat(row.sourceApplicationId()).isEqualTo("app-hr");
+      assertThat(row.sourcePageId()).isEqualTo("page-hr");
+
+      // Different tenant sees zero rows from tenantA.
+      AuthorizationContext otherTenantCtx = new AuthorizationContext();
+      otherTenantCtx.setUserId(owner.getId());
+      otherTenantCtx.setScopeType(AuthorizationScopeType.TENANT);
+      otherTenantCtx.setAttributes(Map.of("X-Tenant-Id", tenantB.getId()));
+      RequestContextHolder.setContext(
+          RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, otherTenantCtx);
+      assertThat(ledgerService.listCurrentTenant(Map.of(), PageRequest.of(0, 20)).getTotalElements())
+          .isZero();
+
+      // Platform scope is rejected cleanly.
+      AuthorizationContext platformCtx = new AuthorizationContext();
+      platformCtx.setUserId(owner.getId());
+      platformCtx.setScopeType(AuthorizationScopeType.PLATFORM);
+      RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, platformCtx);
+      assertThatThrownBy(() -> ledgerService.listCurrentTenant(Map.of(), PageRequest.of(0, 20)))
+          .isInstanceOf(AccessDeniedException.class);
+    } finally {
+      RequestContextHolder.clearContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY);
+    }
   }
 
   private PermissionAutomationSource source(String step) {

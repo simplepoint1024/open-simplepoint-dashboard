@@ -43,7 +43,7 @@ export type FormRuntimeProps = {
   formRef?: Ref<SFormHandle>;
   registry?: FormComponentRegistry;
   notice?: ReactNode;
-  onChange?: (value: FormValues) => void;
+  onChange?: (value: FormValues, options?: {dirty?: boolean}) => void;
   onSubmit?: (value: FormValues, mappings?: MappingIntent) => void;
   onAction?: (action: 'SAVE_DRAFT' | 'SUBMIT', value: FormValues, mappings?: MappingIntent) => boolean | void | Promise<boolean | void>;
 };
@@ -71,7 +71,7 @@ function FormRuntimeSession(props: FormRuntimeProps) {
   const document = useMemo(() => localizeFormDocument(sourceDocument, locale), [sourceDocument, locale]);
   const selected = usePageSelected();
   const [mappings, setMappings] = useState<MappingDraft>([]);
-  const changeRoot = (values: FormValues, draft = reconcileMappings(mappings, values)) => {setMappings(draft); onChange?.(values);};
+  const changeRoot = (values: FormValues, draft = reconcileMappings(mappings, values), options?: {dirty?: boolean}) => {setMappings(draft); onChange?.(values, options);};
   const [stack, setStack] = useState<SceneDraft[]>([]);
   const [discard, setDiscard] = useState(false);
   const [pending, setPending] = useState(false);
@@ -132,7 +132,7 @@ function FormRuntimeSession(props: FormRuntimeProps) {
       {stack.length === 0 && feedback}
       <SceneForm calculationPreview={props.calculationPreview} document={document} sceneId={sceneId} value={value} valueLabels={props.valueLabels} disabled={disabled} readOnly={readOnly} externalSubmit={externalSubmit} recordState={recordState}
         fixedReferenceField={props.fixedReferenceField}
-        submitting={busy} formRef={formRef} registry={registry} onChange={values => changeRoot(values)}
+        submitting={busy} formRef={formRef} registry={registry} onChange={(values, options) => changeRoot(values, undefined, options)}
         mappingDraft={mappings} onMappingChange={changeRoot}
         onSubmit={onSubmit ? values => onSubmit(values, mappingIntent(mappings, values)) : undefined}
         onAction={onAction ? (action, values) => void persist(action, values) : undefined}
@@ -146,7 +146,7 @@ function FormRuntimeSession(props: FormRuntimeProps) {
         {top && feedback}
         <SceneForm calculationPreview={props.calculationPreview} document={document} sceneId={frame.sceneId} value={frame.values} valueLabels={props.valueLabels} recordState={recordState}
           fixedReferenceField={props.fixedReferenceField}
-          disabled={disabled} readOnly={readOnly} externalSubmit={externalSubmit} submitting={busy} registry={registry} onChange={replaceTop}
+          disabled={disabled} readOnly={readOnly} externalSubmit={externalSubmit} submitting={busy} registry={registry} onChange={values => replaceTop(values)}
           mappingDraft={frame.mappings} onMappingChange={replaceTop}
           canOpen={allowed} onOpen={open} onApply={apply} onClose={close}
           onAction={onAction ? (action, values) => void persist(action, values) : undefined}/>

@@ -18,8 +18,12 @@ import org.mockito.ArgumentCaptor;
 import org.simplepoint.plugin.rbac.tenant.api.constants.BuiltInTenantCodes;
 import org.simplepoint.plugin.rbac.tenant.api.entity.Application;
 import org.simplepoint.plugin.rbac.tenant.api.entity.ApplicationResourceRelevance;
+import org.simplepoint.plugin.rbac.tenant.api.entity.Package;
+import org.simplepoint.plugin.rbac.tenant.api.entity.PackageApplicationRelevance;
 import org.simplepoint.plugin.rbac.tenant.api.repository.ApplicationRepository;
 import org.simplepoint.plugin.rbac.tenant.api.repository.ApplicationResourceRelevanceRepository;
+import org.simplepoint.plugin.rbac.tenant.api.repository.PackageApplicationRelevanceRepository;
+import org.simplepoint.plugin.rbac.tenant.api.repository.PackageRepository;
 
 class BuiltInTenantProvisionerImplTest {
 
@@ -145,5 +149,46 @@ class BuiltInTenantProvisionerImplTest {
     provisioner.provisionApplicationResources("common", Set.of("dashboard.view"), Set.of());
     verify(applicationResourceRepository, never()).saveAll(any());
     verify(preparation).completePending();
+  }
+
+  @Test
+  void schedulerUpgradeEnsuresApplicationAndStandardPackageLinkIdempotently() {
+    final PackageRepository packageRepository = mock(PackageRepository.class);
+    final PackageApplicationRelevanceRepository packageAppRepo =
+        mock(PackageApplicationRelevanceRepository.class);
+    var standardPkg = new Package();
+    standardPkg.setId("pkg-std");
+    standardPkg.setCode(BuiltInTenantCodes.ORGANIZATION_PACKAGE);
+    when(packageRepository.findAll(Map.of("code", BuiltInTenantCodes.ORGANIZATION_PACKAGE)))
+        .thenReturn(List.of(standardPkg));
+    when(packageAppRepo.authorized(BuiltInTenantCodes.ORGANIZATION_PACKAGE))
+        .thenReturn(List.of(BuiltInTenantCodes.CORE_APPLICATION));
+
+    var createdApps = new ArrayList<Application>();
+    when(applicationRepository.findAll(Map.of("code", BuiltInTenantCodes.SCHEDULER_APPLICATION)))
+        .thenAnswer(inv -> List.copyOf(createdApps));
+    when(applicationRepository.save(any(Application.class)))
+        .thenAnswer(
+            inv -> {
+              Application app = inv.getArgument(0);
+              app.setId("app-scheduler");
+              createdApps.add(app);
+              return app;
+            });
+
+    var upgradeProvisioner =
+        new BuiltInTenantProvisionerImpl(
+            applicationRepository,
+            applicationResourceRepository,
+            preparation,
+            packageRepository,
+            packageAppRepo);
+    upgradeProvisioner.provisionApplicationResources(
+        "scheduler", Set.of("scheduler.jobs.view", "scheduler.jobs.control"), Set.of());
+
+    assertThat(createdApps).hasSize(1);
+    assertThat(createdApps.get(0).getCode()).isEqualTo(BuiltInTenantCodes.SCHEDULER_APPLICATION);
+    verify(packageAppRepo).saveAll(any());
+    verify(applicationResourceRepository).saveAll(any());
   }
 }

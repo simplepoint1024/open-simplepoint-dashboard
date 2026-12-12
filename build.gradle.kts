@@ -97,7 +97,8 @@ subprojects {
     apply(from = rootProject.file("gradle/project-conventions.gradle.kts"))
     if (name in setOf("simplepoint-service-host", "simplepoint-service-common",
             "simplepoint-service-auditing", "simplepoint-service-dna", "simplepoint-service-ai",
-            "simplepoint-service-app", "simplepoint-service-workflow", "simplepoint-service-standalone")) {
+            "simplepoint-service-app", "simplepoint-service-workflow", "simplepoint-service-scheduler",
+            "simplepoint-service-standalone")) {
         apply(from = rootProject.file("gradle/frontend-distribution.gradle.kts"))
     }
     apply(plugin = "idea")

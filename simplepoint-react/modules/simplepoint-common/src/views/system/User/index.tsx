@@ -21,6 +21,7 @@ import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
 import {usePageRetention} from '@simplepoint/shared/page/hooks';
 import {contextPath} from '@/services';
 import RoleConfig from './config/role';
+import PermissionAutomationLedgerDrawer from './PermissionAutomationLedgerDrawer';
 import {identifiableMember, memberCommand, memberDraft, memberDraftChanged, type Member, type MemberCommand} from './memberForm';
 
 type Editor = {mode: 'add' | 'edit'; member?: Member; initial: MemberCommand};
@@ -31,6 +32,7 @@ const memberActions: TableButtonProps[] = [
   {key: 'configRole', sort: 3, icon: 'TeamOutlined', text: 'i18n:users.button.config.role', argumentMinSize: 1, argumentMaxSize: 1},
   {key: 'remove', sort: 4, icon: 'DeleteOutlined', text: 'i18n:platform-accounts.removeMember', danger: true,
     argumentMinSize: 1, argumentMaxSize: 1},
+  {key: 'permissionLedger', sort: 5, icon: 'AuditOutlined', text: 'i18n:tenant-members.permissionLedger', argumentMaxSize: -1},
 ];
 
 export default function TenantMembers() {
@@ -48,6 +50,7 @@ function TenantMembersContent({scope}: {scope: string}) {
   const mode = editor?.mode;
   const [roleUser, setRoleUser] = useState<string>();
   const roleRef = useRef<string | undefined>(undefined);
+  const [ledgerOpen, setLedgerOpen] = useState(false);
   const [roleLocked, setRoleLocked] = useState(false), roleLockRef = useRef(false);
   const [removal, setRemoval] = useState<Member>(), removalRef = useRef<Member | undefined>(undefined);
   const [discard, setDiscard] = useState(false), discardRef = useRef(false);
@@ -66,7 +69,7 @@ function TenantMembersContent({scope}: {scope: string}) {
       {...transportFilters(tableQuery.filters), page, size: pageSize, ...(tableQuery.sort ? {sort: tableQuery.sort} : {})}, {signal, notifyOnError: false})),
     {retry: false, enabled: !operation.busy},
   );
-  const capabilities = useOwnedData(['tenantMemberCapabilities'], ({signal}) => get<{manage: boolean; configureRoles: boolean}>(`${base}/capabilities`,
+  const capabilities = useOwnedData(['tenantMemberCapabilities'], ({signal}) => get<{manage: boolean; configureRoles: boolean; viewPermissionLedger?: boolean}>(`${base}/capabilities`,
     undefined, {signal, notifyOnError: false}), {retry: false});
   const userTypeDictionary = useOwnedData(['tenantMemberUserTypes'], ({signal}) => get<Array<{value: string; label: string}>>(
     '/common/platform/dictionaries/options', {dictionaryCode: 'tenant.member.user-type'}, {signal, notifyOnError: false}), {retry: false});
@@ -87,9 +90,10 @@ function TenantMembersContent({scope}: {scope: string}) {
   const canIdentify = readable('userId') && readable('revision');
   const canManage = capabilities.data?.manage === true && !capabilities.error && !schema.error && canIdentify;
   const canConfigureRoles = canManage && capabilities.data?.configureRoles === true;
+  const canViewLedger = capabilities.data?.viewPermissionLedger === true && !capabilities.error;
   const canEdit = readable('orgId') && ['orgId', 'enabled', 'userType'].some(writable)
     && !!selectedMember && Object.prototype.hasOwnProperty.call(selectedMember, 'orgId') && selectedMember.orgId !== '***';
-  const blocked = !!editor || !!roleUser || !!removal || operation.busy || roleLocked;
+  const blocked = !!editor || !!roleUser || !!removal || ledgerOpen || operation.busy || roleLocked;
   usePageRetention(!blocked, blocked);
   const canOpen = () => operation.current() && operation.isSelected() && !operation.isBusy()
     && !editorRef.current && !roleRef.current && !removalRef.current && !roleLockRef.current;
@@ -231,13 +235,20 @@ function TenantMembersContent({scope}: {scope: string}) {
         refresh={() => void query.refetch()}
         query={schema.data?.schema?.['x-query'] ? {mode: 'remote', schema: schema.data.schema as unknown as QuerySchema,
           state: tableQuery, contextKey: scope, onChange: next => {setTableQuery(next); setPage(0); setSelectedKeys([]);}} : undefined}
-        toolbarExtra={<TableActions<Member> buttons={memberActions.filter(button => button.key !== 'configRole' || canConfigureRoles)} selectedKeys={selectedKeys}
-          selectedRows={selectedMember ? [selectedMember] : []} isButtonDisabled={button => controlsDisabled || !canManage || (button.key === 'edit' && !canEdit)
-            || (button.key === 'add' && !writable('email'))}
+        toolbarExtra={<TableActions<Member>
+          buttons={memberActions.filter(button =>
+            (button.key !== 'configRole' || canConfigureRoles)
+            && (button.key !== 'permissionLedger' || canViewLedger))}
+          selectedKeys={selectedKeys}
+          selectedRows={selectedMember ? [selectedMember] : []}
+          isButtonDisabled={button => button.key === 'permissionLedger'
+            ? controlsDisabled || !canViewLedger
+            : controlsDisabled || !canManage || (button.key === 'edit' && !canEdit) || (button.key === 'add' && !writable('email'))}
           onButtonEvents={{add: () => open('add'), edit: () => selectedMember && open('edit', selectedMember),
             configRole: () => {if (!selectedMember || !canConfigureRoles || !canOpen()) return;
               roleRef.current = selectedMember.userId; setRoleUser(selectedMember.userId); setNotice(undefined);},
-            remove: () => selectedMember && void remove(selectedMember)}}/>}
+            remove: () => selectedMember && void remove(selectedMember),
+            permissionLedger: () => {if (!canViewLedger || !canOpen()) return; setLedgerOpen(true);}}} />}
         pagination={{
           current: page + 1,
           pageSize,
@@ -301,5 +312,6 @@ function TenantMembersContent({scope}: {scope: string}) {
       minHeight={320} title={t('users.button.config.role', '配置角色')}>
       {roleUser && <RoleConfig key={roleUser} userId={roleUser} disabled={!canConfigureRoles} onInteractionLockChange={roleInteraction}/>}
     </ResourceDrawer>
+    <PermissionAutomationLedgerDrawer open={ledgerOpen} scope={scope} onClose={() => setLedgerOpen(false)} />
   </div>;
 }

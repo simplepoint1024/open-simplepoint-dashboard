@@ -41,7 +41,7 @@ export type SceneFormProps = {
   submitting?: boolean;
   formRef?: Ref<SFormHandle>;
   registry?: FormComponentRegistry;
-  onChange?: (value: FormValues) => void;
+  onChange?: (value: FormValues, options?: {dirty?: boolean}) => void;
   onSubmit?: (value: FormValues) => void;
   onAction?: (action: 'SAVE_DRAFT' | 'SUBMIT', value: FormValues) => void;
   onOpen?: (action: RuntimeFormAction) => void;
@@ -174,9 +174,9 @@ export default function SceneForm(props: SceneFormProps) {
       disabled={disabled || readOnly || !selected || submitting || mapping.editor.busy} submitLoading={submitting}
       hideSubmit={externalSubmit || Boolean(onAction) || Boolean(onApply) || !onSubmit} templates={templates}
       formContext={{labelCol: {flex: `${document.presentation?.labelWidth ?? 140}px`}, wrapperCol: {flex: '1 1 0'}, descriptionLocation: 'tooltip', runtimeLayout: {layout: model.layout, renderAction: (action: RuntimeFormAction) => renderActions([action]), errorFields}}}
-      onChange={event => {
+      onChange={(event, id) => {
         if (selected && !disabled && !readOnly && !submitting && !actionLock.current) {
-          onChange?.(deriveFormTotals(document, mergeInput(event.formData ?? {})));
+          onChange?.(deriveFormTotals(document, mergeInput(event.formData ?? {})), {dirty: id !== undefined});
         }
       }}
       onError={errors => {

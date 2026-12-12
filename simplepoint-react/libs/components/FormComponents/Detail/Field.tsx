@@ -40,7 +40,7 @@ export default function DetailRows({schema, formData, uiSchema, disabled, readon
     identity.current.keys = nextKeys;
     // Draft identity survives prepends, scene copies and async reference confirmations. The
     // transport adapter strips it; it never becomes a business field or a physical row identity.
-    onChange(next.map((row, index) => row.id ? row : {...row, clientId: nextKeys[index]}), fieldPathId.path);
+    onChange(next.map((row, index) => row.id ? row : {...row, clientId: nextKeys[index]}), fieldPathId.path, undefined, fieldPathId.$id);
   };
   const {SchemaField} = registry.fields;
   const required = ((schema.items as RJSFSchema)?.properties?.values as RJSFSchema)?.required ?? [];

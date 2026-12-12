@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.simplepoint.core.security.ServiceClientIdentity;
@@ -23,6 +24,7 @@ import org.simplepoint.plugin.app.form.api.model.FormScheduleCallbackCommand;
 import org.simplepoint.plugin.app.form.api.model.FormScheduleCallbackResult;
 import org.simplepoint.plugin.app.form.api.model.UpdateApplicationFormRecordCommand;
 import org.simplepoint.plugin.app.form.api.service.AppFormScheduleCallbackPort;
+import org.simplepoint.plugin.app.form.configuration.ApplicationFormScheduleCallbackProperties;
 import org.simplepoint.plugin.app.form.service.FormExecutionPlanJournal.Receipt;
 import org.simplepoint.plugin.app.form.service.FormExecutionPlanJournal.Signal;
 import org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.PublishedApplicationForm;
@@ -52,6 +54,14 @@ public class AppFormScheduleCallbackPortImpl implements AppFormScheduleCallbackP
   private static final Pattern TRUSTED_SCHEDULER_CALLER =
       Pattern.compile(
           "^(?:scheduler|simplepoint-service-scheduler|simplepoint-module-scheduler(?:-deployment-[0-9a-f]{32})?)$");
+  private static final Set<ApplicationFormErrorCode> TERMINAL_CANCEL_CODES =
+      Set.of(
+          ApplicationFormErrorCode.RECORD_NOT_FOUND,
+          ApplicationFormErrorCode.PAGE_NOT_FOUND,
+          ApplicationFormErrorCode.PAGE_NOT_PUBLISHED,
+          ApplicationFormErrorCode.FORM_NOT_FOUND,
+          ApplicationFormErrorCode.FORM_ARCHIVED,
+          ApplicationFormErrorCode.APPLICATION_NOT_FOUND);
 
   private final AuthorizationContextService authorization;
   private final PublishedApplicationFormResolver forms;
@@ -64,8 +74,37 @@ public class AppFormScheduleCallbackPortImpl implements AppFormScheduleCallbackP
   private final FormSubmissionCodec codec;
   private final Clock clock;
   private final ObjectProvider<ApplicationFormRecordServiceImpl> recordsProvider;
+  private final ApplicationFormScheduleCallbackProperties callbackProperties;
 
-  /** Creates the APP form schedule callback RPC provider. */
+  /** Creates the APP form schedule callback RPC provider with default caller rules. */
+  public AppFormScheduleCallbackPortImpl(
+      final AuthorizationContextService authorization,
+      final PublishedApplicationFormResolver forms,
+      final DnaInvocationContextFactory contexts,
+      final FormSubmissionJournal submissions,
+      final FormExecutionRuleStore rules,
+      final FormNotificationExecutor notifications,
+      final @Nullable FormPermissionChangeExecutor permissionChanges,
+      final @Nullable FormScheduleExecutor schedules,
+      final FormSubmissionCodec codec,
+      final Clock clock,
+      final ObjectProvider<ApplicationFormRecordServiceImpl> recordsProvider) {
+    this(
+        authorization,
+        forms,
+        contexts,
+        submissions,
+        rules,
+        notifications,
+        permissionChanges,
+        schedules,
+        codec,
+        clock,
+        recordsProvider,
+        null);
+  }
+
+  /** Creates the APP form schedule callback RPC provider with optional caller allowlist settings. */
   @Autowired
   public AppFormScheduleCallbackPortImpl(
       final AuthorizationContextService authorization,
@@ -78,7 +117,9 @@ public class AppFormScheduleCallbackPortImpl implements AppFormScheduleCallbackP
       @Autowired(required = false) @Nullable final FormScheduleExecutor schedules,
       final FormSubmissionCodec codec,
       final Clock clock,
-      final ObjectProvider<ApplicationFormRecordServiceImpl> recordsProvider) {
+      final ObjectProvider<ApplicationFormRecordServiceImpl> recordsProvider,
+      @Autowired(required = false) @Nullable
+          final ApplicationFormScheduleCallbackProperties callbackProperties) {
     this.authorization = authorization;
     this.forms = forms;
     this.contexts = contexts;
@@ -90,6 +131,10 @@ public class AppFormScheduleCallbackPortImpl implements AppFormScheduleCallbackP
     this.codec = codec;
     this.clock = clock;
     this.recordsProvider = recordsProvider;
+    this.callbackProperties =
+        callbackProperties == null
+            ? new ApplicationFormScheduleCallbackProperties()
+            : callbackProperties;
   }
 
   @Override
@@ -112,16 +157,40 @@ public class AppFormScheduleCallbackPortImpl implements AppFormScheduleCallbackP
         FormSubmissionAuthorization.current(
             authorization, command.tenantId(), command.actorId(), null);
     try (var ignored = new FormSubmissionAuthorization(current, null)) {
-      PublishedApplicationForm form = resolveForm(command);
+      PublishedApplicationForm form;
+      try {
+        form = resolveForm(command);
+      } catch (ApplicationFormException failure) {
+        if (TERMINAL_CANCEL_CODES.contains(failure.errorCode())) {
+          return new FormScheduleCallbackResult(
+              false,
+              "关联表单页面已下线或不存在，定时任务已自动终止 (" + failure.errorCode().name() + ")",
+              null,
+              true);
+        }
+        throw failure;
+      }
       forms.requireRead(form);
       var recordService = recordsProvider.getIfAvailable();
       if (recordService == null) {
         return new FormScheduleCallbackResult(false, "表单记录服务不可用", null);
       }
       if (command.recordId() == null || command.recordId().isBlank()) {
-        return new FormScheduleCallbackResult(false, "定时回调缺少目标记录 ID", null);
+        return new FormScheduleCallbackResult(false, "定时回调缺少目标记录 ID", null, true);
       }
-      ApplicationFormRecordView record = recordService.get(form, command.recordId());
+      ApplicationFormRecordView record;
+      try {
+        record = recordService.get(form, command.recordId());
+      } catch (ApplicationFormException failure) {
+        if (TERMINAL_CANCEL_CODES.contains(failure.errorCode())) {
+          return new FormScheduleCallbackResult(
+              false,
+              "目标表单记录已被删除，定时任务已自动终止 (" + failure.errorCode().name() + ")",
+              null,
+              true);
+        }
+        throw failure;
+      }
       List<FormExecutionPlan> candidatePlans = resolveCandidatePlans(form, command);
       if (candidatePlans.isEmpty()) {
         return new FormScheduleCallbackResult(
@@ -381,6 +450,14 @@ public class AppFormScheduleCallbackPortImpl implements AppFormScheduleCallbackP
 
   private void requireTrustedSchedulerCaller() {
     var auth = SecurityContextHolder.getContext().getAuthentication();
+    Set<String> configured = callbackProperties.getAllowedCallers();
+    if (!configured.isEmpty()) {
+      if (!ServiceClientIdentity.allowed(auth, configured)) {
+        throw new AccessDeniedException(
+            "Caller is not permitted to invoke APP form schedule callback");
+      }
+      return;
+    }
     String clientId =
         ServiceClientIdentity.authenticatedClientId(auth)
             .orElseThrow(

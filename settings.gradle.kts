@@ -151,6 +151,7 @@ val moduleDirectories = listOf(
     "simplepoint-services/simplepoint-service-standalone",
     "simplepoint-services/simplepoint-service-mcp-gateway",
     "simplepoint-services/simplepoint-service-workflow",
+    "simplepoint-services/simplepoint-service-scheduler",
 )
 
 require(moduleDirectories.map { File(it).name }.distinct().size == moduleDirectories.size) {

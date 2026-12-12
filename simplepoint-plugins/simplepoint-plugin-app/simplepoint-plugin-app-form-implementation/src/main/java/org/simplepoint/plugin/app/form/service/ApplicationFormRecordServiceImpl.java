@@ -62,6 +62,7 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
   private final @Nullable FormRecordAutomationDispatcher automation;
   private final @Nullable FormCrossRecordConstraintValidator crossRecordValidator;
   private final @Nullable FormRoleValueValidator roleValidator;
+  private final @Nullable FormScheduleExecutor scheduleExecutor;
 
   /** Creates the runtime record facade. */
   public ApplicationFormRecordServiceImpl(
@@ -149,7 +150,6 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
   }
 
   /** Creates the runtime record facade with record automation, cross-record, and role validation. */
-  @Autowired
   public ApplicationFormRecordServiceImpl(
       final PublishedApplicationFormResolver resolver,
       final FormRecordPayloadCompiler payloads,
@@ -164,6 +164,41 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
       @Nullable final FormRecordAutomationDispatcher automation,
       @Nullable final FormCrossRecordConstraintValidator crossRecordValidator,
       @Nullable final FormRoleValueValidator roleValidator) {
+    this(
+        resolver,
+        payloads,
+        dna,
+        contexts,
+        invariants,
+        details,
+        queries,
+        previews,
+        readAuthority,
+        mappingAuthority,
+        automation,
+        crossRecordValidator,
+        roleValidator,
+        null);
+  }
+
+  /** Creates the runtime record facade with automation, cross-record, role, and schedule hooks. */
+  @Autowired
+  public ApplicationFormRecordServiceImpl(
+      final PublishedApplicationFormResolver resolver,
+      final FormRecordPayloadCompiler payloads,
+      final DnaFormRuntimeService dna,
+      final DnaInvocationContextFactory contexts,
+      final FormRecordInvariantValidator invariants,
+      final FormDetailRecordCoordinator details,
+      final FormRecordQueries queries,
+      final FormRecordPreview previews,
+      final FormRecordReadAuthority readAuthority,
+      final FormReferenceMappingAuthority mappingAuthority,
+      @Autowired(required = false) @Nullable final FormRecordAutomationDispatcher automation,
+      @Autowired(required = false) @Nullable
+          final FormCrossRecordConstraintValidator crossRecordValidator,
+      @Autowired(required = false) @Nullable final FormRoleValueValidator roleValidator,
+      @Autowired(required = false) @Nullable final FormScheduleExecutor scheduleExecutor) {
     this.resolver = resolver;
     this.payloads = payloads;
     this.dna = dna;
@@ -177,6 +212,7 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
     this.automation = automation;
     this.crossRecordValidator = crossRecordValidator;
     this.roleValidator = roleValidator;
+    this.scheduleExecutor = scheduleExecutor;
   }
 
   @Override
@@ -746,6 +782,11 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
         dna.deleteOwnedRecords(
             authority, new OwnedRecordDeleteTransaction(transaction, ownedDetails));
       }
+      if (scheduleExecutor != null) {
+        for (String deletedId : seen) {
+          scheduleExecutor.cancelJobsForRecord(form.tenantId(), deletedId, authority.actorId());
+        }
+      }
     } catch (DnaRuntimeException failure) {
       throw FormRecordFailures.fromDna(failure);
     } catch (IllegalArgumentException failure) {
@@ -792,10 +833,14 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
                 FormRecordState.DRAFT);
         var authority = relatedScope == null ? contexts.forForm(form) : contexts.forWrite(form);
         details.execute(authority, intent, relatedScope);
+        if (scheduleExecutor != null) {
+          scheduleExecutor.cancelJobsForRecord(form.tenantId(), recordId, authority.actorId());
+        }
         return;
       }
+      var authority = contexts.forForm(form);
       dna.deleteRecord(
-          contexts.forForm(form),
+          authority,
           new RecordDeleteCommand(
               form.physicalModelId(),
               schema(form),
@@ -803,6 +848,9 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
               expectedVersion,
               idempotencyKey,
               form.writeAdmissionVersion()));
+      if (scheduleExecutor != null) {
+        scheduleExecutor.cancelJobsForRecord(form.tenantId(), recordId, authority.actorId());
+      }
     } catch (DnaRuntimeException exception) {
       throw FormRecordFailures.fromDna(exception);
     } catch (IllegalArgumentException exception) {

@@ -87,7 +87,19 @@ public class TenantMemberServiceImpl implements TenantMemberService {
         manage
             && (Boolean.TRUE.equals(context.getIsAdministrator())
                 || context.getResources().contains("users.config.role"));
-    return java.util.Map.of("manage", manage, "configureRoles", configureRoles);
+    boolean viewPermissionLedger =
+        manage
+            || Boolean.TRUE.equals(context.getIsAdministrator())
+            || context.getResources().contains("users.view")
+            || context.getResources().contains("users.config.role")
+            || context.getResources().contains("roles.config.resource");
+    return java.util.Map.of(
+        "manage",
+        manage,
+        "configureRoles",
+        configureRoles,
+        "viewPermissionLedger",
+        viewPermissionLedger);
   }
 
   @Override

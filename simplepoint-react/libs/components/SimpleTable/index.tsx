@@ -206,9 +206,10 @@ const SchemaTable = (props: SimpleTableProps<any>) => {
             {props.renderForm ? props.renderForm({
               formData: formInput, editingRecord, disabled: submitLoading || discard || !drawerOpen || !selected,
               readOnly: Boolean(props.formReadOnly), submitting: submitLoading,
-              onChange: next => {
+              onChange: (next, options) => {
                 if (controller.status.isSubmitting() || discardRef.current) return;
-                controller.actions.clearFormViolations(); setFormDraft(next); setDirty(true);
+                controller.actions.clearFormViolations(); setFormDraft(next);
+                if (options?.dirty !== false) setDirty(true);
               },
               onSubmit: async formData => {
                 if (!discardRef.current && controller.actions.beginFormSubmit()) await handleFormSubmit({formData} as any);
@@ -219,11 +220,14 @@ const SchemaTable = (props: SimpleTableProps<any>) => {
               uiSchema={typeof props.formUiSchema === 'function' ? props.formUiSchema(formDraft, formSchema ?? schemaData.schema, editingRecord) : props.formUiSchema}
               formData={formInput}
               extraErrors={formErrors}
-              onChange={(event) => {
+              onChange={(event, id) => {
                 if (controller.status.isSubmitting() || discardRef.current) return;
                 const next = event.formData ?? {};
                 controller.actions.clearFormViolations();
-                setFormDraft(props.formDataTransform ? props.formDataTransform(next, formDraft) : next); setDirty(true);
+                setFormDraft(props.formDataTransform ? props.formDataTransform(next, formDraft) : next);
+                // RJSF fires onChange without an id during initial/schema default hydration;
+                // keep the hydrated defaults in formDraft without falsely marking the drawer dirty.
+                if (id !== undefined) setDirty(true);
               }}
               onSubmit={handleFormSubmit}
               onBeforeSubmit={() => !discardRef.current && controller.actions.beginFormSubmit()}

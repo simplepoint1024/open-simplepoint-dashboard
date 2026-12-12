@@ -43,6 +43,7 @@ import org.simplepoint.plugin.app.form.api.model.ApplicationFormStatus;
 import org.simplepoint.plugin.app.form.api.model.ApplicationNavigation;
 import org.simplepoint.plugin.app.form.api.model.FormComponentDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormDetailDefinition;
+import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionRule;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldType;
@@ -564,6 +565,204 @@ class ApplicationBundleServiceTest {
         .isInstanceOf(AccessDeniedException.class);
     assertThatThrownBy(() -> service.importBundle(new ImportCommand(valid, null)))
         .isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test
+  void exportsPlanStepAdvisoriesForPermissionAndScheduleWithoutLeakingTenantIds() throws Exception {
+    final String sourceTenant = "tenant-hr-secret";
+    final String sourceActor = "actor-hr-secret";
+    final String staticRoleSecret = "role-secret-uuid-999";
+    final String staticUserSecret = "user-secret-uuid-888";
+    authenticate(
+        sourceTenant,
+        sourceActor,
+        ApplicationWorkbenchResources.VIEW,
+        ApplicationWorkbenchResources.CREATE_APPLICATION,
+        ApplicationWorkbenchResources.CREATE_PAGE,
+        ApplicationWorkbenchResources.CREATE_FORM,
+        ApplicationWorkbenchResources.EDIT_FORM);
+
+    Instant now = Instant.parse("2026-12-12T00:00:00Z");
+    final String appId = UUID.randomUUID().toString();
+    final String mainPageId = UUID.randomUUID().toString();
+    final String posPageId = UUID.randomUUID().toString();
+    final String onboardFormId = UUID.randomUUID().toString();
+    final String posFormId = UUID.randomUUID().toString();
+
+    WorkspaceApplication app = new WorkspaceApplication();
+    app.setId(appId);
+    app.setTenantId(sourceTenant);
+    app.setName("人事自动化包");
+    app.setStatus("DRAFT");
+    app.setMainPageId(mainPageId);
+    app.setCreatedBy(sourceActor);
+    app.setCreatedAt(now);
+    app.setUpdatedAt(now);
+    session.persist(app);
+    session.persist(
+        page(
+            mainPageId,
+            sourceTenant,
+            appId,
+            "MAIN",
+            "入职申请",
+            new LocalizedText("入职申请", "zh-CN", Map.of()),
+            10,
+            onboardFormId,
+            null,
+            now));
+    session.persist(
+        page(
+            posPageId,
+            sourceTenant,
+            appId,
+            "ATTACHED",
+            "岗位目录",
+            new LocalizedText("岗位目录", "zh-CN", Map.of()),
+            20,
+            posFormId,
+            null,
+            now));
+    persistFormWithDraft(
+        sourceTenant,
+        sourceActor,
+        appId,
+        onboardFormId,
+        "onboarding_form",
+        "入职表单",
+        simpleDocument("emp_name", "员工"),
+        now);
+    persistFormWithDraft(
+        sourceTenant,
+        sourceActor,
+        appId,
+        posFormId,
+        "position_form",
+        "岗位表单",
+        simpleDocument("pos_name", "岗位"),
+        now);
+
+    FormExecutionPlan plan =
+        new FormExecutionPlan(
+            List.of(
+                new FormExecutionPlan.Step(
+                    "grant_pos_roles",
+                    "按岗位自动授权",
+                    new FormExecutionPlan.Trigger(
+                        FormExecutionPlan.TriggerKind.APPROVED, null),
+                    null,
+                    null,
+                    null,
+                    null,
+                    new FormExecutionPlan.PermissionChangeSpec(
+                        null,
+                        FormExecutionPlan.PermissionOperation.GRANT_ROLES,
+                        FormExecutionPlan.PermissionUserMode.USER_FIELD,
+                        "emp_user",
+                        null,
+                        true,
+                        "emp_org",
+                        new FormExecutionPlan.PermissionRoleBinding(
+                            FormExecutionPlan.PermissionRoleSource.RELATED_FORM_ROLE_FIELD,
+                            null,
+                            new FormExecutionPlan.RelatedTarget(
+                                "rel_pos", "pos_ref", appId, posPageId, posFormId, 1),
+                            "default_roles",
+                            null),
+                        null),
+                    null),
+                new FormExecutionPlan.Step(
+                    "static_role_grant",
+                    "静态角色兜底",
+                    new FormExecutionPlan.Trigger(
+                        FormExecutionPlan.TriggerKind.APPROVED, null),
+                    null,
+                    null,
+                    null,
+                    null,
+                    new FormExecutionPlan.PermissionChangeSpec(
+                        null,
+                        FormExecutionPlan.PermissionOperation.GRANT_ROLES,
+                        FormExecutionPlan.PermissionUserMode.STATIC_USER,
+                        null,
+                        staticUserSecret,
+                        false,
+                        null,
+                        new FormExecutionPlan.PermissionRoleBinding(
+                            FormExecutionPlan.PermissionRoleSource.STATIC_ROLES,
+                            null,
+                            null,
+                            null,
+                            List.of(staticRoleSecret)),
+                        null),
+                    null),
+                new FormExecutionPlan.Step(
+                    "schedule_probation",
+                    "试用期提醒调度",
+                    new FormExecutionPlan.Trigger(
+                        FormExecutionPlan.TriggerKind.APPROVED, null),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    new FormExecutionPlan.ScheduleSpec(
+                        null,
+                        FormExecutionPlan.ScheduleAction.UPSERT,
+                        "probation_remind",
+                        FormExecutionPlan.ScheduleSource.STATIC_CRON,
+                        null,
+                        null,
+                        null,
+                        "0 0 9 * * ?",
+                        "Asia/Shanghai",
+                        "CN_LEGAL",
+                        "NEXT_WORKDAY",
+                        "试用期转正提醒"))));
+
+    FormExecutionRuleEntity rule = new FormExecutionRuleEntity();
+    rule.setId(UUID.randomUUID().toString());
+    rule.setBindingId("binding-hr-secret");
+    rule.setTenantId(sourceTenant);
+    rule.setApplicationId(appId);
+    rule.setPageId(mainPageId);
+    rule.setFormId(onboardFormId);
+    rule.setVersion(0);
+    rule.setDraftRevision(1L);
+    rule.setSpecJson(mapper.writeValueAsString(FormExecutionRule.Spec.plan(plan)));
+    rule.setModifiedAt(now);
+    rule.setModifiedBy(sourceActor);
+    session.persist(rule);
+    session.flush();
+
+    Bundle exported = service.exportBundle(appId, ExportSource.DRAFT);
+    String json = mapper.writeValueAsString(exported);
+    assertThat(json)
+        .doesNotContain(staticRoleSecret)
+        .doesNotContain(staticUserSecret)
+        .doesNotContain(posFormId)
+        .doesNotContain(posPageId);
+
+    assertThat(exported.rebindItems())
+        .anyMatch(
+            item ->
+                item.kind() == RebindKind.EXECUTION_RULE
+                    && item.scope() == TargetScope.SAME_APPLICATION
+                    && "position_form".equals(item.targetFormCode())
+                    && item.summary().contains("PERMISSION:GRANT_ROLES")
+                    && item.summary().contains("AUTO_JOIN_TENANT"))
+        .anyMatch(
+            item ->
+                item.kind() == RebindKind.EXECUTION_RULE
+                    && item.scope() == TargetScope.WORKFLOW_OR_EXTERNAL
+                    && item.summary().contains("STATIC_USER_REBIND_REQUIRED")
+                    && item.summary().contains("GRANT:STATIC_ROLES(1_REQUIRE_TENANT_REBIND)"))
+        .anyMatch(
+            item ->
+                item.kind() == RebindKind.EXECUTION_RULE
+                    && item.summary().contains("SCHEDULE:UPSERT")
+                    && item.summary().contains("trigger=probation_remind")
+                    && item.summary().contains("calendar=CN_LEGAL"));
   }
 
   private WorkspaceApplicationPage page(

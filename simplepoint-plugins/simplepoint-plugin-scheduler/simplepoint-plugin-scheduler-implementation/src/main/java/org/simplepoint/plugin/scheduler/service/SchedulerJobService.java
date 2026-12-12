@@ -1,6 +1,5 @@
 package org.simplepoint.plugin.scheduler.service;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -16,7 +15,6 @@ import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.AuthorizationScopeGuards;
 import org.simplepoint.core.AuthorizationScopeType;
-import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.plugin.rbac.tenant.api.vo.WorkCalendarSnapshot;
 import org.simplepoint.plugin.scheduler.api.error.SchedulerErrorCode;
 import org.simplepoint.plugin.scheduler.api.error.SchedulerException;
@@ -49,8 +47,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class SchedulerJobService {
-
-  private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
 
   private final EntityManager em;
   private final SchedulerCalendarService calendars;
@@ -521,6 +517,168 @@ public class SchedulerJobService {
     return true;
   }
 
+  /** Cancels all active/paused managed jobs linked to one deleted business record. */
+  @Transactional(rollbackFor = Exception.class)
+  public int cancelManagedJobsByRecord(
+      final @Nullable String tenantId,
+      final String sourceModule,
+      final String sourceRecordId,
+      final @Nullable String actorId) {
+    if (tenantId == null
+        || tenantId.isBlank()
+        || sourceModule == null
+        || sourceModule.isBlank()
+        || sourceRecordId == null
+        || sourceRecordId.isBlank()) {
+      return 0;
+    }
+    List<ScheduledJobDefinitionEntity> candidates =
+        em.createQuery(
+                "select j from ScheduledJobDefinitionEntity j where j.deletedAt is null"
+                    + " and j.tenantId = :tenantId and j.sourceModule = :module"
+                    + " and j.sourceRecordId = :recordId and j.status in :statuses",
+                ScheduledJobDefinitionEntity.class)
+            .setParameter("tenantId", tenantId.trim())
+            .setParameter("module", sourceModule.trim())
+            .setParameter("recordId", sourceRecordId.trim())
+            .setParameter(
+                "statuses", List.of(ScheduledJobStatus.ACTIVE, ScheduledJobStatus.PAUSED))
+            .setMaxResults(200)
+            .getResultList();
+    return cancelEntities(candidates, actorId);
+  }
+
+  /** Cancels all active/paused managed jobs whose businessKey starts with the supplied prefix. */
+  @Transactional(rollbackFor = Exception.class)
+  public int cancelManagedJobsByBusinessKeyPrefix(
+      final @Nullable String tenantId,
+      final String sourceModule,
+      final String businessKeyPrefix,
+      final @Nullable String actorId) {
+    if (tenantId == null
+        || tenantId.isBlank()
+        || sourceModule == null
+        || sourceModule.isBlank()
+        || businessKeyPrefix == null
+        || businessKeyPrefix.isBlank()) {
+      return 0;
+    }
+    String escapedPrefix =
+        businessKeyPrefix
+            .trim()
+            .replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_");
+    List<ScheduledJobDefinitionEntity> candidates =
+        em.createQuery(
+                "select j from ScheduledJobDefinitionEntity j where j.deletedAt is null"
+                    + " and j.tenantId = :tenantId and j.sourceModule = :module"
+                    + " and j.businessKey like :prefix escape '\\' and j.status in :statuses",
+                ScheduledJobDefinitionEntity.class)
+            .setParameter("tenantId", tenantId.trim())
+            .setParameter("module", sourceModule.trim())
+            .setParameter("prefix", escapedPrefix + "%")
+            .setParameter(
+                "statuses", List.of(ScheduledJobStatus.ACTIVE, ScheduledJobStatus.PAUSED))
+            .setMaxResults(500)
+            .getResultList();
+    return cancelEntities(candidates, actorId);
+  }
+
+  private int cancelEntities(
+      final List<ScheduledJobDefinitionEntity> candidates, final @Nullable String actorId) {
+    if (candidates.isEmpty()) {
+      return 0;
+    }
+    Instant now = Instant.now();
+    for (ScheduledJobDefinitionEntity entity : candidates) {
+      entity.setStatus(ScheduledJobStatus.CANCELLED);
+      entity.setNextFireAt(null);
+      entity.setGeneration(entity.getGeneration() + 1L);
+      entity.setUpdatedBy(actorId);
+      entity.setUpdatedAt(now);
+      em.merge(entity);
+    }
+    em.flush();
+    for (ScheduledJobDefinitionEntity entity : candidates) {
+      cancelInBackend(entity.getId());
+    }
+    return candidates.size();
+  }
+
+  /** Built-in platform maintenance job code for nightly execution history pruning. */
+  public static final String BUILTIN_EXECUTION_PRUNE_CODE = "platform.scheduler.execution.prune";
+
+  /**
+   * Idempotently ensures default platform built-in maintenance jobs exist once without
+   * resurrecting jobs that an administrator later soft-deleted or customized.
+   */
+  @Transactional(rollbackFor = Exception.class)
+  public boolean ensureBuiltInMaintenanceJobs() {
+    Long existing =
+        em.createQuery(
+                "select count(j.id) from ScheduledJobDefinitionEntity j"
+                    + " where j.scope = :scope and j.tenantId is null and lower(j.code) = :code",
+                Long.class)
+            .setParameter("scope", SchedulerScope.PLATFORM)
+            .setParameter("code", BUILTIN_EXECUTION_PRUNE_CODE.toLowerCase(Locale.ROOT))
+            .getSingleResult();
+    if (existing != null && existing > 0L) {
+      return false;
+    }
+    ScheduleRuleSpec rule =
+        new ScheduleRuleSpec(
+            ScheduleMode.CRON,
+            null,
+            "0 0 3 * * *",
+            null,
+            "Asia/Shanghai",
+            null,
+            org.simplepoint.plugin.scheduler.api.model.HolidayPolicy.RUN,
+            null,
+            null);
+    Instant now = Instant.now();
+    final Instant nextFireAt =
+        ScheduleCalculator.nextFireTime(rule, now, null, SchedulerScope.PLATFORM).orElse(null);
+
+    ScheduledJobDefinitionEntity entity = new ScheduledJobDefinitionEntity();
+    entity.setId(UUID.randomUUID().toString());
+    entity.setScope(SchedulerScope.PLATFORM);
+    entity.setTenantId(null);
+    entity.setCode(BUILTIN_EXECUTION_PRUNE_CODE);
+    entity.setName("平台调度执行历史自动清理");
+    entity.setDescription("每日凌晨 03:00 自动清理超过保留天数的历史调度执行记录");
+    entity.setSourceModule("scheduler");
+    entity.setBusinessKey("builtin:execution-prune");
+    entity.setHandlerType(ScheduledJobHandlerType.PLATFORM_BUILTIN);
+    entity.setPayloadJson(
+        writePayload(
+            Map.of(
+                "taskKey",
+                "scheduler.execution.prune",
+                "retentionDays",
+                properties.getDefaultExecutionRetentionDays())));
+    applyRule(entity, rule, SchedulerScope.PLATFORM);
+    entity.setMaxRetries(2);
+    entity.setRetryBackoffSeconds(60);
+    entity.setCircuitBreakerThreshold(5);
+    entity.setConsecutiveFailures(0);
+    entity.setGeneration(1L);
+    entity.setStatus(
+        nextFireAt != null ? ScheduledJobStatus.ACTIVE : ScheduledJobStatus.COMPLETED);
+    entity.setNextFireAt(nextFireAt);
+    entity.setCreatedBy("system");
+    entity.setUpdatedBy("system");
+    entity.setCreatedAt(now);
+    entity.setUpdatedAt(now);
+    em.persist(entity);
+    em.flush();
+    if (nextFireAt != null) {
+      scheduleInBackend(entity, nextFireAt);
+    }
+    return true;
+  }
+
   /** Lists managed jobs associated with one business record for APP form record details. */
   @Transactional(readOnly = true)
   public List<ScheduledJobView> listManagedJobs(
@@ -638,39 +796,14 @@ public class SchedulerJobService {
   }
 
   private void validateCommand(final SchedulerScope scope, final ScheduledJobCommand command) {
-    if (command == null) {
-      throw new SchedulerException(SchedulerErrorCode.JOB_INVALID, "任务配置不能为空");
-    }
-    if (command.name() == null || command.name().isBlank() || command.name().trim().length() > 160) {
-      throw new SchedulerException(SchedulerErrorCode.JOB_INVALID, "任务名称不能为空且不超过 160 个字符");
-    }
-    if (command.handlerType() == null) {
-      throw new SchedulerException(SchedulerErrorCode.JOB_INVALID, "请选择执行器类型");
-    }
-    if (scope == SchedulerScope.TENANT
-        && command.handlerType() == ScheduledJobHandlerType.PLATFORM_BUILTIN) {
-      throw new SchedulerException(
-          SchedulerErrorCode.ACCESS_DENIED, "组织租户不允许创建平台内置维护任务");
-    }
-    ScheduleCalculator.validateRule(command.schedule(), scope);
+    SchedulerJobSupport.validateCommand(scope, command);
   }
 
   private void applyRule(
       final ScheduledJobDefinitionEntity entity,
       final ScheduleRuleSpec rule,
       final SchedulerScope scope) {
-    entity.setScheduleMode(rule.mode());
-    entity.setCronExpression(
-        rule.mode() == ScheduleMode.CRON
-            ? ScheduleCalculator.normalizeCron(rule.cronExpression())
-            : null);
-    entity.setIntervalSeconds(rule.mode() == ScheduleMode.INTERVAL ? rule.intervalSeconds() : null);
-    entity.setFireAt(rule.mode() == ScheduleMode.ONCE ? rule.fireAt() : null);
-    entity.setTimeZone(rule.timeZone());
-    entity.setCalendarCode(rule.calendarCode());
-    entity.setHolidayPolicy(rule.holidayPolicy());
-    entity.setStartAt(rule.startAt());
-    entity.setEndAt(rule.endAt());
+    SchedulerJobSupport.applyRule(entity, rule, scope);
   }
 
   private void scheduleInBackend(
@@ -693,172 +826,57 @@ public class SchedulerJobService {
   }
 
   private ScheduledJobView toView(final ScheduledJobDefinitionEntity entity) {
-    return new ScheduledJobView(
-        entity.getId(),
-        entity.getScope(),
-        entity.getTenantId(),
-        entity.getCode(),
-        entity.getName(),
-        entity.getDescription(),
-        entity.getSourceModule(),
-        entity.getBusinessKey(),
-        entity.getSourceRecordId(),
-        entity.getHandlerType(),
-        readPayload(entity.getPayloadJson()),
-        SchedulerExecutionService.toRuleSpec(entity),
-        entity.getMaxRetries(),
-        entity.getRetryBackoffSeconds(),
-        entity.getCircuitBreakerThreshold(),
-        entity.getConsecutiveFailures(),
-        entity.getStatus(),
-        entity.getNextFireAt(),
-        entity.getLastFireAt(),
-        entity.getLastStatus(),
-        entity.getLastError(),
-        entity.getCreatedBy(),
-        entity.getCreatedAt(),
-        entity.getUpdatedAt());
+    return SchedulerJobSupport.toView(entity, json);
   }
 
   private static ScheduledJobExecutionView toExecutionView(
       final ScheduledJobExecutionEntity entity) {
-    return new ScheduledJobExecutionView(
-        entity.getId(),
-        entity.getJobId(),
-        entity.getScope(),
-        entity.getTenantId(),
-        entity.getJobName(),
-        entity.getHandlerType(),
-        entity.getTriggerType(),
-        entity.getScheduledAt(),
-        entity.getStartedAt(),
-        entity.getFinishedAt(),
-        entity.getDurationMs(),
-        entity.getAttempt(),
-        entity.getStatus(),
-        entity.getResultSummary(),
-        entity.getErrorMessage(),
-        entity.getExecutorNode(),
-        entity.getTriggeredBy());
-  }
-
-  private Map<String, Object> readPayload(final @Nullable String raw) {
-    if (raw == null || raw.isBlank()) {
-      return Map.of();
-    }
-    try {
-      return json.readValue(raw, MAP_TYPE);
-    } catch (Exception ignored) {
-      return Map.of();
-    }
+    return SchedulerJobSupport.toExecutionView(entity);
   }
 
   private String writePayload(final @Nullable Map<String, Object> payload) {
-    if (payload == null || payload.isEmpty()) {
-      return "{}";
-    }
-    try {
-      String serialized = json.writeValueAsString(payload);
-      if (serialized.length() > 16_000) {
-        throw new SchedulerException(SchedulerErrorCode.JOB_INVALID, "任务参数 JSON 超过大小限制");
-      }
-      return serialized;
-    } catch (com.fasterxml.jackson.core.JsonProcessingException error) {
-      throw new SchedulerException(SchedulerErrorCode.JOB_INVALID, "任务参数序列化失败", error);
-    }
+    return SchedulerJobSupport.writePayload(payload, json);
   }
 
   private static String normalizeCode(final @Nullable String raw) {
-    if (raw == null || raw.isBlank()) {
-      return "job-" + UUID.randomUUID().toString().substring(0, 8);
-    }
-    String trimmed = raw.trim();
-    if (!trimmed.matches("[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}")) {
-      throw new SchedulerException(
-          SchedulerErrorCode.JOB_INVALID, "任务编码仅支持字母、数字及 ._:- 且长度不超过 96");
-    }
-    return trimmed;
+    return SchedulerJobSupport.normalizeCode(raw);
   }
 
   private static String managedCode(final String sourceModule, final String businessKey) {
-    String base = (sourceModule + ":" + businessKey).replaceAll("[^A-Za-z0-9_.:-]", "_");
-    if (base.length() <= 96) {
-      return base;
-    }
-    return base.substring(0, 62) + "-" + Integer.toHexString(businessKey.hashCode());
+    return SchedulerJobSupport.managedCode(sourceModule, businessKey);
   }
 
   private static int boundedInt(
       final @Nullable Integer raw, final int fallback, final int min, final int max) {
-    if (raw == null) {
-      return fallback;
-    }
-    return Math.max(min, Math.min(max, raw));
+    return SchedulerJobSupport.boundedInt(raw, fallback, min, max);
   }
 
   private static void validatePage(final Pageable pageable) {
-    if (pageable == null
-        || pageable.isUnpaged()
-        || pageable.getPageSize() < 1
-        || pageable.getPageSize() > TablePagination.MAX_PAGE_SIZE
-        || pageable.getOffset() > Integer.MAX_VALUE) {
-      throw new SchedulerException(
-          SchedulerErrorCode.JOB_INVALID, "分页参数无效，每页最多 " + TablePagination.MAX_PAGE_SIZE + " 条");
-    }
+    SchedulerJobSupport.validatePage(pageable);
   }
 
   private static @Nullable String filterValue(
       final @Nullable Map<String, String> filters, final String key) {
-    if (filters == null) {
-      return null;
-    }
-    String val = filters.get(key);
-    if (val == null || val.isBlank()) {
-      return null;
-    }
-    return val.trim();
+    return SchedulerJobSupport.filterValue(filters, key);
   }
 
   private static String likePattern(final String keyword) {
-    String lower = keyword.trim().toLowerCase(Locale.ROOT);
-    if (lower.length() > 128) {
-      lower = lower.substring(0, 128);
-    }
-    return "%" + lower.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+    return SchedulerJobSupport.likePattern(keyword);
   }
 
   private static SchedulerScope parseScope(final String raw) {
-    try {
-      return SchedulerScope.valueOf(raw.trim().toUpperCase(Locale.ROOT));
-    } catch (IllegalArgumentException error) {
-      throw new SchedulerException(SchedulerErrorCode.JOB_INVALID, "无效的作用域过滤条件: " + raw);
-    }
+    return SchedulerJobSupport.parseScope(raw);
   }
 
   private static ScheduledJobStatus parseStatus(final String raw) {
-    try {
-      return ScheduledJobStatus.valueOf(raw.trim().toUpperCase(Locale.ROOT));
-    } catch (IllegalArgumentException error) {
-      throw new SchedulerException(SchedulerErrorCode.JOB_INVALID, "无效的状态过滤条件: " + raw);
-    }
+    return SchedulerJobSupport.parseStatus(raw);
   }
 
   private static ScheduledJobHandlerType parseHandlerType(final String raw) {
-    try {
-      return ScheduledJobHandlerType.valueOf(raw.trim().toUpperCase(Locale.ROOT));
-    } catch (IllegalArgumentException error) {
-      throw new SchedulerException(SchedulerErrorCode.JOB_INVALID, "无效的执行器过滤条件: " + raw);
-    }
+    return SchedulerJobSupport.parseHandlerType(raw);
   }
 
   private static @Nullable String trimBounded(final @Nullable String value, final int max) {
-    if (value == null) {
-      return null;
-    }
-    String trimmed = value.trim();
-    if (trimmed.isEmpty()) {
-      return null;
-    }
-    return trimmed.length() > max ? trimmed.substring(0, max) : trimmed;
+    return SchedulerJobSupport.trimBounded(value, max);
   }
 }

@@ -77,13 +77,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class ApplicationBundleService {
 
   private static final Pattern PAGE_KEY = Pattern.compile("[a-z][a-z0-9_-]{0,63}");
-  private static final Pattern DIRECTORY_KEY = Pattern.compile("[A-Za-z0-9_-]{1,64}");
   private static final Pattern FORM_CODE = Pattern.compile("[a-z][a-z0-9_]{0,62}");
   private static final Pattern ICON_NAME = Pattern.compile("[A-Za-z0-9]{1,60}");
   private static final int MAX_NAME_LENGTH = 100;
   private static final int MAX_FORM_NAME_LENGTH = 120;
   private static final int MAX_DESCRIPTION_LENGTH = 500;
-  private static final int MAX_DIRECTORY_DEPTH = 7;
 
   private final EntityManager em;
   private final FormDocumentCodec documentCodec;
@@ -618,6 +616,8 @@ public class ApplicationBundleService {
       if (spec == null || (spec.action() == FormExecutionRule.Action.NONE && spec.plan() == null)) {
         continue;
       }
+      String sourceFormCode = formCodeById.get(rule.getFormId());
+      String sourcePageKey = pageKeyById.get(rule.getPageId());
       String summary =
           spec.plan() != null
               ? "PLAN:" + spec.plan().steps().size()
@@ -626,13 +626,22 @@ public class ApplicationBundleService {
           new RebindItem(
               RebindKind.EXECUTION_RULE,
               TargetScope.WORKFLOW_OR_EXTERNAL,
-              formCodeById.get(rule.getFormId()),
-              pageKeyById.get(rule.getPageId()),
+              sourceFormCode,
+              sourcePageKey,
               "rule_" + (rebindItems.size() + 1),
               null,
               null,
               null,
               summary));
+      if (spec.plan() != null) {
+        ApplicationBundleAdvisorySupport.appendPlanStepAdvisories(
+            applicationId,
+            sourceFormCode,
+            sourcePageKey,
+            formCodeById,
+            spec.plan(),
+            rebindItems);
+      }
     }
   }
 
@@ -785,77 +794,15 @@ public class ApplicationBundleService {
 
   private static int validateNavigation(
       final Navigation navigation, final Set<String> availablePageKeys) {
-    if (navigation == null) {
-      return 0;
-    }
-    if (navigation.directories().size() > ApplicationBundle.MAX_DIRECTORIES
-        || navigation.pages().size() > ApplicationBundle.MAX_PAGES) {
-      throw bundleInvalid("Navigation definition exceeds directory or page bounds");
-    }
-    Map<String, Directory> directories = new LinkedHashMap<>();
-    for (Directory dir : navigation.directories()) {
-      if (dir == null
-          || dir.key() == null
-          || !DIRECTORY_KEY.matcher(dir.key()).matches()
-          || directories.containsKey(dir.key())) {
-        throw bundleInvalid("Navigation directory key is invalid or duplicated");
-      }
-      validateIcon(dir.icon());
-      if (dir.name() != null) {
-        LocalizedTexts.validate(dir.name(), MAX_NAME_LENGTH, 32);
-      }
-      if (dir.sort() != null && (dir.sort() < 0 || dir.sort() > 1_000_000)) {
-        throw bundleInvalid("Navigation sort order is out of bounds");
-      }
-      directories.put(dir.key(), dir);
-    }
-    for (Directory dir : directories.values()) {
-      Set<String> visited = new HashSet<>();
-      Directory cursor = dir;
-      while (cursor != null) {
-        if (!visited.add(cursor.key()) || visited.size() > MAX_DIRECTORY_DEPTH) {
-          throw bundleInvalid("Navigation directories contain a cycle or exceed max depth");
-        }
-        if (cursor.parentKey() == null) {
-          break;
-        }
-        cursor = directories.get(cursor.parentKey());
-        if (cursor == null) {
-          throw bundleInvalid("Navigation directory parent does not exist");
-        }
-      }
-    }
-    Set<String> seenPages = new HashSet<>();
-    for (PagePlacement placement : navigation.pages()) {
-      if (placement == null
-          || !availablePageKeys.contains(placement.pageKey())
-          || !seenPages.add(placement.pageKey())
-          || placement.directoryKey() != null
-              && !directories.containsKey(placement.directoryKey())) {
-        throw bundleInvalid("Navigation page placement is invalid");
-      }
-      if (placement.name() != null) {
-        LocalizedTexts.validate(placement.name(), MAX_NAME_LENGTH, 32);
-      }
-      if (placement.sort() != null && (placement.sort() < 0 || placement.sort() > 1_000_000)) {
-        throw bundleInvalid("Navigation page sort order is out of bounds");
-      }
-    }
-    return directories.size();
+    return ApplicationBundleAdvisorySupport.validateNavigation(
+        navigation,
+        availablePageKeys,
+        ApplicationBundleService::validateIcon,
+        ApplicationBundleService::bundleInvalid);
   }
 
   private static List<RebindItem> deduplicateRebindItems(final List<RebindItem> items) {
-    List<RebindItem> unique = new ArrayList<>();
-    Set<RebindItem> seen = new HashSet<>();
-    for (RebindItem item : items) {
-      if (item != null && seen.add(item)) {
-        unique.add(item);
-        if (unique.size() >= ApplicationBundle.MAX_REBIND_ITEMS) {
-          break;
-        }
-      }
-    }
-    return unique;
+    return ApplicationBundleAdvisorySupport.deduplicateRebindItems(items);
   }
 
   private static Map<String, String> assignPageKeys(

@@ -36,7 +36,7 @@ function LocalizedTextEditor(props: FieldProps) {
     translations: draft.translations ?? {}};
   const rule = props.schema['x-localized'] ?? {};
   const change = (next: Value) => {
-    if (operation.current() && operation.isSelected() && !props.disabled && !props.readonly) props.onChange(next, props.fieldPathId.path);
+    if (operation.current() && operation.isSelected() && !props.disabled && !props.readonly) props.onChange(next, props.fieldPathId.path, undefined, props.fieldPathId.$id);
   };
   const onOpenChange = (next: boolean) => {
     setOpen(next); release.current?.(); release.current = undefined;

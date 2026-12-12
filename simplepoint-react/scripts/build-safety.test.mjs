@@ -35,3 +35,36 @@ test('every production host/remote disables the persistent module graph that ret
     }
   }
 });
+
+const RESERVED_BROWSER_GLOBALS = new Set([
+  'scheduler', 'navigator', 'location', 'history', 'performance', 'crypto', 'caches', 'storage',
+  'console', 'document', 'window', 'self', 'screen', 'fetch', 'localStorage', 'sessionStorage',
+  'indexedDB', 'statusbar', 'menubar', 'toolbar', 'frames', 'top', 'parent', 'origin', 'status',
+  'name', 'closed', 'opener', 'external', 'visualViewport', 'cookieStore', 'speechSynthesis',
+  'trustedTypes', 'navigation',
+]);
+
+test('no Module Federation remote exposes a globalName that collides with reserved browser Web APIs', () => {
+  const property = (object, key) => object?.properties?.find(
+    node => node.type === 'ObjectProperty' && (node.key.name ?? node.key.value) === key,
+  )?.value;
+  for (const name of ['common', 'audit', 'dna', 'ai', 'workflow', 'scheduler', 'app']) {
+    const file = `../modules/simplepoint-${name}/rslib.config.ts`;
+    const ast = parse(readFileSync(new URL(file, import.meta.url), 'utf8'), {sourceType: 'module', plugins: ['typescript']});
+    const config = ast.program.body.find(node => node.type === 'ExportDefaultDeclaration')?.declaration?.arguments?.[0];
+    const mfLib = property(config, 'lib')?.elements?.find(entry => property(entry, 'format')?.value === 'mf');
+    const mfCall = property(mfLib, 'plugins')?.elements?.find(
+      node => node.type === 'CallExpression' && node.callee?.name === 'pluginModuleFederation',
+    );
+    const mfOptions = mfCall?.arguments?.[0];
+    assert.ok(mfOptions, `${name} must declare pluginModuleFederation options`);
+    const remoteName = property(mfOptions, 'name')?.value;
+    const libraryName = property(property(mfOptions, 'library'), 'name')?.value;
+    const effectiveGlobalName = libraryName ?? remoteName;
+    assert.equal(typeof effectiveGlobalName, 'string', `${name} must resolve a static MF globalName`);
+    assert.ok(
+      !RESERVED_BROWSER_GLOBALS.has(effectiveGlobalName),
+      `${name} MF globalName "${effectiveGlobalName}" collides with window.${effectiveGlobalName}; set library: {type: 'global', name: '__sp_mf_${name}__'}`,
+    );
+  }
+});

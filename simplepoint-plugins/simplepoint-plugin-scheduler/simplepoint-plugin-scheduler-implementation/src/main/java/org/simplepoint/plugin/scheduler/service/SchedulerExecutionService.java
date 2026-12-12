@@ -154,9 +154,19 @@ public class SchedulerExecutionService {
     ExecutionStatus status;
     String summary = null;
     String errorMessage = null;
+    boolean terminalCancelled = false;
     try {
       summary = dispatchHandler(job, executionId, scheduledAt);
       status = ExecutionStatus.SUCCEEDED;
+    } catch (TerminalJobCancelledException cancelled) {
+      status = ExecutionStatus.FAILED;
+      terminalCancelled = true;
+      errorMessage = truncate(cancelled.getMessage(), 950);
+      log.info(
+          "Scheduled job permanently cancelled by callback: jobId={}, name={}, reason={}",
+          job.getId(),
+          job.getName(),
+          errorMessage);
     } catch (RuntimeException failure) {
       status = ExecutionStatus.FAILED;
       errorMessage = truncate(failure.getMessage(), 950);
@@ -173,7 +183,10 @@ public class SchedulerExecutionService {
 
     Instant finishedAt = Instant.now();
     boolean willRetry =
-        !manual && status == ExecutionStatus.FAILED && payload.attempt() <= job.getMaxRetries();
+        !manual
+            && !terminalCancelled
+            && status == ExecutionStatus.FAILED
+            && payload.attempt() <= job.getMaxRetries();
     ExecutionStatus recordedStatus = willRetry ? ExecutionStatus.RETRYING : status;
 
     persistExecution(
@@ -195,7 +208,14 @@ public class SchedulerExecutionService {
     job.setLastError(status == ExecutionStatus.SUCCEEDED ? null : errorMessage);
     job.setUpdatedAt(finishedAt);
 
-    if (status == ExecutionStatus.SUCCEEDED) {
+    if (terminalCancelled) {
+      job.setStatus(ScheduledJobStatus.CANCELLED);
+      job.setNextFireAt(null);
+      job.setGeneration(job.getGeneration() + 1L);
+      if (backend != null) {
+        cancelAfterCommit(backend, job.getId());
+      }
+    } else if (status == ExecutionStatus.SUCCEEDED) {
       job.setConsecutiveFailures(0);
       if (!manual) {
         advanceAfterRun(job, rule, calendar, finishedAt, backend);
@@ -206,6 +226,7 @@ public class SchedulerExecutionService {
       if (failures >= job.getCircuitBreakerThreshold()) {
         job.setStatus(ScheduledJobStatus.CIRCUIT_OPEN);
         job.setNextFireAt(null);
+        notifyCircuitOpen(job, executionId, errorMessage);
       } else if (willRetry) {
         long backoff =
             (long) job.getRetryBackoffSeconds() * (1L << Math.min(payload.attempt() - 1, 6));
@@ -346,10 +367,14 @@ public class SchedulerExecutionService {
                 scheduledAt,
                 params));
     if (result == null || !result.succeeded()) {
-      throw new IllegalStateException(
+      String message =
           result != null && result.summary() != null
               ? result.summary()
-              : "APP form scheduled callback returned unsuccessful result");
+              : "APP form scheduled callback returned unsuccessful result";
+      if (result != null && result.cancelJob()) {
+        throw new TerminalJobCancelledException(message);
+      }
+      throw new IllegalStateException(message);
     }
     return result.summary() != null ? result.summary() : "APP 表单定时回调执行成功";
   }
@@ -504,10 +529,48 @@ public class SchedulerExecutionService {
     return text.isEmpty() ? fallback : text;
   }
 
+  private void notifyCircuitOpen(
+      final ScheduledJobDefinitionEntity job,
+      final String executionId,
+      final @Nullable String errorMessage) {
+    if (notifications == null || job.getCreatedBy() == null || job.getCreatedBy().isBlank()) {
+      return;
+    }
+    try {
+      notifications.deliver(
+          new NotificationDeliveryCommand(
+              "scheduler",
+              "scheduler:circuit-open:" + executionId + ":" + job.getCreatedBy().trim(),
+              job.getCreatedBy().trim(),
+              "【定时任务已熔断】" + job.getName(),
+              "定时任务「"
+                  + job.getName()
+                  + "」连续失败 "
+                  + job.getConsecutiveFailures()
+                  + " 次，已自动熔断暂停调度。最近错误："
+                  + (errorMessage == null || errorMessage.isBlank() ? "未知错误" : errorMessage),
+              "/scheduler/jobs",
+              NotificationPriority.HIGH,
+              null,
+              job.getTenantId()));
+    } catch (RuntimeException warning) {
+      log.warn(
+          "Failed to deliver circuit-open alert for jobId={}: {}",
+          job.getId(),
+          warning.getMessage());
+    }
+  }
+
   private static String truncate(final @Nullable String text, final int max) {
     if (text == null) {
       return null;
     }
     return text.length() <= max ? text : text.substring(0, max);
+  }
+
+  private static final class TerminalJobCancelledException extends RuntimeException {
+    TerminalJobCancelledException(final String message) {
+      super(message);
+    }
   }
 }

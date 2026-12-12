@@ -21,6 +21,14 @@ public interface SchedulerControlPort {
   boolean cancelManagedJob(
       String tenantId, String sourceModule, String businessKey, String actorId);
 
+  /** Cancels all active/paused managed jobs linked to a deleted business record. */
+  int cancelManagedJobsByRecord(
+      String tenantId, String sourceModule, String sourceRecordId, String actorId);
+
+  /** Cancels all active/paused managed jobs whose businessKey starts with the given prefix. */
+  int cancelManagedJobsByBusinessKeyPrefix(
+      String tenantId, String sourceModule, String businessKeyPrefix, String actorId);
+
   /** Lists managed jobs linked to a specific business record for record-detail status views. */
   List<ScheduledJobView> listManagedJobs(
       String tenantId, String sourceModule, String sourceRecordId);

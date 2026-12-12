@@ -52,6 +52,27 @@ public class SchedulerControlPortImpl implements SchedulerControlPort {
   }
 
   @Override
+  public int cancelManagedJobsByRecord(
+      final String tenantId,
+      final String sourceModule,
+      final String sourceRecordId,
+      final String actorId) {
+    requireTrustedCaller();
+    return jobs.cancelManagedJobsByRecord(tenantId, sourceModule, sourceRecordId, actorId);
+  }
+
+  @Override
+  public int cancelManagedJobsByBusinessKeyPrefix(
+      final String tenantId,
+      final String sourceModule,
+      final String businessKeyPrefix,
+      final String actorId) {
+    requireTrustedCaller();
+    return jobs.cancelManagedJobsByBusinessKeyPrefix(
+        tenantId, sourceModule, businessKeyPrefix, actorId);
+  }
+
+  @Override
   public List<ScheduledJobView> listManagedJobs(
       final String tenantId, final String sourceModule, final String sourceRecordId) {
     requireTrustedCaller();

@@ -17,7 +17,6 @@
       "grantable": false,
       "disabled": false,
       "scopeTypes": [
-        "SYSTEM",
         "PLATFORM",
         "TENANT"
       ],
@@ -39,7 +38,6 @@
           "grantable": true,
           "disabled": false,
           "scopeTypes": [
-            "SYSTEM",
             "PLATFORM",
             "TENANT"
           ],
@@ -56,7 +54,6 @@
               "grantable": true,
               "disabled": false,
               "scopeTypes": [
-                "SYSTEM",
                 "PLATFORM",
                 "TENANT"
               ]
@@ -73,7 +70,6 @@
               "grantable": true,
               "disabled": false,
               "scopeTypes": [
-                "SYSTEM",
                 "PLATFORM",
                 "TENANT"
               ]
@@ -90,7 +86,6 @@
               "grantable": true,
               "disabled": false,
               "scopeTypes": [
-                "SYSTEM",
                 "PLATFORM",
                 "TENANT"
               ]
@@ -107,7 +102,6 @@
               "grantable": true,
               "disabled": false,
               "scopeTypes": [
-                "SYSTEM",
                 "PLATFORM",
                 "TENANT"
               ]
@@ -124,7 +118,6 @@
               "grantable": true,
               "disabled": false,
               "scopeTypes": [
-                "SYSTEM",
                 "PLATFORM",
                 "TENANT"
               ]

@@ -28,7 +28,7 @@ export type SimpleTableFormContext = {
   disabled: boolean;
   readOnly: boolean;
   submitting: boolean;
-  onChange: (value: any) => void;
+  onChange: (value: any, options?: {dirty?: boolean}) => void;
   /** Call after layout-specific validation; the controller accepts at most one active write. */
   onSubmit: (value: any) => Promise<void>;
 };

@@ -47,6 +47,7 @@ public class ApplicationResourceLifecycleService {
   private final ApplicationPageAccessPort pages;
   private final EventPublisher events;
   private final FormEventSubscriptionStore integrations;
+  private final @org.jspecify.annotations.Nullable FormScheduleExecutor scheduleExecutor;
 
   /** Creates the lifecycle coordinator without depending on participant implementations. */
   public ApplicationResourceLifecycleService(
@@ -56,12 +57,28 @@ public class ApplicationResourceLifecycleService {
       ApplicationPageAccessPort pages,
       EventPublisher events,
       FormEventSubscriptionStore integrations) {
+    this(em, context, applications, pages, events, integrations, null);
+  }
+
+  /** Creates the lifecycle coordinator with optional scheduler cleanup hooks. */
+  @org.springframework.beans.factory.annotation.Autowired
+  public ApplicationResourceLifecycleService(
+      EntityManager em,
+      FormRequestContext context,
+      ApplicationAccessPort applications,
+      ApplicationPageAccessPort pages,
+      EventPublisher events,
+      FormEventSubscriptionStore integrations,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          @org.jspecify.annotations.Nullable
+          FormScheduleExecutor scheduleExecutor) {
     this.em = em;
     this.context = context;
     this.applications = applications;
     this.pages = pages;
     this.events = events;
     this.integrations = integrations;
+    this.scheduleExecutor = scheduleExecutor;
   }
 
   /** Lists every online page of the selected forms and the blockers shown before confirmation. */
@@ -386,7 +403,28 @@ public class ApplicationResourceLifecycleService {
                 .put("managedKey", binding.getResourceManagedKey())
                 .put("resourceCode", binding.getResourceCode())
                 .put("rootRequestEventId", operation.getRequestEventId())));
+    cancelPageScheduledJobsAfterCommit(actor.tenantId(), pageId, actor.actorId());
     return view(operation, 0);
+  }
+
+  private void cancelPageScheduledJobsAfterCommit(
+      final String tenantId, final String pageId, final String actorId) {
+    if (scheduleExecutor == null) {
+      return;
+    }
+    if (org.springframework.transaction.support.TransactionSynchronizationManager
+        .isSynchronizationActive()) {
+      org.springframework.transaction.support.TransactionSynchronizationManager
+          .registerSynchronization(
+              new org.springframework.transaction.support.TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                  scheduleExecutor.cancelJobsForPage(tenantId, pageId, actorId);
+                }
+              });
+    } else {
+      scheduleExecutor.cancelJobsForPage(tenantId, pageId, actorId);
+    }
   }
 
   /**
@@ -442,6 +480,7 @@ public class ApplicationResourceLifecycleService {
                 .put("managedKey", binding.getResourceManagedKey())
                 .put("resourceCode", binding.getResourceCode())
                 .put("rootRequestEventId", operation.getRequestEventId())));
+    cancelPageScheduledJobsAfterCommit(actor.tenantId(), pageId, actor.actorId());
     return view(operation, 0);
   }
 

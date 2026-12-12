@@ -22,7 +22,8 @@ val migrationMetadataConsumers = listOf(
     ":simplepoint-events:simplepoint-events-composition",
     ":simplepoint-plugins:simplepoint-plugin-workflow:simplepoint-plugin-workflow-migrations",
     ":simplepoint-plugins:simplepoint-plugin-scheduler:simplepoint-plugin-scheduler-migrations",
-    ":simplepoint-plugins:simplepoint-plugin-scheduler:simplepoint-plugin-scheduler-implementation"
+    ":simplepoint-plugins:simplepoint-plugin-scheduler:simplepoint-plugin-scheduler-implementation",
+    ":simplepoint-services:simplepoint-service-scheduler"
 ) + ownedWorkflowEngines
 
 val optionalHttpAdapters = mapOf(

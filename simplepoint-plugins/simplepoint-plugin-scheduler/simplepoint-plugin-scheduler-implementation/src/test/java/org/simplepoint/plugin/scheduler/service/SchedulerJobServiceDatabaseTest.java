@@ -3,7 +3,9 @@ package org.simplepoint.plugin.scheduler.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import jakarta.persistence.EntityManager;
@@ -32,6 +34,7 @@ import org.simplepoint.core.RequestContextHolder;
 import org.simplepoint.plugin.app.form.api.model.FormScheduleCallbackResult;
 import org.simplepoint.plugin.app.form.api.service.AppFormScheduleCallbackPort;
 import org.simplepoint.plugin.notification.api.service.NotificationDeliveryService;
+import org.simplepoint.plugin.notification.api.vo.NotificationDeliveryCommand;
 import org.simplepoint.plugin.rbac.tenant.api.service.WorkCalendarDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.vo.WorkCalendarSnapshot;
 import org.simplepoint.plugin.scheduler.api.error.SchedulerErrorCode;
@@ -577,6 +580,200 @@ class SchedulerJobServiceDatabaseTest {
       engine.stop();
       assertThat(engine.isRunning()).isFalse();
     }
+  }
+
+  @Test
+  void cancelByRecordAndPrefixAndTerminalCallbackAndCircuitOpenAlertWork() {
+    // 1. Create two managed jobs on page-p1 (rec-1 and rec-2) and verify cancelByRecord + prefix.
+    em.getTransaction().begin();
+    var j1 =
+        jobService.upsertManagedJob(
+            new ScheduledJobUpsertRequest(
+                "tenant-c",
+                "app-form",
+                "page-p1:rec-1:t1",
+                "rec-1",
+                "记录1定时提醒",
+                "desc",
+                ScheduledJobHandlerType.APP_FORM_CALLBACK,
+                Map.of(
+                    "applicationId", "app-1",
+                    "pageId", "page-p1",
+                    "recordId", "rec-1",
+                    "triggerKey", "t1",
+                    "actorId", "admin-1"),
+                new ScheduleRuleSpec(
+                    ScheduleMode.INTERVAL,
+                    null,
+                    null,
+                    60,
+                    "Asia/Shanghai",
+                    null,
+                    HolidayPolicy.RUN,
+                    null,
+                    null),
+                2,
+                10,
+                "admin-1"));
+    var j2 =
+        jobService.upsertManagedJob(
+            new ScheduledJobUpsertRequest(
+                "tenant-c",
+                "app-form",
+                "page-p1:rec-2:t2",
+                "rec-2",
+                "记录2定时提醒",
+                "desc",
+                ScheduledJobHandlerType.APP_FORM_CALLBACK,
+                Map.of(
+                    "applicationId", "app-1",
+                    "pageId", "page-p1",
+                    "recordId", "rec-2",
+                    "triggerKey", "t2",
+                    "actorId", "admin-1"),
+                new ScheduleRuleSpec(
+                    ScheduleMode.INTERVAL,
+                    null,
+                    null,
+                    60,
+                    "Asia/Shanghai",
+                    null,
+                    HolidayPolicy.RUN,
+                    null,
+                    null),
+                2,
+                10,
+                "admin-1"));
+    em.getTransaction().commit();
+
+    em.getTransaction().begin();
+    int cancelledRec = jobService.cancelManagedJobsByRecord("tenant-c", "app-form", "rec-1", "u1");
+    em.getTransaction().commit();
+    assertThat(cancelledRec).isEqualTo(1);
+    assertThat(recordedCancels).contains(j1.id());
+
+    em.getTransaction().begin();
+    int cancelledPage =
+        jobService.cancelManagedJobsByBusinessKeyPrefix("tenant-c", "app-form", "page-p1:", "u1");
+    em.getTransaction().commit();
+    assertThat(cancelledPage).isEqualTo(1);
+    assertThat(recordedCancels).contains(j2.id());
+
+    // 2. Verify permanent callback cancelJob=true transitions immediately to CANCELLED (no retry).
+    em.getTransaction().begin();
+    final var terminalJob =
+        jobService.upsertManagedJob(
+            new ScheduledJobUpsertRequest(
+                "tenant-c",
+                "app-form",
+                "page-p2:rec-gone:t1",
+                "rec-gone",
+                "已删除记录任务",
+                "desc",
+                ScheduledJobHandlerType.APP_FORM_CALLBACK,
+                Map.of(
+                    "applicationId", "app-1",
+                    "pageId", "page-p2",
+                    "recordId", "rec-gone",
+                    "triggerKey", "t1",
+                    "actorId", "admin-1"),
+                new ScheduleRuleSpec(
+                    ScheduleMode.INTERVAL,
+                    null,
+                    null,
+                    60,
+                    "Asia/Shanghai",
+                    null,
+                    HolidayPolicy.RUN,
+                    null,
+                    null),
+                3,
+                10,
+                "admin-1"));
+    em.getTransaction().commit();
+
+    when(appFormCallbacks.onScheduleTriggered(any()))
+        .thenReturn(new FormScheduleCallbackResult(false, "目标记录已删除", null, true));
+    em.getTransaction().begin();
+    executionService.executeTask(
+        new SchedulerTaskPayload(terminalJob.id(), 1L, "SCHEDULED", 1, null), Instant.now());
+    em.getTransaction().commit();
+    setTenantContext("admin-1", "tenant-c");
+    assertThat(jobService.get(terminalJob.id()).status()).isEqualTo(ScheduledJobStatus.CANCELLED);
+
+    // 3. Verify CIRCUIT_OPEN dispatches a HIGH-priority notification alert to job creator.
+    setPlatformContext("super-alert");
+    em.getTransaction().begin();
+    final var circuitJob =
+        jobService.create(
+            new ScheduledJobCommand(
+                "circuit-alert",
+                "熔断告警测试任务",
+                null,
+                ScheduledJobHandlerType.PLATFORM_BUILTIN,
+                Map.of("taskKey", "unknown.failing.task"),
+                new ScheduleRuleSpec(
+                    ScheduleMode.INTERVAL,
+                    null,
+                    null,
+                    60,
+                    "Asia/Shanghai",
+                    null,
+                    HolidayPolicy.RUN,
+                    null,
+                    null),
+                0,
+                10,
+                1,
+                true));
+    em.getTransaction().commit();
+
+    em.getTransaction().begin();
+    executionService.executeTask(
+        new SchedulerTaskPayload(circuitJob.id(), 1L, "SCHEDULED", 1, null), Instant.now());
+    em.getTransaction().commit();
+    assertThat(jobService.get(circuitJob.id()).status()).isEqualTo(ScheduledJobStatus.CIRCUIT_OPEN);
+    verify(notificationDelivery)
+        .deliver(
+            argThat(
+                (NotificationDeliveryCommand cmd) ->
+                    "super-alert".equals(cmd.targetUserId())
+                        && cmd.title().contains("已熔断")));
+  }
+
+  @Test
+  void seedsBuiltInNightlyPruneJobOnceAndRespectsAdminSoftDelete() {
+    em.getTransaction().begin();
+    boolean firstSeed = jobService.ensureBuiltInMaintenanceJobs();
+    em.getTransaction().commit();
+    assertThat(firstSeed).isTrue();
+
+    // Second call is an idempotent no-op.
+    em.getTransaction().begin();
+    boolean secondSeed = jobService.ensureBuiltInMaintenanceJobs();
+    em.getTransaction().commit();
+    assertThat(secondSeed).isFalse();
+
+    setPlatformContext("platform-admin");
+    var listed =
+        jobService.list(
+            Map.of("keyword", SchedulerJobService.BUILTIN_EXECUTION_PRUNE_CODE),
+            PageRequest.of(0, 10));
+    assertThat(listed.getTotalElements()).isEqualTo(1L);
+    var seeded = listed.getContent().get(0);
+    assertThat(seeded.code()).isEqualTo(SchedulerJobService.BUILTIN_EXECUTION_PRUNE_CODE);
+    assertThat(seeded.status()).isEqualTo(ScheduledJobStatus.ACTIVE);
+    assertThat(seeded.payload()).containsEntry("taskKey", "scheduler.execution.prune");
+
+    // Soft-deleting the seeded job must NOT be resurrected on future startups.
+    em.getTransaction().begin();
+    jobService.delete(seeded.id());
+    em.getTransaction().commit();
+
+    em.getTransaction().begin();
+    boolean afterDeleteSeed = jobService.ensureBuiltInMaintenanceJobs();
+    em.getTransaction().commit();
+    assertThat(afterDeleteSeed).isFalse();
   }
 
   private static void setPlatformContext(final String userId) {

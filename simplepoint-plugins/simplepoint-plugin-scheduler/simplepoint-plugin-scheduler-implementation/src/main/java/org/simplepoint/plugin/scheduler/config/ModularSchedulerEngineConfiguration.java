@@ -4,7 +4,6 @@ import javax.sql.DataSource;
 import org.simplepoint.platform.composition.ModuleCompositionException;
 import org.simplepoint.platform.composition.ModulePlan;
 import org.simplepoint.platform.composition.ModuleStorageBindings;
-import org.simplepoint.plugin.scheduler.engine.DbSchedulerDispatchBackend;
 import org.simplepoint.plugin.scheduler.engine.SchedulerDispatchBackend;
 import org.simplepoint.plugin.scheduler.service.SchedulerExecutionService;
 import org.springframework.beans.factory.ObjectProvider;
@@ -31,16 +30,6 @@ public class ModularSchedulerEngineConfiguration {
     }
     var binding = bindings.require("scheduler");
     DataSource dataSource = beans.getBean(binding.dataSource(), DataSource.class);
-    return new DbSchedulerDispatchBackend(
-        dataSource,
-        properties.getThreads(),
-        properties.getPollingIntervalSeconds(),
-        properties.isEngineEnabled(),
-        (payload, scheduledAt) -> {
-          var executor = executionServiceProvider.getIfAvailable();
-          if (executor != null) {
-            executor.executeTask(payload, scheduledAt);
-          }
-        });
+    return SchedulerEngineFactory.create(dataSource, properties, executionServiceProvider);
   }
 }

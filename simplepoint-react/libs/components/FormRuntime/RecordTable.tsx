@@ -238,6 +238,7 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
             <PublishedFormRuntime descriptor={descriptor} record={recordContent} value={recordContent.values}
               systemValues={recordContent.systemValues} systemLabels={recordContent.systemLabels}
               disabled={listActionsDisabled} readOnly/>
+            <Suspense fallback={null}><RecordScheduledJobs baseUrl={baseUrl} recordId={recordContent.id}/></Suspense>
             {showRelations && <Suspense fallback={null}><CollectionRecords parent={descriptor} recordId={recordContent.id} onInteractionLockChange={setCollectionLocked}/>
               <InverseRecords parent={descriptor} recordId={recordContent.id} onInteractionLockChange={setInverseLocked}/></Suspense>}
           </>}

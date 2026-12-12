@@ -427,6 +427,51 @@ public class FormScheduleExecutor {
     return raw.length() <= 160 ? raw : raw.substring(0, 160);
   }
 
+  /** Cancels all active/paused managed scheduled jobs owned by a deleted record (fail-safe). */
+  int cancelJobsForRecord(
+      final String tenantId, final String recordId, final @Nullable String actorId) {
+    if (scheduler == null
+        || tenantId == null
+        || tenantId.isBlank()
+        || recordId == null
+        || recordId.isBlank()) {
+      return 0;
+    }
+    try {
+      return scheduler.cancelManagedJobsByRecord(tenantId, SOURCE_MODULE, recordId, actorId);
+    } catch (RuntimeException warning) {
+      org.slf4j.LoggerFactory.getLogger(FormScheduleExecutor.class)
+          .warn(
+              "Failed to cancel scheduled jobs for deleted record {}: {}",
+              recordId,
+              warning.getMessage());
+      return 0;
+    }
+  }
+
+  /** Cancels all active/paused managed scheduled jobs owned by an offlined page (fail-safe). */
+  int cancelJobsForPage(
+      final String tenantId, final String pageId, final @Nullable String actorId) {
+    if (scheduler == null
+        || tenantId == null
+        || tenantId.isBlank()
+        || pageId == null
+        || pageId.isBlank()) {
+      return 0;
+    }
+    try {
+      return scheduler.cancelManagedJobsByBusinessKeyPrefix(
+          tenantId, SOURCE_MODULE, pageId + ":", actorId);
+    } catch (RuntimeException warning) {
+      org.slf4j.LoggerFactory.getLogger(FormScheduleExecutor.class)
+          .warn(
+              "Failed to cancel scheduled jobs for offlined page {}: {}",
+              pageId,
+              warning.getMessage());
+      return 0;
+    }
+  }
+
   private static ApplicationFormException invalid(final String message) {
     return FormApprovalMapping.invalid(message);
   }

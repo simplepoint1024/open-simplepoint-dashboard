@@ -1,0 +1,464 @@
+import {
+  buildImportCommand,
+  bundleImportUrl,
+  bundlePreviewUrl,
+  parseBundleText,
+  type ApplicationBundle,
+  type BundleImportOverrides,
+  type BundleImportPreview,
+  type BundleImportResult,
+  type BundleParseError,
+  type BundleRebindItem,
+  type BundleRebindKind,
+  type BundleTargetScope,
+} from './bundle';
+import DataTable, {type ColumnsType} from '@simplepoint/components/DataTable';
+import SForm from '@simplepoint/components/SForm/Lazy';
+import type {SFormHandle} from '@simplepoint/components/SForm';
+import TableActions from '@simplepoint/components/Table/Actions';
+import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
+import {post} from '@simplepoint/shared/api/methods';
+import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import type {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
+import {localizedDraft, localizedTextSchema} from '@simplepoint/shared/i18n/localizedSchema';
+import type {LocalizedText} from '@simplepoint/shared/i18n/localizedText';
+import {Alert, App, Descriptions, Modal, Space, Tag, Typography} from 'antd';
+import {type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+
+type OperationScope = ReturnType<typeof useOperationScope>;
+type OverrideFormValues = {
+  nameLocalization?: LocalizedText;
+  description?: string;
+  navigationGroup?: boolean;
+};
+type RebindRow = BundleRebindItem & {rowKey: string};
+
+function toBundleOverrides(values: OverrideFormValues): BundleImportOverrides {
+  return {
+    name: values.nameLocalization?.defaultValue,
+    nameLocalization: values.nameLocalization,
+    description: values.description,
+    navigationGroup: values.navigationGroup,
+  };
+}
+
+type ImportModalProps = {
+  open: boolean;
+  visible: boolean;
+  canImport: boolean;
+  operation: OperationScope;
+  onClose: () => void;
+  onImported: (result: BundleImportResult) => Promise<void> | void;
+};
+
+export function ImportApplicationModal({
+  open,
+  visible,
+  canImport,
+  operation,
+  onClose,
+  onImported,
+}: ImportModalProps) {
+  const {t, locale} = useI18n();
+  const {message} = App.useApp();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const overrideFormRef = useRef<SFormHandle>(null);
+  const previewAbortRef = useRef<AbortController | null>(null);
+  const importingRef = useRef(false);
+
+  const [fileName, setFileName] = useState('');
+  const [bundle, setBundle] = useState<ApplicationBundle>();
+  const [overrides, setOverrides] = useState<OverrideFormValues>({});
+  const [preview, setPreview] = useState<BundleImportPreview>();
+  const [previewing, setPreviewing] = useState(false);
+  const [previewStale, setPreviewStale] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [error, setError] = useState('');
+
+  const abortPreview = useCallback(() => {
+    previewAbortRef.current?.abort();
+    previewAbortRef.current = null;
+  }, []);
+
+  const resetState = useCallback(() => {
+    abortPreview();
+    setFileName('');
+    setBundle(undefined);
+    setOverrides({});
+    setPreview(undefined);
+    setPreviewing(false);
+    setPreviewStale(false);
+    setError('');
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }, [abortPreview]);
+
+  useEffect(() => {
+    if (!open) resetState();
+  }, [open, resetState]);
+
+  useEffect(() => () => abortPreview(), [abortPreview]);
+
+  const parseErrorMessage = useCallback((reason: BundleParseError) => {
+    switch (reason) {
+      case 'empty':
+        return t('app.bundle.errorEmpty', '所选文件为空，请选择有效的应用定义包。');
+      case 'tooLarge':
+        return t('app.bundle.errorTooLarge', '定义包大小超出 16 MiB 上限。');
+      case 'invalidJson':
+        return t('app.bundle.errorInvalidJson', '文件不是有效的 JSON 格式。');
+      case 'unsupportedVersion':
+        return t('app.bundle.errorUnsupportedVersion', '不支持的应用定义包格式版本。');
+      default:
+        return t('app.bundle.errorInvalidFormat', '文件内容不符合应用定义包结构规范。');
+    }
+  }, [t]);
+
+  const runPreview = useCallback(async (targetBundle: ApplicationBundle, currentOverrides: OverrideFormValues) => {
+    abortPreview();
+    const controller = new AbortController();
+    previewAbortRef.current = controller;
+    setPreviewing(true);
+    setError('');
+    try {
+      const command = buildImportCommand(targetBundle, toBundleOverrides(currentOverrides));
+      const result = await post<BundleImportPreview>(
+        bundlePreviewUrl(),
+        command,
+        {signal: controller.signal, notifyOnError: false},
+      );
+      if (previewAbortRef.current !== controller || !operation.current(controller.signal)) return;
+      setPreview(result);
+      setPreviewStale(false);
+    } catch (cause) {
+      if (previewAbortRef.current !== controller || !operation.current(controller.signal)) return;
+      setPreview(undefined);
+      setError(resolveApiErrorMessage(cause, t('app.bundle.previewFailed', '定义包预检失败')));
+    } finally {
+      if (previewAbortRef.current === controller) {
+        previewAbortRef.current = null;
+        if (operation.current()) setPreviewing(false);
+      }
+    }
+  }, [abortPreview, operation, t]);
+
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    abortPreview();
+    setFileName(file.name);
+    setError('');
+    setPreview(undefined);
+    setBundle(undefined);
+    try {
+      const raw = await file.text();
+      const parsed = parseBundleText(raw);
+      if (!parsed.ok) {
+        setError(parseErrorMessage(parsed.reason));
+        return;
+      }
+      const initialOverrides: OverrideFormValues = {
+        nameLocalization: localizedDraft(
+          parsed.bundle.application.name,
+          parsed.bundle.application.nameLocalization as LocalizedText | undefined,
+          locale,
+        ),
+        description: parsed.bundle.application.description ?? '',
+        navigationGroup: parsed.bundle.application.navigationGroup,
+      };
+      setBundle(parsed.bundle);
+      setOverrides(initialOverrides);
+      void runPreview(parsed.bundle, initialOverrides);
+    } catch {
+      setError(t('app.bundle.readFailed', '读取所选文件失败'));
+    }
+  };
+
+  const handleClose = () => {
+    if (importingRef.current || !operation.isSelected()) return;
+    resetState();
+    onClose();
+  };
+
+  const handleImport = async (submitted: OverrideFormValues) => {
+    if (!bundle || !preview || !preview.checksumValid || !canImport || importingRef.current) return;
+    abortPreview();
+    const controller = operation.begin();
+    if (!controller) return;
+    setError('');
+    importingRef.current = true;
+    setImporting(true);
+    try {
+      const command = buildImportCommand(bundle, toBundleOverrides(submitted));
+      const created = await post<BundleImportResult>(
+        bundleImportUrl(),
+        command,
+        {signal: controller.signal, notifyOnError: false},
+      );
+      if (!operation.current(controller.signal)) return;
+      message.success(
+        t('app.bundle.imported', '已导入应用「{name}」（草稿，{pages} 个页面、{forms} 个表单）', {
+          name: created.name,
+          pages: created.pageCount,
+          forms: created.formCount,
+        }),
+      );
+      resetState();
+      await onImported(created);
+    } catch (cause) {
+      if (operation.current(controller.signal)) {
+        setError(resolveApiErrorMessage(cause, t('app.bundle.importFailed', '导入应用定义包失败')));
+      }
+    } finally {
+      importingRef.current = false;
+      operation.finish(controller);
+      if (operation.current()) setImporting(false);
+    }
+  };
+
+  const rebindKindLabel = useCallback((kind: BundleRebindKind) => {
+    switch (kind) {
+      case 'FORM_RELATION':
+        return t('app.bundle.rebind.formRelation', '表单关联');
+      case 'INVERSE_VIEW':
+        return t('app.bundle.rebind.inverseView', '反向关联视图');
+      case 'RELATED_CALCULATION':
+        return t('app.bundle.rebind.relatedCalculation', '关联计算');
+      case 'EXECUTION_RULE':
+        return t('app.bundle.rebind.executionRule', '审批执行规则');
+      case 'NAVIGATION_DIRECTORY':
+        return t('app.bundle.rebind.navigationDirectory', '自定义菜单目录');
+    }
+  }, [t]);
+
+  const scopeLabel = useCallback((scope: BundleTargetScope) => {
+    switch (scope) {
+      case 'SAME_APPLICATION':
+        return t('app.bundle.scope.sameApp', '同应用内');
+      case 'EXTERNAL_APPLICATION':
+        return t('app.bundle.scope.externalApp', '跨应用');
+      case 'WORKFLOW_OR_EXTERNAL':
+        return t('app.bundle.scope.externalService', '外部服务');
+    }
+  }, [t]);
+
+  const rebindColumns: ColumnsType<RebindRow> = useMemo(() => [
+    {
+      title: t('app.bundle.rebindKind', '类型'),
+      dataIndex: 'kind',
+      key: 'kind',
+      width: 130,
+      render: (kind: BundleRebindKind) => <Tag color="orange">{rebindKindLabel(kind)}</Tag>,
+    },
+    {
+      title: t('app.bundle.rebindScope', '范围'),
+      dataIndex: 'scope',
+      key: 'scope',
+      width: 100,
+      render: (scope: BundleTargetScope) => (
+        <Tag color={scope === 'SAME_APPLICATION' ? 'blue' : 'default'}>{scopeLabel(scope)}</Tag>
+      ),
+    },
+    {
+      title: t('app.bundle.rebindSource', '所属表单/页面'),
+      key: 'source',
+      width: 150,
+      ellipsis: true,
+      render: (_, item) => item.formCode || item.pageKey || '—',
+    },
+    {
+      title: t('app.bundle.rebindTarget', '字段/标识'),
+      key: 'target',
+      width: 160,
+      ellipsis: true,
+      render: (_, item) => [item.detailId, item.fieldId || item.itemId].filter(Boolean).join('.') || '—',
+    },
+    {
+      title: t('app.bundle.rebindDetail', '说明'),
+      key: 'detail',
+      ellipsis: true,
+      render: (_, item) => [item.targetFormCode ? `→ ${item.targetFormCode}` : '', item.summary ?? '']
+        .filter(Boolean).join(' · ') || '—',
+    },
+  ], [rebindKindLabel, scopeLabel, t]);
+
+  const rebindRows: RebindRow[] = useMemo(() => (preview?.rebindItems ?? []).map((item, index) => ({
+    ...item,
+    rowKey: `${item.kind}:${item.formCode ?? ''}:${item.pageKey ?? ''}:${item.itemId ?? index}:${index}`,
+  })), [preview?.rebindItems]);
+
+  const overrideSchema = useMemo(() => ({
+    type: 'object' as const,
+    required: ['nameLocalization'],
+    properties: {
+      nameLocalization: localizedTextSchema(t('app.application.name', '应用名称'), 100),
+      description: {type: 'string' as const, maxLength: 500, title: t('app.application.description', '说明')},
+      navigationGroup: {type: 'boolean' as const, default: false, title: t('app.application.navigationGroup', '作为菜单目录')},
+    },
+  }), [t]);
+
+  const busy = previewing || importing;
+
+  return (
+    <Modal
+      wrapClassName="app-bundle-import"
+      title={t('app.bundle.importTitle', '导入应用定义包')}
+      width={760}
+      open={open && visible}
+      confirmLoading={importing}
+      destroyOnHidden={!open}
+      closable={!importing}
+      maskClosable={!importing}
+      keyboard={!importing}
+      onOk={() => overrideFormRef.current?.submit()}
+      onCancel={handleClose}
+      cancelButtonProps={{disabled: importing}}
+      okButtonProps={{
+        disabled: !canImport || !bundle || !preview || !preview.checksumValid || busy,
+      }}
+      okText={t('app.bundle.importConfirm', '确认导入为草稿')}
+    >
+      <Space orientation="vertical" size="middle" style={{width: '100%'}}>
+        <Alert
+          showIcon
+          type="info"
+          title={t('app.bundle.importHint', '导入将在当前租户创建全新草稿应用及表单定义，不自动发布、不创建物理数据表、不写入权限资源或外部服务订阅。')}
+        />
+
+        <input
+          ref={fileInputRef}
+          className="app-bundle-file-input"
+          type="file"
+          accept=".json,application/json"
+          style={{display: 'none'}}
+          onChange={event => void handleFileChange(event)}
+        />
+
+        <Space wrap align="center">
+          <TableActions
+            selectedKeys={[]}
+            selectedRows={[]}
+            buttons={[
+              {
+                key: 'chooseBundleFile',
+                sort: 0,
+                icon: 'UploadOutlined',
+                text: fileName
+                  ? t('app.bundle.replaceFile', '重新选择文件')
+                  : t('app.bundle.chooseFile', '选择应用定义包 (.json)'),
+                disabled: busy,
+              },
+              ...(bundle ? [{
+                key: 'repreviewBundle',
+                sort: 1,
+                icon: 'ReloadOutlined',
+                text: t('app.bundle.repreview', '重新预检'),
+                disabled: busy,
+              }, {
+                key: 'clearBundleFile',
+                sort: 2,
+                text: t('app.bundle.clearFile', '清除'),
+                disabled: busy,
+              }] : []),
+            ]}
+            onButtonEvents={{
+              chooseBundleFile: () => fileInputRef.current?.click(),
+              repreviewBundle: () => {
+                if (bundle) void runPreview(bundle, overrides);
+              },
+              clearBundleFile: () => resetState(),
+            }}
+          />
+          {fileName && <Typography.Text type="secondary">{fileName}</Typography.Text>}
+        </Space>
+
+        {error && <Alert showIcon type="error" title={error}/>}
+
+        {previewing && (
+          <Alert showIcon type="info" title={t('app.bundle.previewLoading', '正在服务端校验定义包与结构完整性…')}/>
+        )}
+
+        {bundle && (
+          <SForm
+            ref={overrideFormRef}
+            hideSubmit
+            disabled={busy}
+            schema={overrideSchema}
+            uiSchema={{description: {'ui:widget': 'textarea'}}}
+            formData={overrides}
+            onChange={({formData}) => {
+              if (!importingRef.current && formData) {
+                setOverrides(formData as OverrideFormValues);
+                setPreviewStale(true);
+              }
+            }}
+            onSubmit={({formData}) => void handleImport(formData as OverrideFormValues)}
+          />
+        )}
+
+        {preview && (
+          <Space orientation="vertical" size="small" style={{width: '100%'}}>
+            <Descriptions size="small" bordered column={2}>
+              <Descriptions.Item label={t('app.bundle.formatVersion', '协议版本')}>
+                {preview.formatVersion}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('app.bundle.checksumStatus', '完整性校验')}>
+                <Tag color={preview.checksumValid ? 'green' : 'red'}>
+                  {preview.checksumValid
+                    ? t('app.bundle.checksumValid', 'SHA-256 校验通过')
+                    : t('app.bundle.checksumInvalid', '校验失败')}
+                </Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label={t('app.bundle.source', '导出源')}>
+                {preview.source === 'PUBLISHED'
+                  ? t('app.bundle.sourcePublishedShort', '已发布快照')
+                  : t('app.bundle.sourceDraftShort', '草稿定义')}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('app.bundle.counts', '包含内容')}>
+                {t('app.bundle.countsSummary', '{pages} 个页面 · {forms} 个表单 · {dirs} 个菜单目录', {
+                  pages: preview.pageCount,
+                  forms: preview.formCount,
+                  dirs: preview.navigationDirectoryCount,
+                })}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('app.bundle.formCodes', '表单编码')} span={2}>
+                {(preview.formCodes?.length ?? 0) > 0 ? preview.formCodes.join(', ') : '—'}
+              </Descriptions.Item>
+            </Descriptions>
+
+            {previewStale && (
+              <Alert
+                showIcon
+                type="info"
+                title={t('app.bundle.overrideEditedHint', '已修改应用覆盖信息，可直接导入，或点击「重新预检」刷新预览摘要。')}
+              />
+            )}
+
+            {rebindRows.length > 0 && (
+              <>
+                <Alert
+                  showIcon
+                  type="warning"
+                  title={t('app.bundle.rebindWarning', '包含 {count} 项依赖源环境标识的配置已剥离，导入后需在目标环境中按清单重新绑定。', {
+                    count: rebindRows.length,
+                  })}
+                />
+                <DataTable<RebindRow>
+                  rowKey="rowKey"
+                  defaultOrder="provided"
+                  settings={false}
+                  cards={false}
+                  selectable={false}
+                  size="small"
+                  columns={rebindColumns}
+                  dataSource={rebindRows}
+                  pagination={{pageSize: 50, hideOnSinglePage: true}}
+                  scroll={{x: 'max-content', y: 220}}
+                />
+              </>
+            )}
+          </Space>
+        )}
+      </Space>
+    </Modal>
+  );
+}
