@@ -4,9 +4,10 @@ import {useNavigate, useSearchParams} from 'react-router';
 import {TableActions} from '@simplepoint/components/Table';
 import type {SimpleTableColumnOverride} from '@simplepoint/components/SimpleTable/types';
 import {get, useData} from '@simplepoint/shared/api/methods';
-import {usePageSelected} from '@simplepoint/shared/page/hooks';
+import {useAvailablePaths, usePageSelected} from '@simplepoint/shared/page/hooks';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
-import {personalApi, safePersonalPath, type PersonalMessage, type PersonalTodo} from '@simplepoint/shared/personal/models';
+import {isAuthorizedInternalPath, personalApi, personalItemIdFromPath, safePersonalPath, type PersonalMessage, type PersonalTodo} from '@simplepoint/shared/personal/models';
+import {ItemDetail} from './ItemDetail';
 import {PersonalTable} from './PersonalTable';
 import {usePersonalActions} from './usePersonalActions';
 import {canPersonalAction} from './actions';
@@ -18,11 +19,16 @@ export function InboxDetail({kind, id, close, readOnly = false}: {kind: Kind; id
   const {t} = usePersonalLabels();
   const navigate = useNavigate();
   const selected = usePageSelected();
+  const availablePaths = useAvailablePaths();
+  const [inlineItemId, setInlineItemId] = useState<string>();
   const query = useData(['personal', kind, 'detail', id], ({signal}) => get<Entry>(`${personalApi}/${kind}/${encodeURIComponent(id)}`, undefined, {signal}));
   const entry = query.data;
   const actions = usePersonalActions(kind, {changed: action => {if (action === 'delete' || action === 'RESTORE') close();}});
-  return <Drawer open={selected} title={kind === 'todos' ? t('personal.todoDetails', '待办详情') : t('personal.messageDetails', '消息详情')}
-    size={600} onClose={close} closable={!actions.busy} keyboard={!actions.busy} mask={{closable: !actions.busy}}>
+  const safeLink = safePersonalPath(entry?.linkPath) ? entry!.linkPath : null;
+  const canNavigateSource = Boolean(safeLink && isAuthorizedInternalPath(safeLink, availablePaths));
+  const fallbackPersonalItemId = !canNavigateSource ? personalItemIdFromPath(safeLink) : null;
+  return <><Drawer open={selected} title={kind === 'todos' ? t('personal.todoDetails', '待办详情') : t('personal.messageDetails', '消息详情')}
+    size={600} onClose={() => {setInlineItemId(undefined); close();}} closable={!actions.busy} keyboard={!actions.busy} mask={{closable: !actions.busy}}>
     <ErrorNotice error={query.error} retry={() => void query.refetch()} />
     <ErrorNotice error={actions.error} />
     {entry && <>
@@ -37,9 +43,13 @@ export function InboxDetail({kind, id, close, readOnly = false}: {kind: Kind; id
       {kind === 'todos' && entry.source !== 'MANUAL' && <p>{t('personal.externalTodo', '业务待办需要进入来源系统处理，处理结果由来源系统同步。')}</p>}
       <TableActions buttons={readOnly ? [] : actions.buttons.filter(button => !['add', 'view', 'readAll'].includes(button.key) && canPersonalAction(kind, button.key, entry))}
         selectedKeys={[entry.id]} selectedRows={[entry]} onButtonEvents={actions.events} isButtonDisabled={actions.disabled} />
-      {safePersonalPath(entry.linkPath) && <Typography.Link onClick={() => navigate(entry.linkPath!)}>{t('personal.goToSource', '去处理 / 查看来源')}</Typography.Link>}
+      {canNavigateSource && safeLink && <Typography.Link onClick={() => navigate(safeLink)}>{t('personal.goToSource', '去处理 / 查看来源')}</Typography.Link>}
+      {!canNavigateSource && fallbackPersonalItemId && <Typography.Link onClick={() => setInlineItemId(fallbackPersonalItemId)}>{t('personal.goToSource', '去处理 / 查看来源')}</Typography.Link>}
+      {safeLink && !canNavigateSource && !fallbackPersonalItemId && <Typography.Text type="secondary">{t('personal.sourceUnavailable', '来源页面在当前工作空间不可访问')}</Typography.Text>}
     </>}
-  </Drawer>;
+  </Drawer>
+  {inlineItemId && <ItemDetail key={inlineItemId} id={inlineItemId} readOnly onClose={() => setInlineItemId(undefined)} />}
+  </>;
 }
 
 function Inbox({kind}: {kind: Kind}) {

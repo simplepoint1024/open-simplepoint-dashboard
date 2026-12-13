@@ -33,6 +33,7 @@
   "personal.externalTodo": "业务待办需要进入来源系统处理，处理结果由来源系统同步。",
   "personal.confirmAction": "确认执行此操作？",
   "personal.goToSource": "去处理 / 查看来源",
+  "personal.sourceUnavailable": "来源页面在当前工作空间不可访问",
   "personal.todos": "我的待办",
   "personal.messages": "我的消息",
   "personal.confirmReadAll": "将当前工作空间的全部收件箱消息标为已读？",

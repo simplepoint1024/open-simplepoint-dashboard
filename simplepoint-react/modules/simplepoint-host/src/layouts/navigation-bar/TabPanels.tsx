@@ -6,9 +6,10 @@ import {useNavigationMeasurement} from './useNavigationMeasurement';
 type Tab = {key: string; location: string};
 type Retention = Record<string, Record<string, {canEvict: boolean; blockClose: boolean}>>;
 
-function TabPanel({tab, active, report, children}: {
+function TabPanel({tab, active, availablePaths, report, children}: {
   tab: Tab;
   active: boolean;
+  availablePaths?: ReadonlySet<string>;
   report: (page: string, owner: string, value: boolean | undefined, blockClose?: boolean) => void;
   children: React.ReactElement<{location?: string}>;
 }) {
@@ -16,8 +17,8 @@ function TabPanel({tab, active, report, children}: {
   const reportRetention = useCallback((owner: string, value: boolean | undefined, blockClose = false) => {
     report(tab.key, owner, value, blockClose);
   }, [report, tab.key]);
-  const lifecycle = useMemo(() => ({active, reportRetention, location: tab.location || tab.key}),
-    [active, reportRetention, tab.location, tab.key]);
+  const lifecycle = useMemo(() => ({active, reportRetention, location: tab.location || tab.key, availablePaths}),
+    [active, reportRetention, tab.location, tab.key, availablePaths]);
   return (
     <PageLifecycleContext.Provider value={lifecycle}>
       <div ref={element} className={`nb-tab-panel${active ? ' nb-tab-panel-active' : ''}`} hidden={!active} aria-hidden={!active}>
@@ -28,9 +29,10 @@ function TabPanel({tab, active, report, children}: {
 }
 
 /** Restored tab labels do not mount pages until visited. Only safe inactive pages are evicted. */
-export function TabPanels({tabs, activeKey, children, onGuardChange}: {
+export function TabPanels({tabs, activeKey, availablePaths, children, onGuardChange}: {
   tabs: Tab[];
   activeKey: string;
+  availablePaths?: ReadonlySet<string>;
   children: React.ReactElement<{location?: string}>;
   onGuardChange: (key: string, blocked: boolean) => void;
 }) {
@@ -63,7 +65,7 @@ export function TabPanels({tabs, activeKey, children, onGuardChange}: {
       ? previous : retained);
   }, [retained]);
   return tabs.filter(tab => retained.includes(tab.key)).map(tab => (
-    <TabPanel key={tab.key} tab={tab} active={tab.key === activeKey} report={report}>
+    <TabPanel key={tab.key} tab={tab} active={tab.key === activeKey} availablePaths={availablePaths} report={report}>
       {children}
     </TabPanel>
   ));

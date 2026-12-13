@@ -4346,6 +4346,7 @@
     "personal.saved": "Saved",
     "personal.searchTitle": "Search titles",
     "personal.source": "Source",
+    "personal.sourceUnavailable": "The source page is not available in this workspace",
     "personal.start": "Start",
     "personal.startAt": "Start time",
     "personal.status": "Status",

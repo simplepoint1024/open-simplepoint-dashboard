@@ -40,6 +40,7 @@ import {createAppearanceTheme} from '@/appearance/theme';
 
 import {GlobalLoading} from '@/components/GlobalLoading';
 import {TitleSync} from '@/components/TitleSync';
+import {collectAvailablePaths} from '@/components/availableRoutes';
 import {renderRoutes} from "@/components/RouteRenderer.tsx";
 
 export type RuntimeScopeContext = {
@@ -316,6 +317,11 @@ const App: React.FC = () => {
 
     // 展平后的叶子路由
     const leafRoutes = useLeafRoutes(res?.routes);
+    // 当前工作空间已注册的可访问内部路由集合，供消息/通知来源跳转校验避免 404
+    const availablePaths = useMemo(
+        () => (routesEnabled && res ? collectAvailablePaths(leafRoutes, currentTenantType) : undefined),
+        [routesEnabled, res, leafRoutes, currentTenantType],
+    );
     // 每个 path 对应的刷新 key
     const refreshKeyMap = useRefreshKeyMap();
 
@@ -366,8 +372,8 @@ const App: React.FC = () => {
                                 />
                             </div>
                         ) : (
-                            <NotificationProvider key={JSON.stringify(queryScope)} enabled={routesEnabled}>
-                            <NavigateBar data={res?.routes} remoteRegistryKey={remoteRegistryKey}>
+                            <NotificationProvider key={JSON.stringify(queryScope)} enabled={routesEnabled} availablePaths={availablePaths}>
+                            <NavigateBar data={res?.routes} availablePaths={availablePaths} remoteRegistryKey={remoteRegistryKey}>
                                 <Routes key={JSON.stringify(queryScope)}>
                                     {routesEnabled && remotesReady ? renderRoutes(leafRoutes, refreshKeyMap, t, currentTenantType, remoteRegistryKey) : null}
                                 </Routes>

@@ -33,6 +33,7 @@
   "personal.externalTodo": "Business todos must be handled in their source system. Results are synchronized by that system.",
   "personal.confirmAction": "Confirm this action?",
   "personal.goToSource": "Open source",
+  "personal.sourceUnavailable": "The source page is not available in this workspace",
   "personal.todos": "My todos",
   "personal.messages": "My messages",
   "personal.confirmReadAll": "Mark all inbox messages in this workspace as read?",

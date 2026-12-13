@@ -222,9 +222,12 @@ public class FormRecordIdentityLabels {
                 resolvedNames.add(resolved);
               }
             }
-            String display = resolvedNames.isEmpty() ? null : String.join("、", resolvedNames);
+            String display =
+                resolvedNames.isEmpty() ? null : boundedLabel(String.join("、", resolvedNames));
             String refId = rawValue instanceof String text ? text : String.join(",", keys);
-            valueLabels.put(entry.getKey(), new FormRecordReferenceLabel(refId, display));
+            if (isSupportedReferenceId(refId)) {
+              valueLabels.put(entry.getKey(), new FormRecordReferenceLabel(refId, display));
+            }
           }
           continue;
         }
@@ -317,6 +320,24 @@ public class FormRecordIdentityLabels {
     return value != null && !value.isBlank() && value.codePointCount(0, value.length()) <= 256
         ? value
         : null;
+  }
+
+  private static String boundedLabel(final String value) {
+    if (value == null || value.isBlank()) {
+      return null;
+    }
+    if (value.codePointCount(0, value.length()) <= 256) {
+      return value;
+    }
+    int cut = value.offsetByCodePoints(0, 255);
+    return value.substring(0, cut) + "…";
+  }
+
+  private static boolean isSupportedReferenceId(final String id) {
+    if (id == null || id.isBlank() || "***".equals(id)) {
+      return false;
+    }
+    return id.length() <= 64 || (id.startsWith("[") && id.endsWith("]") && id.length() <= 4096);
   }
 
   private enum IdentityKind {

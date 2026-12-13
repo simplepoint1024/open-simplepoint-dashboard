@@ -4346,6 +4346,7 @@
     "personal.saved": "已保存",
     "personal.searchTitle": "搜索标题",
     "personal.source": "来源",
+    "personal.sourceUnavailable": "来源页面在当前工作空间不可访问",
     "personal.start": "开始",
     "personal.startAt": "开始时间",
     "personal.status": "状态",

@@ -14,6 +14,9 @@ export const usePageSelected = () => useContext(PageLifecycleContext)?.active ??
 export const usePageLocation = () => useContext(PageLifecycleContext)?.location
   ?? (typeof window === 'undefined' ? '/' : window.location.hash.slice(1) || window.location.pathname);
 
+/** Authorized internal routes registered in the active workspace shell. */
+export const useAvailablePaths = () => useContext(PageLifecycleContext)?.availablePaths;
+
 /** Foreground-only automatic reads; explicit saves must never depend on this flag. */
 export function usePageActive() {
   const page = useContext(PageLifecycleContext);

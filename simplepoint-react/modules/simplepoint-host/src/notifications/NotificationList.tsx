@@ -2,6 +2,7 @@ import {useState} from 'react';
 import {Alert, Badge, Empty, Modal, Spin, Tag, Typography} from 'antd';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
+import {isAuthorizedInternalPath} from '@simplepoint/shared/personal/models';
 import {useNavigate} from 'react-router';
 import {useI18n} from '@/layouts/i18n/useI18n';
 import {useNotifications} from './NotificationProvider';
@@ -17,10 +18,11 @@ export function NotificationList(props: Props) {
 }
 function NotificationListSession({items, loading, error, onRetry, active = true}: Props) {
   const {t, locale} = useI18n();
-  const {markRead, busy, setOpen} = useNotifications();
+  const {markRead, busy, setOpen, availablePaths} = useNotifications();
   const [selected, setSelected] = useState<InboxNotification | null>(null);
   const navigate = useNavigate();
-  const target = notificationTarget(selected?.linkUrl);
+  const rawTarget = notificationTarget(selected?.linkUrl);
+  const target = rawTarget && (rawTarget.external || isAuthorizedInternalPath(rawTarget.url, availablePaths)) ? rawTarget : undefined;
   const date = (value: string) => {
     const time = new Date(value);
     return Number.isNaN(time.getTime()) ? '—' : new Intl.DateTimeFormat(locale, {dateStyle: 'medium', timeStyle: 'short'}).format(time);

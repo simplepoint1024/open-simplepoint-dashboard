@@ -74,8 +74,9 @@ const DraggableTabNode: React.FC<DraggableTabNodeProps> = ({className, ...props}
 const NavigateBar: React.FC<{
   children?: React.ReactElement;
   data?: Array<RouteInfo>;
+  availablePaths?: ReadonlySet<string>;
   remoteRegistryKey?: string;
-}> = ({children, data, remoteRegistryKey}) => {
+}> = ({children, data, availablePaths, remoteRegistryKey}) => {
   const [collapsed, setCollapsed, narrow] = useResponsiveSider();
   const navigate = useNavigate();
   const location = useLocation();
@@ -816,7 +817,7 @@ const NavigateBar: React.FC<{
             </Dropdown>
             <div className="nb-inner-content">
               {children ? (
-                <TabPanels key={children.key} tabs={tabs} activeKey={activeKey} onGuardChange={onGuardChange}>
+                <TabPanels key={children.key} tabs={tabs} activeKey={activeKey} availablePaths={availablePaths} onGuardChange={onGuardChange}>
                   {children as React.ReactElement<{location?: string}>}
                 </TabPanels>
               ) : null}

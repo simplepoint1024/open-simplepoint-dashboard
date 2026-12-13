@@ -14,13 +14,14 @@ import type {InboxNotification} from './models';
 const BASE = '/common/notifications';
 type NotificationContextValue = {
   enabled: boolean; unread: number; open: boolean; busy: boolean;
+  availablePaths?: ReadonlySet<string>;
   setOpen: (open: boolean) => void;
   markRead: (id?: string) => Promise<boolean>;
 };
 const NotificationContext = createContext<NotificationContextValue | null>(null);
 
 /** One stream per authenticated workspace, shared by the home feed and bell. */
-export function NotificationProvider({enabled, children}: {enabled: boolean; children: ReactNode}) {
+export function NotificationProvider({enabled, availablePaths, children}: {enabled: boolean; availablePaths?: ReadonlySet<string>; children: ReactNode}) {
   const {t, ensure, locale} = useI18n();
   const {message} = App.useApp();
   const client = useQueryClient();
@@ -74,7 +75,7 @@ export function NotificationProvider({enabled, children}: {enabled: boolean; chi
     }
   }, [enabled, client, scope, message, t]);
 
-  return <NotificationContext.Provider value={{enabled, unread: Math.max(0, Number(unread.data?.count) || 0), open, setOpen, busy, markRead}}>
+  return <NotificationContext.Provider value={{enabled, unread: Math.max(0, Number(unread.data?.count) || 0), open, setOpen, busy, availablePaths, markRead}}>
     {children}
   </NotificationContext.Provider>;
 }

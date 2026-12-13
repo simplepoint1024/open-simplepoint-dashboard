@@ -238,6 +238,79 @@ class FormRecordIdentityLabelsTest {
     assertThat(decorated.valueLabels()).doesNotContainKey("maskedUser");
   }
 
+  @Test
+  void resolvesMultipleUuidRoleIdsWithoutExceedingSingleIdLengthCap() {
+    String roleA = "25fbfa44-cd37-4f3b-a4b5-233fdcd92969";
+    String roleB = "44e429f8-9d76-40e6-a9bb-86e9738eeafa";
+    String roleC = "b7c466a6-219a-4ef7-9e86-2d9343f2255e";
+    String rawRoles = "[\"" + roleA + "\",\"" + roleB + "\",\"" + roleC + "\"]";
+    when(directory.resolve(any()))
+        .thenReturn(
+            new AuditIdentityLabels(
+                "tenant",
+                null,
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(roleA, "分管负责人", roleB, "部门负责人", roleC, "员工")));
+    var root =
+        new org.simplepoint.plugin.app.form.api.model.FormComponentDefinition(
+            "root",
+            "layout.form",
+            "1",
+            null,
+            12,
+            null,
+            null,
+            null,
+            null,
+            false,
+            Map.of(),
+            List.of(
+                new org.simplepoint.plugin.app.form.api.model.FormComponentDefinition(
+                    "c_roles",
+                    "field.role",
+                    "1",
+                    "roleIds",
+                    12,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    Map.of(
+                        "directory",
+                        new org.simplepoint.plugin.app.form.api.model.FormValue(
+                            org.simplepoint.plugin.app.form.api.model.FormValueKind.STRING,
+                            "tenant-ids"),
+                        "multiple",
+                        new org.simplepoint.plugin.app.form.api.model.FormValue(
+                            org.simplepoint.plugin.app.form.api.model.FormValueKind.BOOLEAN,
+                            "true")),
+                    List.of())));
+    var document =
+        new org.simplepoint.plugin.app.form.api.model.ApplicationFormDocument(
+            "1",
+            List.of(),
+            List.of(),
+            List.of(
+                new org.simplepoint.plugin.app.form.api.model.FormSceneDefinition(
+                    "main",
+                    "main",
+                    "Main",
+                    org.simplepoint.plugin.app.form.api.model.FormSceneType.MAIN,
+                    null,
+                    root)),
+            List.of());
+    var record =
+        new ApplicationFormRecordView(
+            "rec-multi-role", 1, FormRecordState.SUBMITTED, Map.of("roleIds", rawRoles), Map.of());
+    var decorated = labels.decorate("tenant", document, record);
+    assertThat(decorated.valueLabels().get("roleIds").id()).isEqualTo(rawRoles);
+    assertThat(decorated.valueLabels().get("roleIds").label())
+        .isEqualTo("分管负责人、部门负责人、员工");
+  }
+
   private static ApplicationFormRecordView record(Map<String, Object> system) {
     return new ApplicationFormRecordView(
         "record", 1, FormRecordState.SUBMITTED, Map.of("amount", "10.01"), system);
