@@ -109,6 +109,6 @@ jdbc:simplepoint:dna://<host>:15432?user=<email>&password=<pwd>&catalogCode=<cat
 - 表单提交时，APP 仅传入逻辑模型 ID 与稳定字段 ID，物理表名、列名、租户列（`tenant_id`）、审计列、行级/列级权限与公式求值全部由 `dna-runtime` 在服务端解析并参数化下推。
 - **原子事务覆盖范围**：
   - **主子表聚合**：同一事务完成父表与多张明细子表的增删改、乐观锁版本递增、公式重算与聚合约束验证。
-  - **关联值映射与引用保护**：支持 `observeMapping`、`previewMapped`、`executeMapped`、`snapshotTargets` 与防删引用守卫（`simpoint_dna_relation_guards`，RESTRICT 保护）。
+  - **关联值映射与引用保护**：支持 `observeMapping`、`previewMapped`、`executeMapped`、`snapshotTargets` 与防删引用守卫（`simpoint_dna_relation_guards`，RESTRICT 保护）；`ON_SUBMIT` 关联重检遵循状态迁移语义（仅在记录进入提交条件或引用字段发生变更时重检，已提交记录的非引用字段回写不误报 `RECORD_REFERENCE_CONFLICT`，`ALWAYS` 模式保持每次更新重检）。
   - **M:N 集合边表**：提供 `pageCollection`、`observeCollection`、`executeCollection`、`findCollectionResult` 完整管理多对多关系边表。
   - **幂等创建回执**：通过 `simpoint_dna_record_create_receipts` 保证网络超时重试不会重复插入表单业务记录。

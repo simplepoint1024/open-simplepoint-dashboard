@@ -35,17 +35,58 @@ final class FormExecutionFields {
                         detail.detailId(),
                         detail.label(),
                         detail.labelLocalization(),
-                        fields(
+                        detailFields(
+                            form,
+                            detail.detailId(),
                             detail.fields(),
                             FormDetailRecordCoordinator.reference(form, detail.detailId())
                                 .physicalModelId(),
                             policy,
                             capabilities.canCreate(),
-                            includeMasked,
-                            Map.of())))
+                            includeMasked)))
             .toList();
     return new FormExecutionRule.FieldCatalog(
         fields, details, capabilities.canCreate(), capabilities.canStartProcess());
+  }
+
+  private static List<FormExecutionRule.Field> detailFields(
+      PublishedApplicationForm form,
+      String detailId,
+      List<FormFieldDefinition> fields,
+      String model,
+      Map<String, String> policy,
+      boolean allowCreate,
+      boolean includeMasked) {
+    var result = new java.util.ArrayList<FormExecutionRule.Field>();
+    for (var field : fields) {
+      boolean scalar = FormExecutionRules.storedScalar(field);
+      boolean reference =
+          !scalar
+              && FormApprovalMapping.referenceField(field)
+              && FormRelationDocumentValidator.isReference(
+                  form.document(), detailId, field.fieldId());
+      if (!scalar && !reference) {
+        continue;
+      }
+      String access =
+          RecordPermissionModel.access(policy, model, field.fieldId(), field.storageCode());
+      if ("HIDDEN".equals(access) || !includeMasked && "MASKED".equals(access)) {
+        continue;
+      }
+      if (reference) {
+        result.add(
+            FormExecutionRule.Field.fromReference(
+                field,
+                allowCreate && writable(field, access),
+                "MASKED".equals(access),
+                FormApprovalMapping.referenceTargetKey(form, detailId, field.fieldId())));
+      } else {
+        result.add(
+            FormExecutionRule.Field.from(
+                field, allowCreate && writable(field, access), "MASKED".equals(access), null));
+      }
+    }
+    return List.copyOf(result);
   }
 
   private static List<FormExecutionRule.Field> fields(

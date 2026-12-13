@@ -207,14 +207,16 @@ public class RecordCalculationWriteSupport {
     if (binding != null && !(mutation instanceof RecordDeleteMutation)) {
       var finalParent = new LinkedHashMap<>(aggregate.parentInputs());
       finalParent.putAll(aggregate.parentOutputs());
+      var storedParent = aggregate.stored() == null ? null : aggregate.stored().values();
       checks.addAll(
           binding
               .references()
               .checks(
                   "parent",
                   parentId,
-                  aggregate.stored() == null ? null : aggregate.stored().values(),
+                  storedParent,
                   finalParent,
+                  storedParent,
                   finalParent,
                   aggregate
                       .mapping()
@@ -241,6 +243,7 @@ public class RecordCalculationWriteSupport {
                               row.id(),
                               row.old() == null ? null : row.old().values(),
                               values,
+                              storedParent,
                               finalParent,
                               aggregate
                                   .mapping()

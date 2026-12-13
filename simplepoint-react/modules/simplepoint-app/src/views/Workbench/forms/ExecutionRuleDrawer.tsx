@@ -33,6 +33,7 @@ import {
   formWorkflowsSource,
   ruleInputs,
   updateRuleInputs,
+  type CrossAppTargetOption,
   type RuleBinding,
   type RuleInputs,
   type RulePage,
@@ -41,6 +42,7 @@ import {
   type RuleVersion,
   type RuleWorkspace,
 } from './executionRuleModel';
+import type {LocalizedText} from '@simplepoint/shared/i18n/localizedText';
 import {executionRuleSchema} from './executionRuleSchema';
 
 const submissions = (binding: RuleBinding): EntitySelectSource => ({
@@ -77,6 +79,35 @@ export default function ExecutionRuleDrawer({applicationId, sources, targets, on
   const metadata = useOwnedData<RulePage>(['execution-rule-metadata', url],
     ({signal}) => get(url + '/metadata', undefined, {signal, notifyOnError: false}),
     {enabled: selected && !!sourceId, retry: false});
+  const relationTargets = useOwnedData<{
+    records: Array<{
+      target: {applicationId: string; formId: string; accessResourceId: string};
+      pageId: string;
+      applicationName: string;
+      pageName: string;
+      applicationNameLocalization?: LocalizedText;
+      pageNameLocalization?: LocalizedText;
+    }>;
+  }>(
+    ['execution-rule-cross-app-targets', applicationId, metadata.data?.formId],
+    ({signal}) => get(
+      `${applicationsUrl}/${encodeURIComponent(applicationId)}/forms/${encodeURIComponent(metadata.data!.formId)}/relation-targets`,
+      {page: 0, size: 100},
+      {signal, notifyOnError: false},
+    ),
+    {enabled: selected && !!metadata.data?.formId, retry: false},
+  );
+  const crossAppTargets: CrossAppTargetOption[] = (relationTargets.data?.records ?? [])
+    .filter(item => item.pageId !== sourceId && item.target.formId !== metadata.data?.formId)
+    .map(item => ({
+      applicationId: item.target.applicationId,
+      applicationName: item.applicationName,
+      applicationNameLocalization: item.applicationNameLocalization,
+      pageId: item.pageId,
+      pageName: item.pageName,
+      pageNameLocalization: item.pageNameLocalization,
+      formId: item.target.formId,
+    }));
   const binding: RuleBinding | undefined = metadata.data
     ? triggerScope === 'RECORD'
       ? {
@@ -141,17 +172,18 @@ export default function ExecutionRuleDrawer({applicationId, sources, targets, on
     {binding && metadata.data && workspace.isFetchedAfterMount && workspace.data && !error && <RuleEditor
       key={editorKey} url={url} app={applicationId} pageUrl={pageUrl} binding={binding}
       source={metadata.data} targets={targets.filter(page => page.id !== sourceId && page.formId !== metadata.data?.formId)}
-      initial={workspace.data} operation={operation}/>}
+      crossAppTargets={crossAppTargets} initial={workspace.data} operation={operation}/>}
   </ResourceDrawer>;
 }
 
-function RuleEditor({url, app, pageUrl, binding, source, targets, initial, operation}: {
+function RuleEditor({url, app, pageUrl, binding, source, targets, crossAppTargets, initial, operation}: {
   url: string;
   app: string;
   pageUrl: string;
   binding: RuleBinding;
   source: RulePage;
   targets: ApplicationPage[];
+  crossAppTargets: CrossAppTargetOption[];
   initial: RuleWorkspace;
   operation: ReturnType<typeof useOperationScope>;
 }) {
@@ -174,15 +206,20 @@ function RuleEditor({url, app, pageUrl, binding, source, targets, initial, opera
   const [condition, setCondition] = useState<QueryNode>(() => initial.draft?.condition
     ? ruleCondition(initial.draft.condition) : {op: 'and', children: []});
   const intent = useRef<'save' | 'preview'>('save');
+  const effectiveTargetApp = inputs.targetApplicationId || app;
   const targetUrl = mode === 'action' && inputs.action === 'CREATE_RECEIPT' && inputs.targetPageId
-    ? ruleUrl(app, inputs.targetPageId) : '';
+    ? ruleUrl(effectiveTargetApp, inputs.targetPageId) : '';
   const target = useOwnedData<RulePage>(['execution-rule-metadata', targetUrl],
     ({signal}) => get(targetUrl + '/metadata', undefined, {signal, notifyOnError: false}),
     {enabled: operation.selected && !!targetUrl, retry: false});
-  const pinned = saved?.receipt?.targetPageId === inputs.targetPageId ? saved?.receipt : undefined;
+  const pinned = saved?.receipt?.targetPageId === inputs.targetPageId
+    && (saved?.receipt?.targetApplicationId ?? app) === effectiveTargetApp ? saved?.receipt : undefined;
   const changedTarget = mode === 'action' && !!pinned && !!target.data &&
     (target.data.formId !== pinned.targetFormId || target.data.formVersion !== pinned.targetFormVersion);
-  const schema = executionRuleSchema({source, inputs, targets, target: target.error ? undefined : target.data, t, locale});
+  const schema = executionRuleSchema({
+    source, inputs, targets, target: target.error ? undefined : target.data,
+    t, locale, currentAppId: app, crossAppTargets,
+  });
   const canEditInputs = !operation.busy && operation.selected;
   const clearResult = () => {setError(''); setFeedback(''); setPreview(undefined);};
   const apply = async (kind: 'save' | 'preview' | 'publish', value?: RuleInputs, plan?: RuleSpec) => {
@@ -198,7 +235,7 @@ function RuleEditor({url, app, pageUrl, binding, source, targets, initial, opera
         let spec;
         try {
           spec = plan ?? buildRule(value!, value?.conditional && value.action !== 'NONE'
-            ? compileExecutionCondition(condition, source.fields) : undefined, target.data);
+            ? compileExecutionCondition(condition, source.fields) : undefined, target.data, app);
         } catch {
           setError(t('app.execution.incomplete', '请补全字段映射或修正条件'));
           return;
@@ -251,7 +288,7 @@ function RuleEditor({url, app, pageUrl, binding, source, targets, initial, opera
       }
     }}/>}
     {mode === 'plan' ? <ExecutionPlanEditor url={url} binding={binding} app={app}
-      source={source} targets={targets} steps={steps} disabled={!canEditInputs}
+      source={source} targets={targets} crossAppTargets={crossAppTargets} steps={steps} disabled={!canEditInputs}
       onChange={next => {setSteps(next); clearResult();}}/> : <>
       <SForm ref={form} experimental_defaultFormStateBehavior={executionFormDefaults} hideSubmit disabled={!canEditInputs} schema={schema} formData={inputs}
         onChange={({formData}, changed) => {if (changed && canEditInputs && formData) {setInputs(updateRuleInputs(inputs, formData as RuleInputs)); clearResult();}}}

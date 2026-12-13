@@ -138,6 +138,24 @@ final class RecordReferenceRules {
       Map<String, Object> prospective,
       Map<String, Object> parent,
       Map<String, RecordReferenceMappingObservation> confirmations) {
+    return checks(
+        scope,
+        recordId,
+        previous,
+        prospective,
+        scope.equals("parent") ? previous : parent,
+        parent,
+        confirmations);
+  }
+
+  List<RecordReferenceCheck> checks(
+      String scope,
+      String recordId,
+      Map<String, Object> previous,
+      Map<String, Object> prospective,
+      Map<String, Object> previousParent,
+      Map<String, Object> parent,
+      Map<String, RecordReferenceMappingObservation> confirmations) {
     var rules = scopes.getOrDefault(scope, List.of());
     if (!rules.stream()
         .map(rule -> rule.definition().relationId())
@@ -171,12 +189,26 @@ final class RecordReferenceRules {
           && target.equals(recordId)) {
         throw conflict();
       }
+      boolean recheckNeeded = rule.recheck().test(rootValues, rowValues);
+      if (recheckNeeded
+          && previous != null
+          && previousParent != null
+          && rule.definition().recheckWhen() != null
+          && rule.definition().recheckWhen().operator()
+              != org.simplepoint.plugin.dna.runtime.api.record.RecordValueConditionOperator.TRUE) {
+        Map<String, Object> priorRoot = stable("parent", previousParent);
+        Map<String, Object> priorRow =
+            scope.equals("parent") ? priorRoot : stable(scope, previous);
+        if (rule.recheck().test(priorRoot, priorRow)) {
+          recheckNeeded = false;
+        }
+      }
       boolean authorize =
           target != null
               && (previous == null
                   || changed
                   || confirmation != null
-                  || rule.recheck().test(rootValues, rowValues));
+                  || recheckNeeded);
       checks.add(
           new RecordReferenceCheck(
               rule.definition().relationId(),

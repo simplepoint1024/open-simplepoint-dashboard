@@ -30,6 +30,7 @@ public class FormApprovalWorker {
   private final @Nullable FormNotificationExecutor notifications;
   private final @Nullable FormPermissionChangeExecutor permissionChanges;
   private final @Nullable FormScheduleExecutor schedules;
+  private final @Nullable FormAutomatedReferenceMappingResolver referenceMappings;
 
   /** Creates the approval worker with journal, form, record, external, and writeback services. */
   public FormApprovalWorker(
@@ -83,10 +84,43 @@ public class FormApprovalWorker {
         writebacks,
         notifications,
         null,
+        null,
         null);
   }
 
   /** Creates the approval worker with notification, permission, and schedule step executors. */
+  public FormApprovalWorker(
+      FormApprovalExecutionJournal executions,
+      FormSubmissionJournal submissions,
+      AuthorizationContextService authorization,
+      PublishedApplicationFormResolver forms,
+      DnaInvocationContextFactory contexts,
+      FormSubmissionHistory history,
+      ApplicationFormRecordServiceImpl records,
+      FormSubmissionCodec codec,
+      FormExternalResultService external,
+      FormWritebackExecutor writebacks,
+      @Nullable FormNotificationExecutor notifications,
+      @Nullable FormPermissionChangeExecutor permissionChanges,
+      @Nullable FormScheduleExecutor schedules) {
+    this(
+        executions,
+        submissions,
+        authorization,
+        forms,
+        contexts,
+        history,
+        records,
+        codec,
+        external,
+        writebacks,
+        notifications,
+        permissionChanges,
+        schedules,
+        null);
+  }
+
+  /** Creates the approval worker with all executors and automated reference mapping support. */
   @Autowired
   public FormApprovalWorker(
       FormApprovalExecutionJournal executions,
@@ -101,7 +135,8 @@ public class FormApprovalWorker {
       FormWritebackExecutor writebacks,
       @Nullable FormNotificationExecutor notifications,
       @Autowired(required = false) @Nullable FormPermissionChangeExecutor permissionChanges,
-      @Autowired(required = false) @Nullable FormScheduleExecutor schedules) {
+      @Autowired(required = false) @Nullable FormScheduleExecutor schedules,
+      @Autowired(required = false) @Nullable FormAutomatedReferenceMappingResolver referenceMappings) {
     this.executions = executions;
     this.submissions = submissions;
     this.authorization = authorization;
@@ -115,6 +150,7 @@ public class FormApprovalWorker {
     this.notifications = notifications;
     this.permissionChanges = permissionChanges;
     this.schedules = schedules;
+    this.referenceMappings = referenceMappings;
   }
 
   /** Expires overdue external waits and dispatches all currently due approval executions. */
@@ -237,7 +273,7 @@ public class FormApprovalWorker {
       }
       var target =
           forms.resolveVersion(
-              plan.applicationId(),
+              plan.targetApplicationId(),
               plan.targetPageId(),
               plan.targetFormId(),
               plan.targetFormVersion());
@@ -247,18 +283,36 @@ public class FormApprovalWorker {
         throw FormApprovalMapping.invalid("The approved target form binding changed");
       }
       var input = FormApprovalMapping.create(plan, source, target, record, policy);
-      var command =
-          new CreateApplicationFormRecordCommand(
-              new ApplicationFormRuntimeIdentity(target.formId(), target.formVersion()),
-              "approval:" + work.id(),
-              plan.effectiveTargetState(),
-              input);
-      if (!executions.pin(work, codec.write(command))) {
-        return;
+      String createdId;
+      try (var targetAuth = new FormSubmissionAuthorization(current, target.resourceCode())) {
+        var command =
+            work.commandJson() != null
+                ? codec.read(work.commandJson(), CreateApplicationFormRecordCommand.class)
+                : buildCreateCommand(work, plan, target, input);
+        if (work.commandJson() == null && !executions.pin(work, codec.write(command))) {
+          return;
+        }
+        createdId = records.captureCreate(target, command).id();
       }
-      var receipt = records.captureCreate(target, command);
-      executions.created(work, receipt.id());
+      executions.created(work, createdId);
     }
+  }
+
+  private CreateApplicationFormRecordCommand buildCreateCommand(
+      FormApprovalExecutionJournal.Work work,
+      FormExecutionRules.ReceiptPlan plan,
+      PublishedApplicationFormResolver.PublishedApplicationForm target,
+      java.util.Map<String, Object> input) {
+    var resolved =
+        referenceMappings == null
+            ? new FormAutomatedReferenceMappingResolver.ResolvedWrite(input, null)
+            : referenceMappings.resolveForCreate(target, input);
+    return new CreateApplicationFormRecordCommand(
+        new ApplicationFormRuntimeIdentity(target.formId(), target.formVersion()),
+        "approval:" + work.id(),
+        plan.effectiveTargetState(),
+        resolved.values(),
+        resolved.referenceMappings());
   }
 
   private FormSubmissionJournal.Snapshot approved(String tenant, String submission) {

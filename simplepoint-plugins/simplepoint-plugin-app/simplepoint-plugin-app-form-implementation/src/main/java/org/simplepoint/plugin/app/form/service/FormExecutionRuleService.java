@@ -162,20 +162,43 @@ public class FormExecutionRuleService {
       PublishedApplicationForm form, Map<String, String> sourcePolicy) {
     var result = new ArrayList<RelatedWritebackTarget>();
     for (var relation : form.document().relations()) {
-      if (relation.retired()
-          || relation.sourceField() == null
-          || relation.sourceField().detailId() != null) {
+      if (relation.retired() || relation.sourceField() == null) {
         continue;
       }
-      var field =
-          form.document().fields().stream()
-              .filter(candidate -> candidate.fieldId().equals(relation.sourceField().fieldId()))
-              .findFirst()
-              .orElse(null);
+      String detailId = relation.sourceField().detailId();
+      String detailLabel = null;
+      org.simplepoint.api.locale.LocalizedText detailLabelLocalization = null;
+      FormFieldDefinition field;
+      String sourceModelId;
+      if (detailId == null) {
+        field =
+            form.document().fields().stream()
+                .filter(candidate -> candidate.fieldId().equals(relation.sourceField().fieldId()))
+                .findFirst()
+                .orElse(null);
+        sourceModelId = form.physicalModelId();
+      } else {
+        var detail =
+            form.document().details().stream()
+                .filter(candidate -> candidate.detailId().equals(detailId))
+                .findFirst()
+                .orElse(null);
+        if (detail == null) {
+          continue;
+        }
+        detailLabel = detail.label();
+        detailLabelLocalization = detail.labelLocalization();
+        field =
+            detail.fields().stream()
+                .filter(candidate -> candidate.fieldId().equals(relation.sourceField().fieldId()))
+                .findFirst()
+                .orElse(null);
+        sourceModelId = FormDetailRecordCoordinator.reference(form, detailId).physicalModelId();
+      }
       if (field == null
           || !FormExecutionFields.readable(
               RecordPermissionModel.access(
-                  sourcePolicy, form.physicalModelId(), field.fieldId(), field.storageCode()))) {
+                  sourcePolicy, sourceModelId, field.fieldId(), field.storageCode()))) {
         continue;
       }
       PublishedApplicationForm target;
@@ -205,7 +228,10 @@ public class FormExecutionRuleService {
               target.pageName(),
               target.formId(),
               target.formVersion(),
-              new FormExecutionRule.WritebackCatalog(catalog.fields(), List.of())));
+              new FormExecutionRule.WritebackCatalog(catalog.fields(), List.of()),
+              detailId,
+              detailLabel,
+              detailLabelLocalization));
     }
     return List.copyOf(result);
   }
@@ -604,12 +630,13 @@ public class FormExecutionRuleService {
                     !candidate.retired()
                         && candidate.relationId().equals(related.relationId())
                         && candidate.sourceField() != null
-                        && candidate.sourceField().detailId() == null
+                        && java.util.Objects.equals(
+                            related.sourceDetailId(), candidate.sourceField().detailId())
                         && related.sourceFieldId().equals(candidate.sourceField().fieldId()))
             .findFirst()
             .orElseThrow(
                 () -> invalid("The selected related writeback relation is unavailable"));
-    requireReadableReference(source, related.sourceFieldId(), sourcePolicy);
+    requireReadableReference(source, related.sourceDetailId(), related.sourceFieldId(), sourcePolicy);
     var target = relations.resolve(source, relation.relationId()).target();
     if (!related.targetApplicationId().equals(target.applicationId())
         || !related.targetPageId().equals(target.pageId())
@@ -625,7 +652,10 @@ public class FormExecutionRuleService {
 
   private PublishedApplicationForm validateReceipt(
       PublishedApplicationForm source, ReceiptPlan plan, Map<String, String> sourcePolicy) {
-    var target = forms.resolve(source.applicationId(), plan.targetPageId());
+    if (!source.applicationId().equals(plan.targetApplicationId())) {
+      applications.requireApplication(source.tenantId(), plan.targetApplicationId());
+    }
+    var target = forms.resolve(plan.targetApplicationId(), plan.targetPageId());
     if (!target.formId().equals(plan.targetFormId())
         || target.formVersion() != plan.targetFormVersion()) {
       throw FormExecutionRuleStore.changed();
@@ -754,9 +784,18 @@ public class FormExecutionRuleService {
 
   static void requireReadableReference(
       PublishedApplicationForm form, String id, Map<String, String> policy) {
-    var field = FormApprovalMapping.referenceField(form, id);
+    requireReadableReference(form, null, id, policy);
+  }
+
+  static void requireReadableReference(
+      PublishedApplicationForm form, String detailId, String id, Map<String, String> policy) {
+    var field = FormApprovalMapping.referenceField(form, detailId, id);
+    String modelId =
+        detailId == null
+            ? form.physicalModelId()
+            : FormDetailRecordCoordinator.reference(form, detailId).physicalModelId();
     if (!FormExecutionFields.readable(
-        RecordPermissionModel.access(policy, form.physicalModelId(), id, field.storageCode()))) {
+        RecordPermissionModel.access(policy, modelId, id, field.storageCode()))) {
       throw denied();
     }
   }

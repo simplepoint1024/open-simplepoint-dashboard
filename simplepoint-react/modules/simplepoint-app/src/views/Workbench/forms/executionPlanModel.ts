@@ -31,6 +31,7 @@ export type WriteMode = typeof writeModes[number];
 
 export type RelatedTarget = {
   relationId: string;
+  sourceDetailId?: string;
   sourceFieldId: string;
   targetApplicationId: string;
   targetPageId: string;
@@ -39,6 +40,8 @@ export type RelatedTarget = {
 };
 
 export type RelatedWritebackTarget = RelatedTarget & {
+  sourceDetailLabel?: string;
+  sourceDetailLabelLocalization?: LocalizedText;
   sourceFieldLabel: string;
   sourceFieldLabelLocalization?: LocalizedText;
   targetPageName: string;

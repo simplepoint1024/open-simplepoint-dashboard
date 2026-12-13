@@ -33,6 +33,7 @@ import {
   executionFormDefaults,
   ruleInputs,
   updateRuleInputs,
+  type CrossAppTargetOption,
   type RuleBinding,
   type RuleInputs,
   type RulePage,
@@ -64,12 +65,13 @@ function useTriggers() {
   };
 }
 
-export default function ExecutionPlanEditor({url, binding, app, source, targets, steps, disabled, onChange}: {
+export default function ExecutionPlanEditor({url, binding, app, source, targets, crossAppTargets, steps, disabled, onChange}: {
   url: string;
   binding: RuleBinding;
   app: string;
   source: RulePage;
   targets: ApplicationPage[];
+  crossAppTargets?: CrossAppTargetOption[];
   steps: ExecutionStep[];
   disabled: boolean;
   onChange: (steps: ExecutionStep[]) => void;
@@ -102,6 +104,9 @@ export default function ExecutionPlanEditor({url, binding, app, source, targets,
     if (step.schedule) return t('app.execution.plan.schedule', '编排定时任务');
     if (step.permissionChange) return t('app.execution.plan.permissionChange', '自动权限变更');
     if (step.notification) return t('app.execution.plan.notification', '发送站内通知');
+    if (step.writeback?.relatedTarget?.sourceDetailId) {
+      return t('app.execution.plan.batchRelatedWriteback', '按明细行批量更新关联记录');
+    }
     if (step.writeback?.relatedTarget) return t('app.execution.plan.relatedWriteback', '更新关联表单记录');
     if (step.writeback) return t('app.execution.plan.writeback', '更新原单字段');
     return t('app.execution.plan.business', '领域业务动作');
@@ -144,18 +149,19 @@ export default function ExecutionPlanEditor({url, binding, app, source, targets,
         ]}/>
     </div>
     {editing && resolvedNodes && <StepEditor key={editing} id={editing} initial={current} steps={steps}
-      source={source} app={app} targets={targets} nodes={resolvedNodes} recordMode={recordMode}
+      source={source} app={app} targets={targets} crossAppTargets={crossAppTargets} nodes={resolvedNodes} recordMode={recordMode}
       onSave={save} onClose={() => setEditing(undefined)}/>}
   </section>;
 }
 
-function StepEditor({id, initial, steps, source, app, targets, nodes, recordMode, onSave, onClose}: {
+function StepEditor({id, initial, steps, source, app, targets, crossAppTargets, nodes, recordMode, onSave, onClose}: {
   id: string;
   initial?: ExecutionStep;
   steps: ExecutionStep[];
   source: RulePage;
   app: string;
   targets: ApplicationPage[];
+  crossAppTargets?: CrossAppTargetOption[];
   nodes: WorkflowNodes;
   recordMode: boolean;
   onSave: (step: ExecutionStep) => void;
@@ -184,8 +190,9 @@ function StepEditor({id, initial, steps, source, app, targets, nodes, recordMode
   const waits = recordMode ? [] : nodes.waits.filter(wait => path?.canResume && path.root.reference === wait.approvalNode
     && !steps.some(step => step.key !== id && step.resumeNode === wait.id));
   const predecessors = steps.filter(step => step.key !== id && executionPath(step.trigger, steps, id));
+  const effectiveTargetApp = inputs.targetApplicationId || app;
   const targetUrl = settings.operation === 'BUSINESS' && inputs.action === 'CREATE_RECEIPT' && inputs.targetPageId
-    ? `${applicationsUrl}/${encodeURIComponent(app)}/pages/${encodeURIComponent(inputs.targetPageId)}/execution-rule` : '';
+    ? `${applicationsUrl}/${encodeURIComponent(effectiveTargetApp)}/pages/${encodeURIComponent(inputs.targetPageId)}/execution-rule` : '';
   const target = useOwnedData<RulePage>(['execution-rule-metadata', targetUrl],
     ({signal}) => get(targetUrl + '/metadata', undefined, {signal, notifyOnError: false}),
     {enabled: selected && !!targetUrl, retry: false});
@@ -238,10 +245,22 @@ function StepEditor({id, initial, steps, source, app, targets, nodes, recordMode
       }),
       ...(settings.writebackScope === 'RELATED' && {
         relationId: choice(t('app.execution.plan.relatedRelation', '选择关联目标表单'),
-          relatedTargets.map(item => ({
-            value: item.relationId,
-            label: `${resolveLocalizedText(item.sourceFieldLabelLocalization, locale, undefined, 'TENANT', item.sourceFieldLabel).text} → ${item.targetPageName}`,
-          }))),
+          relatedTargets.map(item => {
+            const fieldText = resolveLocalizedText(
+              item.sourceFieldLabelLocalization, locale, undefined, 'TENANT', item.sourceFieldLabel,
+            ).text;
+            const detailText = item.sourceDetailId
+              ? resolveLocalizedText(
+                item.sourceDetailLabelLocalization, locale, undefined, 'TENANT', item.sourceDetailLabel ?? item.sourceDetailId,
+              ).text
+              : undefined;
+            return {
+              value: item.relationId,
+              label: detailText
+                ? `${detailText} / ${fieldText} → ${item.targetPageName} (${t('app.execution.plan.batchTag', '按明细行批量')})`
+                : `${fieldText} → ${item.targetPageName}`,
+            };
+          })),
       }),
       ...(settings.writebackScope !== 'RELATED' && {
         conflict: choice(t('app.execution.plan.conflict', '并发处理'), [
@@ -326,6 +345,7 @@ function StepEditor({id, initial, steps, source, app, targets, nodes, recordMode
             ...(isRelated && selectedRelated ? {
               relatedTarget: {
                 relationId: selectedRelated.relationId,
+                ...(selectedRelated.sourceDetailId ? {sourceDetailId: selectedRelated.sourceDetailId} : {}),
                 sourceFieldId: selectedRelated.sourceFieldId,
                 targetApplicationId: selectedRelated.targetApplicationId,
                 targetPageId: selectedRelated.targetPageId,
@@ -368,7 +388,7 @@ function StepEditor({id, initial, steps, source, app, targets, nodes, recordMode
         if (!value || value.action === 'NONE' || !availableBusinessActions.includes(value.action)
           || value.action === 'CREATE_RECEIPT' && (!target.data || target.error)) throw new Error();
         const filter = value.conditional ? compileExecutionCondition(condition, source.fields) : undefined;
-        const action: RuleSpec = buildRule(value, filter, target.data);
+        const action: RuleSpec = buildRule(value, filter, target.data, app);
         onSave({...base, action});
       }
     } catch {
@@ -423,6 +443,7 @@ function StepEditor({id, initial, steps, source, app, targets, nodes, recordMode
         catalog={settings.writebackScope === 'RELATED' ? selectedRelated?.writeback : source.writeback}
         sourceCatalog={source.writeback}
         crossForm={settings.writebackScope === 'RELATED'}
+        sourceDetailId={selectedRelated?.sourceDetailId}
         assignments={assignment}
         editing={mappingIndex}
         onEdit={editMapping}
@@ -436,7 +457,10 @@ function StepEditor({id, initial, steps, source, app, targets, nodes, recordMode
       {target.error && <Alert showIcon type="error" title={resolveApiErrorMessage(target.error,
         t('app.execution.targetFailed', '目标表单加载失败'))}/>}
       <SForm ref={native} experimental_defaultFormStateBehavior={executionFormDefaults} hideSubmit disabled={!selected} formData={inputs}
-        schema={executionRuleSchema({source: filteredSource, inputs, targets, target: target.error ? undefined : target.data, t, locale, step: true})}
+        schema={executionRuleSchema({
+          source: filteredSource, inputs, targets, target: target.error ? undefined : target.data,
+          t, locale, step: true, currentAppId: app, crossAppTargets,
+        })}
         onChange={({formData}, changed) => {
           if (changed && formData && selected) {
             setInputs(updateRuleInputs(inputs, formData as RuleInputs)); setError(false);

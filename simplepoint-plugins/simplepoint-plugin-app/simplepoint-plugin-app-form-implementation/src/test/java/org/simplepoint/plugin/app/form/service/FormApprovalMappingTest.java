@@ -289,6 +289,41 @@ class FormApprovalMappingTest {
         List.of());
   }
 
+  @Test
+  void crossApplicationReceiptPreservesExplicitTargetApplicationAndDefaultsLegacyToSource() {
+    var crossAppReceipt =
+        new FormExecutionRule.Receipt(
+            target.pageId(),
+            target.formId(),
+            1,
+            "source",
+            Map.of("display", "subject"),
+            null,
+            null,
+            null,
+            Map.of(),
+            FormRecordState.DRAFT,
+            Map.of(),
+            "scm-app");
+    var compiledCross = compile(crossAppReceipt);
+    assertThat(compiledCross.applicationId()).isEqualTo("app");
+    assertThat(compiledCross.targetApplicationId()).isEqualTo("scm-app");
+
+    var sameAppReceipt =
+        new FormExecutionRule.Receipt(
+            target.pageId(),
+            target.formId(),
+            1,
+            "source",
+            Map.of("display", "subject"),
+            null,
+            null,
+            null,
+            Map.of());
+    var compiledSame = compile(sameAppReceipt);
+    assertThat(compiledSame.targetApplicationId()).isEqualTo("app");
+  }
+
   private FormExecutionRules.ReceiptPlan compile(FormExecutionRule.Receipt receipt) {
     return FormExecutionRules.compile(
             scope,

@@ -131,3 +131,31 @@ test('receipt mappings support matching references, optional sourceRecordField, 
   assert.equal(built.receipt.targetState, 'SUBMITTED');
   assert.deepEqual(built.receipt.constants, {cooperationStatus: {kind: 'STRING', value: 'ACTIVE'}});
 });
+
+test('cross-application receipt preserves targetApplicationId and resets page when application changes', () => {
+  const cross = buildRule({
+    action: 'CREATE_RECEIPT',
+    targetApplicationId: 'scm-app',
+    targetPageId: 'stock-in-page',
+    targetState: 'DRAFT',
+    fields: {orderNo: 'orderNo'},
+  }, undefined, target, 'proc-app');
+  assert.equal(cross.receipt.targetApplicationId, 'scm-app');
+  assert.equal(cross.receipt.targetPageId, 'stock-in-page');
+
+  const same = buildRule({
+    action: 'CREATE_RECEIPT',
+    targetApplicationId: 'proc-app',
+    targetPageId: 'stock-in-page',
+    fields: {orderNo: 'orderNo'},
+  }, undefined, target, 'proc-app');
+  assert.equal(same.receipt.targetApplicationId, undefined);
+
+  const switched = updateRuleInputs(
+    {action: 'CREATE_RECEIPT', targetApplicationId: 'scm-app', targetPageId: 'stock-in-page', fields: {a: 'b'}},
+    {action: 'CREATE_RECEIPT', targetApplicationId: 'fin-app', targetPageId: 'stock-in-page', fields: {a: 'b'}},
+  );
+  assert.equal(switched.targetApplicationId, 'fin-app');
+  assert.equal(switched.targetPageId, undefined);
+  assert.deepEqual(switched.fields, {});
+});

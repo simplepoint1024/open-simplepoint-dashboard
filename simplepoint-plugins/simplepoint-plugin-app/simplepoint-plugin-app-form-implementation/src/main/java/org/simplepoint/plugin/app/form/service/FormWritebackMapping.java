@@ -112,6 +112,10 @@ final class FormWritebackMapping {
         requireReadable(slot(sourceForm, new Target(null, field)), sourcePolicy);
       }
     }
+    String sourceDetailId =
+        crossForm && writeback.relatedTarget() != null
+            ? writeback.relatedTarget().sourceDetailId()
+            : null;
     for (Assignment assignment : writeback.assignments()) {
       if (crossForm && assignment.target().detailId() != null) {
         throw invalid("Cross-form related writeback supports main target fields only");
@@ -131,8 +135,17 @@ final class FormWritebackMapping {
         case CONSTANT -> constant(assignment, target.field());
         case SNAPSHOT -> {
           var source = value.snapshot();
-          if (crossForm && source.detailId() != null) {
-            throw invalid("Cross-form snapshot writeback requires a main source field");
+          if (crossForm) {
+            if (sourceDetailId == null && source.detailId() != null) {
+              throw invalid("Cross-form snapshot writeback requires a main source field");
+            }
+            if (sourceDetailId != null
+                && source.detailId() != null
+                && !sourceDetailId.equals(source.detailId())) {
+              throw invalid(
+                  "Detail-row related writeback snapshot must come from the main form or the same"
+                      + " detail table");
+            }
           }
           if (!crossForm
               && source.detailId() != null
@@ -153,8 +166,12 @@ final class FormWritebackMapping {
         case DECIDED_AT -> requireTime(target.field());
         case CALCULATION -> {
           var formula = formula(assignment, Instant.EPOCH);
+          var refScope =
+              crossForm && sourceDetailId != null
+                  ? new Target(sourceDetailId, assignment.target().fieldId())
+                  : assignment.target();
           for (String reference : formula.references()) {
-            requireReadable(slot(sourceForm, reference(assignment.target(), reference)), sourcePolicy);
+            requireReadable(slot(sourceForm, reference(refScope, reference)), sourcePolicy);
           }
         }
         case RECEIPT -> {
@@ -236,6 +253,8 @@ final class FormWritebackMapping {
         WorkCalendarLookup.DEFAULT);
   }
 
+  static final int MAX_RELATED_BATCH_TARGETS = 100;
+
   static List<RelatedAssignment> relatedInputs(
       PublishedApplicationForm sourceForm,
       PublishedApplicationForm targetForm,
@@ -245,8 +264,25 @@ final class FormWritebackMapping {
       Map<String, String> sourcePolicy,
       Map<String, String> targetPolicy,
       WorkCalendarLookup calendars) {
+    return relatedInputsForRow(
+        sourceForm, targetForm, writeback, sourceRecord, null, signal, sourcePolicy, targetPolicy,
+        calendars);
+  }
+
+  static List<RelatedAssignment> relatedInputsForRow(
+      PublishedApplicationForm sourceForm,
+      PublishedApplicationForm targetForm,
+      Writeback writeback,
+      ApplicationFormRecordView sourceRecord,
+      DetailRow row,
+      Signal signal,
+      Map<String, String> sourcePolicy,
+      Map<String, String> targetPolicy,
+      WorkCalendarLookup calendars) {
     var result = new ArrayList<RelatedAssignment>();
     var sourceRows = new DetailRows(sourceRecord);
+    String sourceDetailId =
+        writeback.relatedTarget() == null ? null : writeback.relatedTarget().sourceDetailId();
     for (Assignment assignment : writeback.assignments()) {
       var target = slot(targetForm, assignment.target());
       requireWritable(target, targetPolicy);
@@ -254,13 +290,111 @@ final class FormWritebackMapping {
           assignment.value().source() == Source.CALCULATION
               ? formula(assignment, signal.decidedAt(), calendars)
               : null;
+      var refScope =
+          sourceDetailId != null
+              ? new Target(sourceDetailId, assignment.target().fieldId())
+              : assignment.target();
       var computed =
           computeValue(
-              sourceForm, sourceRecord, sourceRows, null, assignment, target, signal, sourcePolicy,
+              sourceForm,
+              sourceRecord,
+              sourceRows,
+              row,
+              assignment,
+              target,
+              refScope,
+              signal,
+              sourcePolicy,
               formula);
       result.add(new RelatedAssignment(assignment.target(), assignment.effectiveMode(), computed));
     }
     return List.copyOf(result);
+  }
+
+  /**
+   * Computes and aggregates detail-row related writeback assignments per unique target record ID.
+   * Multiple rows referencing the same target record combine ADD/SUBTRACT deltas into one update.
+   */
+  static Map<String, List<RelatedAssignment>> aggregateRelatedRows(
+      PublishedApplicationForm sourceForm,
+      PublishedApplicationForm targetForm,
+      Writeback writeback,
+      ApplicationFormRecordView sourceRecord,
+      Signal signal,
+      Map<String, String> sourcePolicy,
+      Map<String, String> targetPolicy,
+      WorkCalendarLookup calendars) {
+    var related = writeback.relatedTarget();
+    if (related == null || related.sourceDetailId() == null) {
+      return Map.of();
+    }
+    if (!sourceRecord.values().containsKey(related.sourceDetailId())) {
+      throw denied();
+    }
+    var rows = FormDetailRecordCoordinator.parseRows(sourceRecord.values().get(related.sourceDetailId()));
+    if (rows.isEmpty()) {
+      return Map.of();
+    }
+    var aggregated = new LinkedHashMap<String, LinkedHashMap<Target, RelatedAssignment>>();
+    for (DetailRow row : rows) {
+      if (!row.values().containsKey(related.sourceFieldId())) {
+        throw denied();
+      }
+      var rawTarget = row.values().get(related.sourceFieldId());
+      if (rawTarget == null) {
+        continue;
+      }
+      String targetRecordId = rawTarget.toString().trim();
+      if (targetRecordId.isEmpty()) {
+        continue;
+      }
+      var bucket = aggregated.get(targetRecordId);
+      if (bucket == null) {
+        if (aggregated.size() >= MAX_RELATED_BATCH_TARGETS) {
+          throw invalid(
+              "Detail-row related writeback exceeds the maximum of "
+                  + MAX_RELATED_BATCH_TARGETS
+                  + " unique target records");
+        }
+        bucket = new LinkedHashMap<>();
+        aggregated.put(targetRecordId, bucket);
+      }
+      var rowInputs =
+          relatedInputsForRow(
+              sourceForm,
+              targetForm,
+              writeback,
+              sourceRecord,
+              row,
+              signal,
+              sourcePolicy,
+              targetPolicy,
+              calendars);
+      for (var input : rowInputs) {
+        var existing = bucket.get(input.target());
+        if (existing == null || input.mode() == WriteMode.SET) {
+          bucket.put(input.target(), input);
+        } else if (input.value() != null) {
+          if (existing.value() == null) {
+            bucket.put(input.target(), input);
+          } else {
+            var targetField = slot(targetForm, input.target()).field();
+            try {
+              BigDecimal sum =
+                  FormulaValues.number(existing.value()).add(FormulaValues.number(input.value()));
+              bucket.put(
+                  input.target(),
+                  new RelatedAssignment(input.target(), input.mode(), wire(targetField, sum)));
+            } catch (FormulaException failure) {
+              throw invalid("Aggregated detail writeback value violates its field definition");
+            }
+          }
+        }
+      }
+    }
+    var result = new LinkedHashMap<String, List<RelatedAssignment>>();
+    aggregated.forEach((id, map) -> result.put(id, List.copyOf(map.values())));
+    return Collections.unmodifiableMap(result);
   }
 
   static List<Change> previewRelatedChanges(
@@ -291,6 +425,23 @@ final class FormWritebackMapping {
       Map<String, String> sourcePolicy,
       Map<String, String> targetPolicy,
       WorkCalendarLookup calendars) {
+    if (writeback.relatedTarget() != null && writeback.relatedTarget().sourceDetailId() != null) {
+      var changes = new ArrayList<Change>();
+      aggregateRelatedRows(
+              sourceForm,
+              targetForm,
+              writeback,
+              sourceRecord,
+              signal,
+              sourcePolicy,
+              targetPolicy,
+              calendars)
+          .forEach(
+              (targetId, inputs) ->
+                  inputs.forEach(
+                      input -> changes.add(new Change(input.target(), targetId, null, input.value()))));
+      return List.copyOf(changes);
+    }
     return relatedInputs(
             sourceForm,
             targetForm,
@@ -338,7 +489,17 @@ final class FormWritebackMapping {
       FormulaEngine.CompiledFormula formula) {
     var before = read(target, approved.values(), row, policy);
     var computed =
-        computeValue(form, approved, approvedRows, row, assignment, target, signal, policy, formula);
+        computeValue(
+            form,
+            approved,
+            approvedRows,
+            row,
+            assignment,
+            target,
+            assignment.target(),
+            signal,
+            policy,
+            formula);
     var after = applyMode(target.field(), before, computed, assignment.effectiveMode());
     return new Change(assignment.target(), row == null ? null : row.id(), before, after);
   }
@@ -350,6 +511,7 @@ final class FormWritebackMapping {
       DetailRow row,
       Assignment assignment,
       Slot target,
+      Target calculationScope,
       Signal signal,
       Map<String, String> sourcePolicy,
       FormulaEngine.CompiledFormula formula) {
@@ -367,7 +529,7 @@ final class FormWritebackMapping {
                   sourceRecord,
                   sourceRows,
                   row,
-                  assignment.target(),
+                  calculationScope,
                   formula,
                   sourcePolicy);
           case RECEIPT -> receipt(assignment, signal, target.field());

@@ -114,6 +114,8 @@ flowchart LR
 ```
 
 - **关键闭环联动**：
+  - **跨应用单据下推（Cross-App `CREATE_RECEIPT`）**：`FormExecutionRule.Receipt` 支持可选 `targetApplicationId`，可在审批或记录生命周期触发时跨应用自动创建目标单据草稿/已提交记录（含子表明细行与明细 `REFERENCE` 字段映射）；服务端具备跨应用懒加载环检测，执行时按目标页面资源码独立校验权限，并通过 `FormAutomatedReferenceMappingResolver` 自动完成服务端引用快照与映射观测。
+  - **按明细行批量关联回写（Detail-Row Batch `UPDATE_RELATED`）**：`FormExecutionPlan.RelatedTarget` 支持 `sourceDetailId`，可将源明细表多行按目标记录 ID 自动分组聚合（同目标 `ADD`/`SUBTRACT` 增量合并，单批上限 100 目标）；写入前对整批目标执行前置字段与 `RANGE` 约束校验（任一行违规整批零污染拦截），并记录逐目标崩溃恢复检查点（`BatchProgress`）防重复累加/扣减。
   - **入职/调岗/离职权限自动化**：结合 `field.user(directory=accounts)`、`field.role(multiple=true)`、`field.reference`（引用岗位角色目录）与 `PermissionChangeSpec`（`RELATED_FORM_ROLE_FIELD`），实现“审批通过 → 自动拉入租户 → 按岗位授权/差量换权/离职解除租户关联”。
   - **临时权限到期自动回收**：结合 `field.schedule-rule@1` 与 `ScheduleSpec(UPSERT)` + `SCHEDULE_TRIGGERED` 分支，审批通过后自动在调度中心注册托管任务，到期由 `db-scheduler` 回调 `AppFormScheduleCallbackPort` 自动回收角色；若单据被删除或页面下线，自动取消关联托管任务。
 - **外部系统集成（`FormEventSubscription`）**：支持向已登记外部 OAuth 客户端定向投递出站事件（`form.integration.delivery.v1`、`form.external.delivery.v1`）及接收外部入站动作（`form.external.action.v1` 创建草稿/提交/回报结果）。

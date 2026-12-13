@@ -64,7 +64,10 @@ public final class FormExecutionRule {
           FormRecordState targetState,
       @com.fasterxml.jackson.annotation.JsonInclude(
               com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
-          Map<String, FormValue> constants) {
+          Map<String, FormValue> constants,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          String targetApplicationId) {
     /** Creates a legacy draft receipt mapping with an explicit source record identity field. */
     public Receipt(
         String targetPageId,
@@ -87,14 +90,52 @@ public final class FormExecutionRule {
           sourceRowField,
           detailFields,
           null,
-          Map.of());
+          Map.of(),
+          null);
     }
 
-    /** Normalizes field, detail-field, and constant mapping maps into immutable copies. */
+    /** Creates a same-application receipt mapping with optional target state and constants. */
+    public Receipt(
+        String targetPageId,
+        String targetFormId,
+        int targetFormVersion,
+        String sourceRecordField,
+        Map<String, String> fields,
+        String sourceDetailId,
+        String targetDetailId,
+        String sourceRowField,
+        Map<String, String> detailFields,
+        FormRecordState targetState,
+        Map<String, FormValue> constants) {
+      this(
+          targetPageId,
+          targetFormId,
+          targetFormVersion,
+          sourceRecordField,
+          fields,
+          sourceDetailId,
+          targetDetailId,
+          sourceRowField,
+          detailFields,
+          targetState,
+          constants,
+          null);
+    }
+
+    /** Normalizes field, detail-field, constant maps, and optional target application ID. */
     public Receipt {
       fields = fields == null ? Map.of() : Map.copyOf(fields);
       detailFields = detailFields == null ? Map.of() : Map.copyOf(detailFields);
       constants = constants == null ? Map.of() : Map.copyOf(constants);
+      targetApplicationId =
+          targetApplicationId == null || targetApplicationId.isBlank()
+              ? null
+              : targetApplicationId.trim();
+    }
+
+    /** Returns the effective target application ID, defaulting to the source application. */
+    public String effectiveTargetApplicationId(String sourceApplicationId) {
+      return targetApplicationId == null ? sourceApplicationId : targetApplicationId;
     }
 
     /** Returns the effective initial state for the created target record, defaulting to DRAFT. */
@@ -316,7 +357,10 @@ public final class FormExecutionRule {
   /** Catalog of main and detail fields eligible for writeback configuration. */
   public record WritebackCatalog(List<WritebackField> fields, List<WritebackDetail> details) {}
 
-  /** Authorized related target page and writable catalog reachable through a root reference. */
+  /**
+   * Authorized related target page and writable catalog reachable through a root or detail
+   * reference.
+   */
   public record RelatedWritebackTarget(
       String relationId,
       String sourceFieldId,
@@ -327,7 +371,44 @@ public final class FormExecutionRule {
       String targetPageName,
       String targetFormId,
       int targetFormVersion,
-      WritebackCatalog writeback) {}
+      WritebackCatalog writeback,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          String sourceDetailId,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          String sourceDetailLabel,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          org.simplepoint.api.locale.LocalizedText sourceDetailLabelLocalization) {
+    /** Creates a root-reference related writeback target descriptor without detail metadata. */
+    public RelatedWritebackTarget(
+        String relationId,
+        String sourceFieldId,
+        String sourceFieldLabel,
+        org.simplepoint.api.locale.LocalizedText sourceFieldLabelLocalization,
+        String targetApplicationId,
+        String targetPageId,
+        String targetPageName,
+        String targetFormId,
+        int targetFormVersion,
+        WritebackCatalog writeback) {
+      this(
+          relationId,
+          sourceFieldId,
+          sourceFieldLabel,
+          sourceFieldLabelLocalization,
+          targetApplicationId,
+          targetPageId,
+          targetPageName,
+          targetFormId,
+          targetFormVersion,
+          writeback,
+          null,
+          null,
+          null);
+    }
+  }
 
   /** Authorized related target page exposing readable role fields through a root reference. */
   public record RelatedRoleTarget(

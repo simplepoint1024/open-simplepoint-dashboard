@@ -248,6 +248,16 @@ public class FormApprovalExecutionJournal {
     }
   }
 
+  /** Updates durable batch execution checkpoint while preserving the active lease. */
+  public boolean updatePin(Work work, String commandJson) {
+    var row = locked(work);
+    if (row == null) {
+      return false;
+    }
+    row.setCommandJson(commandJson);
+    return true;
+  }
+
   /** Pins the serialized write command before executing the first remote mutation attempt. */
   public boolean pin(Work work, String commandJson) {
     var row = locked(work);

@@ -275,6 +275,7 @@ public record FormExecutionPlan(List<Step> steps) {
         case RELATED_FORM_ROLE_FIELD -> {
           if (roleFieldId != null
               || relatedTarget == null
+              || relatedTarget.sourceDetailId() != null
               || relatedRoleFieldId == null
               || !staticRoleIds.isEmpty()) {
             throw new IllegalArgumentException(
@@ -555,17 +556,42 @@ public record FormExecutionPlan(List<Step> steps) {
     SUBTRACT
   }
 
-  /** Linked target form page resolved from an active root reference relation on the source form. */
+  /**
+   * Linked target form page resolved from an active root or detail-row reference relation on the
+   * source form.
+   */
   public record RelatedTarget(
       String relationId,
       String sourceFieldId,
       String targetApplicationId,
       String targetPageId,
       String targetFormId,
-      int targetFormVersion) {
-    /** Validates relation, source field, and target page/form version identities. */
+      int targetFormVersion,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String sourceDetailId) {
+    /** Creates a root-field related target without a source detail table. */
+    public RelatedTarget(
+        String relationId,
+        String sourceFieldId,
+        String targetApplicationId,
+        String targetPageId,
+        String targetFormId,
+        int targetFormVersion) {
+      this(
+          relationId,
+          sourceFieldId,
+          targetApplicationId,
+          targetPageId,
+          targetFormId,
+          targetFormVersion,
+          null);
+    }
+
+    /** Validates relation, optional source detail, source field, and target form identities. */
     public RelatedTarget {
       identity(relationId);
+      if (sourceDetailId != null) {
+        identity(sourceDetailId);
+      }
       identity(sourceFieldId);
       resourceIdentity(targetApplicationId);
       resourceIdentity(targetPageId);

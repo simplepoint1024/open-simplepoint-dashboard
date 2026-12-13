@@ -82,6 +82,44 @@ class RecordReferenceRulesTest {
                 .getFirst()
                 .requireAuthorization())
         .isFalse();
+
+    // Updating an unrelated field on an already-SUBMITTED record does not re-trigger ON_SUBMIT
+    // qualification when the reference itself did not change.
+    assertThat(
+            rules
+                .checks("parent", RECORD, submitted, submitted, submitted)
+                .getFirst()
+                .requireAuthorization())
+        .isFalse();
+    var submittedRetargeted =
+        Map.<String, Object>of("customer_id", UUID.randomUUID().toString(), "status", "SUBMITTED");
+    assertThat(
+            rules
+                .checks("parent", RECORD, submitted, submittedRetargeted, submittedRetargeted)
+                .getFirst()
+                .requireAuthorization())
+        .isTrue();
+
+    // ALWAYS recheck (TRUE predicate) still re-authorizes on already-SUBMITTED updates.
+    var alwaysRule =
+        new RecordReferenceRule(
+            "1",
+            "customer",
+            new RecordValidationField("parent", "customer"),
+            "target",
+            "app",
+            "target-form",
+            "target-resource",
+            null,
+            new RecordValidationCondition(
+                RecordValueConditionOperator.TRUE, null, List.of(), List.of()));
+    var alwaysRules = rules(definition(Map.of(), List.of(alwaysRule)), root());
+    assertThat(
+            alwaysRules
+                .checks("parent", RECORD, submitted, submitted, submitted)
+                .getFirst()
+                .requireAuthorization())
+        .isTrue();
   }
 
   @Test

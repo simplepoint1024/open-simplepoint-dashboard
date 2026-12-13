@@ -223,38 +223,67 @@ public class FormExecutionRuleStore {
       return;
     }
     var form = scope.form();
-    var active =
-        entities
-            .createQuery(
-                "from FormExecutionRuleEntity r where r.tenantId = :tenant"
-                    + " and r.applicationId = :app and r.bindingId <> :binding and r.version > 0"
-                    + " and r.version = (select max(v.version) from FormExecutionRuleEntity v"
-                    + " where v.bindingId = r.bindingId)",
-                FormExecutionRuleEntity.class)
-            .setParameter("tenant", form.tenantId())
-            .setParameter("app", form.applicationId())
-            .setParameter("binding", key)
-            .setMaxResults(MAX_APPLICATION_BINDINGS + 1)
-            .getResultList();
-    if (active.size() > MAX_APPLICATION_BINDINGS) {
-      throw FormApprovalMapping.invalid("Too many active execution rules");
-    }
-    var byPage =
-        active.stream()
-            .collect(java.util.stream.Collectors.groupingBy(FormExecutionRuleEntity::getPageId));
-    var pending = new ArrayDeque<String>();
+    var rulesByApp =
+        new java.util.HashMap<String, java.util.Map<String, List<FormExecutionRuleEntity>>>();
+    var totalLoaded = new int[] {0};
+    java.util.function.Function<String, java.util.Map<String, List<FormExecutionRuleEntity>>>
+        loadApp =
+            appId ->
+                rulesByApp.computeIfAbsent(
+                    appId,
+                    id -> {
+                      var active =
+                          entities
+                              .createQuery(
+                                  "from FormExecutionRuleEntity r where r.tenantId = :tenant"
+                                      + " and r.applicationId = :app and r.bindingId <> :binding"
+                                      + " and r.version > 0 and r.version = (select max(v.version)"
+                                      + " from FormExecutionRuleEntity v where v.bindingId ="
+                                      + " r.bindingId)",
+                                  FormExecutionRuleEntity.class)
+                              .setParameter("tenant", form.tenantId())
+                              .setParameter("app", id)
+                              .setParameter("binding", key)
+                              .setMaxResults(MAX_APPLICATION_BINDINGS + 1)
+                              .getResultList();
+                      totalLoaded[0] += active.size();
+                      if (active.size() > MAX_APPLICATION_BINDINGS
+                          || totalLoaded[0] > MAX_APPLICATION_BINDINGS * 4) {
+                        throw FormApprovalMapping.invalid("Too many active execution rules");
+                      }
+                      return active.stream()
+                          .collect(
+                              java.util.stream.Collectors.groupingBy(
+                                  FormExecutionRuleEntity::getPageId));
+                    });
+    var pending = new ArrayDeque<String[]>();
     var visited = new HashSet<String>();
-    targets.forEach(receipt -> pending.add(receipt.targetPageId()));
+    targets.forEach(
+        receipt ->
+            pending.add(
+                new String[] {
+                  receipt.effectiveTargetApplicationId(form.applicationId()),
+                  receipt.targetPageId()
+                }));
     while (!pending.isEmpty()) {
-      String page = pending.removeFirst();
+      String[] node = pending.removeFirst();
+      String appId = node[0];
+      String page = node[1];
       if (form.pageId().equals(page)) {
         throw FormApprovalMapping.invalid("Execution rule would create a cycle");
       }
-      if (!visited.add(page)) {
+      if (!visited.add(appId + ":" + page)) {
         continue;
       }
-      for (var binding : byPage.getOrDefault(page, List.of())) {
-        receipts(spec(binding)).forEach(receipt -> pending.add(receipt.targetPageId()));
+      for (var binding : loadApp.apply(appId).getOrDefault(page, List.of())) {
+        receipts(spec(binding))
+            .forEach(
+                receipt ->
+                    pending.add(
+                        new String[] {
+                          receipt.effectiveTargetApplicationId(binding.getApplicationId()),
+                          receipt.targetPageId()
+                        }));
       }
     }
   }
@@ -286,9 +315,13 @@ public class FormExecutionRuleStore {
     requireBinding(
         form.tenantId(), form.applicationId(), form.pageId(), form.formId(), form.formVersion());
     for (var target : receipts(spec)) {
+      String targetApp = target.effectiveTargetApplicationId(form.applicationId());
+      if (!form.applicationId().equals(targetApp)) {
+        applications.requireApplication(form.tenantId(), targetApp);
+      }
       requireBinding(
           form.tenantId(),
-          form.applicationId(),
+          targetApp,
           target.targetPageId(),
           target.targetFormId(),
           target.targetFormVersion());

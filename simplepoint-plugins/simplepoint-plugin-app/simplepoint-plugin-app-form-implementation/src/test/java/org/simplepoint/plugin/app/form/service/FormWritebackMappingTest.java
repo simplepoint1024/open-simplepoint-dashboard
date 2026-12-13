@@ -377,6 +377,130 @@ class FormWritebackMappingTest {
             rows));
   }
 
+  @Test
+  void detailRowRelatedWritebackAggregatesDuplicateTargetsAndValidatesDetailScope() {
+    var target = targetForm();
+    var related =
+        new RelatedTarget(
+            "rel_lines_contract",
+            "contractId",
+            target.applicationId(),
+            target.pageId(),
+            target.formId(),
+            target.formVersion(),
+            "lines");
+    var spec =
+        new Writeback(
+            null,
+            ConflictPolicy.PROTECT_FIELDS,
+            List.of(
+                new Assignment(
+                    new Target(null, "paidAmount"),
+                    new Value(Source.SNAPSHOT, null, new Target("lines", "amount"), null, null),
+                    WriteMode.ADD),
+                new Assignment(
+                    new Target(null, "remainingAmount"),
+                    new Value(
+                        Source.CALCULATION,
+                        null,
+                        null,
+                        new FormCalculation("1", "[row.quantity]*2"),
+                        null),
+                    WriteMode.SUBTRACT),
+                new Assignment(
+                    new Target(null, "approvedDate"),
+                    new Value(Source.DECIDED_AT, null, null, null, null))),
+            related);
+    FormWritebackMapping.validateRelated(FORM, target, spec, Map.of(), Map.of());
+
+    var invalidOtherDetail =
+        new Writeback(
+            null,
+            ConflictPolicy.PROTECT_FIELDS,
+            List.of(
+                new Assignment(
+                    new Target(null, "paidAmount"),
+                    new Value(Source.SNAPSHOT, null, new Target("other_lines", "amount"), null, null),
+                    WriteMode.ADD)),
+            related);
+    assertThatThrownBy(
+            () ->
+                FormWritebackMapping.validateRelated(
+                    FORM, target, invalidOtherDetail, Map.of(), Map.of()))
+        .isInstanceOf(ApplicationFormException.class);
+
+    var sourceRecord =
+        new ApplicationFormRecordView(
+            "rec-1",
+            1,
+            FormRecordState.SUBMITTED,
+            Map.of(
+                "status",
+                "PENDING",
+                "lines",
+                List.of(
+                    Map.of(
+                        "id",
+                        "r1",
+                        "version",
+                        0L,
+                        "values",
+                        Map.of("contractId", "sku-a", "quantity", 3, "amount", 50)),
+                    Map.of(
+                        "id",
+                        "r2",
+                        "version",
+                        0L,
+                        "values",
+                        Map.of("contractId", "sku-b", "quantity", 4, "amount", 20)),
+                    Map.of(
+                        "id",
+                        "r3",
+                        "version",
+                        0L,
+                        "values",
+                        Map.of("contractId", "sku-a", "quantity", 2, "amount", 30)))));
+    var grouped =
+        FormWritebackMapping.aggregateRelatedRows(
+            FORM,
+            target,
+            spec,
+            sourceRecord,
+            SIGNAL,
+            Map.of(),
+            Map.of(),
+            org.simplepoint.calculation.WorkCalendarLookup.DEFAULT);
+    assertThat(grouped.keySet()).containsExactly("sku-a", "sku-b");
+    var skuA =
+        FormWritebackMapping.prepareRelated(
+            target,
+            grouped.get("sku-a"),
+            new ApplicationFormRecordView(
+                "sku-a",
+                1,
+                FormRecordState.SUBMITTED,
+                Map.of("paidAmount", 100, "remainingAmount", 50, "approvedDate", "2026-01-01")),
+            Map.of());
+    assertThat(skuA.values())
+        .containsEntry("paidAmount", 180)
+        .containsEntry("remainingAmount", 40)
+        .containsEntry("approvedDate", "2026-12-03");
+    var skuB =
+        FormWritebackMapping.prepareRelated(
+            target,
+            grouped.get("sku-b"),
+            new ApplicationFormRecordView(
+                "sku-b",
+                1,
+                FormRecordState.SUBMITTED,
+                Map.of("paidAmount", 10, "remainingAmount", 20, "approvedDate", "2026-01-01")),
+            Map.of());
+    assertThat(skuB.values())
+        .containsEntry("paidAmount", 30)
+        .containsEntry("remainingAmount", 12)
+        .containsEntry("approvedDate", "2026-12-03");
+  }
+
   private static PublishedApplicationForm targetForm() {
     var fields =
         List.of(

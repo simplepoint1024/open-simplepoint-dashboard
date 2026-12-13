@@ -499,6 +499,27 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
     return updateRecord(form, recordId, command, false, null, null);
   }
 
+  /**
+   * Validates field constraints for a prospective related-writeback patch before mutating a
+   * multi-record batch so constraint failures (such as negative inventory) fail cleanly upfront.
+   */
+  void validateRelatedWritebackMutation(
+      final PublishedApplicationForm form,
+      final ApplicationFormRecordView current,
+      final Map<String, Object> patchValues,
+      final org.simplepoint.plugin.app.form.api.model.relation.FormReferenceMappingIntent
+          referenceMappings) {
+    payloads.compile(
+        form.document(),
+        current.values(),
+        details.parentValues(form, patchValues),
+        current.state(),
+        current.state(),
+        FormRecordValueProviders.forRow(form.document(), null, null, referenceMappings));
+    details.validate(
+        form, current.values(), patchValues, current.state(), current.state(), referenceMappings);
+  }
+
   /** Internal submission update against its persisted, server-resolved form version. */
   ApplicationFormRecordView captureUpdate(
       final PublishedApplicationForm form,

@@ -6,6 +6,7 @@ import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView;
@@ -45,6 +46,8 @@ class FormRecordAutomationDispatcher {
   private final FormNotificationExecutor notifications;
   private final @org.jspecify.annotations.Nullable FormPermissionChangeExecutor permissionChanges;
   private final @org.jspecify.annotations.Nullable FormScheduleExecutor schedules;
+  private final @org.jspecify.annotations.Nullable FormAutomatedReferenceMappingResolver
+      referenceMappings;
   private final FormSubmissionCodec codec;
   private final Clock clock;
   private final ObjectProvider<ApplicationFormRecordServiceImpl> recordsProvider;
@@ -68,6 +71,34 @@ class FormRecordAutomationDispatcher {
         notifications,
         null,
         null,
+        null,
+        codec,
+        clock,
+        recordsProvider);
+  }
+
+  FormRecordAutomationDispatcher(
+      FormExecutionRuleStore rules,
+      PublishedApplicationFormResolver forms,
+      FormRelationTargetResolver relations,
+      DnaInvocationContextFactory contexts,
+      FormRequestContext actors,
+      FormNotificationExecutor notifications,
+      @org.jspecify.annotations.Nullable FormPermissionChangeExecutor permissionChanges,
+      @org.jspecify.annotations.Nullable FormScheduleExecutor schedules,
+      FormSubmissionCodec codec,
+      Clock clock,
+      ObjectProvider<ApplicationFormRecordServiceImpl> recordsProvider) {
+    this(
+        rules,
+        forms,
+        relations,
+        contexts,
+        actors,
+        notifications,
+        permissionChanges,
+        schedules,
+        null,
         codec,
         clock,
         recordsProvider);
@@ -87,6 +118,9 @@ class FormRecordAutomationDispatcher {
       @org.springframework.beans.factory.annotation.Autowired(required = false)
           @org.jspecify.annotations.Nullable
           FormScheduleExecutor schedules,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          @org.jspecify.annotations.Nullable
+          FormAutomatedReferenceMappingResolver referenceMappings,
       FormSubmissionCodec codec,
       Clock clock,
       ObjectProvider<ApplicationFormRecordServiceImpl> recordsProvider) {
@@ -98,6 +132,7 @@ class FormRecordAutomationDispatcher {
     this.notifications = notifications;
     this.permissionChanges = permissionChanges;
     this.schedules = schedules;
+    this.referenceMappings = referenceMappings;
     this.codec = codec;
     this.clock = clock;
     this.recordsProvider = recordsProvider;
@@ -303,6 +338,10 @@ class FormRecordAutomationDispatcher {
     if (mutation.changes().isEmpty()) {
       return StepOutcome.succeeded(current.id(), current);
     }
+    var resolved =
+        referenceMappings == null
+            ? new FormAutomatedReferenceMappingResolver.ResolvedWrite(mutation.values(), null)
+            : referenceMappings.resolveForUpdate(form, current, mutation.values());
     var updated =
         recordService.captureUpdate(
             form,
@@ -312,7 +351,8 @@ class FormRecordAutomationDispatcher {
                 current.version(),
                 "rec-auto:" + operationId,
                 current.state(),
-                mutation.values()));
+                resolved.values(),
+                resolved.referenceMappings()));
     return StepOutcome.succeeded(updated.id(), updated);
   }
 
@@ -328,17 +368,60 @@ class FormRecordAutomationDispatcher {
       return StepOutcome.skippedOutcome();
     }
     RelatedTarget related = writeback.relatedTarget();
-    var targetRecordId =
-        FormWritebackExecutor.extractLinkedRecordId(sourceForm, related, sourceRecord.values());
-    if (targetRecordId == null) {
-      return StepOutcome.skippedOutcome();
-    }
     var targetForm = resolveRelatedTarget(sourceForm, related, sourcePolicy);
     forms.requireRead(targetForm);
     forms.requireAction(targetForm, "records.edit");
     var targetPolicy = contexts.forForm(targetForm).fieldPermissions();
     FormWritebackMapping.validateRelated(
         sourceForm, targetForm, writeback, sourcePolicy, targetPolicy);
+    if (related.sourceDetailId() != null) {
+      var grouped =
+          FormWritebackMapping.aggregateRelatedRows(
+              sourceForm,
+              targetForm,
+              writeback,
+              sourceRecord,
+              signal,
+              sourcePolicy,
+              targetPolicy,
+              contexts.workCalendars(sourceForm.tenantId()));
+      if (grouped.isEmpty()) {
+        return StepOutcome.skippedOutcome();
+      }
+      for (var entry : grouped.entrySet()) {
+        var currentTarget = recordService.get(targetForm, entry.getKey());
+        var mutation =
+            FormWritebackMapping.prepareRelated(
+                targetForm, entry.getValue(), currentTarget, targetPolicy);
+        if (!mutation.changes().isEmpty()) {
+          var resolved =
+              referenceMappings == null
+                  ? new FormAutomatedReferenceMappingResolver.ResolvedWrite(mutation.values(), null)
+                  : referenceMappings.resolveForUpdate(targetForm, currentTarget, mutation.values());
+          recordService.validateRelatedWritebackMutation(
+              targetForm, currentTarget, resolved.values(), resolved.referenceMappings());
+        }
+      }
+      String lastId = null;
+      int index = 0;
+      for (var entry : grouped.entrySet()) {
+        lastId =
+            applySingleRelatedUpdate(
+                targetForm,
+                entry.getKey(),
+                entry.getValue(),
+                targetPolicy,
+                "rec-auto:" + operationId + ":t" + index,
+                recordService);
+        index++;
+      }
+      return lastId == null ? StepOutcome.skippedOutcome() : StepOutcome.succeeded(lastId, null);
+    }
+    var targetRecordId =
+        FormWritebackExecutor.extractLinkedRecordId(sourceForm, related, sourceRecord.values());
+    if (targetRecordId == null) {
+      return StepOutcome.skippedOutcome();
+    }
     var inputs =
         FormWritebackMapping.relatedInputs(
             sourceForm,
@@ -349,15 +432,36 @@ class FormRecordAutomationDispatcher {
             sourcePolicy,
             targetPolicy,
             contexts.workCalendars(sourceForm.tenantId()));
+    String updatedId =
+        applySingleRelatedUpdate(
+            targetForm,
+            targetRecordId,
+            inputs,
+            targetPolicy,
+            "rec-auto:" + operationId,
+            recordService);
+    return updatedId == null ? StepOutcome.skippedOutcome() : StepOutcome.succeeded(updatedId, null);
+  }
+
+  private String applySingleRelatedUpdate(
+      PublishedApplicationForm targetForm,
+      String targetRecordId,
+      List<FormWritebackMapping.RelatedAssignment> inputs,
+      Map<String, String> targetPolicy,
+      String keyPrefix,
+      ApplicationFormRecordServiceImpl recordService) {
     for (int attempt = 1; attempt <= MAX_RELATED_CONFLICT_RETRIES; attempt++) {
       var currentTarget = recordService.get(targetForm, targetRecordId);
       var mutation =
           FormWritebackMapping.prepareRelated(targetForm, inputs, currentTarget, targetPolicy);
       if (mutation.changes().isEmpty()) {
-        return StepOutcome.succeeded(currentTarget.id(), null);
+        return currentTarget.id();
       }
-      String key =
-          attempt == 1 ? "rec-auto:" + operationId : "rec-auto:" + operationId + ":a" + attempt;
+      var resolved =
+          referenceMappings == null
+              ? new FormAutomatedReferenceMappingResolver.ResolvedWrite(mutation.values(), null)
+              : referenceMappings.resolveForUpdate(targetForm, currentTarget, mutation.values());
+      String key = attempt == 1 ? keyPrefix : keyPrefix + ":a" + attempt;
       try {
         var result =
             recordService.updateInternal(
@@ -369,8 +473,9 @@ class FormRecordAutomationDispatcher {
                     currentTarget.version(),
                     key,
                     currentTarget.state(),
-                    mutation.values()));
-        return StepOutcome.succeeded(result.currentRecord().id(), null);
+                    resolved.values(),
+                    resolved.referenceMappings()));
+        return result.currentRecord().id();
       } catch (ApplicationFormException conflict) {
         if (conflict.errorCode() != ApplicationFormErrorCode.RECORD_CONFLICT
             || attempt == MAX_RELATED_CONFLICT_RETRIES) {
@@ -378,7 +483,7 @@ class FormRecordAutomationDispatcher {
         }
       }
     }
-    return StepOutcome.skippedOutcome();
+    return null;
   }
 
   private StepOutcome executeReceipt(
@@ -398,11 +503,15 @@ class FormRecordAutomationDispatcher {
     var plan = compiled.receipt();
     var target =
         forms.resolveVersion(
-            plan.applicationId(),
+            plan.targetApplicationId(),
             plan.targetPageId(),
             plan.targetFormId(),
             plan.targetFormVersion());
     var input = FormApprovalMapping.create(plan, sourceForm, target, sourceRecord, sourcePolicy);
+    var resolved =
+        referenceMappings == null
+            ? new FormAutomatedReferenceMappingResolver.ResolvedWrite(input, null)
+            : referenceMappings.resolveForCreate(target, input);
     var created =
         recordService.captureCreate(
             target,
@@ -410,7 +519,8 @@ class FormRecordAutomationDispatcher {
                 new ApplicationFormRuntimeIdentity(target.formId(), target.formVersion()),
                 "rec-auto:" + operationId,
                 plan.effectiveTargetState(),
-                input));
+                resolved.values(),
+                resolved.referenceMappings()));
     return StepOutcome.succeeded(created.id(), null);
   }
 
@@ -425,17 +535,24 @@ class FormRecordAutomationDispatcher {
                     !candidate.retired()
                         && candidate.relationId().equals(related.relationId())
                         && candidate.sourceField() != null
-                        && candidate.sourceField().detailId() == null
+                        && Objects.equals(related.sourceDetailId(), candidate.sourceField().detailId())
                         && related.sourceFieldId().equals(candidate.sourceField().fieldId()))
             .findFirst()
             .orElseThrow(
                 () ->
                     FormApprovalMapping.invalid(
                         "The configured related writeback relation is unavailable"));
-    var field = FormApprovalMapping.referenceField(sourceForm, related.sourceFieldId());
+    var field =
+        FormApprovalMapping.referenceField(
+            sourceForm, related.sourceDetailId(), related.sourceFieldId());
+    String sourceModelId =
+        related.sourceDetailId() == null
+            ? sourceForm.physicalModelId()
+            : FormDetailRecordCoordinator.reference(sourceForm, related.sourceDetailId())
+                .physicalModelId();
     if (!FormExecutionFields.readable(
         RecordPermissionModel.access(
-            sourcePolicy, sourceForm.physicalModelId(), field.fieldId(), field.storageCode()))) {
+            sourcePolicy, sourceModelId, field.fieldId(), field.storageCode()))) {
       throw new ApplicationFormException(
           ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED,
           "The related writeback reference field is outside the current authorization");

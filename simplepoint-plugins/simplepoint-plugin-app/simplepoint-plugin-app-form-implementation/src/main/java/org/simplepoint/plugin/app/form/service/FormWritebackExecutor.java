@@ -1,7 +1,10 @@
 package org.simplepoint.plugin.app.form.service;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
@@ -13,6 +16,7 @@ import org.simplepoint.plugin.app.form.api.model.UpdateApplicationFormRecordComm
 import org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.PublishedApplicationForm;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordPermissionModel;
 import org.simplepoint.security.context.AuthorizationContextService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /** Applies an approved partial mutation outside the APP execution journal transaction. */
@@ -28,6 +32,7 @@ class FormWritebackExecutor {
   private final ApplicationFormRecordServiceImpl records;
   private final AuthorizationContextService authorization;
   private final FormSubmissionCodec codec;
+  private final @Nullable FormAutomatedReferenceMappingResolver referenceMappings;
 
   FormWritebackExecutor(
       FormSubmissionJournal submissions,
@@ -40,6 +45,33 @@ class FormWritebackExecutor {
       ApplicationFormRecordServiceImpl records,
       AuthorizationContextService authorization,
       FormSubmissionCodec codec) {
+    this(
+        submissions,
+        executions,
+        plans,
+        history,
+        forms,
+        relations,
+        contexts,
+        records,
+        authorization,
+        codec,
+        null);
+  }
+
+  @Autowired
+  FormWritebackExecutor(
+      FormSubmissionJournal submissions,
+      FormApprovalExecutionJournal executions,
+      FormExecutionPlanJournal plans,
+      FormSubmissionHistory history,
+      PublishedApplicationFormResolver forms,
+      FormRelationTargetResolver relations,
+      DnaInvocationContextFactory contexts,
+      ApplicationFormRecordServiceImpl records,
+      AuthorizationContextService authorization,
+      FormSubmissionCodec codec,
+      @Autowired(required = false) @Nullable FormAutomatedReferenceMappingResolver referenceMappings) {
     this.submissions = submissions;
     this.executions = executions;
     this.plans = plans;
@@ -50,6 +82,7 @@ class FormWritebackExecutor {
     this.records = records;
     this.authorization = authorization;
     this.codec = codec;
+    this.referenceMappings = referenceMappings;
   }
 
   void execute(
@@ -102,6 +135,10 @@ class FormWritebackExecutor {
               new FormExecutionPlanJournal.WritebackReceipt(current.version(), List.of()));
           return;
         }
+        var resolved =
+            referenceMappings == null
+                ? new FormAutomatedReferenceMappingResolver.ResolvedWrite(mutation.values(), null)
+                : referenceMappings.resolveForUpdate(form, current, mutation.values());
         prepared =
             new Prepared(
                 snapshot.record().id(),
@@ -110,7 +147,8 @@ class FormWritebackExecutor {
                     current.version(),
                     "approval:" + work.id(),
                     current.state(),
-                    mutation.values()),
+                    resolved.values(),
+                    resolved.referenceMappings()),
                 mutation.changes());
         if (!executions.pin(work, codec.write(prepared))) {
           return;
@@ -133,6 +171,10 @@ class FormWritebackExecutor {
     var related = spec.relatedTarget();
     var sourcePolicy = contexts.forForm(sourceForm).fieldPermissions();
     var targetForm = resolveRelatedTarget(sourceForm, related, sourcePolicy);
+    if (related.sourceDetailId() != null) {
+      executeRelatedBatch(work, snapshot, sourceForm, targetForm, spec, sourcePolicy, authority);
+      return;
+    }
     var prepared =
         work.commandJson() == null ? null : codec.read(work.commandJson(), Prepared.class);
     ApplicationFormRecordView approved = null;
@@ -175,6 +217,10 @@ class FormWritebackExecutor {
               new FormExecutionPlanJournal.WritebackReceipt(currentTarget.version(), List.of()));
           return;
         }
+        var resolved =
+            referenceMappings == null
+                ? new FormAutomatedReferenceMappingResolver.ResolvedWrite(mutation.values(), null)
+                : referenceMappings.resolveForUpdate(targetForm, currentTarget, mutation.values());
         String key =
             work.attempts() <= 1
                 ? "approval:" + work.id()
@@ -188,7 +234,8 @@ class FormWritebackExecutor {
                     currentTarget.version(),
                     key,
                     currentTarget.state(),
-                    mutation.values()),
+                    resolved.values(),
+                    resolved.referenceMappings()),
                 mutation.changes());
         if (!executions.pin(work, codec.write(prepared))) {
           return;
@@ -210,6 +257,148 @@ class FormWritebackExecutor {
     }
   }
 
+  private void executeRelatedBatch(
+      FormApprovalExecutionJournal.Work work,
+      FormSubmissionJournal.Snapshot snapshot,
+      PublishedApplicationForm sourceForm,
+      PublishedApplicationForm targetForm,
+      Writeback spec,
+      Map<String, String> sourcePolicy,
+      AuthorizationContext authority) {
+    var progress =
+        work.commandJson() == null ? null : codec.read(work.commandJson(), BatchProgress.class);
+    var approved = history.read(snapshot);
+    if (progress == null
+        && !FormExecutionRules.matches(spec.condition(), sourceForm, approved, sourcePolicy)) {
+      executions.skipped(work);
+      return;
+    }
+    try (var ignored = new FormSubmissionAuthorization(authority, targetForm.resourceCode())) {
+      forms.requireRead(targetForm);
+      forms.requireAction(targetForm, "records.edit");
+      var targetPolicy = contexts.forForm(targetForm).fieldPermissions();
+      FormWritebackMapping.validateRelated(sourceForm, targetForm, spec, sourcePolicy, targetPolicy);
+      var grouped =
+          FormWritebackMapping.aggregateRelatedRows(
+              sourceForm,
+              targetForm,
+              spec,
+              approved,
+              work.signal(),
+              sourcePolicy,
+              targetPolicy,
+              contexts.workCalendars(sourceForm.tenantId()));
+      if (grouped.isEmpty()) {
+        executions.skipped(work);
+        return;
+      }
+      List<BatchItem> items;
+      if (progress == null) {
+        submissions.requireCurrentAttempt(snapshot);
+        for (var entry : grouped.entrySet()) {
+          var currentTarget = records.get(targetForm, entry.getKey());
+          var mutation =
+              FormWritebackMapping.prepareRelated(
+                  targetForm, entry.getValue(), currentTarget, targetPolicy);
+          if (!mutation.changes().isEmpty()) {
+            var resolved =
+                referenceMappings == null
+                    ? new FormAutomatedReferenceMappingResolver.ResolvedWrite(
+                        mutation.values(), null)
+                    : referenceMappings.resolveForUpdate(
+                        targetForm, currentTarget, mutation.values());
+            records.validateRelatedWritebackMutation(
+                targetForm, currentTarget, resolved.values(), resolved.referenceMappings());
+          }
+        }
+        items = new ArrayList<>(grouped.size());
+        for (String targetId : grouped.keySet()) {
+          items.add(new BatchItem(targetId, "PENDING", 0, null, List.of()));
+        }
+      } else {
+        items = new ArrayList<>(progress.items());
+      }
+      String lastRecordId = null;
+      long lastVersion = 0;
+      var allChanges = new ArrayList<FormWritebackMapping.Change>();
+      for (int i = 0; i < items.size(); i++) {
+        var item = items.get(i);
+        if ("DONE".equals(item.status())) {
+          lastRecordId = item.targetRecordId();
+          allChanges.addAll(item.changes());
+          continue;
+        }
+        if ("PENDING".equals(item.status())) {
+          var inputs = grouped.get(item.targetRecordId());
+          var currentTarget = records.get(targetForm, item.targetRecordId());
+          var mutation =
+              FormWritebackMapping.prepareRelated(targetForm, inputs, currentTarget, targetPolicy);
+          if (mutation.changes().isEmpty()) {
+            items.set(i, new BatchItem(item.targetRecordId(), "DONE", item.attempt(), null, List.of()));
+            if (!executions.updatePin(work, codec.write(new BatchProgress(List.copyOf(items))))) {
+              return;
+            }
+            lastRecordId = currentTarget.id();
+            lastVersion = currentTarget.version();
+            continue;
+          }
+          var resolved =
+              referenceMappings == null
+                  ? new FormAutomatedReferenceMappingResolver.ResolvedWrite(mutation.values(), null)
+                  : referenceMappings.resolveForUpdate(targetForm, currentTarget, mutation.values());
+          int nextAttempt = item.attempt() + 1;
+          String key =
+              nextAttempt <= 1
+                  ? "approval:" + work.id() + ":t" + i
+                  : "approval:" + work.id() + ":t" + i + ":a" + nextAttempt;
+          var cmd =
+              new UpdateApplicationFormRecordCommand(
+                  new ApplicationFormRuntimeIdentity(
+                      targetForm.formId(), targetForm.formVersion()),
+                  currentTarget.version(),
+                  key,
+                  currentTarget.state(),
+                  resolved.values(),
+                  resolved.referenceMappings());
+          final String targetId = item.targetRecordId();
+          var taggedChanges =
+              mutation.changes().stream()
+                  .map(
+                      c ->
+                          new FormWritebackMapping.Change(
+                              c.target(), targetId, c.before(), c.after()))
+                  .toList();
+          item = new BatchItem(item.targetRecordId(), "PINNED", nextAttempt, cmd, taggedChanges);
+          items.set(i, item);
+          if (!executions.updatePin(work, codec.write(new BatchProgress(List.copyOf(items))))) {
+            return;
+          }
+        }
+        try {
+          var result =
+              records.updateInternal(targetForm, item.targetRecordId(), item.command()).currentRecord();
+          items.set(
+              i, new BatchItem(item.targetRecordId(), "DONE", item.attempt(), null, item.changes()));
+          executions.updatePin(work, codec.write(new BatchProgress(List.copyOf(items))));
+          lastRecordId = result.id();
+          lastVersion = result.version();
+          allChanges.addAll(item.changes());
+        } catch (ApplicationFormException failure) {
+          if (failure.errorCode() == ApplicationFormErrorCode.RECORD_CONFLICT) {
+            items.set(
+                i, new BatchItem(item.targetRecordId(), "PENDING", item.attempt(), null, List.of()));
+            executions.updatePin(work, codec.write(new BatchProgress(List.copyOf(items))));
+          }
+          throw failure;
+        }
+      }
+      executions.written(
+          work,
+          lastRecordId != null ? lastRecordId : items.getLast().targetRecordId(),
+          new FormExecutionPlanJournal.WritebackReceipt(lastVersion, List.copyOf(allChanges)));
+    }
+  }
+
   private PublishedApplicationForm resolveRelatedTarget(
       PublishedApplicationForm sourceForm,
       RelatedTarget related,
@@ -221,7 +410,7 @@ class FormWritebackExecutor {
                     !candidate.retired()
                         && candidate.relationId().equals(related.relationId())
                         && candidate.sourceField() != null
-                        && candidate.sourceField().detailId() == null
+                        && Objects.equals(related.sourceDetailId(), candidate.sourceField().detailId())
                         && related.sourceFieldId().equals(candidate.sourceField().fieldId()))
             .findFirst()
             .orElseThrow(
@@ -229,13 +418,16 @@ class FormWritebackExecutor {
                     FormApprovalMapping.invalid(
                         "The configured related writeback relation is unavailable"));
     var sourceField =
-        FormApprovalMapping.referenceField(sourceForm, related.sourceFieldId());
+        FormApprovalMapping.referenceField(
+            sourceForm, related.sourceDetailId(), related.sourceFieldId());
+    String sourceModelId =
+        related.sourceDetailId() == null
+            ? sourceForm.physicalModelId()
+            : FormDetailRecordCoordinator.reference(sourceForm, related.sourceDetailId())
+                .physicalModelId();
     if (!FormExecutionFields.readable(
         RecordPermissionModel.access(
-            sourcePolicy,
-            sourceForm.physicalModelId(),
-            sourceField.fieldId(),
-            sourceField.storageCode()))) {
+            sourcePolicy, sourceModelId, sourceField.fieldId(), sourceField.storageCode()))) {
       throw new ApplicationFormException(
           ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED,
           "The related writeback reference field is outside the current authorization");
@@ -279,4 +471,13 @@ class FormWritebackExecutor {
       this(null, command, changes);
     }
   }
+
+  record BatchItem(
+      String targetRecordId,
+      String status,
+      int attempt,
+      UpdateApplicationFormRecordCommand command,
+      List<FormWritebackMapping.Change> changes) {}
+
+  record BatchProgress(List<BatchItem> items) {}
 }

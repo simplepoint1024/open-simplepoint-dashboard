@@ -2,13 +2,29 @@ import type {RJSFSchema} from '@rjsf/utils';
 import type {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {resolveLocalizedText} from '@simplepoint/shared/i18n/localizedText';
 import type {ApplicationPage} from '../model';
-import {choice, mappingSchema, receiptIdentityTarget, type RuleField, type RuleInputs, type RulePage} from './executionRuleModel';
+import {
+  choice,
+  mappingSchema,
+  receiptIdentityTarget,
+  type CrossAppTargetOption,
+  type RuleField,
+  type RuleInputs,
+  type RulePage,
+} from './executionRuleModel';
 
 type Translation = Pick<ReturnType<typeof useI18n>, 't' | 'locale'>;
 
 /** Describes SForm fields for the selected action and published form context. */
-export function executionRuleSchema({source, inputs, targets, target, t, locale, step = false}: Translation & {
-  source: RulePage; inputs: RuleInputs; targets: ApplicationPage[]; target?: RulePage; step?: boolean;
+export function executionRuleSchema({
+  source, inputs, targets, target, t, locale, step = false, currentAppId, crossAppTargets,
+}: Translation & {
+  source: RulePage;
+  inputs: RuleInputs;
+  targets: ApplicationPage[];
+  target?: RulePage;
+  step?: boolean;
+  currentAppId?: string;
+  crossAppTargets?: CrossAppTargetOption[];
 }): RJSFSchema {
   const label = (field: RuleField) => resolveLocalizedText(field.labelLocalization, locale, undefined, 'TENANT', field.label).text;
   const fieldChoices = (fields: RuleField[]) => fields.map(field => ({value: field.id, label: label(field)}));
@@ -26,8 +42,39 @@ export function executionRuleSchema({source, inputs, targets, target, t, locale,
     required.push('clientId');
   }
   if (inputs.action === 'CREATE_RECEIPT') {
-    properties.targetPageId = choice(t('app.execution.targetPage', '目标表单页面'), targets.map(page => ({value: page.id,
-      label: resolveLocalizedText(page.nameLocalization, locale, undefined, 'TENANT', page.name).text})));
+    const appEntries = new Map<string, string>();
+    if (currentAppId) {
+      appEntries.set(currentAppId, t('app.execution.currentApplication', '当前应用'));
+    }
+    for (const option of crossAppTargets ?? []) {
+      const appLabel = resolveLocalizedText(
+        option.applicationNameLocalization, locale, undefined, 'TENANT', option.applicationName,
+      ).text;
+      if (option.applicationId === currentAppId) {
+        appEntries.set(option.applicationId, `${appLabel} (${t('app.execution.currentAppTag', '本应用')})`);
+      } else if (!appEntries.has(option.applicationId)) {
+        appEntries.set(option.applicationId, appLabel);
+      }
+    }
+    if (appEntries.size > 1 || (inputs.targetApplicationId && inputs.targetApplicationId !== currentAppId)) {
+      properties.targetApplicationId = choice(
+        t('app.execution.targetApplication', '目标应用'),
+        Array.from(appEntries.entries()).map(([value, appLabel]) => ({value, label: appLabel})),
+      );
+    }
+    const effectiveAppId = inputs.targetApplicationId || currentAppId;
+    const pageOptions = effectiveAppId && currentAppId && effectiveAppId !== currentAppId
+      ? (crossAppTargets ?? [])
+        .filter(item => item.applicationId === effectiveAppId)
+        .map(item => ({
+          value: item.pageId,
+          label: resolveLocalizedText(item.pageNameLocalization, locale, undefined, 'TENANT', item.pageName).text,
+        }))
+      : targets.map(page => ({
+        value: page.id,
+        label: resolveLocalizedText(page.nameLocalization, locale, undefined, 'TENANT', page.name).text,
+      }));
+    properties.targetPageId = choice(t('app.execution.targetPage', '目标表单页面'), pageOptions);
     required.push('targetPageId');
     if (target) {
       const unmapped = t('app.execution.unmapped', '不映射');

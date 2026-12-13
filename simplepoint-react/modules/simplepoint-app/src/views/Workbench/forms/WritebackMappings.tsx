@@ -55,6 +55,7 @@ export default function WritebackMappings({
   catalog,
   sourceCatalog,
   crossForm = false,
+  sourceDetailId,
   assignments,
   editing,
   onEdit,
@@ -66,6 +67,7 @@ export default function WritebackMappings({
   catalog?: WritebackCatalog;
   sourceCatalog?: WritebackCatalog;
   crossForm?: boolean;
+  sourceDetailId?: string;
   assignments: Assignment[];
   receiptAvailable: boolean;
   externalReceipt: boolean;
@@ -91,9 +93,12 @@ export default function WritebackMappings({
     ...(crossForm ? [] : (catalog?.details ?? []).flatMap(detail => detail.fields.map(item => describe(item, detail)))),
   ];
   const originCatalog = sourceCatalog ?? catalog;
+  const sourceDetails = crossForm
+    ? (sourceDetailId ? (originCatalog?.details ?? []).filter(detail => detail.id === sourceDetailId) : [])
+    : (originCatalog?.details ?? []);
   const sourceFields = [
     ...(originCatalog?.fields ?? []).map(item => describe(item)),
-    ...(crossForm ? [] : (originCatalog?.details ?? []).flatMap(detail => detail.fields.map(item => describe(item, detail)))),
+    ...sourceDetails.flatMap(detail => detail.fields.map(item => describe(item, detail))),
   ];
 
   const names = new Map(targetFields.map(field => [field.value, field.label]));
@@ -134,7 +139,7 @@ export default function WritebackMappings({
         : numericFieldType(field.field.type))
       && (selected.storageMode !== 'ATTACHMENT' || field.storageMode === 'ATTACHMENT')
       && (crossForm
-        ? !field.target.detailId
+        ? !field.target.detailId || (!!sourceDetailId && field.target.detailId === sourceDetailId)
         : !field.target.detailId || field.target.detailId === selected.target.detailId))
     : [];
 

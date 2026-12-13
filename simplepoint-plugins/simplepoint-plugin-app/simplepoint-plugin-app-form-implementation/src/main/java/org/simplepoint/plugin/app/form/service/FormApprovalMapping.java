@@ -217,12 +217,19 @@ final class FormApprovalMapping {
   }
 
   static FormFieldDefinition referenceField(PublishedApplicationForm form, String id) {
-    return form.document().fields().stream()
+    return referenceField(form, null, id);
+  }
+
+  static FormFieldDefinition referenceField(
+      PublishedApplicationForm form, String detailId, String id) {
+    var fields =
+        detailId == null ? form.document().fields() : detail(form, detailId).fields();
+    return fields.stream()
         .filter(
             field ->
                 id.equals(field.fieldId())
                     && referenceField(field)
-                    && FormRelationDocumentValidator.isReference(form.document(), null, id))
+                    && FormRelationDocumentValidator.isReference(form.document(), detailId, id))
         .findFirst()
         .orElseThrow(() -> invalid("Approval mapping requires a published record reference"));
   }

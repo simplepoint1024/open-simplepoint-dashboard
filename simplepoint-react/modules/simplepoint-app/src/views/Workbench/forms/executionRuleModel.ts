@@ -18,7 +18,17 @@ export type RulePage = {formId: string; formVersion: number; fields: RuleField[]
 export type RuleBinding = {formVersion: number; definitionId: string; definitionVersion: number};
 type ReceiptState = 'DRAFT' | 'SUBMITTED';
 type ReceiptConstant = {kind: string; value?: string | null};
+export type CrossAppTargetOption = {
+  applicationId: string;
+  applicationName: string;
+  applicationNameLocalization?: LocalizedText;
+  pageId: string;
+  pageName: string;
+  pageNameLocalization?: LocalizedText;
+  formId: string;
+};
 type Receipt = {
+  targetApplicationId?: string;
   targetPageId: string; targetFormId: string; targetFormVersion: number; sourceRecordField?: string;
   fields: Record<string, string>; sourceDetailId?: string; targetDetailId?: string; sourceRowField?: string;
   detailFields?: Record<string, string>; targetState?: ReceiptState; constants?: Record<string, ReceiptConstant>;
@@ -42,7 +52,12 @@ export const ruleInputs = (spec?: RuleSpec): RuleInputs => ({
 export function updateRuleInputs(previous: RuleInputs, value: RuleInputs): RuleInputs {
   if (value.action !== previous.action) return {action: value.action, conditional: value.conditional};
   const next = {...value};
-  if (next.targetPageId !== previous.targetPageId) {
+  if (next.targetApplicationId !== previous.targetApplicationId) {
+    delete next.targetPageId;
+    next.fields = {}; next.copyDetails = false;
+    delete next.sourceDetailId; delete next.targetDetailId; delete next.sourceRecordField;
+    delete next.sourceRowField; delete next.detailFields; delete next.constants;
+  } else if (next.targetPageId !== previous.targetPageId) {
     next.fields = {}; next.copyDetails = false;
     delete next.targetDetailId; delete next.sourceRecordField; delete next.sourceRowField;
     delete next.constants;
@@ -62,7 +77,12 @@ export function updateRuleInputs(previous: RuleInputs, value: RuleInputs): RuleI
   return next;
 }
 
-export function buildRule(inputs: RuleInputs, condition?: FormCondition, target?: RulePage): RuleSpec {
+export function buildRule(
+  inputs: RuleInputs,
+  condition?: FormCondition,
+  target?: RulePage,
+  currentAppId?: string,
+): RuleSpec {
   const {action} = inputs;
   if (action === 'NONE') return {action};
   if (action === 'REQUEST_EXTERNAL_RESULT') {
@@ -77,7 +97,10 @@ export function buildRule(inputs: RuleInputs, condition?: FormCondition, target?
   const detailFields = inputs.copyDetails ? selected(inputs.detailFields) : {};
   if (inputs.copyDetails && (!inputs.sourceDetailId || !inputs.targetDetailId || !inputs.sourceRowField
     || !Object.keys(detailFields).length)) throw new Error();
+  const targetApplicationId = inputs.targetApplicationId && inputs.targetApplicationId !== currentAppId
+    ? inputs.targetApplicationId : undefined;
   return {action, condition, receipt: {
+    ...(targetApplicationId && {targetApplicationId}),
     targetPageId: inputs.targetPageId, targetFormId: target.formId,
     targetFormVersion: target.formVersion,
     ...(sourceRecordField && {sourceRecordField}),

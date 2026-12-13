@@ -40,6 +40,7 @@ final class FormExecutionRules {
                   form.formVersion(),
                   binding.definitionId(),
                   binding.definitionVersion(),
+                  r.effectiveTargetApplicationId(form.applicationId()),
                   r.targetPageId(),
                   r.targetFormId(),
                   r.targetFormVersion(),
@@ -131,6 +132,9 @@ final class FormExecutionRules {
       int sourceFormVersion,
       String definitionId,
       int definitionVersion,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          String targetApplicationId,
       String targetPageId,
       String targetFormId,
       int targetFormVersion,
@@ -163,6 +167,7 @@ final class FormExecutionRules {
           sourceFormVersion,
           definitionId,
           definitionVersion,
+          applicationId,
           targetPageId,
           targetFormId,
           targetFormVersion,
@@ -173,7 +178,47 @@ final class FormExecutionRules {
           Map.of());
     }
 
+    ReceiptPlan(
+        int revision,
+        String tenantId,
+        String applicationId,
+        String sourcePageId,
+        String sourceFormId,
+        int sourceFormVersion,
+        String definitionId,
+        int definitionVersion,
+        String targetPageId,
+        String targetFormId,
+        int targetFormVersion,
+        String sourceRecordField,
+        Map<String, String> fields,
+        ReceiptDetail detail,
+        FormRecordState targetState,
+        Map<String, FormValue> constants) {
+      this(
+          revision,
+          tenantId,
+          applicationId,
+          sourcePageId,
+          sourceFormId,
+          sourceFormVersion,
+          definitionId,
+          definitionVersion,
+          applicationId,
+          targetPageId,
+          targetFormId,
+          targetFormVersion,
+          sourceRecordField,
+          fields,
+          detail,
+          targetState,
+          constants);
+    }
+
     ReceiptPlan {
+      if (targetApplicationId == null || targetApplicationId.isBlank()) {
+        targetApplicationId = applicationId;
+      }
       for (String id :
           new String[] {
             tenantId,
@@ -181,6 +226,7 @@ final class FormExecutionRules {
             sourcePageId,
             sourceFormId,
             definitionId,
+            targetApplicationId,
             targetPageId,
             targetFormId
           }) {
