@@ -179,6 +179,45 @@
           ]
         },
         {
+          "code": "app.analytics.view",
+          "name": "经营分析驾驶舱",
+          "label": "经营分析驾驶舱",
+          "title": "menu.app.analytics",
+          "type": "PAGE",
+          "path": "/app/analytics",
+          "component": "app/Analytics",
+          "icon": "DashboardOutlined",
+          "routeKind": "item",
+          "description": "menu.app.analytics",
+          "sort": 20,
+          "publicAccess": false,
+          "requireOrgTenant": true,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "TENANT"
+          ],
+          "children": [
+            {
+              "code": "app.analytics.manage",
+              "name": "管理驾驶舱",
+              "label": "管理驾驶舱",
+              "title": "app.analytics.manage",
+              "alias": "i18n:app.analytics.manage",
+              "type": "ACTION",
+              "icon": "SettingOutlined",
+              "sort": 10,
+              "publicAccess": false,
+              "grantable": true,
+              "disabled": false,
+              "requireOrgTenant": true,
+              "scopeTypes": [
+                "TENANT"
+              ]
+            }
+          ]
+        },
+        {
           "code": "app.runtime.host",
           "name": "应用运行页宿主",
           "label": "应用运行页宿主",

@@ -302,10 +302,8 @@ public class FormRuntimeDocumentCompiler {
 
   private static Map<String, String> fieldPermissions(final String resourceCode) {
     AuthorizationContext context = AuthorizationContextHolder.getContext();
-    if (context == null || context.getResourceFieldPermissions() == null) {
-      return Map.of();
-    }
-    Map<String, String> permissions = context.getResourceFieldPermissions().get(resourceCode);
+    Map<String, String> permissions =
+        DnaInvocationContextFactory.resourceFields(context, resourceCode);
     return permissions == null ? Map.of() : permissions;
   }
 

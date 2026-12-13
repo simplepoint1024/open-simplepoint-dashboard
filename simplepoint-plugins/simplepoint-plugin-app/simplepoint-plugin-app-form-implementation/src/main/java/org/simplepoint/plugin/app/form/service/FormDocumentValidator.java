@@ -629,6 +629,7 @@ public class FormDocumentValidator {
             .contains(condition.operator());
     if (group) {
       if (condition.fieldId() != null
+          || condition.compareFieldId() != null
           || !condition.values().isEmpty()
           || condition.children().isEmpty()
           || condition.operator() == FormConditionOperator.NOT
@@ -651,7 +652,28 @@ public class FormDocumentValidator {
     boolean setOperator =
         condition.operator() == FormConditionOperator.IN
             || condition.operator() == FormConditionOperator.NOT_IN;
-    if (emptyOperator && valueCount != 0
+    boolean hasCompareField = condition.compareFieldId() != null;
+    if (hasCompareField) {
+      if (emptyOperator || setOperator || valueCount != 0) {
+        invalid("Field-to-field comparison requires a comparison operator and no constant values");
+      }
+      FormFieldDefinition otherField = fields.get(condition.compareFieldId());
+      if (otherField == null) {
+        invalid("Form rule predicate compareFieldId references an unknown field");
+      }
+      boolean sameType = field.type() == otherField.type();
+      boolean bothNumeric =
+          Set.of(FormFieldType.INT32, FormFieldType.INT64, FormFieldType.DECIMAL)
+                  .contains(field.type())
+              && Set.of(FormFieldType.INT32, FormFieldType.INT64, FormFieldType.DECIMAL)
+                  .contains(otherField.type());
+      boolean bothText =
+          Set.of(FormFieldType.STRING, FormFieldType.TEXT).contains(field.type())
+              && Set.of(FormFieldType.STRING, FormFieldType.TEXT).contains(otherField.type());
+      if (!sameType && !bothNumeric && !bothText) {
+        invalid("Field-to-field comparison requires compatible field types");
+      }
+    } else if (emptyOperator && valueCount != 0
         || setOperator && (valueCount < 1 || valueCount > 100)
         || !emptyOperator && !setOperator && valueCount != 1) {
       invalid("Form rule predicate value count is invalid");

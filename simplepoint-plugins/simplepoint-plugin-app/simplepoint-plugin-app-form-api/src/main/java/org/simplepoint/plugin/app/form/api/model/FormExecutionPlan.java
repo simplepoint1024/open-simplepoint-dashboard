@@ -162,8 +162,29 @@ public record FormExecutionPlan(List<Step> steps) {
       @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> userIds,
       String titleTemplate,
       String contentTemplate,
-      @JsonInclude(JsonInclude.Include.NON_NULL) String priority) {
+      @JsonInclude(JsonInclude.Include.NON_NULL) String priority,
+      @JsonInclude(JsonInclude.Include.NON_NULL) Boolean onTransitionOnly) {
     private static final Set<String> PRIORITIES = Set.of("LOW", "NORMAL", "HIGH", "URGENT");
+
+    /** Preserves legacy 7-argument callers without transition-only edge gating. */
+    public NotificationSpec(
+        FormCondition condition,
+        NotificationRecipientMode recipientMode,
+        String userFieldId,
+        List<String> userIds,
+        String titleTemplate,
+        String contentTemplate,
+        String priority) {
+      this(
+          condition,
+          recipientMode,
+          userFieldId,
+          userIds,
+          titleTemplate,
+          contentTemplate,
+          priority,
+          null);
+    }
 
     /** Validates recipient targeting, templates, and priority bounds. */
     public NotificationSpec {
@@ -218,6 +239,11 @@ public record FormExecutionPlan(List<Step> steps) {
     /** Returns the effective priority name, defaulting to NORMAL. */
     public String effectivePriority() {
       return priority == null ? "NORMAL" : priority;
+    }
+
+    /** Returns whether RECORD_UPDATED alerts fire only on false-to-true condition transitions. */
+    public boolean effectiveOnTransitionOnly() {
+      return Boolean.TRUE.equals(onTransitionOnly);
     }
   }
 
@@ -558,7 +584,9 @@ public record FormExecutionPlan(List<Step> steps) {
 
   /**
    * Linked target form page resolved from an active root or detail-row reference relation on the
-   * source form.
+   * source form. When {@code targetDetailId} and {@code rowMatchFieldId} are set, the root relation
+   * resolves one parent aggregate and each row of {@code sourceDetailId} updates its matching owned
+   * target detail row atomically.
    */
   public record RelatedTarget(
       String relationId,
@@ -567,7 +595,9 @@ public record FormExecutionPlan(List<Step> steps) {
       String targetPageId,
       String targetFormId,
       int targetFormVersion,
-      @JsonInclude(JsonInclude.Include.NON_NULL) String sourceDetailId) {
+      @JsonInclude(JsonInclude.Include.NON_NULL) String sourceDetailId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String targetDetailId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String rowMatchFieldId) {
     /** Creates a root-field related target without a source detail table. */
     public RelatedTarget(
         String relationId,
@@ -583,14 +613,49 @@ public record FormExecutionPlan(List<Step> steps) {
           targetPageId,
           targetFormId,
           targetFormVersion,
+          null,
+          null,
           null);
     }
 
-    /** Validates relation, optional source detail, source field, and target form identities. */
+    /** Creates a detail-row batch related target targeting root fields on distinct linked records. */
+    public RelatedTarget(
+        String relationId,
+        String sourceFieldId,
+        String targetApplicationId,
+        String targetPageId,
+        String targetFormId,
+        int targetFormVersion,
+        String sourceDetailId) {
+      this(
+          relationId,
+          sourceFieldId,
+          targetApplicationId,
+          targetPageId,
+          targetFormId,
+          targetFormVersion,
+          sourceDetailId,
+          null,
+          null);
+    }
+
+    /** Validates relation, optional source/target detail, source field, and target form identities. */
     public RelatedTarget {
       identity(relationId);
       if (sourceDetailId != null) {
         identity(sourceDetailId);
+      }
+      if ((targetDetailId == null) != (rowMatchFieldId == null)) {
+        throw new IllegalArgumentException(
+            "Target detail fulfillment requires both targetDetailId and rowMatchFieldId");
+      }
+      if (targetDetailId != null) {
+        if (sourceDetailId == null) {
+          throw new IllegalArgumentException(
+              "Target detail fulfillment requires a sourceDetailId");
+        }
+        identity(targetDetailId);
+        identity(rowMatchFieldId);
       }
       identity(sourceFieldId);
       resourceIdentity(targetApplicationId);
@@ -600,27 +665,72 @@ public record FormExecutionPlan(List<Step> steps) {
         throw new IllegalArgumentException("Related writeback target requires a published version");
       }
     }
+
+    /** Returns whether this related writeback updates matched owned detail rows on one parent target. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public boolean isTargetDetailFulfillment() {
+      return targetDetailId != null;
+    }
+
+    /** Returns the detail scope where {@code relationId} / {@code sourceFieldId} is defined. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public String relationSourceDetailId() {
+      return targetDetailId != null ? null : sourceDetailId;
+    }
+  }
+
+  /**
+   * Post-write conditional status/field derivation evaluated against the recalculated target record
+   * inside the same atomic update transaction. First matching transition per target field wins.
+   */
+  public record TargetTransition(
+      @JsonInclude(JsonInclude.Include.NON_NULL) FormCondition when,
+      Target target,
+      Value value) {
+    /** Validates that transitions target a main field with a deterministic constant or timestamp. */
+    public TargetTransition {
+      Objects.requireNonNull(target, "target");
+      Objects.requireNonNull(value, "value");
+      if (target.detailId() != null) {
+        throw new IllegalArgumentException("Target transitions support main target fields only");
+      }
+      if (value.source() != Source.CONSTANT && value.source() != Source.DECIDED_AT) {
+        throw new IllegalArgumentException(
+            "Target transitions support CONSTANT or DECIDED_AT value sources only");
+      }
+    }
   }
 
   /**
    * All assignments update either the original record (and its owned detail rows) or one linked
-   * target record referenced by an active root relation atomically.
+   * target record referenced by an active root/detail relation atomically.
    */
   public record Writeback(
       FormCondition condition,
       ConflictPolicy conflict,
       List<Assignment> assignments,
-      @JsonInclude(JsonInclude.Include.NON_NULL) RelatedTarget relatedTarget) {
+      @JsonInclude(JsonInclude.Include.NON_NULL) RelatedTarget relatedTarget,
+      @JsonInclude(JsonInclude.Include.NON_EMPTY) List<TargetTransition> transitions) {
     /** Creates a self-record writeback targeting the original submitted record. */
     public Writeback(
         FormCondition condition, ConflictPolicy conflict, List<Assignment> assignments) {
-      this(condition, conflict, assignments, null);
+      this(condition, conflict, assignments, null, List.of());
     }
 
-    /** Validates conflict policy, target scoping, and unique bounded writeback assignments. */
+    /** Preserves 4-argument callers without post-write target transitions. */
+    public Writeback(
+        FormCondition condition,
+        ConflictPolicy conflict,
+        List<Assignment> assignments,
+        RelatedTarget relatedTarget) {
+      this(condition, conflict, assignments, relatedTarget, List.of());
+    }
+
+    /** Validates conflict policy, target scoping, transitions, and unique bounded assignments. */
     public Writeback {
       Objects.requireNonNull(conflict, "conflict");
       assignments = List.copyOf(assignments);
+      transitions = transitions == null ? List.of() : List.copyOf(transitions);
       if (assignments.isEmpty()
           || assignments.size() > 64
           || assignments.stream().map(Assignment::target).distinct().count()
@@ -628,11 +738,18 @@ public record FormExecutionPlan(List<Step> steps) {
         throw new IllegalArgumentException(
             "Writeback requires unique targets and at most sixty-four assignments");
       }
+      if (transitions.size() > 32) {
+        throw new IllegalArgumentException("Writeback supports at most thirty-two target transitions");
+      }
       if (relatedTarget != null) {
         for (Assignment assignment : assignments) {
           if (assignment.target().detailId() != null) {
-            throw new IllegalArgumentException(
-                "Cross-form related writeback supports main target fields only");
+            if (!relatedTarget.isTargetDetailFulfillment()
+                || !relatedTarget.targetDetailId().equals(assignment.target().detailId())) {
+              throw new IllegalArgumentException(
+                  "Cross-form related writeback supports main target fields or the declared"
+                      + " target detail table only");
+            }
           }
           if (assignment.value().receipt() == ReceiptField.OUTPUT) {
             throw new IllegalArgumentException(

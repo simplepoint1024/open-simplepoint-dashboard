@@ -93,7 +93,7 @@ final class FormExecutionRules {
     var values = new LinkedHashMap<String, Object>();
     var types = new LinkedHashMap<String, FormFieldType>();
     for (String id : fieldIds(condition)) {
-      var field = FormApprovalMapping.field(form.document().fields(), id);
+      var field = FormApprovalMapping.receiptField(form.document().fields(), id);
       values.put(id, FormApprovalMapping.read(field, form.physicalModelId(), projected, policy));
       types.put(id, field.type());
     }
@@ -112,6 +112,9 @@ final class FormExecutionRules {
       if (node.fieldId() != null) {
         fields.add(node.fieldId());
       }
+      if (node.compareFieldId() != null) {
+        fields.add(node.compareFieldId());
+      }
       nodes.addAll(node.children());
     }
     return List.copyOf(fields);
@@ -121,6 +124,12 @@ final class FormExecutionRules {
     return field.type() != FormFieldType.JSON
         && (field.storageMode() == FormStorageMode.STORED
             || field.storageMode() == FormStorageMode.COMPUTED && field.calculation() != null);
+  }
+
+  /** Fields eligible for declarative execution-rule conditions (scalars plus reference pointers). */
+  static boolean conditionField(
+      org.simplepoint.plugin.app.form.api.model.FormFieldDefinition field) {
+    return storedScalar(field) || FormApprovalMapping.referenceField(field);
   }
 
   record ReceiptPlan(

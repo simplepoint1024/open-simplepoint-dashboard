@@ -75,6 +75,8 @@
   "menu.ai.billing": "Billing",
   "menu.app.platform": "Application Platform",
   "menu.app.workbench": "Applications",
+  "menu.app.analytics": "Analytics Cockpit",
+  "app.analytics.manage": "Manage Dashboards",
   "menu.tenantResources": "Resource Management",
   "menu.workspaceSettings": "Workspace Settings",
   "menu.tenantHome": "Tenant Home",

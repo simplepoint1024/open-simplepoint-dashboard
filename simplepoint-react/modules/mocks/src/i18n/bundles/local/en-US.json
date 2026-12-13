@@ -3891,6 +3891,8 @@
     "menu.ai.workbench": "AI Platform",
     "menu.app.platform": "Application Platform",
     "menu.app.workbench": "Applications",
+    "menu.app.analytics": "Business Analytics",
+    "app.analytics.manage": "Manage Dashboards",
     "menu.billing": "Billing Information",
     "menu.dashboard": "Home",
     "menu.dna": "Data Platform",

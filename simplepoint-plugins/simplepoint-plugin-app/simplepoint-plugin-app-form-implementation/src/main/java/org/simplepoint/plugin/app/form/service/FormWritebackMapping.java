@@ -8,10 +8,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.simplepoint.calculation.FormulaEngine;
 import org.simplepoint.calculation.FormulaException;
 import org.simplepoint.calculation.FormulaValues;
@@ -23,6 +25,7 @@ import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Assignment;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Source;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Target;
+import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.TargetTransition;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.WriteMode;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.Writeback;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionRule;
@@ -107,18 +110,34 @@ final class FormWritebackMapping {
     if (writeback.condition() != null) {
       FormDocumentValidator.validateRelationCondition(
           writeback.condition(),
-          sourceForm.document().fields().stream().filter(FormExecutionRules::storedScalar).toList());
+          sourceForm.document().fields().stream()
+              .filter(FormExecutionRules::conditionField)
+              .toList());
       for (String field : FormExecutionRules.fieldIds(writeback.condition())) {
-        requireReadable(slot(sourceForm, new Target(null, field)), sourcePolicy);
+        FormExecutionRuleService.requireReadableCondition(
+            sourceForm.document().fields(), sourceForm.physicalModelId(), field, sourcePolicy);
       }
     }
-    String sourceDetailId =
-        crossForm && writeback.relatedTarget() != null
-            ? writeback.relatedTarget().sourceDetailId()
-            : null;
+    var relatedTarget = crossForm ? writeback.relatedTarget() : null;
+    String sourceDetailId = relatedTarget != null ? relatedTarget.sourceDetailId() : null;
+    boolean targetDetailFulfillment =
+        relatedTarget != null && relatedTarget.isTargetDetailFulfillment();
+    if (targetDetailFulfillment) {
+      var matchSlot =
+          slot(sourceForm, new Target(sourceDetailId, relatedTarget.rowMatchFieldId()));
+      requireReadable(matchSlot, sourcePolicy);
+      if (matchSlot.field().type() != FormFieldType.STRING
+          && matchSlot.field().type() != FormFieldType.UUID) {
+        throw invalid("Fulfillment rowMatchFieldId must reference a STRING or UUID field");
+      }
+      FormDetailRecordCoordinator.reference(targetForm, relatedTarget.targetDetailId());
+    }
     for (Assignment assignment : writeback.assignments()) {
       if (crossForm && assignment.target().detailId() != null) {
-        throw invalid("Cross-form related writeback supports main target fields only");
+        if (!targetDetailFulfillment
+            || !relatedTarget.targetDetailId().equals(assignment.target().detailId())) {
+          throw invalid("Cross-form related writeback supports main target fields only");
+        }
       }
       var target = slot(targetForm, assignment.target());
       requireWritable(target, targetPolicy);
@@ -138,6 +157,12 @@ final class FormWritebackMapping {
           if (crossForm) {
             if (sourceDetailId == null && source.detailId() != null) {
               throw invalid("Cross-form snapshot writeback requires a main source field");
+            }
+            if (targetDetailFulfillment
+                && assignment.target().detailId() == null
+                && source.detailId() != null) {
+              throw invalid(
+                  "Main-target assignment in fulfillment writeback requires a main source field");
             }
             if (sourceDetailId != null
                 && source.detailId() != null
@@ -190,6 +215,46 @@ final class FormWritebackMapping {
         }
         default ->
             throw new IllegalStateException("Unexpected writeback source: " + value.source());
+      }
+    }
+    validateTransitions(targetForm, writeback.transitions(), targetPolicy);
+  }
+
+  private static void validateTransitions(
+      PublishedApplicationForm targetForm,
+      List<TargetTransition> transitions,
+      Map<String, String> targetPolicy) {
+    if (transitions == null || transitions.isEmpty()) {
+      return;
+    }
+    var targetConditionFields =
+        targetForm.document().fields().stream()
+            .filter(FormExecutionRules::conditionField)
+            .toList();
+    for (TargetTransition transition : transitions) {
+      var target = slot(targetForm, transition.target());
+      requireWritable(target, targetPolicy);
+      if (transition.when() != null) {
+        FormDocumentValidator.validateRelationCondition(transition.when(), targetConditionFields);
+        for (String fieldId : FormExecutionRules.fieldIds(transition.when())) {
+          FormExecutionRuleService.requireReadableCondition(
+              targetForm.document().fields(), targetForm.physicalModelId(), fieldId, targetPolicy);
+        }
+      }
+      var value = transition.value();
+      switch (value.source()) {
+        case CONSTANT -> {
+          Object resolved = constant(value.constant(), target.field());
+          if (resolved != null
+              && !target.field().choices().isEmpty()
+              && target.field().choices().stream()
+                  .noneMatch(choice -> choice.value().equals(String.valueOf(resolved)))) {
+            throw invalid("Target transition constant value must match an authored field choice");
+          }
+        }
+        case DECIDED_AT -> requireTime(target.field());
+        default ->
+            throw invalid("Target transitions support CONSTANT or DECIDED_AT value sources only");
       }
     }
   }
@@ -416,6 +481,218 @@ final class FormWritebackMapping {
         WorkCalendarLookup.DEFAULT);
   }
 
+  static List<RelatedAssignment> relatedParentInputs(
+      PublishedApplicationForm sourceForm,
+      PublishedApplicationForm targetForm,
+      Writeback writeback,
+      ApplicationFormRecordView sourceRecord,
+      Signal signal,
+      Map<String, String> sourcePolicy,
+      Map<String, String> targetPolicy,
+      WorkCalendarLookup calendars) {
+    var result = new ArrayList<RelatedAssignment>();
+    var sourceRows = new DetailRows(sourceRecord);
+    for (Assignment assignment : writeback.assignments()) {
+      if (assignment.target().detailId() != null) {
+        continue;
+      }
+      var target = slot(targetForm, assignment.target());
+      requireWritable(target, targetPolicy);
+      var formula =
+          assignment.value().source() == Source.CALCULATION
+              ? formula(assignment, signal.decidedAt(), calendars)
+              : null;
+      var computed =
+          computeValue(
+              sourceForm,
+              sourceRecord,
+              sourceRows,
+              null,
+              assignment,
+              target,
+              assignment.target(),
+              signal,
+              sourcePolicy,
+              formula);
+      result.add(new RelatedAssignment(assignment.target(), assignment.effectiveMode(), computed));
+    }
+    return List.copyOf(result);
+  }
+
+  /**
+   * Computes and aggregates source-detail fulfillment mutations per matched target detail row ID
+   * (combining duplicate references to the same target row for ADD/SUBTRACT).
+   */
+  static Map<String, List<RelatedAssignment>> aggregateTargetDetailRows(
+      PublishedApplicationForm sourceForm,
+      PublishedApplicationForm targetForm,
+      Writeback writeback,
+      ApplicationFormRecordView sourceRecord,
+      Signal signal,
+      Map<String, String> sourcePolicy,
+      Map<String, String> targetPolicy,
+      WorkCalendarLookup calendars) {
+    var related = writeback.relatedTarget();
+    if (related == null || !related.isTargetDetailFulfillment()) {
+      return Map.of();
+    }
+    var detailAssignments =
+        writeback.assignments().stream()
+            .filter(a -> related.targetDetailId().equals(a.target().detailId()))
+            .toList();
+    if (detailAssignments.isEmpty()) {
+      return Map.of();
+    }
+    if (!sourceRecord.values().containsKey(related.sourceDetailId())) {
+      throw denied();
+    }
+    var rows =
+        FormDetailRecordCoordinator.parseRows(sourceRecord.values().get(related.sourceDetailId()));
+    if (rows.isEmpty()) {
+      return Map.of();
+    }
+    var sourceRows = new DetailRows(sourceRecord);
+    var aggregated = new LinkedHashMap<String, LinkedHashMap<Target, RelatedAssignment>>();
+    for (DetailRow row : rows) {
+      if (!row.values().containsKey(related.rowMatchFieldId())) {
+        continue;
+      }
+      var rawRowId = row.values().get(related.rowMatchFieldId());
+      if (rawRowId == null) {
+        continue;
+      }
+      String targetRowId = rawRowId.toString().trim();
+      if (targetRowId.isEmpty()) {
+        continue;
+      }
+      var bucket = aggregated.computeIfAbsent(targetRowId, ignored -> new LinkedHashMap<>());
+      for (Assignment assignment : detailAssignments) {
+        var target = slot(targetForm, assignment.target());
+        requireWritable(target, targetPolicy);
+        var formula =
+            assignment.value().source() == Source.CALCULATION
+                ? formula(assignment, signal.decidedAt(), calendars)
+                : null;
+        var refScope = new Target(related.sourceDetailId(), assignment.target().fieldId());
+        var computed =
+            computeValue(
+                sourceForm,
+                sourceRecord,
+                sourceRows,
+                row,
+                assignment,
+                target,
+                refScope,
+                signal,
+                sourcePolicy,
+                formula);
+        var input = new RelatedAssignment(assignment.target(), assignment.effectiveMode(), computed);
+        var existing = bucket.get(input.target());
+        if (existing == null || input.mode() == WriteMode.SET) {
+          bucket.put(input.target(), input);
+        } else if (input.value() != null) {
+          if (existing.value() == null) {
+            bucket.put(input.target(), input);
+          } else {
+            try {
+              BigDecimal sum =
+                  FormulaValues.number(existing.value()).add(FormulaValues.number(input.value()));
+              bucket.put(
+                  input.target(),
+                  new RelatedAssignment(
+                      input.target(), input.mode(), wire(target.field(), sum)));
+            } catch (FormulaException failure) {
+              throw invalid("Unable to aggregate numeric fulfillment writeback values");
+            }
+          }
+        }
+      }
+    }
+    var result = new LinkedHashMap<String, List<RelatedAssignment>>(aggregated.size());
+    aggregated.forEach((id, map) -> result.put(id, List.copyOf(map.values())));
+    return Collections.unmodifiableMap(result);
+  }
+
+  /**
+   * Prepares an atomic parent + owned-detail-row fulfillment mutation on one linked target record.
+   * Untouched target detail rows are preserved with their existing versions; missing target rows
+   * fail with RECORD_NOT_FOUND so fulfillment never silently drops mismatches.
+   */
+  static Mutation prepareRelatedDetailFulfillment(
+      PublishedApplicationForm targetForm,
+      String targetDetailId,
+      List<RelatedAssignment> parentInputs,
+      Map<String, List<RelatedAssignment>> rowInputs,
+      ApplicationFormRecordView currentTarget,
+      Map<String, String> targetPolicy) {
+    Map<String, Object> values = new LinkedHashMap<>();
+    var applied = new ArrayList<Change>();
+    for (var input : parentInputs) {
+      var target = slot(targetForm, input.target());
+      requireWritable(target, targetPolicy);
+      Object before = wire(target.field(), read(target, currentTarget.values(), null, targetPolicy));
+      Object after = applyMode(target.field(), before, input.value(), input.mode());
+      if (Objects.equals(before, after)) {
+        continue;
+      }
+      applied.add(new Change(input.target(), null, before, after));
+      values.put(input.target().fieldId(), after);
+    }
+    if (!rowInputs.isEmpty()) {
+      if (!currentTarget.values().containsKey(targetDetailId)) {
+        throw denied();
+      }
+      var existingRows =
+          FormDetailRecordCoordinator.parseRows(currentTarget.values().get(targetDetailId));
+      var byId = new LinkedHashMap<String, DetailRow>();
+      for (DetailRow row : existingRows) {
+        if (row.id() != null) {
+          byId.put(row.id(), row);
+        }
+      }
+      for (String requiredRowId : rowInputs.keySet()) {
+        if (!byId.containsKey(requiredRowId)) {
+          throw new ApplicationFormException(
+              ApplicationFormErrorCode.RECORD_NOT_FOUND,
+              "Target fulfillment detail row not found: " + requiredRowId);
+        }
+      }
+      var nextRows = new ArrayList<Map<String, Object>>(existingRows.size());
+      boolean anyRowChanged = false;
+      for (DetailRow row : existingRows) {
+        var mutationsForRow = row.id() == null ? null : rowInputs.get(row.id());
+        Map<String, Object> rowPatch = new LinkedHashMap<>();
+        if (mutationsForRow != null) {
+          for (var input : mutationsForRow) {
+            var target = slot(targetForm, input.target());
+            requireWritable(target, targetPolicy);
+            Object before =
+                wire(target.field(), read(target, currentTarget.values(), row, targetPolicy));
+            Object after = applyMode(target.field(), before, input.value(), input.mode());
+            if (Objects.equals(before, after)) {
+              continue;
+            }
+            anyRowChanged = true;
+            applied.add(new Change(input.target(), row.id(), before, after));
+            rowPatch.put(input.target().fieldId(), after);
+          }
+        }
+        nextRows.add(
+            Map.of(
+                "id",
+                row.id(),
+                "version",
+                row.version() == null ? 0L : row.version(),
+                "values",
+                Collections.unmodifiableMap(rowPatch)));
+      }
+      if (anyRowChanged) {
+        values.put(targetDetailId, List.copyOf(nextRows));
+      }
+    }
+    return new Mutation(Collections.unmodifiableMap(values), List.copyOf(applied));
+  }
+
   static List<Change> previewRelatedChanges(
       PublishedApplicationForm sourceForm,
       PublishedApplicationForm targetForm,
@@ -425,6 +702,19 @@ final class FormWritebackMapping {
       Map<String, String> sourcePolicy,
       Map<String, String> targetPolicy,
       WorkCalendarLookup calendars) {
+    if (writeback.relatedTarget() != null && writeback.relatedTarget().isTargetDetailFulfillment()) {
+      var changes = new ArrayList<Change>();
+      relatedParentInputs(
+              sourceForm, targetForm, writeback, sourceRecord, signal, sourcePolicy, targetPolicy, calendars)
+          .forEach(input -> changes.add(new Change(input.target(), null, null, input.value())));
+      aggregateTargetDetailRows(
+              sourceForm, targetForm, writeback, sourceRecord, signal, sourcePolicy, targetPolicy, calendars)
+          .forEach(
+              (rowId, inputs) ->
+                  inputs.forEach(
+                      input -> changes.add(new Change(input.target(), rowId, null, input.value()))));
+      return List.copyOf(changes);
+    }
     if (writeback.relatedTarget() != null && writeback.relatedTarget().sourceDetailId() != null) {
       var changes = new ArrayList<Change>();
       aggregateRelatedRows(
@@ -475,6 +765,57 @@ final class FormWritebackMapping {
       values.put(input.target().fieldId(), after);
     }
     return new Mutation(Collections.unmodifiableMap(values), List.copyOf(applied));
+  }
+
+  /**
+   * Evaluates ordered post-write target transitions against recalculated target values (first
+   * matching transition per target field wins) and merges resulting changes into the mutation.
+   */
+  static Mutation applyTransitions(
+      PublishedApplicationForm targetForm,
+      Writeback spec,
+      ApplicationFormRecordView currentTarget,
+      Mutation base,
+      Map<String, Object> prospectiveValues,
+      Signal signal,
+      Map<String, String> targetPolicy) {
+    if (spec.transitions().isEmpty()) {
+      return base;
+    }
+    Map<String, Object> workingValues = new LinkedHashMap<>(base.values());
+    Map<String, Object> evalValues = new LinkedHashMap<>(currentTarget.values());
+    if (prospectiveValues != null) {
+      evalValues.putAll(prospectiveValues);
+    }
+    evalValues.putAll(workingValues);
+    var changes = new ArrayList<Change>(base.changes());
+    Set<String> matchedFields = new HashSet<>();
+    for (TargetTransition transition : spec.transitions()) {
+      String fieldId = transition.target().fieldId();
+      if (matchedFields.contains(fieldId)) {
+        continue;
+      }
+      if (transition.when() != null
+          && !FormExecutionRules.matches(transition.when(), targetForm, evalValues, targetPolicy)) {
+        continue;
+      }
+      matchedFields.add(fieldId);
+      var target = slot(targetForm, transition.target());
+      requireWritable(target, targetPolicy);
+      Object raw =
+          transition.value().source() == Source.CONSTANT
+              ? constant(transition.value().constant(), target.field())
+              : instant(signal.decidedAt(), target.field());
+      Object after = wire(target.field(), raw);
+      Object before = wire(target.field(), read(target, currentTarget.values(), null, targetPolicy));
+      evalValues.put(fieldId, after);
+      if (!Objects.equals(before, after)) {
+        workingValues.put(fieldId, after);
+        changes.removeIf(c -> Objects.equals(c.target(), transition.target()) && c.rowId() == null);
+        changes.add(new Change(transition.target(), null, before, after));
+      }
+    }
+    return new Mutation(Collections.unmodifiableMap(workingValues), List.copyOf(changes));
   }
 
   private static Change change(

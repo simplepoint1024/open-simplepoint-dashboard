@@ -128,6 +128,7 @@ class FormWritebackExecutor {
                 preceding.changes(),
                 preceding.version() == null ? approved.version() : preceding.version(),
                 policy);
+        mutation = applyPostWriteTransitions(form, spec, current, mutation, work.signal(), policy);
         if (mutation.changes().isEmpty()) {
           executions.written(
               work,
@@ -171,7 +172,7 @@ class FormWritebackExecutor {
     var related = spec.relatedTarget();
     var sourcePolicy = contexts.forForm(sourceForm).fieldPermissions();
     var targetForm = resolveRelatedTarget(sourceForm, related, sourcePolicy);
-    if (related.sourceDetailId() != null) {
+    if (related.sourceDetailId() != null && !related.isTargetDetailFulfillment()) {
       executeRelatedBatch(work, snapshot, sourceForm, targetForm, spec, sourcePolicy, authority);
       return;
     }
@@ -196,20 +197,59 @@ class FormWritebackExecutor {
           executions.skipped(work);
           return;
         }
-        var inputs =
-            FormWritebackMapping.relatedInputs(
-                sourceForm,
-                targetForm,
-                spec,
-                approved,
-                work.signal(),
-                sourcePolicy,
-                targetPolicy,
-                contexts.workCalendars(sourceForm.tenantId()));
         submissions.requireCurrentAttempt(snapshot);
         var currentTarget = records.get(targetForm, targetRecordId);
-        var mutation =
-            FormWritebackMapping.prepareRelated(targetForm, inputs, currentTarget, targetPolicy);
+        FormWritebackMapping.Mutation mutation;
+        if (related.isTargetDetailFulfillment()) {
+          var parentInputs =
+              FormWritebackMapping.relatedParentInputs(
+                  sourceForm,
+                  targetForm,
+                  spec,
+                  approved,
+                  work.signal(),
+                  sourcePolicy,
+                  targetPolicy,
+                  contexts.workCalendars(sourceForm.tenantId()));
+          var rowInputs =
+              FormWritebackMapping.aggregateTargetDetailRows(
+                  sourceForm,
+                  targetForm,
+                  spec,
+                  approved,
+                  work.signal(),
+                  sourcePolicy,
+                  targetPolicy,
+                  contexts.workCalendars(sourceForm.tenantId()));
+          if (parentInputs.isEmpty() && rowInputs.isEmpty()) {
+            executions.skipped(work);
+            return;
+          }
+          mutation =
+              FormWritebackMapping.prepareRelatedDetailFulfillment(
+                  targetForm,
+                  related.targetDetailId(),
+                  parentInputs,
+                  rowInputs,
+                  currentTarget,
+                  targetPolicy);
+        } else {
+          var inputs =
+              FormWritebackMapping.relatedInputs(
+                  sourceForm,
+                  targetForm,
+                  spec,
+                  approved,
+                  work.signal(),
+                  sourcePolicy,
+                  targetPolicy,
+                  contexts.workCalendars(sourceForm.tenantId()));
+          mutation =
+              FormWritebackMapping.prepareRelated(targetForm, inputs, currentTarget, targetPolicy);
+        }
+        mutation =
+            applyPostWriteTransitions(
+                targetForm, spec, currentTarget, mutation, work.signal(), targetPolicy);
         if (mutation.changes().isEmpty()) {
           executions.written(
               work,
@@ -300,6 +340,9 @@ class FormWritebackExecutor {
           var mutation =
               FormWritebackMapping.prepareRelated(
                   targetForm, entry.getValue(), currentTarget, targetPolicy);
+          mutation =
+              applyPostWriteTransitions(
+                  targetForm, spec, currentTarget, mutation, work.signal(), targetPolicy);
           if (!mutation.changes().isEmpty()) {
             var resolved =
                 referenceMappings == null
@@ -333,6 +376,9 @@ class FormWritebackExecutor {
           var currentTarget = records.get(targetForm, item.targetRecordId());
           var mutation =
               FormWritebackMapping.prepareRelated(targetForm, inputs, currentTarget, targetPolicy);
+          mutation =
+              applyPostWriteTransitions(
+                  targetForm, spec, currentTarget, mutation, work.signal(), targetPolicy);
           if (mutation.changes().isEmpty()) {
             items.set(i, new BatchItem(item.targetRecordId(), "DONE", item.attempt(), null, List.of()));
             if (!executions.updatePin(work, codec.write(new BatchProgress(List.copyOf(items))))) {
@@ -399,10 +445,32 @@ class FormWritebackExecutor {
     }
   }
 
+  private FormWritebackMapping.Mutation applyPostWriteTransitions(
+      PublishedApplicationForm targetForm,
+      Writeback spec,
+      ApplicationFormRecordView currentTarget,
+      FormWritebackMapping.Mutation base,
+      FormExecutionPlanJournal.Signal signal,
+      Map<String, String> targetPolicy) {
+    if (spec.transitions().isEmpty()) {
+      return base;
+    }
+    var resolvedBase =
+        referenceMappings == null
+            ? new FormAutomatedReferenceMappingResolver.ResolvedWrite(base.values(), null)
+            : referenceMappings.resolveForUpdate(targetForm, currentTarget, base.values());
+    Map<String, Object> prospective =
+        records.previewTargetValues(
+            targetForm, currentTarget, resolvedBase.values(), resolvedBase.referenceMappings());
+    return FormWritebackMapping.applyTransitions(
+        targetForm, spec, currentTarget, base, prospective, signal, targetPolicy);
+  }
+
   private PublishedApplicationForm resolveRelatedTarget(
       PublishedApplicationForm sourceForm,
       RelatedTarget related,
       Map<String, String> sourcePolicy) {
+    String relationDetailId = related.relationSourceDetailId();
     var relation =
         sourceForm.document().relations().stream()
             .filter(
@@ -410,7 +478,7 @@ class FormWritebackExecutor {
                     !candidate.retired()
                         && candidate.relationId().equals(related.relationId())
                         && candidate.sourceField() != null
-                        && Objects.equals(related.sourceDetailId(), candidate.sourceField().detailId())
+                        && Objects.equals(relationDetailId, candidate.sourceField().detailId())
                         && related.sourceFieldId().equals(candidate.sourceField().fieldId()))
             .findFirst()
             .orElseThrow(
@@ -419,11 +487,11 @@ class FormWritebackExecutor {
                         "The configured related writeback relation is unavailable"));
     var sourceField =
         FormApprovalMapping.referenceField(
-            sourceForm, related.sourceDetailId(), related.sourceFieldId());
+            sourceForm, relationDetailId, related.sourceFieldId());
     String sourceModelId =
-        related.sourceDetailId() == null
+        relationDetailId == null
             ? sourceForm.physicalModelId()
-            : FormDetailRecordCoordinator.reference(sourceForm, related.sourceDetailId())
+            : FormDetailRecordCoordinator.reference(sourceForm, relationDetailId)
                 .physicalModelId();
     if (!FormExecutionFields.readable(
         RecordPermissionModel.access(

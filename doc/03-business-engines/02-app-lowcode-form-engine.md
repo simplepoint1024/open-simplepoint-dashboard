@@ -84,9 +84,10 @@ stateDiagram-v2
 ## 三、高级数据建模与服务端校验体系
 
 1. **11 种数据类型 & 5 种存储模式**：`STRING`、`TEXT`、`BOOLEAN`、`INT32`、`INT64`、`DECIMAL`、`DATE`、`TIME`、`DATETIME`、`UUID`、`JSON`；存储模式支持 `STORED`、`COMPUTED`（带公式时持久化）、`REFERENCE`、`ATTACHMENT`、`TRANSIENT`。
-2. **字段读写策略与动态交互规则**：
-   - 写策略（`FormFieldWritePolicy`）：`EDITABLE`、`CREATE_ONLY`（仅新增可写）、`UNTIL_SUBMITTED`（草稿可写，提交后锁定）；与角色列级 `FieldScope` 取交集并在服务端强制拦截绕过。
-   - 交互规则：6 种效果（`SHOW`/`HIDE`/`ENABLE`/`DISABLE`/`REQUIRE`/`OPTIONAL`）+ 13 种条件运算符（`AND`/`OR`/`NOT`/比较/包含/判空）。
+2. **字段读写策略、列级权限与动态交互规则**：
+   - 写策略（`FormFieldWritePolicy`）：`EDITABLE`、`CREATE_ONLY`（仅新增可写）、`UNTIL_SUBMITTED`（草稿可写，提交后锁定）；与角色列级 `FieldScope`（支持页面级覆盖与角色级 `AuthorizationContext.fieldPermissions` 标准兜底）取交集并在服务端强制拦截绕过。
+   - 交互规则与字段间比较：6 种效果（`SHOW`/`HIDE`/`ENABLE`/`DISABLE`/`REQUIRE`/`OPTIONAL`）+ 13 种条件运算符（`AND`/`OR`/`NOT`/比较/包含/判空），`FormCondition` 支持 `compareFieldId` 实现同表字段间动态阈值比较（如 `onHandQty <= safetyStock`、`receivedAmount >= orderTotal`）。
+   - 子表非破坏性增量演进（`FormDetailEvolutionPolicy`）：已发布子表保持存量列不可变的同时，允许安全追加非必填（`submitRequired=false && storageRequired=false`）的标量/计算列并通过 DNA 增量迁移生效（如为订单明细追加 `receivedQty`/`shippedQty`/`remainingQty` 履约核销字段）。
 3. **关联关系与值映射（`FormRelationDefinition` v1–v3）**：
    - 支持 `ONE_TO_ONE`、`MANY_TO_ONE`、`ONE_TO_MANY`（反向视图复用既有 M:1）、`MANY_TO_MANY`（独立集合边表，支持将存量 M:1 平滑转换/替换为 M:N）。
    - 单值关联最多配置 **32 条值映射（`FormReferenceMapping`）**，支持实时关联显示（`LIVE`）与服务端快照带出（`SERVER_SNAPSHOT` + 人工确认）。
@@ -114,8 +115,11 @@ flowchart LR
 ```
 
 - **关键闭环联动**：
-  - **跨应用单据下推（Cross-App `CREATE_RECEIPT`）**：`FormExecutionRule.Receipt` 支持可选 `targetApplicationId`，可在审批或记录生命周期触发时跨应用自动创建目标单据草稿/已提交记录（含子表明细行与明细 `REFERENCE` 字段映射）；服务端具备跨应用懒加载环检测，执行时按目标页面资源码独立校验权限，并通过 `FormAutomatedReferenceMappingResolver` 自动完成服务端引用快照与映射观测。
-  - **按明细行批量关联回写（Detail-Row Batch `UPDATE_RELATED`）**：`FormExecutionPlan.RelatedTarget` 支持 `sourceDetailId`，可将源明细表多行按目标记录 ID 自动分组聚合（同目标 `ADD`/`SUBTRACT` 增量合并，单批上限 100 目标）；写入前对整批目标执行前置字段与 `RANGE` 约束校验（任一行违规整批零污染拦截），并记录逐目标崩溃恢复检查点（`BatchProgress`）防重复累加/扣减。
+  - **跨应用单据下推（Cross-App `CREATE_RECEIPT`）**：`FormExecutionRule.Receipt` 支持可选 `targetApplicationId`，可在审批或记录生命周期触发时跨应用自动创建目标单据草稿/已提交记录（含子表明细行、来源行标识 `sourceRowId` 与明细 `REFERENCE` 字段映射）；服务端具备跨应用懒加载环检测，执行时按目标页面资源码独立校验权限，并通过 `FormAutomatedReferenceMappingResolver` 自动完成服务端引用快照与映射观测。
+  - **按明细行批量关联回写（Detail-Row Batch `UPDATE_RELATED`）**：`FormExecutionPlan.RelatedTarget` 支持 `sourceDetailId`，可将源明细表多行按目标记录 ID 自动分组聚合（同目标 `ADD`/`SUBTRACT` 增量合并，单批上限 100 目标）；写入前对整批目标执行前置字段与 `RANGE`/`COMPARE` 约束校验（任一行违规整批零污染拦截），并记录逐目标崩溃恢复检查点（`BatchProgress`）防重复累加/扣减。
+  - **按来源行精确履约核销（Source-Row Detail Fulfillment）**：`FormExecutionPlan.RelatedTarget` 支持 `targetDetailId` + `rowMatchFieldId`（结合源子表明细 `sourceDetailId`），可在入库/出库审批通过后自动回写目标主单（如采购/销售订单）的主表汇总字段及**指定明细行**的已收/已发数量（`receivedQty`/`shippedQty`），并与子表 `DETAIL_RANGE` 约束协同实现行级防超收/防超发拦截。
+  - **回写后目标状态自动跃迁（`Writeback.transitions`）**：`Writeback` 支持声明有序 `List<TargetTransition>`；在回写值合并与公式重算后，基于目标单据的最新投影依次求值 `FormCondition`（含 `compareFieldId` 字段间比较），首条命中即在同一原子写入事务中完成目标单据状态流转（如 `OPEN → PARTIAL → PAID`、`APPROVED → RECEIVING → COMPLETED`、`NORMAL → LOW_STOCK ↔ NORMAL`）。
+  - **边缘触发去重告警（`NotificationSpec.onTransitionOnly`）**：在 `RECORD_UPDATED` 生命周期规则（涵盖人工编辑与上游回写触发的 `records.updateInternal`）中，开启 `onTransitionOnly=true` 后仅当记录从“更新前不满足条件”跃迁为“更新后满足条件”时发送告警通知（如低库存/缺货首次跌破安全库存发送 `URGENT` 站内消息），停留在异常态的后续更新不重复刷屏；执行规则条件亦原生支持 `REFERENCE` 字段（如判空分流）。
   - **入职/调岗/离职权限自动化**：结合 `field.user(directory=accounts)`、`field.role(multiple=true)`、`field.reference`（引用岗位角色目录）与 `PermissionChangeSpec`（`RELATED_FORM_ROLE_FIELD`），实现“审批通过 → 自动拉入租户 → 按岗位授权/差量换权/离职解除租户关联”。
   - **临时权限到期自动回收**：结合 `field.schedule-rule@1` 与 `ScheduleSpec(UPSERT)` + `SCHEDULE_TRIGGERED` 分支，审批通过后自动在调度中心注册托管任务，到期由 `db-scheduler` 回调 `AppFormScheduleCallbackPort` 自动回收角色；若单据被删除或页面下线，自动取消关联托管任务。
 - **外部系统集成（`FormEventSubscription`）**：支持向已登记外部 OAuth 客户端定向投递出站事件（`form.integration.delivery.v1`、`form.external.delivery.v1`）及接收外部入站动作（`form.external.action.v1` 创建草稿/提交/回报结果）。
@@ -134,3 +138,20 @@ flowchart LR
 - **脱敏导出（`GET /app/applications/{id}/bundle?source=DRAFT|PUBLISHED`）**：自动剥离租户 ID、操作人、运行态数据、物理表名与 OAuth 密钥，附加规范 JSON 的 SHA-256 校验和（上限 `16 MiB`、`100` 页、`100` 表单、`99` 目录、`500` 重绑项）。
 - **智能迁移建议（`ApplicationBundleAdvisorySupport`）**：自动为 `FORM_RELATION`、`INVERSE_VIEW`、`RELATED_CALCULATION`、`EXECUTION_RULE`（明确标注 `PERMISSION:` 操作类型/自动入租户标记与 `SCHEDULE:` 模式/工作日历）与 `NAVIGATION_DIRECTORY` 生成脱敏重绑清单。
 - **干跑预览、导入与重绑**：提供 `POST /bundles/preview`、`POST /bundles/import`、`POST /{id}/bundles/rebind-preview` 与 `POST /{id}/bundles/rebind`，支持导入后一键重绑同应用/跨应用/流程与权限依赖。
+
+---
+
+## 六、跨应用经营分析驾驶舱（`/app/analytics`）
+
+为解决低代码多应用落地后的管理层跨应用经营汇总需求，APP 模块内置 **跨应用经营分析驾驶舱**（资源码 `app.analytics.view` / `app.analytics.manage`，模块联邦远程入口 `app/Analytics`，数据库表 `simpoint_app_analytics_dashboards`，迁移脚本 `V17__analytics_dashboards.sql`）：
+
+1. **三类标准统计组件（单驾驶舱上限 24 组件）**：
+   - **`KPI` 核心指标卡**：对目标业务页满足筛选条件的数据执行服务端聚合（`COUNT` / `SUM` / `AVG` / `MIN` / `MAX`），支持语义色调（`PRIMARY`/`SUCCESS`/`WARNING`/`DANGER`/`INFO`）与单位后缀。
+   - **`BREAKDOWN` 维度分布**：按选项字段、标量字段或 `REFERENCE` 外键字段分组聚合，并自动调用 `ApplicationFormReferenceService` 实时解析人类可读业务标签（如仓库名称、客户名称）与选项中文标题。
+   - **`ALERT_LIST` 预警与跟踪台账**：基于平台 `DataTable` 呈现高优先级待办/预警明细，每张组件卡片支持点击“进入台账”一键钻取至对应运行态业务页面。
+2. **严格 Fail-Closed 权限隔离与事务边界**：
+   - **页面/行/列三级隔离**：每个组件独立复用 `PublishedApplicationFormResolver`、`DnaInvocationContextFactory` 与 `FormRecordQueries` 进行实时权限校验；若当前用户无权访问某组件的来源页面或所引用字段被 `FieldScope` 隐藏/脱敏，该组件返回 `accessible=false` 且不泄露任何数值或行数据，其余有权限组件正常渲染。
+   - **短事务元数据读取 + 无外层事务评估**：`ApplicationAnalyticsServiceImpl.evaluateDashboard` 与 `listTargets` 仅使用模块归属只读 `TransactionTemplate` 读取驾驶舱定义/目标元数据，随后在事务外逐组件评估与调用 DNA/引用服务，既不占用数据库连接池，也避免单组件 `RESOURCE_ACCESS_DENIED` 异常将外层事务标记为 `rollback-only`。
+   - **前端平台规范合规**：驾驶舱展示页与组件编排抽屉（`DashboardEditorDrawer`）完全基于 `DataTable`、`TableActions`、`SForm` 与 Ant Design 语义卡片/抽屉实现，通过 `audit.mjs --strict` 零未审原生控件门禁。
+3. **企业级 6 模块标准 ERP 闭环实践**：
+   - 依托上述引擎能力，已在租户运行态完成 **人力办公、财务管理（含 AR 应收 + AP 应付三单匹配）、供应链管理、采购管理、销售管理、项目管理** 6 大标准模块的端到端串联，涵盖：P2P 采购入库按行履约核销 + 应付三单匹配四账联平、OTC 报价转单 + 原子锁库防超卖 + 按行出库防超发 + 回款四账联平、安全库存边缘触发预警、库间调拨/盘点/采退/销退全分支、分岗最小权限（`DataScope` 角色默认 + 主数据页面级覆盖、`FieldScope` 隐藏内部成本）与 10 组件跨应用《企业经营总览驾驶舱》。

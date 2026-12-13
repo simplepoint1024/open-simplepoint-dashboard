@@ -37,6 +37,8 @@ export type RelatedTarget = {
   targetPageId: string;
   targetFormId: string;
   targetFormVersion: number;
+  targetDetailId?: string;
+  rowMatchFieldId?: string;
 };
 
 export type RelatedWritebackTarget = RelatedTarget & {
@@ -60,11 +62,17 @@ export type WritebackValue =
   | {source: 'RECEIPT'; receipt: ReceiptField; output?: string};
 
 export type Assignment = {target: WritebackTarget; value: WritebackValue; mode?: WriteMode};
+export type TargetTransition = {
+  when?: FormCondition;
+  target: WritebackTarget;
+  value: {source: 'CONSTANT'; constant: FormValue} | {source: 'DECIDED_AT'};
+};
 export type Writeback = {
   condition?: FormCondition;
   conflict: 'PROTECT_FIELDS' | 'REQUIRE_VERSION';
   assignments: Assignment[];
   relatedTarget?: RelatedTarget;
+  transitions?: TargetTransition[];
 };
 
 export type NotificationRecipientMode = 'SUBMITTER' | 'USER_FIELD' | 'STATIC_USERS';
@@ -77,6 +85,7 @@ export type NotificationSpec = {
   titleTemplate: string;
   contentTemplate: string;
   priority?: NotificationPriority;
+  onTransitionOnly?: boolean;
 };
 
 export type PermissionOperation =

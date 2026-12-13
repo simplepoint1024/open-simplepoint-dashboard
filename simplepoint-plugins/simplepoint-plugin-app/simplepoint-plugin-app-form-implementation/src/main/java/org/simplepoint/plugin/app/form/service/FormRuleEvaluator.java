@@ -26,6 +26,19 @@ final class FormRuleEvaluator {
 
   static boolean matches(final FormCondition condition, final Map<String, Object> values, final Map<String, FormFieldType> types) {
     Object actual = condition.fieldId() == null ? null : values.get(condition.fieldId());
+    if (condition.compareFieldId() != null) {
+      Object other = values.get(condition.compareFieldId());
+      FormFieldType fieldType = types.get(condition.fieldId());
+      return switch (condition.operator()) {
+        case EQUALS -> compareFieldValues(actual, other, fieldType, result -> result == 0);
+        case NOT_EQUALS -> !compareFieldValues(actual, other, fieldType, result -> result == 0);
+        case GREATER_THAN -> compareFieldValues(actual, other, fieldType, result -> result > 0);
+        case GREATER_THAN_OR_EQUAL -> compareFieldValues(actual, other, fieldType, result -> result >= 0);
+        case LESS_THAN -> compareFieldValues(actual, other, fieldType, result -> result < 0);
+        case LESS_THAN_OR_EQUAL -> compareFieldValues(actual, other, fieldType, result -> result <= 0);
+        default -> false;
+      };
+    }
     return switch (condition.operator()) {
       case AND -> condition.children().stream().allMatch(child -> matches(child, values, types));
       case OR -> condition.children().stream().anyMatch(child -> matches(child, values, types));
@@ -41,6 +54,47 @@ final class FormRuleEvaluator {
       case LESS_THAN -> compare(actual, condition.values().getFirst(), result -> result < 0);
       case LESS_THAN_OR_EQUAL -> compare(actual, condition.values().getFirst(), result -> result <= 0);
     };
+  }
+
+  private static boolean compareFieldValues(
+      final Object left,
+      final Object right,
+      final FormFieldType type,
+      final IntPredicate predicate) {
+    if (left == null || right == null) {
+      return false;
+    }
+    try {
+      Integer comparison;
+      if (type != null) {
+        comparison =
+            switch (type) {
+              case INT32, INT64, DECIMAL -> decimal(left).compareTo(decimal(right));
+              case DATE -> LocalDate.parse(left.toString()).compareTo(LocalDate.parse(right.toString()));
+              case TIME -> LocalTime.parse(left.toString()).compareTo(LocalTime.parse(right.toString()));
+              case DATETIME -> Instant.parse(left.toString()).compareTo(Instant.parse(right.toString()));
+              case UUID ->
+                  UUID.fromString(left.toString())
+                      .toString()
+                      .compareTo(UUID.fromString(right.toString()).toString());
+              case BOOLEAN ->
+                  Boolean.compare(
+                      Boolean.parseBoolean(left.toString()),
+                      Boolean.parseBoolean(right.toString()));
+              case STRING, TEXT -> left.toString().compareTo(right.toString());
+              case JSON ->
+                  LogicalJsonValues.canonicalize(left)
+                      .compareTo(LogicalJsonValues.canonicalize(right));
+            };
+      } else if (left instanceof Number || right instanceof Number) {
+        comparison = decimal(left).compareTo(decimal(right));
+      } else {
+        comparison = left.toString().compareTo(right.toString());
+      }
+      return comparison != null && predicate.test(comparison);
+    } catch (IllegalArgumentException | ArithmeticException | DateTimeException exception) {
+      return false;
+    }
   }
 
   private static boolean compare(final Object actual, final FormValue expected, final IntPredicate predicate) {

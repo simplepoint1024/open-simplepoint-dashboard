@@ -260,6 +260,29 @@ class DnaInvocationContextFactoryTest {
     assertThat(ResourcePolicyContext.get()).isEqualTo("original");
   }
 
+  @Test
+  void fallsBackToRoleWideFieldPermissionsWhenNoPageOverrideExists() {
+    var auth = new AuthorizationContext();
+    auth.setUserId("warehouse-user");
+    auth.setIsAdministrator(false);
+    auth.setResources(Set.of("app.runtime.page.inv", "app.runtime.page.override"));
+    auth.setAttributes(Map.of("X-Tenant-Id", "tenant-a"));
+    auth.setFieldPermissions(Map.of("dna.runtime.record.inv-model#unitCost", "HIDDEN"));
+    auth.setResourceFieldPermissions(
+        Map.of("app.runtime.page.override", Map.of("dna.runtime.record.inv-model#unitCost", "VISIBLE")));
+    RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, auth);
+    ResourcePolicyContext.set("app.runtime.host");
+
+    var factory =
+        new DnaInvocationContextFactory(
+            new FormRequestContext(), org.mockito.Mockito.mock(FormRelationTargetResolver.class));
+
+    assertThat(factory.forResource("app.runtime.page.inv").fieldPermissions())
+        .containsEntry("dna.runtime.record.inv-model#unitCost", "HIDDEN");
+    assertThat(factory.forResource("app.runtime.page.override").fieldPermissions())
+        .containsEntry("dna.runtime.record.inv-model#unitCost", "VISIBLE");
+  }
+
   private static PublishedApplicationFormResolver.PublishedApplicationForm form(
       String tenant, String resource) {
     var document =

@@ -32,7 +32,7 @@
 
 ### 03 · 核心业务引擎设计（`doc/03-business-engines/`）
 9. [DNA 数据接入、联邦查询与运行时治理引擎](03-business-engines/01-dna-data-platform.md) — 隔离类加载器 JDBC 驱动、10 方言 + SPI、元数据工作台、Calcite 1.40 联邦 SQL、DNA JDBC 驱动（`:15432`）、表单物理表治理与所有权
-10. [APP 低代码应用与表单引擎](03-business-engines/02-app-lowcode-form-engine.md) — 41 个前后端对齐表单组件全表、主子表/关联关系/流水号/动态默认值/RE2 校验/8 类聚合约束、24 步 DAG 执行编排、导入导出/打印/看板、应用包移植与上下线生命周期
+10. [APP 低代码应用与表单引擎](03-business-engines/02-app-lowcode-form-engine.md) — 41 个前后端对齐表单组件全表、主子表非破坏性演进/关联关系/流水号/动态默认值/RE2 校验/8 类聚合约束、24 步 DAG 执行编排（含跨应用下推、按行履约核销、目标状态跃迁与边缘触发告警）、跨应用经营分析驾驶舱、导入导出/打印/看板、应用包移植与上下线生命周期
 11. [独立公式计算引擎与可视化公式编辑器](03-business-engines/03-calculation-engine.md) — 零依赖 Java 21 计算内核、ANTLR4 Java/TS 双端文法对齐、67 个标准函数全表（含工作日历）、38 位十进制精度与受控可视化编辑器
 12. [流程中心与 Flowable 8.0 审批引擎](03-business-engines/04-workflow-center.md) — 嵌入式 Flowable 8.0.0 安全硬化、表单契约绑定、待办/事项/重提模型、审批自动化双向协同、成员名称投影与三方协同删史
 13. [统一任务调度中心与工作日历体系](03-business-engines/05-scheduler-center.md) — `db-scheduler` 单队列持久化、平台/租户双作用域与配额、三种调度模式与 `HolidayPolicy`、代数围栏/重试/熔断告警、可信 RPC、删单撤任务与历史自举清理

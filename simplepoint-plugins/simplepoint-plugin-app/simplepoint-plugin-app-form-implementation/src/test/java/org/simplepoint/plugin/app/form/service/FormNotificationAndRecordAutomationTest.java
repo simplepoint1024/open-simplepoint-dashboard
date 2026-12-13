@@ -255,6 +255,170 @@ class FormNotificationAndRecordAutomationTest {
     assertThat(captor.getValue().priority()).isEqualTo(NotificationPriority.URGENT);
   }
 
+  @Test
+  void onTransitionOnlyAlertFiresOnceWhenCrossingThresholdAndSkipsRepeatedUpdates() {
+    var form = inventoryForm();
+    var delivery = mock(NotificationDeliveryService.class);
+    var executor = new FormNotificationExecutor(null, null, null, null, null, delivery);
+    var lowCond =
+        new org.simplepoint.plugin.app.form.api.model.FormCondition(
+            org.simplepoint.plugin.app.form.api.model.FormConditionOperator.LESS_THAN_OR_EQUAL,
+            "onHandQty",
+            List.of(),
+            List.of(),
+            "safetyStock");
+    var spec =
+        new NotificationSpec(
+            lowCond,
+            NotificationRecipientMode.USER_FIELD,
+            "ownerId",
+            List.of(),
+            "低库存预警：{{sku}}",
+            "当前库存 {{onHandQty}} 已低于安全阈值 {{safetyStock}}",
+            "URGENT",
+            true);
+
+    var normalBefore =
+        new ApplicationFormRecordView(
+            "inv-1",
+            1L,
+            FormRecordState.SUBMITTED,
+            Map.of("sku", "SKU-1", "onHandQty", 10, "safetyStock", 5, "status", "NORMAL", "ownerId", "user-1"));
+    var lowAfter =
+        new ApplicationFormRecordView(
+            "inv-1",
+            2L,
+            FormRecordState.SUBMITTED,
+            Map.of("sku", "SKU-1", "onHandQty", 4, "safetyStock", 5, "status", "LOW", "ownerId", "user-1"));
+    var lowerAfter =
+        new ApplicationFormRecordView(
+            "inv-1",
+            3L,
+            FormRecordState.SUBMITTED,
+            Map.of("sku", "SKU-1", "onHandQty", 3, "safetyStock", 5, "status", "LOW", "ownerId", "user-1"));
+
+    // Crossing NORMAL (10) -> LOW (4 <= 5) MUST fire
+    assertThat(
+            executor.deliverForRecordEvent(
+                form, spec, normalBefore, lowAfter, TriggerKind.RECORD_UPDATED, "user-1", "op-1", NOW, Map.of()))
+        .isTrue();
+    // Already LOW (4 <= 5) -> LOW (3 <= 5) MUST NOT fire again
+    assertThat(
+            executor.deliverForRecordEvent(
+                form, spec, lowAfter, lowerAfter, TriggerKind.RECORD_UPDATED, "user-1", "op-2", NOW, Map.of()))
+        .isFalse();
+    verify(delivery, org.mockito.Mockito.times(1)).deliver(any());
+  }
+
+  @Test
+  void postWriteTargetTransitionsDeriveFirstMatchingStatusFromRecalculatedValues() {
+    var form = inventoryForm();
+    var outCond =
+        new org.simplepoint.plugin.app.form.api.model.FormCondition(
+            org.simplepoint.plugin.app.form.api.model.FormConditionOperator.LESS_THAN_OR_EQUAL,
+            "onHandQty",
+            List.of(new FormValue(FormValueKind.INTEGER, "0")),
+            List.of());
+    var lowCond =
+        new org.simplepoint.plugin.app.form.api.model.FormCondition(
+            org.simplepoint.plugin.app.form.api.model.FormConditionOperator.LESS_THAN_OR_EQUAL,
+            "onHandQty",
+            List.of(),
+            List.of(),
+            "safetyStock");
+    var spec =
+        new Writeback(
+            null,
+            ConflictPolicy.PROTECT_FIELDS,
+            List.of(
+                new Assignment(
+                    new Target(null, "onHandQty"),
+                    new Value(Source.CONSTANT, new FormValue(FormValueKind.INTEGER, "4"), null, null, null))),
+            null,
+            List.of(
+                new FormExecutionPlan.TargetTransition(
+                    outCond,
+                    new Target(null, "status"),
+                    new Value(Source.CONSTANT, new FormValue(FormValueKind.STRING, "OUT_OF_STOCK"), null, null, null)),
+                new FormExecutionPlan.TargetTransition(
+                    lowCond,
+                    new Target(null, "status"),
+                    new Value(Source.CONSTANT, new FormValue(FormValueKind.STRING, "LOW"), null, null, null)),
+                new FormExecutionPlan.TargetTransition(
+                    null,
+                    new Target(null, "status"),
+                    new Value(Source.CONSTANT, new FormValue(FormValueKind.STRING, "NORMAL"), null, null, null))));
+
+    FormWritebackMapping.validate(form, spec, Map.of());
+    var current =
+        new ApplicationFormRecordView(
+            "inv-1",
+            1L,
+            FormRecordState.SUBMITTED,
+            Map.of("sku", "SKU-1", "onHandQty", 10, "safetyStock", 5, "status", "NORMAL", "ownerId", "user-1"));
+    var base =
+        new FormWritebackMapping.Mutation(
+            Map.of("onHandQty", 4),
+            List.of(new FormWritebackMapping.Change(new Target(null, "onHandQty"), null, 10, 4)));
+    var signal = new FormExecutionPlanJournal.Signal("op", TriggerKind.APPROVED, NOW, "proc", null);
+
+    var transitioned =
+        FormWritebackMapping.applyTransitions(
+            form,
+            spec,
+            current,
+            base,
+            Map.of("onHandQty", 4, "safetyStock", 5, "status", "NORMAL"),
+            signal,
+            Map.of());
+    assertThat(transitioned.values()).containsEntry("onHandQty", 4).containsEntry("status", "LOW");
+    assertThat(transitioned.changes()).hasSize(2);
+
+    // When onHandQty drops to 0, first transition OUT_OF_STOCK wins over LOW!
+    var zeroBase =
+        new FormWritebackMapping.Mutation(
+            Map.of("onHandQty", 0),
+            List.of(new FormWritebackMapping.Change(new Target(null, "onHandQty"), null, 10, 0)));
+    var zeroTransitioned =
+        FormWritebackMapping.applyTransitions(
+            form,
+            spec,
+            current,
+            zeroBase,
+            Map.of("onHandQty", 0, "safetyStock", 5, "status", "NORMAL"),
+            signal,
+            Map.of());
+    assertThat(zeroTransitioned.values()).containsEntry("status", "OUT_OF_STOCK");
+  }
+
+  private static PublishedApplicationForm inventoryForm() {
+    var fields =
+        List.of(
+            field("sku", FormFieldType.STRING),
+            field("onHandQty", FormFieldType.INT32),
+            field("safetyStock", FormFieldType.INT32),
+            field("status", FormFieldType.STRING),
+            field("ownerId", FormFieldType.STRING));
+    var document =
+        new ApplicationFormDocument("1", fields, List.of(), List.of(), List.of(), List.of());
+    return new PublishedApplicationForm(
+        "tenant-1",
+        "app-scm",
+        "page-inv",
+        "Inventory",
+        "form-inv",
+        "Inventory",
+        1,
+        "app.inv",
+        "model-inv",
+        1,
+        CHECKSUM,
+        document,
+        1,
+        1,
+        List.of());
+  }
+
   private static PublishedApplicationForm sampleForm() {
     var fields =
         List.of(

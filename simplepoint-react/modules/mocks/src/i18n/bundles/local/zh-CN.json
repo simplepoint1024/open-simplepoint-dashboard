@@ -3891,6 +3891,8 @@
     "menu.ai.workbench": "AI平台",
     "menu.app.platform": "应用平台",
     "menu.app.workbench": "应用管理",
+    "menu.app.analytics": "经营分析",
+    "app.analytics.manage": "管理驾驶舱",
     "menu.billing": "账单信息",
     "menu.dashboard": "首页",
     "menu.dna": "数据平台",

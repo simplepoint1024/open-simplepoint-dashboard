@@ -172,9 +172,10 @@ class FormPermissionChangeExecutor {
     if (spec.condition() != null) {
       FormDocumentValidator.validateRelationCondition(
           spec.condition(),
-          form.document().fields().stream().filter(FormExecutionRules::storedScalar).toList());
+          form.document().fields().stream().filter(FormExecutionRules::conditionField).toList());
       for (String fieldId : FormExecutionRules.fieldIds(spec.condition())) {
-        requireReadable(form, fieldId, sourcePolicy);
+        FormExecutionRuleService.requireReadableCondition(
+            form.document().fields(), form.physicalModelId(), fieldId, sourcePolicy);
       }
     }
     if (spec.userMode()

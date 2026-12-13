@@ -104,6 +104,9 @@ export default function ExecutionPlanEditor({url, binding, app, source, targets,
     if (step.schedule) return t('app.execution.plan.schedule', '编排定时任务');
     if (step.permissionChange) return t('app.execution.plan.permissionChange', '自动权限变更');
     if (step.notification) return t('app.execution.plan.notification', '发送站内通知');
+    if (step.writeback?.relatedTarget?.targetDetailId) {
+      return t('app.execution.plan.fulfillmentWriteback', '按明细行回写目标子表');
+    }
     if (step.writeback?.relatedTarget?.sourceDetailId) {
       return t('app.execution.plan.batchRelatedWriteback', '按明细行批量更新关联记录');
     }
@@ -268,6 +271,12 @@ function StepEditor({id, initial, steps, source, app, targets, crossAppTargets, 
           {value: 'REQUIRE_VERSION', label: t('app.execution.plan.requireVersion', '记录版本必须一致')},
         ]),
       }),
+      ...(settings.kind === 'RECORD_UPDATED' && {
+        onTransitionOnly: {
+          type: 'boolean',
+          title: t('app.execution.plan.onTransitionOnly', '仅在条件由不满足转为满足时通知（防重复预警）'),
+        },
+      }),
       conditional: {type: 'boolean', title: t('app.execution.conditional', '仅在满足以下条件时执行')},
     }),
     ...(settings.operation === 'NOTIFICATION' && {
@@ -303,6 +312,12 @@ function StepEditor({id, initial, steps, source, app, targets, crossAppTargets, 
         maxLength: 2000,
         title: t('app.execution.plan.notificationContent', '通知内容模板'),
       },
+      ...(settings.kind === 'RECORD_UPDATED' && {
+        onTransitionOnly: {
+          type: 'boolean',
+          title: t('app.execution.plan.onTransitionOnly', '仅在条件由不满足转为满足时通知（防重复预警）'),
+        },
+      }),
       conditional: {type: 'boolean', title: t('app.execution.conditional', '仅在满足以下条件时执行')},
     }),
     ...(settings.operation === 'PERMISSION_CHANGE'
@@ -336,21 +351,30 @@ function StepEditor({id, initial, steps, source, app, targets, crossAppTargets, 
         if (!assignment.length || assignment.some(({value: assigned}) => assigned.source === 'RECEIPT'
           && (!sourceIsReceipt || assigned.receipt === 'OUTPUT' && (!externalReceipt || isRelated)))) throw new Error();
         const filter = settings.conditional ? compileExecutionCondition(condition, source.fields) : undefined;
+        const isFulfillment = isRelated && Boolean(settings.fulfillmentTargetDetailId && settings.fulfillmentRowMatchFieldId);
+        const effSourceDetailId = isFulfillment
+          ? settings.fulfillmentSourceDetailId
+          : selectedRelated?.sourceDetailId;
         onSave({
           ...base,
           writeback: {
             conflict: isRelated ? 'PROTECT_FIELDS' : settings.conflict,
             assignments: assignment,
             condition: filter,
+            ...(initial?.writeback?.transitions?.length ? {transitions: initial.writeback.transitions} : {}),
             ...(isRelated && selectedRelated ? {
               relatedTarget: {
                 relationId: selectedRelated.relationId,
-                ...(selectedRelated.sourceDetailId ? {sourceDetailId: selectedRelated.sourceDetailId} : {}),
+                ...(effSourceDetailId ? {sourceDetailId: effSourceDetailId} : {}),
                 sourceFieldId: selectedRelated.sourceFieldId,
                 targetApplicationId: selectedRelated.targetApplicationId,
                 targetPageId: selectedRelated.targetPageId,
                 targetFormId: selectedRelated.targetFormId,
                 targetFormVersion: selectedRelated.targetFormVersion,
+                ...(isFulfillment ? {
+                  targetDetailId: settings.fulfillmentTargetDetailId,
+                  rowMatchFieldId: settings.fulfillmentRowMatchFieldId,
+                } : {}),
               },
             } : {}),
           },
@@ -376,6 +400,7 @@ function StepEditor({id, initial, steps, source, app, targets, crossAppTargets, 
             titleTemplate,
             contentTemplate,
             priority: settings.priority ?? 'NORMAL',
+            ...(settings.kind === 'RECORD_UPDATED' && settings.onTransitionOnly ? {onTransitionOnly: true} : {}),
           },
         });
       } else if (settings.operation === 'PERMISSION_CHANGE') {
@@ -432,6 +457,7 @@ function StepEditor({id, initial, steps, source, app, targets, crossAppTargets, 
       schema={{type: 'object', properties}}
       uiSchema={{
         contentTemplate: {'ui:widget': 'textarea', 'ui:options': {rows: 3}},
+        onTransitionOnly: {'ui:widget': 'Switch'},
         permStaticUserId: {'ui:widget': 'UserSelect', 'ui:options': {directory: 'tenant'}},
         permEnsureTenantMembership: {'ui:widget': 'Switch'},
         grantStaticRoleIds: {'ui:widget': 'RoleSelect', 'ui:options': {directory: 'tenant-ids', excludeAdmin: true, multiple: true}},
@@ -443,7 +469,9 @@ function StepEditor({id, initial, steps, source, app, targets, crossAppTargets, 
         catalog={settings.writebackScope === 'RELATED' ? selectedRelated?.writeback : source.writeback}
         sourceCatalog={source.writeback}
         crossForm={settings.writebackScope === 'RELATED'}
-        sourceDetailId={selectedRelated?.sourceDetailId}
+        sourceDetailId={settings.fulfillmentTargetDetailId
+          ? settings.fulfillmentSourceDetailId : selectedRelated?.sourceDetailId}
+        targetDetailId={settings.fulfillmentTargetDetailId}
         assignments={assignment}
         editing={mappingIndex}
         onEdit={editMapping}

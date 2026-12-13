@@ -493,10 +493,12 @@ public class FormExecutionRuleService {
     if (rule.condition() != null) {
       FormDocumentValidator.validateRelationCondition(
           rule.condition(),
-          form.document().fields().stream().filter(FormExecutionRules::storedScalar).toList());
+          form.document().fields().stream().filter(FormExecutionRules::conditionField).toList());
       FormExecutionRules.fieldIds(rule.condition())
           .forEach(
-              id -> requireReadable(form.document().fields(), form.physicalModelId(), id, policy));
+              id ->
+                  requireReadableCondition(
+                      form.document().fields(), form.physicalModelId(), id, policy));
     }
     if (rule.externalClient() != null) {
       external.grant(form, rule.externalClient());
@@ -623,6 +625,7 @@ public class FormExecutionRuleService {
       FormExecutionPlan.Writeback writeback,
       Map<String, String> sourcePolicy) {
     RelatedTarget related = writeback.relatedTarget();
+    String relationDetailId = related.relationSourceDetailId();
     var relation =
         source.document().relations().stream()
             .filter(
@@ -631,12 +634,12 @@ public class FormExecutionRuleService {
                         && candidate.relationId().equals(related.relationId())
                         && candidate.sourceField() != null
                         && java.util.Objects.equals(
-                            related.sourceDetailId(), candidate.sourceField().detailId())
+                            relationDetailId, candidate.sourceField().detailId())
                         && related.sourceFieldId().equals(candidate.sourceField().fieldId()))
             .findFirst()
             .orElseThrow(
                 () -> invalid("The selected related writeback relation is unavailable"));
-    requireReadableReference(source, related.sourceDetailId(), related.sourceFieldId(), sourcePolicy);
+    requireReadableReference(source, relationDetailId, related.sourceFieldId(), sourcePolicy);
     var target = relations.resolve(source, relation.relationId()).target();
     if (!related.targetApplicationId().equals(target.applicationId())
         || !related.targetPageId().equals(target.pageId())
@@ -775,6 +778,16 @@ public class FormExecutionRuleService {
   static FormFieldDefinition requireReadable(
       List<FormFieldDefinition> fields, String model, String id, Map<String, String> policy) {
     var field = FormApprovalMapping.field(fields, id);
+    if (!FormExecutionFields.readable(
+        RecordPermissionModel.access(policy, model, id, field.storageCode()))) {
+      throw denied();
+    }
+    return field;
+  }
+
+  static FormFieldDefinition requireReadableCondition(
+      List<FormFieldDefinition> fields, String model, String id, Map<String, String> policy) {
+    var field = FormApprovalMapping.receiptField(fields, id);
     if (!FormExecutionFields.readable(
         RecordPermissionModel.access(policy, model, id, field.storageCode()))) {
       throw denied();

@@ -75,6 +75,8 @@
   "menu.ai.billing": "账单",
   "menu.app.platform": "应用平台",
   "menu.app.workbench": "应用管理",
+  "menu.app.analytics": "经营分析驾驶舱",
+  "app.analytics.manage": "管理驾驶舱",
   "menu.tenantResources": "资源管理",
   "menu.workspaceSettings": "空间设置",
   "menu.tenantHome": "租户主页",

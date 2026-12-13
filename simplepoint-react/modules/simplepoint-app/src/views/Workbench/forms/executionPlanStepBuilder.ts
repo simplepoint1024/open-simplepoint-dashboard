@@ -30,6 +30,9 @@ export type StepInput = {
   operation: StepOperation;
   writebackScope?: WritebackScope;
   relationId?: string;
+  fulfillmentSourceDetailId?: string;
+  fulfillmentTargetDetailId?: string;
+  fulfillmentRowMatchFieldId?: string;
   conditional?: boolean;
   conflict: Writeback['conflict'];
   recipientMode?: NotificationRecipientMode;
@@ -38,6 +41,7 @@ export type StepInput = {
   priority?: NotificationPriority;
   titleTemplate?: string;
   contentTemplate?: string;
+  onTransitionOnly?: boolean;
   permOperation?: PermissionOperation;
   permUserMode?: PermissionUserMode;
   permUserFieldId?: string;
@@ -93,6 +97,11 @@ export function createInitialStepInput(
     operation: initialOp,
     writebackScope: initial?.writeback?.relatedTarget ? 'RELATED' : 'SELF',
     relationId: initial?.writeback?.relatedTarget?.relationId,
+    fulfillmentSourceDetailId: initial?.writeback?.relatedTarget?.targetDetailId
+      ? initial.writeback.relatedTarget.sourceDetailId : undefined,
+    fulfillmentTargetDetailId: initial?.writeback?.relatedTarget?.targetDetailId,
+    fulfillmentRowMatchFieldId: initial?.writeback?.relatedTarget?.rowMatchFieldId,
+    onTransitionOnly: initial?.notification?.onTransitionOnly ?? false,
     conditional: Boolean(initial?.writeback?.condition ?? initial?.notification?.condition
       ?? initial?.permissionChange?.condition ?? initial?.schedule?.condition),
     conflict: initial?.writeback?.conflict ?? 'PROTECT_FIELDS',

@@ -60,9 +60,10 @@ class FormNotificationExecutor {
     if (spec.condition() != null) {
       FormDocumentValidator.validateRelationCondition(
           spec.condition(),
-          form.document().fields().stream().filter(FormExecutionRules::storedScalar).toList());
+          form.document().fields().stream().filter(FormExecutionRules::conditionField).toList());
       for (String fieldId : FormExecutionRules.fieldIds(spec.condition())) {
-        requireReadable(form, fieldId, policy);
+        FormExecutionRuleService.requireReadableCondition(
+            form.document().fields(), form.physicalModelId(), fieldId, policy);
       }
     }
     if (spec.recipientMode()
@@ -138,8 +139,28 @@ class FormNotificationExecutor {
       String operationKey,
       Instant occurredAt,
       Map<String, String> policy) {
+    return deliverForRecordEvent(
+        form, spec, null, record, trigger, actorId, operationKey, occurredAt, policy);
+  }
+
+  boolean deliverForRecordEvent(
+      PublishedApplicationForm form,
+      NotificationSpec spec,
+      @Nullable ApplicationFormRecordView beforeRecord,
+      ApplicationFormRecordView record,
+      TriggerKind trigger,
+      String actorId,
+      String operationKey,
+      Instant occurredAt,
+      Map<String, String> policy) {
     validate(form, spec, policy);
     if (!FormExecutionRules.matches(spec.condition(), form, record, policy)) {
+      return false;
+    }
+    if (spec.effectiveOnTransitionOnly()
+        && beforeRecord != null
+        && spec.condition() != null
+        && FormExecutionRules.matches(spec.condition(), form, beforeRecord, policy)) {
       return false;
     }
     var recipients = resolveRecipients(form, spec, record, actorId, policy);

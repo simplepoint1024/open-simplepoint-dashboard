@@ -518,6 +518,40 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
         FormRecordValueProviders.forRow(form.document(), null, null, referenceMappings));
     details.validate(
         form, current.values(), patchValues, current.state(), current.state(), referenceMappings);
+    if (previews != null) {
+      previews.preview(
+          form,
+          new PreviewApplicationFormRecordCommand(
+              new ApplicationFormRuntimeIdentity(form.formId(), form.formVersion()),
+              current.id(),
+              current.version(),
+              current.state(),
+              patchValues,
+              referenceMappings));
+    }
+  }
+
+  /** Computes recalculated prospective target values without writing, for post-write transitions. */
+  Map<String, Object> previewTargetValues(
+      final PublishedApplicationForm form,
+      final ApplicationFormRecordView current,
+      final Map<String, Object> patchValues,
+      final org.simplepoint.plugin.app.form.api.model.relation.FormReferenceMappingIntent
+          referenceMappings) {
+    if (previews == null) {
+      return null;
+    }
+    return previews
+        .preview(
+            form,
+            new PreviewApplicationFormRecordCommand(
+                new ApplicationFormRuntimeIdentity(form.formId(), form.formVersion()),
+                current.id(),
+                current.version(),
+                current.state(),
+                patchValues,
+                referenceMappings))
+        .values();
   }
 
   /** Internal submission update against its persisted, server-resolved form version. */
@@ -683,7 +717,7 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
                 relatedScope,
                 mappedIntent);
         if (!captureSnapshot && automation != null) {
-          automation.dispatch(form, updated.currentRecord(), TriggerKind.RECORD_UPDATED);
+          automation.dispatchUpdated(form, current, updated.currentRecord());
           if (current.state() != FormRecordState.SUBMITTED
               && command.state() == FormRecordState.SUBMITTED) {
             automation.dispatch(form, updated.currentRecord(), TriggerKind.RECORD_SUBMITTED);

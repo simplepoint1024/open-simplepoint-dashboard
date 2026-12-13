@@ -322,10 +322,16 @@ public class DnaInvocationContextFactory {
 
   static Map<String, String> resourceFields(
       final AuthorizationContext context, final String resourceCode) {
-    if (context == null || resourceCode == null || context.getResourceFieldPermissions() == null) {
+    if (context == null) {
       return null;
     }
-    return context.getResourceFieldPermissions().get(resourceCode);
+    if (resourceCode != null && context.getResourceFieldPermissions() != null) {
+      Map<String, String> scoped = context.getResourceFieldPermissions().get(resourceCode);
+      if (scoped != null) {
+        return scoped;
+      }
+    }
+    return context.getFieldPermissions();
   }
 
   private static String dataScopeType(final AuthorizationContext context) {

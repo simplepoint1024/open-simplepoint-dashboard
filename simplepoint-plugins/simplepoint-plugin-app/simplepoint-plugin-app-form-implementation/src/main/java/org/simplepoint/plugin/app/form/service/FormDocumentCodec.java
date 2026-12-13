@@ -207,7 +207,8 @@ public class FormDocumentCodec {
         condition.operator(),
         condition.fieldId(),
         condition.values().stream().map(this::canonicalValue).toList(),
-        condition.children().stream().map(this::canonicalCondition).toList());
+        condition.children().stream().map(this::canonicalCondition).toList(),
+        condition.compareFieldId());
   }
 
   private FormValue canonicalValue(final FormValue value) {

@@ -104,6 +104,7 @@ export type FormCondition = {
   fieldId?: string | null;
   values: FormValue[];
   children: FormCondition[];
+  compareFieldId?: string | null;
 };
 
 export type FormRuleDefinition = {

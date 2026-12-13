@@ -155,6 +155,149 @@ class FormWritebackExecutorBatchTest {
     verify(env.executions).written(eq(work), eq("inv-2"), any());
   }
 
+  @Test
+  void fulfillmentWritebackUpdatesMatchedTargetDetailRowsAndParentAtomically() {
+    var poDetail =
+        new FormDetailDefinition(
+            "items",
+            "po_items",
+            "采购明细",
+            List.of(
+                new FormFieldDefinition(
+                    "qty", "qty", "订购数量", "订购数量", FormFieldType.DECIMAL, FormStorageMode.STORED,
+                    true, true, null, 14, 2, null, List.of()),
+                new FormFieldDefinition(
+                    "receivedQty", "received_qty", "累计已入库", "累计已入库", FormFieldType.DECIMAL,
+                    FormStorageMode.STORED, false, false, null, 14, 2, null, List.of())),
+            List.of());
+    var poDoc =
+        new ApplicationFormDocument(
+            "1",
+            List.of(
+                new FormFieldDefinition(
+                    "receivedAmount", "received_amount", "已入库金额", "已入库金额", FormFieldType.DECIMAL,
+                    FormStorageMode.STORED, false, false, null, 18, 2, null, List.of())),
+            List.of(), List.of(), List.of(), List.of(poDetail), List.of(), null, List.of());
+    var poForm =
+        new PublishedApplicationForm(
+            TENANT, "app-proc", "page-po", "采购订单", "form-po", "采购订单", 1,
+            "app.runtime.page.po", "model-po", 1, CHECKSUM, poDoc, 1, 1L,
+            List.of(new FormDetailBinding("items", "model-po-items", 1, CHECKSUM)));
+
+    var inDetail =
+        new FormDetailDefinition(
+            "items",
+            "in_items",
+            "入库明细",
+            List.of(
+                new FormFieldDefinition(
+                    "sourceRowId", "source_row_id", "来源行ID", "来源行ID", FormFieldType.STRING,
+                    FormStorageMode.STORED, false, false, 64, null, null, null, List.of()),
+                new FormFieldDefinition(
+                    "qty", "qty", "本次入库数量", "本次入库数量", FormFieldType.DECIMAL,
+                    FormStorageMode.STORED, true, true, null, 14, 2, null, List.of())),
+            List.of());
+    var inRel =
+        new FormRelationDefinition(
+            "1",
+            "rel_in_po",
+            FormRelationCardinality.MANY_TO_ONE,
+            new FormRelationField(null, "purchaseOrderId"),
+            new FormRelationTarget("app-proc", "form-po", "res-po"),
+            null,
+            new FormReferenceView("receivedAmount", List.of("receivedAmount"), List.of("receivedAmount"), null, false),
+            List.of(), null, null);
+    var inDoc =
+        new ApplicationFormDocument(
+            "1",
+            List.of(
+                new FormFieldDefinition(
+                    "purchaseOrderId", "purchase_order_id", "采购订单", "采购订单", FormFieldType.UUID,
+                    FormStorageMode.REFERENCE, false, false, null, null, null, null, List.of()),
+                new FormFieldDefinition(
+                    "totalAmount", "total_amount", "入库金额", "入库金额", FormFieldType.DECIMAL,
+                    FormStorageMode.STORED, false, false, null, 18, 2, null, List.of())),
+            List.of(), List.of(), List.of(), List.of(inDetail), List.of(), null, List.of(inRel));
+    var inForm =
+        new PublishedApplicationForm(
+            TENANT, "app-scm", "page-in", "采购入库单", "form-in", "采购入库单", 1,
+            "app.runtime.page.in", "model-in", 1, CHECKSUM, inDoc, 1, 1L,
+            List.of(new FormDetailBinding("items", "model-in-items", 1, CHECKSUM)));
+
+    var spec =
+        new Writeback(
+            null,
+            ConflictPolicy.PROTECT_FIELDS,
+            List.of(
+                new Assignment(
+                    new Target(null, "receivedAmount"),
+                    new Value(Source.SNAPSHOT, null, new Target(null, "totalAmount"), null, null),
+                    WriteMode.ADD),
+                new Assignment(
+                    new Target("items", "receivedQty"),
+                    new Value(Source.SNAPSHOT, null, new Target("items", "qty"), null, null),
+                    WriteMode.ADD)),
+            new RelatedTarget(
+                "rel_in_po", "purchaseOrderId", "app-proc", "page-po", "form-po", 1,
+                "items", "items", "sourceRowId"));
+
+    FormWritebackMapping.validateRelated(inForm, poForm, spec, Map.of(), Map.of());
+
+    var sourceIn =
+        new ApplicationFormRecordView(
+            "in-1", 1L, FormRecordState.SUBMITTED,
+            Map.of(
+                "purchaseOrderId", "po-1",
+                "totalAmount", new BigDecimal("50000"),
+                "items", List.of(
+                    Map.of("id", "ir-1", "version", 1L, "values", Map.of("sourceRowId", "pr-1", "qty", new BigDecimal("3"))),
+                    Map.of("id", "ir-2", "version", 1L, "values", Map.of("sourceRowId", "pr-1", "qty", new BigDecimal("2"))))));
+    var currentPo =
+        new ApplicationFormRecordView(
+            "po-1", 2L, FormRecordState.SUBMITTED,
+            Map.of(
+                "receivedAmount", new BigDecimal("10000"),
+                "items", List.of(
+                    Map.of("id", "pr-1", "version", 1L, "values", Map.of("qty", new BigDecimal("10"), "receivedQty", new BigDecimal("1"))),
+                    Map.of("id", "pr-2", "version", 1L, "values", Map.of("qty", new BigDecimal("5"), "receivedQty", new BigDecimal("0"))))));
+
+    var parentInputs =
+        FormWritebackMapping.relatedParentInputs(
+            inForm, poForm, spec, sourceIn, SIGNAL, Map.of(), Map.of(), null);
+    var rowInputs =
+        FormWritebackMapping.aggregateTargetDetailRows(
+            inForm, poForm, spec, sourceIn, SIGNAL, Map.of(), Map.of(), null);
+    var mutation =
+        FormWritebackMapping.prepareRelatedDetailFulfillment(
+            poForm, "items", parentInputs, rowInputs, currentPo, Map.of());
+
+    assertThat(new BigDecimal(mutation.values().get("receivedAmount").toString()))
+        .isEqualByComparingTo("60000");
+    @SuppressWarnings("unchecked")
+    var updatedRows = (List<Map<String, Object>>) mutation.values().get("items");
+    assertThat(updatedRows).hasSize(2);
+    // pr-1: 1 + (3 + 2) = 6; pr-2 untouched (empty values patch)
+    assertThat(updatedRows.get(0)).containsEntry("id", "pr-1");
+    @SuppressWarnings("unchecked")
+    var row0Vals = (Map<String, Object>) updatedRows.get(0).get("values");
+    assertThat(new BigDecimal(row0Vals.get("receivedQty").toString())).isEqualByComparingTo("6");
+    assertThat(updatedRows.get(1)).containsEntry("id", "pr-2").containsEntry("values", Map.of());
+    assertThat(mutation.changes()).hasSize(2);
+  }
+
+  @Test
+  void relatedTargetAndTransitionsRoundTripThroughStrictObjectMapper() throws Exception {
+    var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+    var target =
+        new RelatedTarget(
+            "rel_in_po", "purchaseOrderId", "app1", "page1", "form1", 3, "items", "items", "sourceRowId");
+    String json = mapper.writeValueAsString(target);
+    assertThat(json).doesNotContain("targetDetailFulfillment");
+    assertThat(json).doesNotContain("relationSourceDetailId");
+    var decoded = mapper.readValue(json, RelatedTarget.class);
+    assertThat(decoded).isEqualTo(target);
+  }
+
   private Env setup() {
     var submissions = mock(FormSubmissionJournal.class);
     var executions = mock(FormApprovalExecutionJournal.class);

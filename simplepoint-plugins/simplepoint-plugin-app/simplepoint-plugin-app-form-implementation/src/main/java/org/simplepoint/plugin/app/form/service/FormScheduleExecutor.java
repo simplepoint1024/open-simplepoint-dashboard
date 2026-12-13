@@ -115,9 +115,12 @@ public class FormScheduleExecutor {
     if (spec.condition() != null) {
       FormDocumentValidator.validateRelationCondition(
           spec.condition(),
-          form.document().fields().stream().filter(FormExecutionRules::storedScalar).toList());
+          form.document().fields().stream().filter(FormExecutionRules::conditionField).toList());
       FormExecutionRules.fieldIds(spec.condition())
-          .forEach(id -> requireReadableField(form, id, policy));
+          .forEach(
+              id ->
+                  FormExecutionRuleService.requireReadableCondition(
+                      form.document().fields(), form.physicalModelId(), id, policy));
     }
     if (spec.timeZone() != null && !spec.timeZone().isBlank()) {
       try {

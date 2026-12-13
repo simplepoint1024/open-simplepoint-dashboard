@@ -79,6 +79,67 @@ class FormDetailEvolutionPolicyTest {
     }
   }
 
+  @Test
+  void additiveOptionalAndComputedDetailFieldsArePermittedWhileRequiredAdditionsAreBlocked() {
+    var previous = document();
+    var existing = previous.details().getFirst().fields().getFirst();
+    var optionalQty =
+        new FormFieldDefinition(
+            "receivedQty",
+            "received_qty",
+            "已入库数量",
+            "已入库数量",
+            FormFieldType.DECIMAL,
+            FormStorageMode.STORED,
+            false,
+            false,
+            null,
+            14,
+            2,
+            null,
+            List.of());
+    var withOptional =
+        new ApplicationFormDocument(
+            "1",
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(
+                new FormDetailDefinition(
+                    "items", "items", "明细", List.of(existing, optionalQty), List.of())));
+    assertThatCode(() -> FormDetailEvolutionPolicy.validate(previous, withOptional, compiler))
+        .doesNotThrowAnyException();
+
+    var requiredAdded =
+        new FormFieldDefinition(
+            "batchNo",
+            "batch_no",
+            "批次号",
+            "批次号",
+            FormFieldType.STRING,
+            FormStorageMode.STORED,
+            true,
+            true,
+            64,
+            null,
+            null,
+            null,
+            List.of());
+    var withRequired =
+        new ApplicationFormDocument(
+            "1",
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(
+                new FormDetailDefinition(
+                    "items", "items", "明细", List.of(existing, requiredAdded), List.of())));
+    assertThatThrownBy(() -> FormDetailEvolutionPolicy.validate(previous, withRequired, compiler))
+        .isInstanceOf(ApplicationFormException.class);
+  }
+
   private ApplicationFormDocument document() {
     var field =
         new FormFieldDefinition(
