@@ -13,8 +13,8 @@ public record WorkflowInvocationContext(
   public WorkflowInvocationContext {
     tenantId = identity(tenantId, 64);
     actorId = identity(actorId, 64);
-    resources = bounded(resources, 512, 200);
-    roles = bounded(roles, 256, 100);
+    resources = bounded(resources, 4096, 200);
+    roles = bounded(roles, 512, 100);
   }
 
   private static String identity(String value, int maximum) {

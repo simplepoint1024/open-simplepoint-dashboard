@@ -21,6 +21,7 @@ import TableActions from '@simplepoint/components/Table/Actions';
 import type {TableButtonProps} from '@simplepoint/components/Table';
 import {DEFAULT_TABLE_PAGE_SIZE} from '@simplepoint/shared/types/pagination';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import {formatPhoneDisplay} from '@simplepoint/shared/format/regional';
 import {
   EMPTY_QUERY_SCOPE,
   getQueryScopeSnapshot,
@@ -92,7 +93,7 @@ const ContactsPage = () => {
 };
 
 const ContactsWorkspace = ({scope}: {scope: string}) => {
-  const {t, ensure} = useI18n();
+  const {t, locale, ensure} = useI18n();
   const {message, modal} = App.useApp();
 
   useEffect(() => {
@@ -421,7 +422,13 @@ const ContactsWorkspace = ({scope}: {scope: string}) => {
     async (userId: string, payload: ContactProfileUpdateCommand) => {
       setBusy(true);
       try {
-        const updated = await contactsApi.updateMemberProfile(userId, payload);
+        let updated = await contactsApi.updateMemberProfile(userId, payload);
+        if (payload.phoneVisibility || payload.emailVisibility) {
+          updated = await contactsApi.updateMemberVisibility(userId, {
+            phoneVisibility: payload.phoneVisibility,
+            emailVisibility: payload.emailVisibility,
+          });
+        }
         message.success(t('contacts.message.memberProfileSaved', '成员企业名片已更新'));
         setDrawerMode(null);
         setSelectedDetail(updated);
@@ -431,6 +438,35 @@ const ContactsWorkspace = ({scope}: {scope: string}) => {
       }
     },
     [message, t, triggerReload],
+  );
+
+  const handleExportContacts = useCallback(
+    async (format: 'csv' | 'vcard', exportScope: 'organization' | 'external') => {
+      setBusy(true);
+      try {
+        const blob = await contactsApi.downloadExport({
+          format,
+          scope: exportScope,
+          orgId: exportScope === 'organization' ? selectedOrgId : undefined,
+          keyword:
+            exportScope === 'organization'
+              ? memberKeyword.trim() || undefined
+              : externalKeyword.trim() || undefined,
+        });
+        const ext = format === 'vcard' ? 'vcf' : 'csv';
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `contacts-${exportScope}.${ext}`;
+        link.click();
+        URL.revokeObjectURL(url);
+      } catch (err: any) {
+        message.error(err?.message || t('contacts.error.exportFailed', '导出通讯录失败'));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [externalKeyword, memberKeyword, message, selectedOrgId, t],
   );
 
   const handleSubmitExternal = useCallback(
@@ -527,10 +563,11 @@ const ContactsWorkspace = ({scope}: {scope: string}) => {
         render: (_, record) => (
           <Space size={6}>
             <span>
-              {record.phone ??
-                (record.phoneVisibility === 'HIDDEN'
+              {record.phone
+                ? formatPhoneDisplay(record.phone, locale)
+                : record.phoneVisibility === 'HIDDEN'
                   ? t('contacts.status.hidden', '已隐藏')
-                  : '-')}
+                  : '-'}
             </span>
             {record.phoneVisibility === 'MASKED' && (
               <StatusTag label={t('contacts.status.masked', '已脱敏')} tone="warning" />
@@ -640,7 +677,7 @@ const ContactsWorkspace = ({scope}: {scope: string}) => {
         dataIndex: 'phone',
         title: t('contacts.field.phone', '手机号'),
         width: 150,
-        render: value => value || '-',
+        render: value => (value ? formatPhoneDisplay(value, locale) : '-'),
       },
       {
         key: 'email',
@@ -796,7 +833,7 @@ const ContactsWorkspace = ({scope}: {scope: string}) => {
         dataIndex: 'phone',
         title: t('contacts.field.phone', '手机号'),
         width: 170,
-        render: (_, record) => record.phone || '-',
+        render: (_, record) => (record.phone ? formatPhoneDisplay(record.phone, locale) : '-'),
       },
       {
         key: 'email',
@@ -1038,6 +1075,33 @@ const ContactsWorkspace = ({scope}: {scope: string}) => {
                         <span>{t('contacts.filter.favoritesOnly', '仅看常用')}</span>
                       </Space>
                     </div>
+                    {capabilities.allowExportToDeviceContacts && (
+                      <TableActions
+                        appearance="toolbar"
+                        selectedKeys={[]}
+                        selectedRows={[]}
+                        buttons={[
+                          {
+                            key: 'export-csv',
+                            sort: 0,
+                            icon: 'DownloadOutlined',
+                            text: t('contacts.action.exportCsv', '导出 CSV'),
+                            disabled: busy,
+                          },
+                          {
+                            key: 'export-vcard',
+                            sort: 1,
+                            icon: 'IdcardOutlined',
+                            text: t('contacts.action.exportVcard', '导出 vCard'),
+                            disabled: busy,
+                          },
+                        ]}
+                        onButtonEvents={{
+                          'export-csv': () => void handleExportContacts('csv', 'organization'),
+                          'export-vcard': () => void handleExportContacts('vcard', 'organization'),
+                        }}
+                      />
+                    )}
                   </div>
                   <div className="sp-contacts-table-host">
                     <DataTable<ContactMember>
@@ -1130,6 +1194,33 @@ const ContactsWorkspace = ({scope}: {scope: string}) => {
                 <span>{t('contacts.filter.favoritesOnly', '仅看常用')}</span>
               </Space>
             </div>
+            {capabilities.allowExportToDeviceContacts && (
+              <TableActions
+                appearance="toolbar"
+                selectedKeys={[]}
+                selectedRows={[]}
+                buttons={[
+                  {
+                    key: 'export-csv',
+                    sort: 0,
+                    icon: 'DownloadOutlined',
+                    text: t('contacts.action.exportCsv', '导出 CSV'),
+                    disabled: busy,
+                  },
+                  {
+                    key: 'export-vcard',
+                    sort: 1,
+                    icon: 'IdcardOutlined',
+                    text: t('contacts.action.exportVcard', '导出 vCard'),
+                    disabled: busy,
+                  },
+                ]}
+                onButtonEvents={{
+                  'export-csv': () => void handleExportContacts('csv', 'external'),
+                  'export-vcard': () => void handleExportContacts('vcard', 'external'),
+                }}
+              />
+            )}
           </div>
 
           {externalGroups.length > 0 && (

@@ -22,8 +22,11 @@ import org.simplepoint.plugin.ai.core.api.model.AiResourceScope;
 import org.simplepoint.plugin.ai.core.api.properties.AiProperties;
 import org.simplepoint.plugin.ai.core.api.repository.AiApiKeyRepository;
 import org.simplepoint.plugin.ai.core.api.repository.AiModelDefinitionRepository;
+import org.simplepoint.plugin.ai.core.api.service.AiBillingQuotaService;
 import org.simplepoint.plugin.ai.core.api.service.AiGatewayAccessService;
 import org.simplepoint.plugin.ai.core.service.security.AiApiKeyHasher;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 
 /** Default API key authenticator and public model catalog resolver. */
@@ -40,19 +43,35 @@ public class AiGatewayAccessServiceImpl implements AiGatewayAccessService {
 
   private final AiProperties properties;
 
+  @Nullable
+  private final AiBillingQuotaService quotaService;
+
   private final ConcurrentHashMap<String, MinuteBucket> rateLimits = new ConcurrentHashMap<>();
 
-  /** Creates the gateway authenticator and model catalog resolver. */
+  /** Creates the gateway authenticator without quota enforcement (unit-test compatibility). */
   public AiGatewayAccessServiceImpl(
       final AiApiKeyRepository apiKeyRepository,
       final AiModelDefinitionRepository modelRepository,
       final AiApiKeyHasher keyHasher,
       final AiProperties properties
   ) {
+    this(apiKeyRepository, modelRepository, keyHasher, properties, null);
+  }
+
+  /** Creates the gateway authenticator and model catalog resolver with quota enforcement. */
+  @Autowired
+  public AiGatewayAccessServiceImpl(
+      final AiApiKeyRepository apiKeyRepository,
+      final AiModelDefinitionRepository modelRepository,
+      final AiApiKeyHasher keyHasher,
+      final AiProperties properties,
+      @Nullable final AiBillingQuotaService quotaService
+  ) {
     this.apiKeyRepository = apiKeyRepository;
     this.modelRepository = modelRepository;
     this.keyHasher = keyHasher;
     this.properties = properties;
+    this.quotaService = quotaService;
   }
 
   @Override
@@ -70,6 +89,10 @@ public class AiGatewayAccessServiceImpl implements AiGatewayAccessService {
       throw failure(FailureType.AUTHENTICATION, "API Key 已过期");
     }
     enforceRateLimit(key, now);
+    if (quotaService != null) {
+      quotaService.enforceGatewayQuotas(
+          key.getScopeType(), normalize(key.getTenantId()), key.getId(), null);
+    }
     apiKeyRepository.recordUsage(key.getId(), now);
     return new GatewaySession(
         key.getId(), key.getName(), key.getScopeType(), normalize(key.getTenantId())
@@ -113,11 +136,16 @@ public class AiGatewayAccessServiceImpl implements AiGatewayAccessService {
       throw new IllegalArgumentException("model 不能为空");
     }
     List<GatewayModel> models = availableModels(session);
-    return models.stream()
+    String resolvedModelDefId = models.stream()
         .filter(model -> requested.equals(model.id()) || requested.equals(model.modelDefinitionId()))
         .map(GatewayModel::modelDefinitionId)
         .findFirst()
         .orElseThrow(() -> new IllegalArgumentException("模型不存在或当前 API Key 无权访问: " + requested));
+    if (quotaService != null) {
+      quotaService.enforceGatewayQuotas(
+          session.scopeType(), session.tenantId(), session.apiKeyId(), resolvedModelDefId);
+    }
+    return resolvedModelDefId;
   }
 
   @Override

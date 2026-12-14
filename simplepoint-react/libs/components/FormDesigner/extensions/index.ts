@@ -21,6 +21,9 @@ import {SCHEDULE_RULE_COMPONENT} from '../../FormComponents/ScheduleRule/model';
 import LocationProperties from '../../FormComponents/Location/Properties';
 import LocationPreview from '../../FormComponents/Location/Preview';
 import {LOCATION_COMPONENT} from '../../FormComponents/Location/model';
+import PhoneProperties from '../../FormComponents/Phone/Properties';
+import PhonePreview from '../../FormComponents/Phone/Preview';
+import {PHONE_COMPONENT} from '../../FormComponents/Phone/model';
 
 export type DesignerPropertyEditorProps = {
   node: FormComponentDefinition; document: DesignDocument; components: readonly ComponentDescriptor[];
@@ -53,6 +56,7 @@ export const designerPropertyEditors = new DesignerPropertyRegistry([
   [ROLE_COMPONENT + '@1', [{key: 'identity', labelKey: 'app.designer.identity.settings', label: '角色配置', icon: 'SafetyCertificateOutlined', component: IdentityProperties}]],
   [SCHEDULE_RULE_COMPONENT + '@1', [{key: 'scheduleRule', labelKey: 'app.designer.scheduleRule.settings', label: '调度规则配置', icon: 'ClockCircleOutlined', component: ScheduleRuleProperties}]],
   [LOCATION_COMPONENT + '@1', [{key: 'location', labelKey: 'app.designer.location.settings', label: '定位规则配置', icon: 'AimOutlined', component: LocationProperties}]],
+  [PHONE_COMPONENT + '@1', [{key: 'phone', labelKey: 'app.designer.phone.settings', label: '地区手机号配置', icon: 'PhoneOutlined', component: PhoneProperties}]],
   ['field.reference@1', [{key: 'relation', labelKey: 'app.relation.settings', label: '关联配置', icon: 'LinkOutlined', component: ReferenceProperties}]],
   ...standardComponentTypes.filter(type => type !== 'display.divider').map(type => [type + '@1', [{key: 'content', labelKey: 'app.designer.componentSettings', label: '组件配置', icon: 'SettingOutlined', component: StandardProperties}]] as const),
   ['layout.matrix@1', [{key: 'layout', labelKey: 'app.designer.groupLayout', label: '布局与展示', icon: 'LayoutOutlined', component: MatrixProperties}]],
@@ -67,6 +71,7 @@ export const designerPreviews = new Map<string, ComponentType<Pick<DesignerPrope
   [SERIAL_NUMBER + '@1', SerialNumberPreview],
   [SCHEDULE_RULE_COMPONENT + '@1', ScheduleRulePreview],
   [LOCATION_COMPONENT + '@1', LocationPreview],
+  [PHONE_COMPONENT + '@1', PhonePreview],
   ['data.detail@1', DetailPreview],
   ...[...standardComponentTypes, 'field.switch'].map(type => [type + '@1', StandardPreview] as const),
 ]);

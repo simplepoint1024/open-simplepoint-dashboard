@@ -1,6 +1,6 @@
 import {localizeSchemaTitles} from '@simplepoint/shared/i18n/localizedSchema';
 import {validateBusinessPatterns} from '../../shared/validation/businessPattern';
-import {Form, Widgets, Templates} from "@rjsf/antd";
+import {Form, Templates} from "@rjsf/antd";
 import {FormProps} from "@rjsf/core";
 import type RjsfForm from '@rjsf/core';
 import {Button, Spin} from "antd";
@@ -11,7 +11,7 @@ import {forwardRef, lazy, memo, Suspense, useCallback, useEffect, useImperativeH
 import type {FieldProps, WidgetProps} from "@rjsf/utils";
 import type {BaseInputTemplateProps, FieldTemplateProps} from '@rjsf/utils';
 import {useI18n} from "@simplepoint/shared/hooks/useI18n";
-import {dateFormValue} from './dateValue';
+import {RegionalDateWidget, RegionalDateTimeWidget} from './widgets/RegionalTemporalWidgets';
 import {isNumericSchema, numericInputSchema, numericFormValue} from './numericValue';
 import {guardFormSubmit} from './submitCapture';
 import {validateDecimalFields} from './decimalValue';
@@ -61,6 +61,7 @@ const Transfer = lazyWidget(() => import('./widgets/StandardInputs').then(module
 const Decimal = lazyWidget(() => import('./widgets/DecimalWidget'));
 const ScheduleRule = lazyWidget(() => import('../FormComponents/ScheduleRule/Widget'));
 const Location = lazyWidget(() => import('../FormComponents/Location/Widget'));
+const Phone = lazyWidget(() => import('./widgets/PhoneInputWidget'));
 
 type SFormProps = Omit<FormProps, "validator">& {
   i18nNamespaces?: string[];
@@ -103,14 +104,10 @@ const formTemplates = {
 // Expected input validation is rendered inline; do not log submitted user data as console warnings.
 const defaultValidationError = (_errors: RJSFValidationError[]) => {};
 
-// Antd-theme v6 sends null when clearing a date even for optional non-nullable strings.
-// Keep null for nullable schemas; otherwise use the same absent value as ordinary optional inputs.
-const dateWidget = (Widget: ComponentType<WidgetProps>) => (props: WidgetProps) => <Widget {...props}
-  value={props.value === '' || props.value == null ? undefined : props.value} onChange={value => props.onChange(dateFormValue(props.schema, value))}/>;
-
 const defaultWidgets = {Switch, Rating, Time, Cascader, Transfer, SelectWidget,
-  DateWidget: dateWidget(Widgets.DateWidget),
-  DateTimeWidget: dateWidget(Widgets.DateTimeWidget),
+  DateWidget: RegionalDateWidget,
+  DateTimeWidget: RegionalDateTimeWidget,
+  Phone,
   IconPicker,
   PermissionExpression,
   OrgTreeMultiSelect,

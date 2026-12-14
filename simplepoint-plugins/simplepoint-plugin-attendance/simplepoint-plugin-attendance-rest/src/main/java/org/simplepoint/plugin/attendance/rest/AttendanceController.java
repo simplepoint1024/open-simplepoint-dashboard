@@ -2,6 +2,7 @@ package org.simplepoint.plugin.attendance.rest;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import org.simplepoint.core.http.Response;
@@ -16,6 +17,7 @@ import org.simplepoint.plugin.attendance.api.AttendanceModels.DailyStatus;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.MonthlyRosterView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.MonthlySummaryView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PeriodLockView;
+import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchAuditPageView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchCommand;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchRecordView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.RecalculateCommand;
@@ -26,6 +28,10 @@ import org.simplepoint.plugin.attendance.api.AttendanceModels.ShiftView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.TeamMonthlySummaryView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.TodayAttendanceView;
 import org.simplepoint.plugin.attendance.api.AttendanceService;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -285,5 +291,46 @@ public class AttendanceController {
   public Response<ReminderDispatchResult> dispatchReminders(
       @RequestParam(name = "workDate", required = false) final String workDate) {
     return Response.okay(service.dispatchReminders(workDate));
+  }
+
+  /** Pages raw punch audit records (GPS, Wi-Fi, device, anti-mock) for HR/team auditors. */
+  @GetMapping("/punches")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('attendance.groups.manage')"
+          + " or hasAuthority('attendance.team.view')")
+  @Operation(summary = "分页查询团队原始打卡审计流水")
+  public Response<PunchAuditPageView> listPunchesAudit(
+      @RequestParam(name = "startDate", required = false) final String startDate,
+      @RequestParam(name = "endDate", required = false) final String endDate,
+      @RequestParam(name = "userId", required = false) final String userId,
+      @RequestParam(name = "orgId", required = false) final String orgId,
+      @RequestParam(name = "outOfRangeOnly", defaultValue = "false") final boolean outOfRangeOnly,
+      @RequestParam(name = "page", defaultValue = "0") final int page,
+      @RequestParam(name = "size", defaultValue = "50") final int size) {
+    return Response.okay(
+        service.listPunchesAudit(
+            startDate, endDate, userId, orgId, outOfRangeOnly, page, size));
+  }
+
+  /** Exports formula-injection-safe UTF-8 BOM CSV for team monthly attendance summary. */
+  @GetMapping(value = "/monthly/team/export", produces = "text/csv; charset=UTF-8")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('attendance.groups.manage')"
+          + " or hasAuthority('attendance.team.view')")
+  @Operation(summary = "服务端导出团队月度考勤汇总 CSV")
+  public ResponseEntity<byte[]> exportTeamMonthlyCsv(
+      @RequestParam(name = "month", required = false) final String month,
+      @RequestParam(name = "orgId", required = false) final String orgId,
+      @RequestParam(name = "keyword", required = false) final String keyword) {
+    String csv = service.exportTeamMonthlyCsv(month, orgId, keyword);
+    String safeMonth =
+        month != null && month.matches("\\d{4}-\\d{2}") ? month : "monthly";
+    HttpHeaders headers = new HttpHeaders();
+    headers.setContentType(new MediaType("text", "csv", StandardCharsets.UTF_8));
+    headers.setContentDisposition(
+        ContentDisposition.attachment()
+            .filename("attendance-" + safeMonth + ".csv", StandardCharsets.UTF_8)
+            .build());
+    return ResponseEntity.ok().headers(headers).body(csv.getBytes(StandardCharsets.UTF_8));
   }
 }

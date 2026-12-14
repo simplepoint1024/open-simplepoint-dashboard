@@ -11,35 +11,26 @@
 | **模块化组合底座** | 37 个 `@PlatformModule` 生产模块全覆盖、单机/微服务/混合同码部署、`ServiceRouter` 虚拟线程隔离、逐模块 OAuth2 身份、离线安装器 29 命令体系与多库存储隔离 |
 | **企业安全与多租户** | OAuth 2.1 / OIDC (`PS256` 密钥环轮换)、MFA/TOTP、外部 IdP 绑定、Step-Up 二次确认、三态作用域与四态受众矩阵、套餐权益账本、ANTLR4 行级数据权限、列级字段四道防线、表单驱动权限自动化与完整审计台账 |
 | **DNA 数据平台** | 隔离类加载器多版本 JDBC 驱动管理、10 种方言、元数据自动同步、受控 SQL 控制台、Apache Calcite 1.40 跨库联邦 SQL、`:15432` DNA JDBC 服务与表单物理表所有权协议 |
-| **APP 低代码与公式** | 41 个前后端对齐表单组件、主子表/关联/流水号/RE2 校验/8 类聚合约束、24 步 DAG 执行编排、独立零依赖 67 函数公式引擎（含工作日历）与双模式可视化编辑器、应用包导出导入与正式下线撤权 |
-| **流程与统一调度** | 安全硬化嵌入式 Flowable 8.0.0（零 Boot Starter、BPMN 白名单、双世代成员投影、三方协同删史）+ `db-scheduler` 15.6.0 平台/租户双作用域统一调度中心（工作日历、代数围栏、熔断告警、表单 `ScheduleRule` 闭环） |
-| **AI 与零信任沙箱** | 27 厂商 `/v1` OpenAI/Anthropic 兼容网关、`pgvector` RRF 混合 RAG、MCP `2025-11-25` 无状态 OAuth 2.1 网关、3 个 Go 1.24 零信任 OCI 沙箱服务（mTLS SPIFFE / Cosign+SBOM+Trivy / HMAC 出口代理） |
-| **前端工程与质量门禁** | React 19 + AntD 6 + Rsbuild/MF 2.8（Host + 7 Remote 64 入口）、12 宿主单例、8 页签保活、Classic/Material 3 双外观、AST 强制 UI 审计与 4 阶段 GitHub Actions CI |
+| **APP 低代码与公式** | 43 个前后端对齐表单组件（含 `field.phone@1` 国际区号自适应手机号、`field.location@1` 地理定位存证、`field.schedule-rule@1`）、主子表/关联/流水号/RE2 校验/8 类聚合约束、24 步 DAG 执行编排（含跨应用推单、按行履约核销、目标状态跃迁、边缘触发告警）、三大实时分析驾驶舱（经营总览/HR/CRM）、最小权限上下文投影（4096 企业级上限）、独立零依赖 67 函数公式引擎与全场景 OA/HR/ERP/CRM 业务闭环 |
+| **流程与统一调度** | 安全硬化嵌入式 Flowable 8.0.0（零 Boot Starter、BPMN 白名单、OA 转交/委派回交/加抄送/催办冷却/V8 审批代理规则自动路由、双世代成员投影、三方协同删史）+ `db-scheduler` 15.6.0 平台/租户双作用域统一调度中心（工作日历、代数围栏、熔断告警、表单 `ScheduleRule` 闭环） |
+| **AI 与零信任沙箱** | 27 厂商 `/v1` OpenAI/Anthropic 兼容网关、V2 租户/Key/模型预算配额与网关 HTTP 429 硬熔断、平台内置 RBAC 受控 MCP 服务端（`/ai/workbench/mcp/platform` JSON-RPC 2.0）、`pgvector` RRF 混合 RAG、MCP `2025-11-25` 无状态 OAuth 2.1 网关、3 个 Go 1.24 零信任 OCI 沙箱服务（mTLS SPIFFE / Cosign+SBOM+Trivy / HMAC 出口代理） |
+| **公共治理与前端工程** | 考勤 V2（多班按天排班、原始打卡审计、服务端 BOM CSV 导出、凌晨自动核算、月度锁账）、通讯录隐私策略与安全 CSV/vCard 导出、平台移动端推送运维台、地区自适应 Phone/Date/Currency 格式化、React 19 + AntD 6 + Rsbuild/MF 2.8（Host + 7 Remote）、AST 强制 UI 审计与完整 DevOps 容器编排对齐 |
 
 ---
 
-## 二、P0 / P1 已知工程缺口清单（基于源码审计）
+## 二、近期已收口缺口与剩余中长期规划
 
-以下缺口均来自当前代码仓库逐项核对，计划在下一迭代优先收口，以彻底消除文档、开发体验与容器交付之间的“最后一公里”断层：
+### 已收口完成项（2026-12 交付基线）
+1. **DevOps 全栈编排对齐（已完成）**：`docker-compose.yml` 已内置 `rabbitmq` 与 `scheduler`（`:2668`），`docker-bake.hcl`、`scripts/shell/build_images.sh` 与 `scripts/shell/devctl.sh` 已完整覆盖 `app`、`workflow`、`scheduler` 独立服务；核实 `simplepoint-security-servlet` 被 7 个业务服务作为共享安全依赖引用，确认保留。
+2. **AI 预算硬配额与受控平台内置 MCP（已完成）**：落地 `V2__ai_billing_quotas.sql` 与网关 HTTP 429 熔断拦截，并提供遵守当前用户 RBAC 的内置 JSON-RPC 2.0 平台 MCP 服务端（`/ai/workbench/mcp/platform`）。
+3. **OA/ERP/CRM/HR 全场景底座补齐（已完成）**：补齐工作流 OA 转交/委派/加抄送/催办/代理规则、地区自适应 Phone/Date/Currency + `field.phone@1`、考勤原始打卡审计/服务端导出/夜间自动核算、通讯录隐私策略/安全导出、移动端推送运维以及跨应用分析驾驶舱与全量 ERP/CRM 闭环。
 
-### P0 — 开发编排与容器构建覆盖一致性（高优先）
-1. **补齐独立 `scheduler` 服务与 `rabbitmq` 的容器编排**：
-   - 现状：`simplepoint-service-scheduler`（端口 `2668`）已具备完整业务实现与模块注册，但尚未加入根目录 `docker-compose.yml` 与 `docker-bake.hcl`；根目录 `docker-compose.yml` 亦未内置 `rabbitmq` Broker 容器（目前仅在 `doc/deployment/rabbitmq/` 保留拓扑模板）。
-   - 目标：将 `scheduler` 服务镜像目标与 `rabbitmq`（加载标准拓扑与健康探针）纳入 `docker-bake.hcl` 与 `docker-compose.yml`，令容器化微服务栈开箱即具备完整异步事件与独立调度能力。
-2. **对齐 `build_images.sh`、`sign_images.sh` 与 `./dev`（`devctl.sh`）服务清单**：
-   - 现状：`docker-bake.hcl` 已包含 `app` 与 `workflow`，但 `scripts/shell/build_images.sh` 的 `ALL_TARGETS` 与 `sign_images.sh` 尚未补齐 `app`、`workflow`、`scheduler`；本地无 Docker 脚本 `scripts/shell/devctl.sh` 亦未纳入 `app`、`workflow`、`scheduler` 三个独立服务。
-   - 目标：统一各脚本的服务清单单一事实源，补齐 `Dockerfile` 与签名发布链路，使 `./dev up full` 与 `build_images.sh --load` 覆盖全部生产服务。
-3. **清理空壳占位模块**：
-   - 现状：`simplepoint-security-servlet` 当前为遗留空占位模块。
-   - 目标：评估确认无外部依赖后彻底归档清理，进一步精简 Gradle 构建图。
-
-### P1 — 生产治理与治理细粒度补强
-4. **AI 计费与额度硬配额治理**：
-   - 现状：`simpoint_ai_invocations` 已记录元数据与 Token 用量，入口已有每分钟限流与请求体上限，但缺少按租户 / API Key / 模型维度的 **日/月 Token 或费用硬预算配额与超额告警/阻断**。
-   - 目标：新增预算策略表、Redis 滑动聚合计数与异步对账账本，支持软告警与硬熔断双模式。
-5. **DNA 表单运行时物理 DDL 方言扩展**：
-   - 现状：DNA 联邦与元数据查询支持 10 种方言，但 APP 表单托管物理表的 DDL 运行时治理目前优先支持 **PostgreSQL 与 MySQL**。
-   - 目标：按企业客户数据库诉求，逐步将表单物理表托管与所有权协议扩展至达梦（DM）、Kingbase、Oracle 与 SQL Server。
+### 后续演进项（P1/P2）
+1. **DNA 表单运行时物理 DDL 方言扩展**：
+   - 现状：DNA 联邦与元数据查询支持 10 种方言，APP 表单托管物理表的 DDL 运行时治理目前优先支持 **PostgreSQL 与 MySQL**。
+   - 目标：按企业客户国产化数据库诉求，逐步将表单物理表托管与所有权协议扩展至达梦（DM）、Kingbase、Oracle 与 SQL Server。
+2. **AI 多模型故障转移与成本分摊深化**：
+   - 目标：在已落地的预算配额与内置受控 MCP 基础上，进一步扩展跨供应商模型自动降级路由（Fallback / 延迟熔断）、部门级成本分摊账单与知识库检索命中率评测。
 
 ---
 

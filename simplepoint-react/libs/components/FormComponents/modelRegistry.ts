@@ -7,6 +7,7 @@ import {SERIAL_NUMBER, initializeSerialField, validateSerialComponent} from './S
 import {ROLE_COMPONENT, initializeRoleComponent} from './Identity/model.ts';
 import {SCHEDULE_RULE_COMPONENT, initializeScheduleRuleComponent} from './ScheduleRule/model.ts';
 import {LOCATION_COMPONENT, initializeLocationComponent} from './Location/model.ts';
+import {PHONE_COMPONENT, initializePhoneComponent} from './Phone/model.ts';
 
 /** Pure component lifecycle hooks: no designer, networking or React dependencies. */
 export type FormComponentBehavior = {
@@ -36,6 +37,7 @@ export const platformComponentBehaviors = new FormComponentBehaviorRegistry([
   {type: ROLE_COMPONENT, version: '1', initialize: node => initializeRoleComponent(node)},
   {type: SCHEDULE_RULE_COMPONENT, version: '1', initialize: node => initializeScheduleRuleComponent(node)},
   {type: LOCATION_COMPONENT, version: '1', initialize: node => initializeLocationComponent(node)},
+  {type: PHONE_COMPONENT, version: '1', initialize: node => initializePhoneComponent(node)},
   {type: REFERENCE, version: '1', initializeField: initializeReferenceField, validate: validateReferenceComponent},
   {type: 'layout.tabs', version: '1', initialize: (node, identity) => ({...node, children: [1, 2].map(index => ({
     componentId: identity(), componentType: 'layout.group', componentVersion: '1', columnSpan: 24,

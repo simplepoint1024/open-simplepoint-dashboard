@@ -32,18 +32,18 @@
 
 ### 03 · 核心业务引擎设计（`doc/03-business-engines/`）
 9. [DNA 数据接入、联邦查询与运行时治理引擎](03-business-engines/01-dna-data-platform.md) — 隔离类加载器 JDBC 驱动、10 方言 + SPI、元数据工作台、Calcite 1.40 联邦 SQL、DNA JDBC 驱动（`:15432`）、表单物理表治理与所有权
-10. [APP 低代码应用与表单引擎](03-business-engines/02-app-lowcode-form-engine.md) — 42 个前后端对齐表单组件全表（含 `field.location@1` 地理定位存证）、主子表非破坏性演进/关联关系/流水号/动态默认值/RE2 校验/8 类聚合约束、24 步 DAG 执行编排（含跨应用下推、按行履约核销、目标状态跃迁、边缘触发告警、考勤联动与通讯录同步）、跨应用经营分析驾驶舱、ERP+HR 全链路闭环、导入导出/打印/看板与上下线生命周期
+10. [APP 低代码应用与表单引擎](03-business-engines/02-app-lowcode-form-engine.md) — 43 个前后端对齐表单组件全表（含 `field.phone@1` 国际区号自适应手机号与 `field.location@1` 地理定位存证）、主子表非破坏性演进/关联关系/流水号/动态默认值/RE2 校验/8 类聚合约束、24 步 DAG 执行编排、跨应用经营分析驾驶舱、全场景 OA/ERP/CRM/HR 闭环与最小权限上下文投影
 11. [独立公式计算引擎与可视化公式编辑器](03-business-engines/03-calculation-engine.md) — 零依赖 Java 21 计算内核、ANTLR4 Java/TS 双端文法对齐、67 个标准函数全表（含工作日历）、38 位十进制精度与受控可视化编辑器
-12. [流程中心与 Flowable 8.0 审批引擎](03-business-engines/04-workflow-center.md) — 嵌入式 Flowable 8.0.0 安全硬化、表单契约绑定、待办/事项/重提模型、审批自动化双向协同、成员名称投影与三方协同删史
+12. [流程中心与 Flowable 8.0 审批引擎](03-business-engines/04-workflow-center.md) — 嵌入式 Flowable 8.0.0 安全硬化、OA 转交/委派回交/加抄送/催办冷却/审批代理规则（V8）、表单契约绑定、审批自动化双向协同、成员名称投影与三方协同删史
 13. [统一任务调度中心与工作日历体系](03-business-engines/05-scheduler-center.md) — `db-scheduler` 单队列持久化、平台/租户双作用域与配额、三种调度模式与 `HolidayPolicy`、代数围栏/重试/熔断告警、可信 RPC、删单撤任务与历史自举清理
-14. [AI 工作台、知识库 RAG、MCP 网关与 Go OCI 沙箱](03-business-engines/06-ai-and-mcp-platform.md) — 27 厂商与 `/v1` 兼容网关、API Key 限流与计费账本、`pgvector` RRF 混合检索、MCP `2025-11-25` 网关与 OAuth 2.1、3 个 Go 零信任沙箱服务
+14. [AI 工作台、知识库 RAG、MCP 网关与 Go OCI 沙箱](03-business-engines/06-ai-and-mcp-platform.md) — 27 厂商与 `/v1` 兼容网关、V2 预算配额与 429 熔断、平台内置 RBAC 受控 MCP 服务端（JSON-RPC 2.0）、`pgvector` RRF 混合检索、MCP `2025-11-25` 网关与 OAuth 2.1、3 个 Go 零信任沙箱服务
 
 ### 04 · 平台公共治理与支撑服务（`doc/04-platform-services/`）
-15. [国际化、对象存储、通知与 SSE、个人工作台、审计限流、Redis 浏览器与考勤通讯录支撑](04-platform-services/01-common-governance-services.md) — 8 大公共基础能力域（含考勤引擎 V2 多班排班/台账/锁账、通讯录同步与离职全域会话/推送设备回收）的存储模型、安全边界与接口契约
+15. [国际化、对象存储、通知与 SSE、个人工作台、审计限流、Redis 浏览器与考勤通讯录支撑](04-platform-services/01-common-governance-services.md) — 8 大公共基础能力域（含考勤引擎 V2 原始打卡审计/服务端 CSV/夜间自动核算/锁账、通讯录隐私可见策略与安全 CSV/vCard 导出、平台移动端推送运维台与离职全域会话回收）的存储模型、安全边界与接口契约
 
 ### 05 · 前端微前端架构与 UI 开发规范（`doc/05-frontend/`）
 16. [微前端架构、模块联邦与运行时生命周期](05-frontend/01-microfrontend-architecture.md) — Host + 7 个 Remote 全景、12 个宿主单例、动态路由与预加载、工作区 Query 隔离、8 页签软保活、双外观预设与体积门禁
-17. [平台统一 UI 组件体系与 Schema 驱动开发规范](05-frontend/02-platform-ui-standards.md) — `/schema` 协议、`SimpleTable`/`DataTable`/`SForm`/`TableActions`/`ResourceDrawer` 选型矩阵与 AST 强制合规审计
+17. [平台统一 UI 组件体系与 Schema 驱动开发规范](05-frontend/02-platform-ui-standards.md) — `/schema` 协议、地区自适应手机号/日期/货币规范、`SimpleTable`/`DataTable`/`SForm`/`TableActions`/`ResourceDrawer` 选型矩阵与 AST 强制合规审计
 
 ### 06 · API 规范、部署运维与排障指南（`doc/06-operations-and-guides/`）
 18. [HTTP API 规范、查询协议与全模块端点总览](06-operations-and-guides/01-api-and-integration-reference.md) — 统一响应/错误信封、`$query` 协议、7 大命名空间端点索引与外部集成接入方式

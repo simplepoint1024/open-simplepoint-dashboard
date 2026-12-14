@@ -136,6 +136,13 @@ public final class ContactsModels {
       FieldVisibility phoneVisibility,
       FieldVisibility emailVisibility) {}
 
+  /** Command for updating a member's phone/email privacy visibility policy (self or admin). */
+  public record ContactMemberVisibilityCommand(
+      FieldVisibility phoneVisibility, FieldVisibility emailVisibility) {}
+
+  /** Exported contacts payload (CSV or vCard) with strict server-side privacy projection. */
+  public record ContactsExportResult(String fileName, String contentType, String body) {}
+
   /** External or personal contact representation. */
   public record ExternalContactView(
       String id,

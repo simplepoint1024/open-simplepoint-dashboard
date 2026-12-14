@@ -4,6 +4,7 @@ import StatusTag from '@simplepoint/components/StatusTag';
 import TableActions from '@simplepoint/components/Table/Actions';
 import type {TableButtonProps} from '@simplepoint/components/Table';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import {formatPhoneDisplay} from '@simplepoint/shared/format/regional';
 import type {ContactMemberDetail, FieldVisibility} from '@/api/contacts';
 
 type Props = {
@@ -33,7 +34,7 @@ export default function MemberCardDrawer({
   onCopy,
   onEditProfile,
 }: Props) {
-  const {t} = useI18n();
+  const {t, locale} = useI18n();
 
   const visibilityLabel = (v: FieldVisibility) => {
     if (v === 'MASKED') return t('contacts.status.masked', '已脱敏');
@@ -175,10 +176,11 @@ export default function MemberCardDrawer({
             <Descriptions.Item label={t('contacts.field.phone', '手机号')}>
               <Space size={8} wrap>
                 <span>
-                  {member.phone ??
-                    (member.phoneVisibility === 'HIDDEN'
+                  {member.phone
+                    ? formatPhoneDisplay(member.phone, locale)
+                    : member.phoneVisibility === 'HIDDEN'
                       ? t('contacts.status.hidden', '已隐藏')
-                      : '-')}
+                      : '-'}
                 </span>
                 {member.phoneVisibility !== 'VISIBLE' && (
                   <StatusTag

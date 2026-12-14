@@ -5,7 +5,9 @@ import java.util.List;
 import java.util.Optional;
 import org.simplepoint.data.jpa.base.BaseRepository;
 import org.simplepoint.plugin.notification.api.entity.MobilePushOutbox;
+import org.simplepoint.plugin.notification.api.model.MobilePushOutboxStatus;
 import org.simplepoint.plugin.notification.api.repository.MobilePushOutboxRepository;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -39,4 +41,19 @@ public interface JpaMobilePushOutboxRepository
       @Param("now") Instant now,
       Pageable pageable
   );
+
+  @Override
+  @Query("""
+      select o from MobilePushOutbox o
+      where o.deletedAt is null
+        and (:status is null or o.status = :status)
+        and (:userId is null or o.userId = :userId)
+        and (:source is null or o.source = :source)
+      order by o.createdAt desc, o.id desc
+      """)
+  Page<MobilePushOutbox> findPage(
+      @Param("status") MobilePushOutboxStatus status,
+      @Param("userId") String userId,
+      @Param("source") String source,
+      Pageable pageable);
 }

@@ -5,6 +5,8 @@ import java.util.Optional;
 import org.simplepoint.data.jpa.base.BaseRepository;
 import org.simplepoint.plugin.notification.api.entity.MobilePushDevice;
 import org.simplepoint.plugin.notification.api.repository.MobilePushDeviceRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -43,4 +45,17 @@ public interface JpaMobilePushDeviceRepository
         and d.deletedAt is null
       """)
   List<MobilePushDevice> findByPushToken(@Param("pushToken") String pushToken);
+
+  @Override
+  @Query("""
+      select d from MobilePushDevice d
+      where d.deletedAt is null
+        and (:userId is null or d.userId = :userId)
+        and (:active is null or d.active = :active)
+      order by d.lastSeenAt desc, d.id desc
+      """)
+  Page<MobilePushDevice> findPage(
+      @Param("userId") String userId,
+      @Param("active") Boolean active,
+      Pageable pageable);
 }

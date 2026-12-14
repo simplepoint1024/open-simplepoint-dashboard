@@ -159,8 +159,14 @@ public class DnaInvocationContextFactory {
     }
     var primary = forForm(source);
     var authorization = AuthorizationContextHolder.getContext();
+    Collection<String> allAuthorized =
+        authorization == null || authorization.getResources() == null
+            ? Set.of()
+            : authorization.getResources();
     Map<String, String> primaryFields = primary.fieldPermissions();
     Map<String, DnaResourcePolicy> policies = new TreeMap<>();
+    java.util.LinkedHashSet<String> relevantResourcePrefixes = new java.util.LinkedHashSet<>();
+    relevantResourcePrefixes.add(source.resourceCode());
     Map<String, PublishedApplicationFormResolver.PublishedApplicationForm> identities =
         new HashMap<>();
     identities.put(source.resourceCode(), source);
@@ -176,7 +182,7 @@ public class DnaInvocationContextFactory {
           throw new IllegalArgumentException("Related resource has conflicting form identities");
         }
       }
-      if (!primary.administrator() && !primary.resources().contains(target.resourceCode())) {
+      if (!primary.administrator() && !allAuthorized.contains(target.resourceCode())) {
         continue;
       }
       if (!target.resourceCode().equals(primary.resourceCode())
@@ -187,6 +193,7 @@ public class DnaInvocationContextFactory {
         // Missing target policy cannot be reconstructed from the source page's top-level scope.
         continue;
       }
+      relevantResourcePrefixes.add(target.resourceCode());
       var selected = forForm(target, false);
       if (target.resourceCode().equals(primary.resourceCode())) {
         primaryFields = restrictTogether(primaryFields, selected.fieldPermissions());
@@ -215,7 +222,7 @@ public class DnaInvocationContextFactory {
         primary.organizationId(),
         primary.resourceCode(),
         primary.administrator(),
-        primary.resources(),
+        scopedResources(authorization, relevantResourcePrefixes),
         primary.dataScopeType() == null
             ? primary.administrator() ? "ALL" : "DENY"
             : primary.dataScopeType(),
@@ -263,9 +270,7 @@ public class DnaInvocationContextFactory {
         authorization == null ? null : authorization.getAttribute(ORGANIZATION_ATTRIBUTE),
         resourceCode.trim(),
         true,
-        authorization == null || authorization.getResources() == null
-            ? Set.of()
-            : Set.copyOf(authorization.getResources()),
+        scopedResources(authorization, List.of(resourceCode.trim())),
         "ALL",
         Set.of(),
         true,
@@ -300,9 +305,8 @@ public class DnaInvocationContextFactory {
         authorization == null ? null : authorization.getAttribute(ORGANIZATION_ATTRIBUTE),
         resourceCode,
         org.simplepoint.core.AuthorizationScopeGuards.isPlatformAdministrator(authorization),
-        authorization == null || authorization.getResources() == null
-            ? Set.of()
-            : Set.copyOf(authorization.getResources()),
+        scopedResources(
+            authorization, resourceCode == null ? List.of() : List.of(resourceCode)),
         scope == null ? dataScopeType(authorization) : scope.type(),
         scope == null ? departmentIds(authorization) : scope.departmentIds(),
         scope == null ? includeSelf(authorization) : scope.includeSelf(),
@@ -310,6 +314,37 @@ public class DnaInvocationContextFactory {
         includeFieldPermissions && fieldPermissions != null ? fieldPermissions : Map.of(),
         Map.of(),
         includeWorkCalendars ? workCalendars.dnaSnapshots(actor.tenantId()) : List.of());
+  }
+
+  /**
+   * Projects only the caller's grants relevant to the invoked form and its server-resolved targets
+   * so large multi-module tenants never leak unrelated grants or exceed RPC context budgets.
+   */
+  private static Set<String> scopedResources(
+      final AuthorizationContext authorization, final Collection<String> prefixes) {
+    if (authorization == null
+        || authorization.getResources() == null
+        || authorization.getResources().isEmpty()) {
+      return Set.of();
+    }
+    if (prefixes == null || prefixes.isEmpty()) {
+      return Set.copyOf(authorization.getResources());
+    }
+    java.util.LinkedHashSet<String> filtered = new java.util.LinkedHashSet<>();
+    for (String grant : authorization.getResources()) {
+      if (grant == null || grant.isBlank()) {
+        continue;
+      }
+      for (String prefix : prefixes) {
+        if (prefix != null
+            && !prefix.isBlank()
+            && (grant.equals(prefix) || grant.startsWith(prefix + "."))) {
+          filtered.add(grant);
+          break;
+        }
+      }
+    }
+    return Set.copyOf(filtered);
   }
 
   private static ResourceDataScope resourceScope(

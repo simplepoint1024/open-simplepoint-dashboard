@@ -22,6 +22,7 @@ export default {
     baseUrl: `${contextPath}/billing`,
     summaryUrl: `${contextPath}/billing/summary`,
     invocationsUrl: `${contextPath}/billing/invocations`,
+    quotasUrl: `${contextPath}/billing/quotas`,
     i18nNamespaces: ['ai-billing', 'ai-invocations'],
     name: 'ai-workbench-billing',
   },

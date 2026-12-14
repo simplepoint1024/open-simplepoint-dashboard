@@ -2,21 +2,28 @@ package org.simplepoint.plugin.contacts.rest;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.simplepoint.core.http.Response;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactFavoriteItemView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMemberDetailView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMemberView;
+import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMemberVisibilityCommand;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMyProfileView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactOrgNodeView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactProfileUpdateCommand;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactsCapabilitiesView;
+import org.simplepoint.plugin.contacts.api.ContactsModels.ContactsExportResult;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ExternalContactInput;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ExternalContactScope;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ExternalContactView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.FavoriteTargetType;
 import org.simplepoint.plugin.contacts.api.ContactsModels.PagedResult;
 import org.simplepoint.plugin.contacts.api.ContactsService;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -104,6 +111,35 @@ public class ContactsController {
       @PathVariable("userId") final String userId,
       @RequestBody final ContactProfileUpdateCommand command) {
     return Response.okay(service.updateMemberProfile(userId, command));
+  }
+
+  /** Updates a member's phone/email privacy visibility policy (self or organization admin). */
+  @PutMapping("/members/{userId}/visibility")
+  @Operation(summary = "更新成员手机号与邮箱可见性策略")
+  public Response<ContactMemberDetailView> updateMemberVisibility(
+      @PathVariable("userId") final String userId,
+      @RequestBody final ContactMemberVisibilityCommand command) {
+    return Response.okay(service.updateMemberVisibility(userId, command));
+  }
+
+  /** Exports privacy-projected organization or external contacts as CSV or vCard. */
+  @GetMapping("/export")
+  @Operation(summary = "导出可见通讯录（CSV / vCard）")
+  public ResponseEntity<byte[]> export(
+      @RequestParam(name = "format", defaultValue = "csv") final String format,
+      @RequestParam(name = "scope", defaultValue = "organization") final String scope,
+      @RequestParam(name = "orgId", required = false) final String orgId,
+      @RequestParam(name = "keyword", required = false) final String keyword) {
+    ContactsExportResult result = service.exportContacts(format, scope, orgId, keyword);
+    HttpHeaders headers = new HttpHeaders();
+    headers.setContentType(MediaType.parseMediaType(result.contentType()));
+    headers.setContentDisposition(
+        ContentDisposition.attachment()
+            .filename(result.fileName(), StandardCharsets.UTF_8)
+            .build());
+    return ResponseEntity.ok()
+        .headers(headers)
+        .body(result.body().getBytes(StandardCharsets.UTF_8));
   }
 
   /** Lists accessible external or personal contacts. */

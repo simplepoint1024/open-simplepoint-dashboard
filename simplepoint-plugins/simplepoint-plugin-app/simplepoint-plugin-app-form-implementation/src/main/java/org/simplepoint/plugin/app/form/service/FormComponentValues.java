@@ -18,6 +18,8 @@ import org.simplepoint.plugin.app.form.api.model.FormComponentDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldType;
 import org.simplepoint.plugin.app.form.component.IdentityComponentsContributor;
+import org.simplepoint.plugin.app.form.component.LocationComponentContributor;
+import org.simplepoint.plugin.app.form.component.PhoneComponentContributor;
 import org.simplepoint.plugin.app.form.component.ScheduleRuleComponentContributor;
 import org.simplepoint.plugin.app.form.component.StandardComponentsContributor;
 import org.simplepoint.plugin.scheduler.api.model.HolidayPolicy;
@@ -98,6 +100,20 @@ final class FormComponentValues {
                 ScheduleRuleComponentContributor.defaultTimeZone(node),
                 ScheduleRuleComponentContributor.allowHolidayPolicy(node));
           }
+          case LocationComponentContributor.LOCATION_TYPE ->
+              List.of(
+                  node.componentType(),
+                  LocationComponentContributor.allowManualAdjust(node),
+                  LocationComponentContributor.maxAdjustRadiusMeters(node),
+                  LocationComponentContributor.requireAccuracyMeters(node),
+                  LocationComponentContributor.rejectMockLocation(node));
+          case PhoneComponentContributor.PHONE_TYPE ->
+              List.of(
+                  node.componentType(),
+                  PhoneComponentContributor.defaultRegion(node),
+                  PhoneComponentContributor.allowedRegions(node),
+                  PhoneComponentContributor.allowInternational(node),
+                  PhoneComponentContributor.requireMobile(node));
           default -> null;
         };
     if (value != null) {
@@ -134,10 +150,33 @@ final class FormComponentValues {
         case IdentityComponentsContributor.ROLE_TYPE -> validateRoleShape(node, value);
         case ScheduleRuleComponentContributor.SCHEDULE_RULE_TYPE ->
             validateScheduleRuleValue(node, value);
+        case LocationComponentContributor.LOCATION_TYPE -> validateLocationValue(node, value);
+        case PhoneComponentContributor.PHONE_TYPE -> validatePhoneValue(node, value);
         default -> {}
       }
     }
     node.children().forEach(child -> validate(child, values));
+  }
+
+  private static void validateLocationValue(FormComponentDefinition node, Object value) {
+    try {
+      JsonNode tree = value instanceof String text ? JSON.readTree(text) : JSON.valueToTree(value);
+      LocationComponentContributor.validatePayload(tree, node);
+    } catch (Exception error) {
+      fail(node);
+    }
+  }
+
+  private static void validatePhoneValue(FormComponentDefinition node, Object value) {
+    if (!(value instanceof String text)) {
+      fail(node);
+      return;
+    }
+    try {
+      PhoneComponentContributor.validateValue(text, node);
+    } catch (ApplicationFormException error) {
+      fail(node);
+    }
   }
 
   private static void validateRoleShape(FormComponentDefinition node, Object value) {

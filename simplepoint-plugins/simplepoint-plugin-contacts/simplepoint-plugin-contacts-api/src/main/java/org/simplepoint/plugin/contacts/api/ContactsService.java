@@ -4,10 +4,12 @@ import java.util.List;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactFavoriteItemView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMemberDetailView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMemberView;
+import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMemberVisibilityCommand;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMyProfileView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactOrgNodeView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactProfileUpdateCommand;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactsCapabilitiesView;
+import org.simplepoint.plugin.contacts.api.ContactsModels.ContactsExportResult;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ExternalContactInput;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ExternalContactScope;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ExternalContactView;
@@ -38,6 +40,13 @@ public interface ContactsService {
 
   /** Updates a target member's tenant-scoped work profile fields (administrator action). */
   ContactMemberDetailView updateMemberProfile(String userId, ContactProfileUpdateCommand command);
+
+  /** Updates a member's phone/email privacy visibility policy (self or organization admin). */
+  ContactMemberDetailView updateMemberVisibility(
+      String userId, ContactMemberVisibilityCommand command);
+
+  /** Exports visible organization or external contacts as formula-safe CSV or vCard 3.0. */
+  ContactsExportResult exportContacts(String format, String scope, String orgId, String keyword);
 
   /** Lists accessible external/personal contacts with optional keyword, group, scope, and paging. */
   PagedResult<ExternalContactView> externalContacts(

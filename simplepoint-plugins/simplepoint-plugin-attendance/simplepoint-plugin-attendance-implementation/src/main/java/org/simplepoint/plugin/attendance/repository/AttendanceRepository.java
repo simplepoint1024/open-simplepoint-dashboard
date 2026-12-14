@@ -413,4 +413,11 @@ public class AttendanceRepository {
   public AttendancePeriodLockEntity savePeriodLock(final AttendancePeriodLockEntity entity) {
     return entityManager.merge(entity);
   }
+
+  /** Lists all distinct workspaces that have configured attendance groups for scheduled settlement. */
+  public List<String> findDistinctWorkspaces() {
+    return entityManager
+        .createQuery("select distinct g.workspace from AttendanceGroupEntity g", String.class)
+        .getResultList();
+  }
 }

@@ -2,6 +2,7 @@ package org.simplepoint.plugin.workflow.api.service;
 
 import java.util.List;
 import org.simplepoint.plugin.workflow.api.model.WorkflowAuditTrail;
+import org.simplepoint.plugin.workflow.api.model.WorkflowModels.AddCcCommand;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.BoundVersion;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.CompleteTaskCommand;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.CreateDefinitionCommand;
@@ -9,14 +10,20 @@ import org.simplepoint.plugin.workflow.api.model.WorkflowModels.DefinitionDetail
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.DefinitionPermissions;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.DefinitionRevision;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.DefinitionSummary;
+import org.simplepoint.plugin.workflow.api.model.WorkflowModels.DelegateTaskCommand;
+import org.simplepoint.plugin.workflow.api.model.WorkflowModels.DelegationView;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.InstanceDiagram;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.PageResult;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.ProcessInstanceSummary;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.PublishDefinitionCommand;
+import org.simplepoint.plugin.workflow.api.model.WorkflowModels.RemindInstanceCommand;
+import org.simplepoint.plugin.workflow.api.model.WorkflowModels.RemindResult;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.RuntimeForm;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.RuntimePermissions;
+import org.simplepoint.plugin.workflow.api.model.WorkflowModels.SaveDelegationCommand;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.StartProcessCommand;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.TaskSummary;
+import org.simplepoint.plugin.workflow.api.model.WorkflowModels.TransferTaskCommand;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.UpdateDraftCommand;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.VersionDetail;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.VersionSummary;
@@ -161,4 +168,28 @@ public interface WorkflowCenterService {
 
   /** Retries the exact actor-owned decision without advancing the engine twice. */
   ProcessInstanceSummary cancel(String processInstanceId, String reason, String idempotencyKey);
+
+  /** Permanently transfers an active task to another valid member of the same tenant. */
+  TaskSummary transfer(String taskId, TransferTaskCommand command);
+
+  /** Delegates an active task to another member; resolving it returns control to the owner. */
+  TaskSummary delegate(String taskId, DelegateTaskCommand command);
+
+  /** Appends additional CC watchers to an existing instance with participant authorization. */
+  ProcessInstanceSummary addCc(String processInstanceId, AddCcCommand command);
+
+  /** Sends a cooldown-protected reminder to current assignees/candidates of a running instance. */
+  RemindResult remind(String processInstanceId, RemindInstanceCommand command);
+
+  /** Pages out-of-office approval delegation rules visible to the current actor. */
+  PageResult<DelegationView> delegations(boolean includeAll, int page, int size);
+
+  /** Creates a new approval delegation rule for the current user or (for admins) a delegator. */
+  DelegationView createDelegation(SaveDelegationCommand command);
+
+  /** Updates an existing approval delegation rule owned by the actor or a workflow manager. */
+  DelegationView updateDelegation(String delegationId, SaveDelegationCommand command);
+
+  /** Deletes an approval delegation rule owned by the actor or a workflow manager. */
+  void deleteDelegation(String delegationId);
 }

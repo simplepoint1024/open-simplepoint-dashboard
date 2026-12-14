@@ -537,4 +537,37 @@ public final class AttendanceModels {
       String workDate,
       int checkedUsers,
       int remindersSent) {}
+
+  /** Raw punch audit trail item including GPS, Wi-Fi, device, and anti-mock metadata. */
+  public record PunchAuditView(
+      String id,
+      String userId,
+      String userName,
+      String orgName,
+      String groupId,
+      String groupName,
+      String workDate,
+      PunchType punchType,
+      PunchResultStatus status,
+      Instant punchedAt,
+      Double latitude,
+      Double longitude,
+      Double accuracyMeters,
+      CoordinateSystem coordinateSystem,
+      Double distanceMeters,
+      String matchedSiteName,
+      String matchedWifiSsid,
+      String address,
+      boolean fieldWork,
+      String fieldWorkReason,
+      String photoAttachmentId,
+      boolean mockDetected,
+      String deviceId) {}
+
+  /** Paginated raw punch audit trail response. */
+  public record PunchAuditPageView(
+      List<PunchAuditView> content,
+      long totalElements,
+      int page,
+      int size) {}
 }

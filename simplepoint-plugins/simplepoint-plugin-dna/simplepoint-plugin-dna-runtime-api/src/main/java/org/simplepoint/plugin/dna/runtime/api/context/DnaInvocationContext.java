@@ -96,7 +96,7 @@ public record DnaInvocationContext(
     organizationId = optional(organizationId, "organizationId", 255);
     resourceCode = optional(resourceCode, "resourceCode", 200);
     resources = normalizeSet(resources);
-    validateStrings(resources, "resources", 512, 200);
+    validateStrings(resources, "resources", 4096, 200);
     var policy =
         policy(dataScopeType, departmentIds, dataScopeExpressions, fieldPermissions, false);
     dataScopeType = policy.scope();

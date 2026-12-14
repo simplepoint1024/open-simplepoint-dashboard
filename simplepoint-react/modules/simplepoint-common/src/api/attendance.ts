@@ -347,6 +347,39 @@ export interface ReminderDispatchResult {
   remindersSent: number;
 }
 
+export interface PunchAuditView {
+  id: string;
+  userId: string;
+  userName?: string | null;
+  orgName?: string | null;
+  groupId?: string | null;
+  groupName?: string | null;
+  workDate: string;
+  punchType: PunchType;
+  status: PunchResultStatus;
+  punchedAt: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  accuracyMeters?: number | null;
+  coordinateSystem?: CoordinateSystem | null;
+  distanceMeters?: number | null;
+  matchedSiteName?: string | null;
+  matchedWifiSsid?: string | null;
+  address?: string | null;
+  fieldWork: boolean;
+  fieldWorkReason?: string | null;
+  photoAttachmentId?: string | null;
+  mockDetected: boolean;
+  deviceId?: string | null;
+}
+
+export interface PunchAuditPageView {
+  content: PunchAuditView[];
+  totalElements: number;
+  page: number;
+  size: number;
+}
+
 const baseUrl = `${contextPath}/attendance`;
 
 export const attendanceApi = {
@@ -451,4 +484,28 @@ export const attendanceApi = {
       {},
       {signal},
     ),
+
+  listPunchesAudit: (
+    params: {
+      startDate?: string;
+      endDate?: string;
+      userId?: string;
+      orgId?: string;
+      outOfRangeOnly?: boolean;
+      page?: number;
+      size?: number;
+    },
+    signal?: AbortSignal,
+  ) => get<PunchAuditPageView>(`${baseUrl}/punches`, params, {signal}),
+
+  downloadTeamMonthlyCsv: (
+    params: {month?: string; orgId?: string; keyword?: string},
+    signal?: AbortSignal,
+  ) =>
+    request<Blob>(`${baseUrl}/monthly/team/export`, {
+      method: 'GET',
+      params,
+      responseType: 'blob',
+      signal,
+    }),
 };

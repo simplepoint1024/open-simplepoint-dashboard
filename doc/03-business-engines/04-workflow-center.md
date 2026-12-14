@@ -23,7 +23,7 @@ flowchart TB
     end
 
     subgraph DB["workflow 存储绑定 (ModuleStorageBindings)"]
-        T17["17 张业务表<br/>simpoint_workflow_* (V1-V7)"]
+        T18["18 张业务表<br/>simpoint_workflow_* (V1-V8)"]
         T45["45 张 Flowable 8.0 引擎表<br/>39 act_* + 6 flw_* (@FlowableProcessSchema)"]
         OUTBOX["sp_event_outbox / inbox / receipts"]
     end
@@ -49,7 +49,7 @@ flowchart TB
 - **核心模块 `workflow`**（`WorkflowEngineConfiguration`）：
   - 提供 RPC 契约：`WorkflowBusinessRuntimeService`（`workflow.business-runtime:1`）。
   - 消费 RPC 契约：`ApplicationFormWorkflowPort`、`NotificationDeliveryService`、`TenantDirectory`、`AuditIdentityDirectory`、`MemberLabelDirectory`。
-  - 数据迁移：自有 `V1`–`V7` 迁移管理 17 张 `simpoint_workflow_*` 表；同时通过 `@FlowableProcessSchema` 显式声明并纳管 **45 张 Flowable 8.0.0 原生表**（39 张 `act_*` 流程与通用表 + 6 张 `flw_*` 事件注册表），随离线安装器统一建表与审计。
+  - 数据迁移：自有 `V1`–`V8` 迁移管理 18 张 `simpoint_workflow_*` 表（其中 `V8__workflow_delegations.sql` 新增审批代理规则表 `simpoint_workflow_delegations`）；同时通过 `@FlowableProcessSchema` 显式声明并纳管 **45 张 Flowable 8.0.0 原生表**（39 张 `act_*` 流程与通用表 + 6 张 `flw_*` 事件注册表），随离线安装器统一建表与审计。
 - **HTTP 适配模块 `workflow-http`**：声明 `@ModuleHttp("/workflow")` 与 `@ModuleResourceOwner("workflow")`，在单机与微服务模式中无修改复用。
 
 ### 1.2 Flowable 8.0.0 安全硬化清单
@@ -107,6 +107,12 @@ stateDiagram-v2
   - **待办中心（Inbox）**：区分 `pending`（待我处理）与 `completed`（我已处理）；规范跳转 URL 为 `/my/todos?task=<taskId>&instance=<instanceId>`。
   - **我的事项（Matters）**：区分 `started`（我发起的）、`copied`（抄送给我的）与 `all`（全部相关）；规范跳转 URL 为 `/my/items?instance=<instanceId>[&view=copied]`。
   - **个人归档（`simpoint_workflow_personal_archive`）**：支持用户将已完结事项移入个人归档而不影响租户审计账本。
+- **OA 标准审批协同操作与审批代理规则（`V8`）**：
+  - **任务转交（`POST /workflow/tasks/{id}/transfer`）**：当前处理人或租户管理员将待办转交同组织其他成员，清除既有委派状态并写入 `TRANSFERRED` 审计与外发通知。
+  - **任务委派与回交（`POST /workflow/tasks/{id}/delegate`）**：基于 Flowable `DelegationState.PENDING` 将任务委派他人协办；委派中严格禁止受托人直接驳回（`reject` 拦截），受托人点击完成时调用 `resolveTask` 自动交还委托人（状态变更为 `RESOLVED`）并记录 `DELEGATE_RESOLVED` 审计。
+  - **运行态加抄送（`POST /workflow/instances/{id}/cc`）**：发起人、当前办理人或管理员可向同租户成员追加知会抄送，自动去重写入 `simpoint_workflow_instance_watchers` 并投递站内通知。
+  - **一键催办与冷却保护（`POST /workflow/instances/{id}/remind`）**：向当前活跃待办人发送 `HIGH` 优先级 `【催办】` 通知，内置同实例 **10 分钟冷却窗口**（重复催办返回 HTTP `409` 防骚扰）。
+  - **审批代理规则（`/workflow/delegations` CRUD + 自动路由）**：支持个人或管理员按生效时间区间与可选 `definitionKey` 配置请假/出差自动代理规则；任务分派与启动时 `applyActiveDelegations` 自动将命中规则的待办路由给代理人并留存 `AUTO_DELEGATED` 审计。
 
 ---
 

@@ -13,6 +13,8 @@ public final class AiMcpPaths {
 
   public static final String INVOCATIONS = "/workbench/mcp/invocations";
 
+  public static final String PLATFORM_MCP = "/workbench/mcp/platform";
+
   public static final String INTERNAL_GATEWAY = "/internal/mcp";
 
   public static final String INTERNAL_PUBLICATIONS =

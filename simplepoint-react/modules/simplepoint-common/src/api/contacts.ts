@@ -184,6 +184,28 @@ export const contactsApi = {
   updateMemberProfile: (userId: string, payload: ContactProfileUpdateCommand, signal?: AbortSignal) =>
     put<ContactMemberDetail>(`${baseUrl}/members/${encodeURIComponent(userId)}/profile`, payload, {signal}),
 
+  updateMemberVisibility: (
+    userId: string,
+    payload: {phoneVisibility?: FieldVisibility; emailVisibility?: FieldVisibility},
+    signal?: AbortSignal,
+  ) =>
+    put<ContactMemberDetail>(
+      `${baseUrl}/members/${encodeURIComponent(userId)}/visibility`,
+      payload,
+      {signal},
+    ),
+
+  downloadExport: (
+    params: {format: 'csv' | 'vcard'; scope: 'organization' | 'external'; orgId?: string; keyword?: string},
+    signal?: AbortSignal,
+  ) =>
+    request<Blob>(`${baseUrl}/export`, {
+      method: 'GET',
+      params,
+      responseType: 'blob',
+      signal,
+    }),
+
   externalContacts: (
     params: {
       keyword?: string;

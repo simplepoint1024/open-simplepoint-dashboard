@@ -42,7 +42,7 @@ export function profileSchema(t: Translate, draft: ProfileDraft, languages: {cod
     givenName: text(t('field.givenName', '名字'), 50),
     birthdate: {type: 'string', title: t('field.birthdate', '出生日期'), format: 'date'},
     email: {...text(t('field.email', '邮箱'), 64), format: 'email'},
-    phoneNumber: text(t('field.phone', '手机号'), 18), address: text(t('field.address', '联系地址'), 255),
+    phoneNumber: {...text(t('field.phone', '手机号'), 18), 'x-ui': {widget: 'Phone'}} as RJSFSchema, address: text(t('field.address', '联系地址'), 255),
     website: text(t('field.website', '个人网站'), 255), profile: text(t('field.profile', '个人简介'), 500),
     locale: choices(t('field.locale', '语言区域'), languages.map(language => ({const: language.code, title: language.name})), draft.locale),
     zoneinfo: choices(t('field.zoneinfo', '时区'), timezones.map(zone => ({const: zone, title: zone})), draft.zoneinfo),

@@ -1165,5 +1165,14 @@
   "app.execution.con.jobTitleField": "职位/头衔字段（可选）",
   "app.execution.con.workPhoneField": "工作电话字段（可选）",
   "app.execution.con.workEmailField": "工作邮箱字段（可选）",
-  "app.execution.con.workLocationField": "办公地点字段（可选）"
+  "app.execution.con.workLocationField": "办公地点字段（可选）",
+  "app.designer.component.phone": "国际手机号",
+  "app.designer.phone.settings": "地区手机号配置",
+  "app.designer.phone.autoRegionTag": "跟随地区自动切换",
+  "app.designer.phone.requireMobileTag": "仅限手机号",
+  "app.designer.phone.autoRegionOption": "自动跟随当前地区/语言 (AUTO)",
+  "app.designer.phone.defaultRegion": "默认国家/地区",
+  "app.designer.phone.allowInternational": "允许切换国际区号",
+  "app.designer.phone.requireMobile": "仅允许手机号码格式",
+  "app.designer.phone.allowedRegions": "限制允许地区代码（可选，逗号分隔如 CN,HK,US）"
 }

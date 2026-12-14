@@ -48,6 +48,10 @@ public class WorkflowNotificationOutboxDispatcher {
 
   private void deliver(final WorkflowNotificationOutboxEntity item) {
     try {
+      NotificationPriority priority =
+          item.getTitle() != null && item.getTitle().startsWith("【催办】")
+              ? NotificationPriority.HIGH
+              : NotificationPriority.NORMAL;
       deliveryService.deliver(
           new NotificationDeliveryCommand(
               "workflow",
@@ -56,7 +60,7 @@ public class WorkflowNotificationOutboxDispatcher {
               item.getTitle(),
               item.getContent(),
               item.getLinkUrl(),
-              NotificationPriority.NORMAL,
+              priority,
               null,
               item.getTenantId()));
       item.setStatus("SENT");

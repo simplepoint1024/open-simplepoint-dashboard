@@ -25,10 +25,12 @@ import org.simplepoint.plugin.contacts.api.ContactsException;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactFavoriteItemView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMemberDetailView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMemberView;
+import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMemberVisibilityCommand;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMyProfileView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactOrgNodeView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactProfileUpdateCommand;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactsCapabilitiesView;
+import org.simplepoint.plugin.contacts.api.ContactsModels.ContactsExportResult;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ExternalContactInput;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ExternalContactScope;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ExternalContactView;
@@ -474,6 +476,214 @@ public class ContactsServiceImpl implements ContactsService {
                 targetUserId)
             .isPresent();
     return buildMemberDetailView(actor, snapshot, saved, orgById, favorite, true);
+  }
+
+  @Override
+  public ContactMemberDetailView updateMemberVisibility(
+      final String userId, final ContactMemberVisibilityCommand command) {
+    if (command == null
+        || (command.phoneVisibility() == null && command.emailVisibility() == null)) {
+      throw badRequest(
+          "CONTACTS_INVALID_VISIBILITY",
+          "contacts.error.invalidVisibility",
+          "请至少指定手机号或邮箱的可见性策略");
+    }
+    ActorScope actor = currentActor();
+    TenantSummary tenant = requireOrganizationDirectory(actor);
+    String targetUserId = requireId(userId, "CONTACTS_INVALID_USER", "contacts.error.invalidUser");
+    boolean self = actor.userId().equals(targetUserId);
+    if (!self && !hasMemberProfileManageAccess(actor, tenant)) {
+      throw new AccessDeniedException("无权修改其他成员的隐私可见性策略");
+    }
+    final MemberSnapshot snapshot =
+        directory
+            .findActiveMember(actor.tenantId(), targetUserId)
+            .orElseThrow(
+                () ->
+                    new ContactsException(
+                        404,
+                        "CONTACTS_MEMBER_NOT_FOUND",
+                        "contacts.error.memberNotFound",
+                        "未找到该组织成员"));
+    Instant now = clock.instant();
+    ContactMemberProfileEntity entity =
+        repository
+            .findProfile(actor.tenantId(), targetUserId)
+            .orElseGet(() -> newProfileEntity(actor.tenantId(), targetUserId, actor.userId(), now));
+    if (command.phoneVisibility() != null) {
+      entity.setPhoneVisibility(command.phoneVisibility().name());
+    }
+    if (command.emailVisibility() != null) {
+      entity.setEmailVisibility(command.emailVisibility().name());
+    }
+    entity.setUpdatedAt(now);
+    entity.setUpdatedBy(actor.userId());
+    ContactMemberProfileEntity saved = repository.saveProfile(entity);
+
+    Map<String, OrganizationNode> orgById =
+        indexOrgs(directory.listEnabledOrganizations(actor.tenantId()));
+    boolean favorite =
+        repository
+            .findFavorite(
+                actor.workspace(),
+                actor.userId(),
+                FavoriteTargetType.MEMBER.name(),
+                targetUserId)
+            .isPresent();
+    return buildMemberDetailView(actor, snapshot, saved, orgById, favorite, true);
+  }
+
+  @Override
+  public ContactsExportResult exportContacts(
+      final String format, final String scope, final String orgId, final String keyword) {
+    String fmt = format == null || format.isBlank() ? "csv" : format.trim().toLowerCase(Locale.ROOT);
+    if (!Set.of("csv", "vcard").contains(fmt)) {
+      throw badRequest(
+          "CONTACTS_INVALID_EXPORT_FORMAT",
+          "contacts.error.invalidExportFormat",
+          "仅支持 csv 或 vcard 导出格式");
+    }
+    String sc =
+        scope == null || scope.isBlank() ? "organization" : scope.trim().toLowerCase(Locale.ROOT);
+    if (!Set.of("organization", "external").contains(sc)) {
+      throw badRequest(
+          "CONTACTS_INVALID_EXPORT_SCOPE",
+          "contacts.error.invalidExportScope",
+          "仅支持 organization 或 external 导出范围");
+    }
+
+    if ("organization".equals(sc)) {
+      List<ContactMemberView> all = new ArrayList<>();
+      for (int p = 0; p < 4; p++) {
+        PagedResult<ContactMemberView> batch = members(orgId, true, keyword, false, p, 500);
+        all.addAll(batch.content());
+        if (all.size() >= batch.totalElements() || batch.content().size() < 500) {
+          break;
+        }
+      }
+      if ("csv".equals(fmt)) {
+        StringBuilder csv = new StringBuilder("\uFEFF");
+        csv.append("姓名,工号,部门,岗位,手机号,邮箱,办公地点\r\n");
+        for (ContactMemberView m : all) {
+          csv.append(safeCsv(m.name())).append(',');
+          csv.append(safeCsv(m.employeeNo())).append(',');
+          csv.append(safeCsv(m.orgName())).append(',');
+          csv.append(safeCsv(m.jobTitle())).append(',');
+          csv.append(safeCsv(m.phoneVisible() ? m.phone() : "")).append(',');
+          csv.append(safeCsv(m.emailVisible() ? m.email() : "")).append(',');
+          csv.append(safeCsv(m.workLocation())).append("\r\n");
+        }
+        return new ContactsExportResult(
+            "contacts-organization.csv", "text/csv; charset=UTF-8", csv.toString());
+      }
+      StringBuilder vcf = new StringBuilder();
+      for (ContactMemberView m : all) {
+        vcf.append("BEGIN:VCARD\r\nVERSION:3.0\r\n");
+        vcf.append("FN:").append(safeVcard(m.name())).append("\r\n");
+        if (m.orgName() != null && !m.orgName().isBlank()) {
+          vcf.append("ORG:").append(safeVcard(m.orgName())).append("\r\n");
+        }
+        if (m.jobTitle() != null && !m.jobTitle().isBlank()) {
+          vcf.append("TITLE:").append(safeVcard(m.jobTitle())).append("\r\n");
+        }
+        if (m.phoneVisible()
+            && m.phoneVisibility() == FieldVisibility.VISIBLE
+            && m.phone() != null
+            && !m.phone().isBlank()) {
+          vcf.append("TEL;TYPE=WORK,VOICE:").append(safeVcard(m.phone())).append("\r\n");
+        }
+        if (m.emailVisible()
+            && m.emailVisibility() == FieldVisibility.VISIBLE
+            && m.email() != null
+            && !m.email().isBlank()) {
+          vcf.append("EMAIL;TYPE=WORK:").append(safeVcard(m.email())).append("\r\n");
+        }
+        vcf.append("END:VCARD\r\n");
+      }
+      return new ContactsExportResult(
+          "contacts-organization.vcf", "text/vcard; charset=UTF-8", vcf.toString());
+    }
+
+    List<ExternalContactView> externals = new ArrayList<>();
+    for (int p = 0; p < 4; p++) {
+      PagedResult<ExternalContactView> batch = externalContacts(keyword, null, null, false, p, 500);
+      externals.addAll(batch.content());
+      if (externals.size() >= batch.totalElements() || batch.content().size() < 500) {
+        break;
+      }
+    }
+    if ("csv".equals(fmt)) {
+      StringBuilder csv = new StringBuilder("\uFEFF");
+      csv.append("姓名,公司,部门,职位,电话,邮箱,分组,地址,范围\r\n");
+      for (ExternalContactView c : externals) {
+        csv.append(safeCsv(c.name())).append(',');
+        csv.append(safeCsv(c.company())).append(',');
+        csv.append(safeCsv(c.department())).append(',');
+        csv.append(safeCsv(c.jobTitle())).append(',');
+        csv.append(safeCsv(c.phone())).append(',');
+        csv.append(safeCsv(c.email())).append(',');
+        csv.append(safeCsv(c.groupName())).append(',');
+        csv.append(safeCsv(c.address())).append(',');
+        csv.append(safeCsv(c.scopeType() == null ? "" : c.scopeType().name())).append("\r\n");
+      }
+      return new ContactsExportResult(
+          "contacts-external.csv", "text/csv; charset=UTF-8", csv.toString());
+    }
+    StringBuilder vcf = new StringBuilder();
+    for (ExternalContactView c : externals) {
+      vcf.append("BEGIN:VCARD\r\nVERSION:3.0\r\n");
+      vcf.append("FN:").append(safeVcard(c.name())).append("\r\n");
+      if (c.company() != null && !c.company().isBlank()) {
+        vcf.append("ORG:").append(safeVcard(c.company())).append("\r\n");
+      }
+      if (c.jobTitle() != null && !c.jobTitle().isBlank()) {
+        vcf.append("TITLE:").append(safeVcard(c.jobTitle())).append("\r\n");
+      }
+      if (c.phone() != null && !c.phone().isBlank()) {
+        vcf.append("TEL;TYPE=CELL:").append(safeVcard(c.phone())).append("\r\n");
+      }
+      if (c.email() != null && !c.email().isBlank()) {
+        vcf.append("EMAIL;TYPE=WORK:").append(safeVcard(c.email())).append("\r\n");
+      }
+      vcf.append("END:VCARD\r\n");
+    }
+    return new ContactsExportResult(
+        "contacts-external.vcf", "text/vcard; charset=UTF-8", vcf.toString());
+  }
+
+  private static String safeCsv(final String raw) {
+    if (raw == null || raw.isEmpty()) {
+      return "";
+    }
+    String safe = raw;
+    char first = safe.charAt(0);
+    if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t'
+        || first == '\r') {
+      safe = "'" + safe;
+    }
+    if (safe.indexOf(',') >= 0 || safe.indexOf('"') >= 0 || safe.indexOf('\n') >= 0
+        || safe.indexOf('\r') >= 0) {
+      return '"' + safe.replace("\"", "\"\"") + '"';
+    }
+    return safe;
+  }
+
+  private static String safeVcard(final String raw) {
+    if (raw == null || raw.isEmpty()) {
+      return "";
+    }
+    StringBuilder out = new StringBuilder(raw.length());
+    for (int i = 0; i < raw.length(); i++) {
+      char ch = raw.charAt(i);
+      if (ch == '\r' || ch == '\n' || Character.isISOControl(ch)) {
+        out.append(' ');
+      } else if (ch == '\\' || ch == ';' || ch == ',') {
+        out.append('\\').append(ch);
+      } else {
+        out.append(ch);
+      }
+    }
+    return out.toString().trim();
   }
 
   @Override

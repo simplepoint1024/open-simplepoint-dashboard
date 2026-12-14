@@ -82,6 +82,8 @@ export default function ContactsFormsDrawer({
         workPhone: mode.member.phoneVisible ? mode.member.phone ?? undefined : undefined,
         workEmail: mode.member.emailVisible ? mode.member.email ?? undefined : undefined,
         workLocation: mode.member.workLocation ?? undefined,
+        phoneVisibility: mode.member.phoneVisibility ?? 'VISIBLE',
+        emailVisibility: mode.member.emailVisibility ?? 'VISIBLE',
       };
     }
     if (!mode.editing) {
@@ -171,6 +173,8 @@ export default function ContactsFormsDrawer({
                   workPhone: payload.workPhone ?? null,
                   workEmail: payload.workEmail ?? null,
                   workLocation: payload.workLocation ?? null,
+                  phoneVisibility: payload.phoneVisibility,
+                  emailVisibility: payload.emailVisibility,
                 });
               } else {
                 await onSubmitExternal(mode.editing?.id ?? null, {

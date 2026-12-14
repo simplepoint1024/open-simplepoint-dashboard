@@ -40,7 +40,7 @@ public record FormWorkflowSubmissionCheck(
       throw new IllegalArgumentException("Invalid workflow form submission context");
     }
     resources = resources == null ? java.util.Set.of() : java.util.Set.copyOf(resources);
-    if (resources.size() > 512
+    if (resources.size() > 4096
         || resources.stream().anyMatch(value -> value.isBlank() || value.length() > 200)) {
       throw new IllegalArgumentException("Invalid effective form submission resources");
     }

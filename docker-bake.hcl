@@ -46,6 +46,10 @@ variable "SIMPLEPOINT_WORKFLOW_IMAGE" {
   default = "somesimpled/open-simplepoint-workflow:local"
 }
 
+variable "SIMPLEPOINT_SCHEDULER_IMAGE" {
+  default = "somesimpled/open-simplepoint-scheduler:local"
+}
+
 variable "SIMPLEPOINT_MCP_GATEWAY_IMAGE" {
   default = "somesimpled/open-simplepoint-mcp-gateway:local"
 }
@@ -81,6 +85,7 @@ group "default" {
     "ai",
     "app",
     "workflow",
+    "scheduler",
     "mcp-gateway",
     "runtime-pki",
     "tool-egress-proxy",
@@ -155,6 +160,12 @@ target "workflow" {
   inherits   = ["_java"]
   dockerfile = "simplepoint-services/simplepoint-service-workflow/Dockerfile"
   tags       = [SIMPLEPOINT_WORKFLOW_IMAGE]
+}
+
+target "scheduler" {
+  inherits   = ["_java"]
+  dockerfile = "simplepoint-services/simplepoint-service-scheduler/Dockerfile"
+  tags       = [SIMPLEPOINT_SCHEDULER_IMAGE]
 }
 
 target "mcp-gateway" {

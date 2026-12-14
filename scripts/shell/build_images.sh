@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OUTPUT_MODE="load"
 OCI_OUTPUT_DIR=""
 SIGN_AFTER_PUSH=false
-ALL_TARGETS=(postgres bootstrap authorization common auditing dna ai mcp-gateway runtime-pki tool-egress-proxy tool-image-verifier tool-runtime host)
+ALL_TARGETS=(postgres bootstrap authorization common auditing dna ai app workflow scheduler mcp-gateway runtime-pki tool-egress-proxy tool-image-verifier tool-runtime host)
 TARGETS=()
 
 usage() {
@@ -116,6 +116,9 @@ export SIMPLEPOINT_COMMON_IMAGE="${SIMPLEPOINT_COMMON_IMAGE:-$(image_name common
 export SIMPLEPOINT_AUDITING_IMAGE="${SIMPLEPOINT_AUDITING_IMAGE:-$(image_name auditing)}"
 export SIMPLEPOINT_DNA_IMAGE="${SIMPLEPOINT_DNA_IMAGE:-$(image_name dna)}"
 export SIMPLEPOINT_AI_IMAGE="${SIMPLEPOINT_AI_IMAGE:-$(image_name ai)}"
+export SIMPLEPOINT_APP_IMAGE="${SIMPLEPOINT_APP_IMAGE:-$(image_name app)}"
+export SIMPLEPOINT_WORKFLOW_IMAGE="${SIMPLEPOINT_WORKFLOW_IMAGE:-$(image_name workflow)}"
+export SIMPLEPOINT_SCHEDULER_IMAGE="${SIMPLEPOINT_SCHEDULER_IMAGE:-$(image_name scheduler)}"
 export SIMPLEPOINT_MCP_GATEWAY_IMAGE="${SIMPLEPOINT_MCP_GATEWAY_IMAGE:-$(image_name mcp-gateway)}"
 export SIMPLEPOINT_RUNTIME_PKI_IMAGE="${SIMPLEPOINT_RUNTIME_PKI_IMAGE:-$(image_name runtime-pki)}"
 export SIMPLEPOINT_TOOL_EGRESS_PROXY_IMAGE="${SIMPLEPOINT_TOOL_EGRESS_PROXY_IMAGE:-$(image_name tool-egress-proxy)}"

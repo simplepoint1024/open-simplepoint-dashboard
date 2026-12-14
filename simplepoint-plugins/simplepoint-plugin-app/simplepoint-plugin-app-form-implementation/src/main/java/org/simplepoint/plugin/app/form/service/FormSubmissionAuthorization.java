@@ -127,11 +127,31 @@ final class FormSubmissionAuthorization implements AutoCloseable {
               .TENANT_CONTEXT_REQUIRED,
           "An active organization workspace is required");
     }
+    String activeResource = ResourcePolicyContext.get();
+    Set<String> scopedResources;
+    if (current.getResources() == null || current.getResources().isEmpty()) {
+      scopedResources = Set.of();
+    } else if (activeResource != null && !activeResource.isBlank()) {
+      java.util.LinkedHashSet<String> kept = new java.util.LinkedHashSet<>();
+      for (String code : current.getResources()) {
+        if (code == null || code.isBlank()) {
+          continue;
+        }
+        if (code.startsWith("workflow.")
+            || code.equals(activeResource)
+            || code.startsWith(activeResource + ".")) {
+          kept.add(code);
+        }
+      }
+      scopedResources = Set.copyOf(kept);
+    } else {
+      scopedResources = Set.copyOf(current.getResources());
+    }
     return new WorkflowInvocationContext(
         current.getAttribute("X-Tenant-Id"),
         current.getUserId(),
         org.simplepoint.core.AuthorizationScopeGuards.isPlatformAdministrator(current),
-        current.getResources() == null ? Set.of() : Set.copyOf(current.getResources()),
+        scopedResources,
         current.getRoles() == null ? Set.of() : Set.copyOf(current.getRoles()));
   }
 

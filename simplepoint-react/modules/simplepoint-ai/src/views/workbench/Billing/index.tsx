@@ -16,6 +16,7 @@ import {useCallback, useEffect, useMemo, useState} from 'react';
 import {localizeWorkbenchError, resolveWorkbenchOperationError} from '../workbenchErrorCodes';
 import {invocationBillingStatusTag, invocationOperationLabel, invocationStatusTag} from './labels';
 import {billingPeriod, billingInvocationQuery, formatBillingAmount} from './model';
+import QuotaPanel from './QuotaPanel';
 
 type CurrencySummary = {
   currency: string;
@@ -136,6 +137,7 @@ function BillingSession() {
       {key: 'invocations', label: t('ai.billing.tab.invocations', '调用明细'), children: <PageSection selected={activeTab === 'invocations'}>{period && <SimpleTable<object>
         key={JSON.stringify(period)} baseUrl={config.invocationsUrl} i18nNamespaces={config.i18nNamespaces}
         name="ai-workbench-billing-invocations" columnOverrides={invocationColumns} loadPage={loadInvocations}/>}</PageSection>},
+      {key: 'quotas', label: t('ai.billing.tab.quotas', '预算配额'), children: <PageSection selected={activeTab === 'quotas'}><QuotaPanel quotasUrl={config.quotasUrl} selected={selected && activeTab === 'quotas'}/></PageSection>},
     ]}/>
   </div>;
 }

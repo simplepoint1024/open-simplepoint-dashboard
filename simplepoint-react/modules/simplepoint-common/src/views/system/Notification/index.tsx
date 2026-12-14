@@ -5,7 +5,7 @@ import type {TableButtonProps} from '@simplepoint/components/Table';
 import {post} from '@simplepoint/shared/api/methods';
 import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
-import {Alert, Modal, Typography} from 'antd';
+import {Alert, Modal, Tabs, Typography} from 'antd';
 import {useCallback, useMemo, useRef, useState} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import {useSchema} from '@simplepoint/shared/hooks/useSchema';
@@ -15,6 +15,7 @@ import {usePageRetention} from '@simplepoint/shared/page/hooks';
 import {scopedQueryKey} from '@simplepoint/shared/api/queryScope';
 import {canNotificationAction, notificationDate, notificationFormData, notificationFormUi, usableNotification,
   type NotificationAction, type NotificationRow} from './model';
+import MobilePushPanel from './MobilePushPanel';
 
 const {Text} = Typography;
 const baseConfig = api['system.notifications'];
@@ -30,6 +31,7 @@ const NotificationView = () => {
   const [rootLocked, setRootLocked] = useState(false), rootLockRef = useRef(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<NotificationRow | null>(null);
+  const [activeTab, setActiveTab] = useState<'notifications' | 'mobilePush'>('notifications');
   const blocked = !!pending || operation.busy || rootLocked || drawerOpen;
   usePageRetention(!blocked, blocked);
   const rootInteraction = useCallback((locked: boolean) => {rootLockRef.current = locked; setRootLocked(locked);}, []);
@@ -199,6 +201,21 @@ const NotificationView = () => {
 
   return (
     <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column'}}>
+    <Tabs
+      activeKey={activeTab}
+      onChange={k => setActiveTab(k as 'notifications' | 'mobilePush')}
+      style={{marginBottom: 8}}
+      items={[
+        {key: 'notifications', label: t('notifications.tab.system', '系统通知管理')},
+        {key: 'mobilePush', label: t('notifications.tab.mobilePush', '移动端推送运维')},
+      ]}
+    />
+    {activeTab === 'mobilePush' ? (
+      <div style={{flex: 1, minHeight: 0}}>
+        <MobilePushPanel baseUrl={baseConfig.baseUrl} active={activeTab === 'mobilePush'} />
+      </div>
+    ) : (
+      <>
     {notice && <Alert className="notification-operation-notice" type="success" showIcon title={notice} style={{marginBottom: 12}}/>}
     {permissions.error && <Alert className="notification-permission-error" type="error" showIcon title={t('table.schemaLoadFail', '页面结构加载失败，请稍后重试。')}
       action={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'retry', sort: 0, text: t('table.retry', '重试'),
@@ -222,6 +239,8 @@ const NotificationView = () => {
       columnOverrides={columnOverrides}
       submitRefreshTargets={{page: true, schema: false}} deleteRefreshTargets={{page: true, schema: false}}
     /></div>
+      </>
+    )}
     {pending && operation.selected && <Modal rootClassName="notification-operation-confirm" open destroyOnHidden maskClosable={false}
       closable={!operation.busy} keyboard={!operation.busy} title={config[pending.action].title} onCancel={close}
       footer={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[

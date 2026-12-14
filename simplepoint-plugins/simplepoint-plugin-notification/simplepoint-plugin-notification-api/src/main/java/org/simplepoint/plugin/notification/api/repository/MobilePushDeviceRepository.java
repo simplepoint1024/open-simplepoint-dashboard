@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Optional;
 import org.simplepoint.api.base.BaseRepository;
 import org.simplepoint.plugin.notification.api.entity.MobilePushDevice;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 /** Persistence contract for registered mobile push devices. */
 public interface MobilePushDeviceRepository extends BaseRepository<MobilePushDevice, String> {
@@ -16,4 +18,7 @@ public interface MobilePushDeviceRepository extends BaseRepository<MobilePushDev
 
   /** Finds all non-deleted bindings currently holding the same vendor push token. */
   List<MobilePushDevice> findByPushToken(String pushToken);
+
+  /** Pages registered mobile devices for operations inspection. */
+  Page<MobilePushDevice> findPage(String userId, Boolean active, Pageable pageable);
 }

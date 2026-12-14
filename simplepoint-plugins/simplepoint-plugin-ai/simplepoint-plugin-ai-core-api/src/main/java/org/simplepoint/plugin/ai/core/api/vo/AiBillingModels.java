@@ -48,4 +48,60 @@ public final class AiBillingModels {
       List<ModelSummary> models
   ) {
   }
+
+  /** Enforcement target granularity of an AI budget quota. */
+  public enum QuotaTargetType {
+    WORKSPACE,
+    API_KEY,
+    MODEL
+  }
+
+  /** Rolling UTC calendar period of an AI budget quota. */
+  public enum QuotaPeriod {
+    DAILY,
+    MONTHLY
+  }
+
+  /** Action taken once an AI budget quota is exceeded. */
+  public enum QuotaActionMode {
+    WARN,
+    BLOCK
+  }
+
+  /** Live quota policy view enriched with current-period token and cost consumption. */
+  public record BillingQuotaView(
+      String id,
+      String name,
+      QuotaTargetType targetType,
+      String targetRef,
+      QuotaPeriod period,
+      Long tokenLimit,
+      BigDecimal costLimit,
+      String currency,
+      QuotaActionMode actionMode,
+      boolean enabled,
+      String description,
+      long currentTokens,
+      BigDecimal currentCost,
+      boolean breached,
+      Instant periodStart,
+      Instant periodEnd,
+      Instant updatedAt
+  ) {
+  }
+
+  /** Request payload for creating or updating an AI budget quota. */
+  public record SaveBillingQuotaRequest(
+      String name,
+      QuotaTargetType targetType,
+      String targetRef,
+      QuotaPeriod period,
+      Long tokenLimit,
+      BigDecimal costLimit,
+      String currency,
+      QuotaActionMode actionMode,
+      Boolean enabled,
+      String description
+  ) {
+  }
 }

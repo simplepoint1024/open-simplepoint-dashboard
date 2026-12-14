@@ -4,14 +4,19 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.simplepoint.core.http.Response;
 import org.simplepoint.plugin.workflow.api.model.WorkflowAuditTrail;
+import org.simplepoint.plugin.workflow.api.model.WorkflowModels.AddCcCommand;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.CompleteTaskCommand;
+import org.simplepoint.plugin.workflow.api.model.WorkflowModels.DelegateTaskCommand;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.InstanceDiagram;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.PageResult;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.ProcessInstanceSummary;
+import org.simplepoint.plugin.workflow.api.model.WorkflowModels.RemindInstanceCommand;
+import org.simplepoint.plugin.workflow.api.model.WorkflowModels.RemindResult;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.RuntimeForm;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.RuntimePermissions;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.StartProcessCommand;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.TaskSummary;
+import org.simplepoint.plugin.workflow.api.model.WorkflowModels.TransferTaskCommand;
 import org.simplepoint.plugin.workflow.api.model.WorkflowProgress;
 import org.simplepoint.plugin.workflow.api.model.WorkflowProgress.NodeExecution;
 import org.simplepoint.plugin.workflow.api.model.WorkflowResubmission;
@@ -144,6 +149,47 @@ public class WorkflowRuntimeController {
             id,
             command == null ? null : command.reason(),
             command == null ? null : command.idempotencyKey()));
+  }
+
+  /** Transfers an active task permanently to another tenant member. */
+  @PostMapping("/tasks/{id}/transfer")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('workflow.tasks.complete')")
+  @Operation(summary = "转交任务给其他处理人")
+  public Response<TaskSummary> transfer(
+      @PathVariable("id") final String id, @RequestBody final TransferTaskCommand command) {
+    return Response.okay(service.transfer(id, command));
+  }
+
+  /** Delegates an active task to another member; resolving returns it to the owner. */
+  @PostMapping("/tasks/{id}/delegate")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('workflow.tasks.complete')")
+  @Operation(summary = "委派任务协助处理")
+  public Response<TaskSummary> delegate(
+      @PathVariable("id") final String id, @RequestBody final DelegateTaskCommand command) {
+    return Response.okay(service.delegate(id, command));
+  }
+
+  /** Appends additional CC watchers to an existing workflow instance. */
+  @PostMapping("/instances/{id}/cc")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAnyAuthority('workflow.tasks.view',"
+          + " 'workflow.instances.started.view', 'workflow.instances.view')")
+  @Operation(summary = "追加流程抄送人")
+  public Response<ProcessInstanceSummary> addCc(
+      @PathVariable("id") final String id, @RequestBody final AddCcCommand command) {
+    return Response.okay(service.addCc(id, command));
+  }
+
+  /** Sends a cooldown-protected reminder notification to current assignees of a running instance. */
+  @PostMapping("/instances/{id}/remind")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAnyAuthority('workflow.instances.started.view',"
+          + " 'workflow.instances.view')")
+  @Operation(summary = "催办当前待审批节点")
+  public Response<RemindResult> remind(
+      @PathVariable("id") final String id,
+      @RequestBody(required = false) final RemindInstanceCommand command) {
+    return Response.okay(service.remind(id, command));
   }
 
   /** Withdrawal is a starter operation; the domain never grants it to a different actor. */

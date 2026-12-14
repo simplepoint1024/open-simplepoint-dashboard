@@ -6,6 +6,8 @@ import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
 import type {FormValue} from '../../FormRuntime/contracts';
 import {selectedKeys, selectionOptions} from '../../FormComponents/Standard/model';
+import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import {regionalTimeFormat} from '@simplepoint/shared/format/regional';
 dayjs.extend(customParseFormat);
 const properties = (props: WidgetProps) => (props.options.componentProperties ?? {}) as Record<string, FormValue>;
 /** Shared SForm adapters own typed serialization; business pages never instantiate these controls. */
@@ -18,10 +20,13 @@ export function RatingInput(props: WidgetProps) {
     disabled={props.disabled || props.readonly} onChange={props.onChange}/>;
 }
 export function TimeInput(props: WidgetProps) {
+  const {locale} = useI18n();
+  const displayFormat = regionalTimeFormat(locale);
+  const use12Hours = /A$/i.test(displayFormat);
   const clock = timeClock(props.value);
   const time = clock ? dayjs(clock, 'HH:mm:ss', true) : null;
-  return <TimePicker id={props.id} aria-label={props.label} value={time?.isValid() ? time : null} inputReadOnly format={value => changedTime(props.value, value.format('HH:mm:ss')) ?? ''}
-    disabled={props.disabled || props.readonly} placeholder={props.placeholder} status={props.rawErrors?.length ? 'error' : undefined}
+  return <TimePicker id={props.id} aria-label={props.label} value={time?.isValid() ? time : null} inputReadOnly use12Hours={use12Hours} format={displayFormat}
+    disabled={props.disabled || props.readonly} placeholder={props.placeholder || displayFormat} status={props.rawErrors?.length ? 'error' : undefined}
     style={{width: '100%'}} onChange={value => props.onChange(changedTime(props.value, value?.format('HH:mm:ss')))}/>;
 }
 export function CascaderInput(props: WidgetProps) {

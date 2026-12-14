@@ -30,6 +30,7 @@ import org.simplepoint.plugin.workflow.entity.WorkflowActionEntity;
 import org.simplepoint.plugin.workflow.entity.WorkflowCandidateReadModel;
 import org.simplepoint.plugin.workflow.entity.WorkflowDefinitionEntity;
 import org.simplepoint.plugin.workflow.entity.WorkflowDefinitionVersionEntity;
+import org.simplepoint.plugin.workflow.entity.WorkflowDelegationEntity;
 import org.simplepoint.plugin.workflow.entity.WorkflowEngineSignalEntity;
 import org.simplepoint.plugin.workflow.entity.WorkflowHistoryRemovalBatchEntity;
 import org.simplepoint.plugin.workflow.entity.WorkflowHistoryRemovalEntity;
@@ -119,6 +120,7 @@ abstract class WorkflowEngineFixture {
             .addAnnotatedClass(WorkflowMatterReadModel.class)
             .addAnnotatedClass(WorkflowPersonalArchiveEntity.class)
             .addAnnotatedClass(WorkflowStartableReadModel.class)
+            .addAnnotatedClass(WorkflowDelegationEntity.class)
             .buildMetadata()
             .buildSessionFactory();
     manager = new JpaTransactionManager(factory);

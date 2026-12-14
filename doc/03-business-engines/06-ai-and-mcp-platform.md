@@ -14,12 +14,12 @@ flowchart TB
         UI["AI 工作台微前端 (modules/simplepoint-ai)"]
     end
 
-    subgraph JAVA_CP["Java AI 控制面与网关 (26 张核心表)"]
+    subgraph JAVA_CP["Java AI 控制面与网关 (27 张核心表)"]
         AI_HTTP["ai-http (@ModuleHttp('/ai'))"]
-        AI_CORE["ai-core (5表)<br/>模型目录 / 27厂商 / BYOK / /v1 协议网关 / 计费账本"]
+        AI_CORE["ai-core (6表)<br/>模型目录 / 27厂商 / BYOK / /v1 协议网关 / 计费账本 / 预算配额"]
         AI_KB["ai-knowledge (4表, sameStoreAs=ai-core)<br/>Tika 20格式解析 / 租约队列 / pgvector RRF 混合检索"]
         AI_RT["ai-runtime (8表)<br/>运行时节点注册 / 镜像策略 / 实例租约"]
-        AI_MCP["ai-mcp (7表, sameStoreAs=ai-runtime)<br/>MCP 服务发布 / OAuth 客户端 / 凭据映射"]
+        AI_MCP["ai-mcp (7表, sameStoreAs=ai-runtime)<br/>MCP 服务发布 / OAuth 客户端 / 凭据映射 / 内置受控平台 MCP"]
         AI_CAT["ai-catalog (2表, sameStoreAs=ai-mcp)<br/>官方 MCP Registry 目录同步"]
     end
 
@@ -49,8 +49,8 @@ flowchart TB
     NODE -->|"唯一出口流量"| EGR
 ```
 
-### Java 模块分组与同库共置边界（26 张表）
-- **控制面模型与知识库存储组**：`ai-core`（5 表）与 `ai-knowledge`（4 表，声明 `sameStoreAs = ai-core`），需 PostgreSQL 启用 `vector`（`pgvector`）与 `pg_trgm` 扩展。
+### Java 模块分组与同库共置边界（27 张表）
+- **控制面模型与知识库存储组**：`ai-core`（6 表，含 `V2__ai_billing_quotas.sql` 新增的 `simpoint_ai_billing_quotas`）与 `ai-knowledge`（4 表，声明 `sameStoreAs = ai-core`），需 PostgreSQL 启用 `vector`（`pgvector`）与 `pg_trgm` 扩展。
 - **工具运行时与 MCP 控制面存储组**：`ai-runtime`（8 表）、`ai-mcp`（7 表，`sameStoreAs = ai-runtime`）与 `ai-catalog`（2 表，`sameStoreAs = ai-mcp`）。
 - **完全无数据库边缘网关**：`simplepoint-service-mcp-gateway`（模块 `mcp-gateway`，路由前缀 `/`）故意不引入任何 JDBC/JPA 驱动，仅依赖 Redis 与控制面 RPC/验签，实现横向无状态弹性扩展。
 
@@ -79,7 +79,9 @@ flowchart TB
   - 单 Key 速率限制：`rateLimitPerMinute` 范围 `1..100,000`（默认 `60` 次/分钟）；
   - 单请求体硬边界：总文本上限 `1,000,000` 字符、单次消息上限 `1,000` 条、工具定义上限 `256` 个、输出 Token 上限 `32,768`。
 - **仅记元数据计费账本（`simpoint_ai_invocations`）**：记录调用者、租户、模型、状态码、耗时与 Prompt/Completion Token 用量；**严禁持久化用户输入 Prompt 与模型生成正文**，最大限度保障企业数据隐私。
-- *当前边界说明*：当前已落地的治理控制为每分钟速率限制与请求体大小护栏，**尚无按金额或周期 Token 配额的硬预算账本表**（已列入 [演进规划](../07-roadmap/01-architecture-roadmap.md)）。
+- **AI 预算配额与网关硬熔断（`simpoint_ai_billing_quotas`，`V2__ai_billing_quotas.sql`）**：
+  - 支持按 `WORKSPACE`（工作空间）、`API_KEY` 与 `MODEL` 三维度配置 `DAILY` / `MONTHLY` 滚动 UTC 周期 Token 上限与多币种费用上限；管理端点 `/ai/workbench/billing/quotas` 与前端 AI 计费「预算配额」页签完全打通。
+  - `AiGatewayAccessServiceImpl` 在每次 `/v1/*` 网关推理前实时核对已启用配额：命中 `WARN` 模式记录告警放行，命中 `BLOCK` 模式立即以 **`RATE_LIMIT`（HTTP `429`）** 硬熔断拦截，防止模型调用预算失控。
 
 ---
 
@@ -114,6 +116,10 @@ flowchart TB
   - 兼容 **CIMD（Client ID Metadata Document）** 与 **DCR（Dynamic Client Registration）**，适配主流 AI IDE 与智能体客户端零手工配置接入；
   - 使用平台统一 **PS256** JWT 验签链路，网关无状态校验权限边界。
 - **官方 MCP Registry 目录同步（`ai-catalog`）**：支持定时/按需拉取官方 MCP Registry 元数据供管理员审核并一键纳管进租户工具目录。
+- **平台内置 RBAC 受控 MCP 服务端（`/ai/workbench/mcp/platform`）**：
+  - 提供标准 **MCP JSON-RPC 2.0**（`initialize` 协议 `2025-03-26`、`ping`、`tools/list`、`tools/call`）及 REST 辅助端点（`GET /tools`、`POST /tools/{name}/call`），并通过 `PlatformMcpTool` SPI 支持模块增量扩展。
+  - 内置 4 项只读受控工具：`platform_workspace_context`（工作空间上下文）、`platform_ai_billing_summary`（AI 计费汇总）、`platform_ai_quota_status`（预算配额占用状态）与 `platform_ai_models_list`（可用模型清单，通过 `AiModelDefinitionService` 严格遵循跨模块领域服务边界，零供应商密钥暴露）。
+  - **强权控不变量**：`tools/list` 按调用者实时 `AuthorizationContext` 动态过滤未授权工具，`tools/call` 越权调用直接返回 JSON-RPC **`-32003 Forbidden`**，绝不跨租户或绕过 RBAC 泄露数据。
 
 ---
 

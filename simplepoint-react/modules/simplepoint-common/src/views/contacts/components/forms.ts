@@ -84,6 +84,18 @@ export function buildMemberProfileSchema(t: Translate): RJSFSchema {
         title: t('contacts.field.workLocation', '办公地点'),
         maxLength: 160,
       },
+      phoneVisibility: {
+        type: 'string',
+        title: t('contacts.field.phoneVisibility', '手机号可见性'),
+        default: 'VISIBLE',
+        oneOf: visibilityOneOf(t),
+      },
+      emailVisibility: {
+        type: 'string',
+        title: t('contacts.field.emailVisibility', '邮箱可见性'),
+        default: 'VISIBLE',
+        oneOf: visibilityOneOf(t),
+      },
     },
   };
 }
@@ -163,6 +175,8 @@ export function buildExternalContactSchema(t: Translate, sharedSupported: boolea
 }
 
 export const contactFormUiSchema = {
+  workPhone: {'ui:widget': 'Phone'},
+  phone: {'ui:widget': 'Phone'},
   remark: {'ui:widget': 'textarea', 'ui:options': {rows: 3}},
   address: {'ui:widget': 'textarea', 'ui:options': {rows: 2}},
 };

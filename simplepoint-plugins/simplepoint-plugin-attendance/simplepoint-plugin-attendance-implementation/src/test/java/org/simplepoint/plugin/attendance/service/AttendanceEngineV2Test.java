@@ -375,4 +375,65 @@ class AttendanceEngineV2Test {
             new AttendanceLockPeriodCommand("tenant-1", "admin", "2026-12", "sub-1"));
     assertThat(lockReceipt.status()).isEqualTo("LOCKED");
   }
+
+  @Test
+  void punchesAuditFiltersOutOfRangeAndTeamCsvNeutralizesFormulaInjection() {
+    AttendanceServiceImpl service =
+        new AttendanceServiceImpl(
+            repository,
+            Clock.fixed(Instant.parse("2026-12-14T10:00:00Z"), SHANGHAI),
+            calendars,
+            contacts,
+            notifications);
+
+    when(contacts.listActiveMembers("tenant-1"))
+        .thenReturn(
+            List.of(
+                new MemberSnapshot(
+                    "user-1", "=HYPERLINK(\"http://evil\")", null, null, null, null, "dept-rd",
+                    "+研发部", null)));
+    when(repository.findGroups("TENANT:tenant-1")).thenReturn(List.of());
+
+    AttendancePunchEntity normal = new AttendancePunchEntity();
+    normal.setId("p-1");
+    normal.setWorkspace("TENANT:tenant-1");
+    normal.setUserId("user-1");
+    normal.setWorkDate("2026-12-14");
+    normal.setPunchType(PunchType.CHECK_IN.name());
+    normal.setStatus(PunchResultStatus.NORMAL.name());
+    normal.setPunchedAt(Instant.parse("2026-12-14T01:00:00Z"));
+    normal.setFieldWork(false);
+    normal.setMockDetected(false);
+
+    AttendancePunchEntity outside = new AttendancePunchEntity();
+    outside.setId("p-2");
+    outside.setWorkspace("TENANT:tenant-1");
+    outside.setUserId("user-1");
+    outside.setWorkDate("2026-12-14");
+    outside.setPunchType(PunchType.CHECK_OUT.name());
+    outside.setStatus(PunchResultStatus.OUTSIDE_FIELD.name());
+    outside.setPunchedAt(Instant.parse("2026-12-14T09:30:00Z"));
+    outside.setFieldWork(true);
+    outside.setFieldWorkReason("客户现场拜访");
+    outside.setMockDetected(false);
+    outside.setDeviceId("ios-device-01");
+
+    when(repository.findPunchesByDateRange("TENANT:tenant-1", "2026-12-14", "2026-12-14"))
+        .thenReturn(List.of(normal, outside));
+
+    var allPunches = service.listPunchesAudit("2026-12-14", "2026-12-14", null, null, false, 0, 50);
+    assertThat(allPunches.totalElements()).isEqualTo(2);
+    assertThat(allPunches.content().get(0).id()).isEqualTo("p-2");
+
+    var flaggedOnly = service.listPunchesAudit("2026-12-14", "2026-12-14", null, null, true, 0, 50);
+    assertThat(flaggedOnly.totalElements()).isEqualTo(1);
+    assertThat(flaggedOnly.content().get(0).deviceId()).isEqualTo("ios-device-01");
+
+    when(repository.findDailyLedgersByDateRange("TENANT:tenant-1", "2026-12-01", "2026-12-31"))
+        .thenReturn(List.of());
+    String csv = service.exportTeamMonthlyCsv("2026-12", null, null);
+    assertThat(csv).startsWith("\uFEFF月份,员工姓名");
+    assertThat(csv).contains("'=HYPERLINK(");
+    assertThat(csv).contains("'+研发部");
+  }
 }

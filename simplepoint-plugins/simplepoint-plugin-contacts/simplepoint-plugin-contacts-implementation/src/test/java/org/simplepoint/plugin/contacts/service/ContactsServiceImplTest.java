@@ -28,9 +28,11 @@ import org.simplepoint.core.AuthorizationScopeType;
 import org.simplepoint.plugin.contacts.api.ContactsException;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMemberDetailView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMemberView;
+import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMemberVisibilityCommand;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactOrgNodeView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactProfileUpdateCommand;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactsCapabilitiesView;
+import org.simplepoint.plugin.contacts.api.ContactsModels.ContactsExportResult;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ExternalContactInput;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ExternalContactScope;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ExternalContactView;
@@ -367,5 +369,53 @@ class ContactsServiceImplTest {
     entity.setCreatedAt(FIXED_NOW);
     entity.setUpdatedAt(FIXED_NOW);
     return entity;
+  }
+
+  @Test
+  void adminCanUpdateMemberVisibilityAndExportRespectsPrivacyAndNeutralizesFormulas() {
+    setScope("u-admin", AuthorizationScopeType.TENANT, "t-org", "ROLE_Administrator");
+    when(directory.findTenant("t-org"))
+        .thenReturn(
+            Optional.of(new TenantSummary("t-org", "Acme", "ORGANIZATION", null, "u-admin")));
+    MemberSnapshot exec =
+        member("u-ceo", "=CEO", "ceo@acme.com", "+8613800138000", "org-exec", "总经办");
+    MemberSnapshot staff =
+        member("u-staff", "Bob", "bob@acme.com", "+14155550199", "org-rd", "研发部");
+    when(directory.findActiveMember("t-org", "u-ceo")).thenReturn(Optional.of(exec));
+    when(directory.listActiveMembers("t-org")).thenReturn(List.of(exec, staff));
+    when(directory.listEnabledOrganizations("t-org"))
+        .thenReturn(
+            List.of(
+                new OrganizationNode("org-exec", "总经办", "EXEC", null, "DEPARTMENT", null, 1, "u-ceo", 1L),
+                new OrganizationNode("org-rd", "研发部", "RD", null, "DEPARTMENT", null, 2, null, 1L)));
+    when(repository.findFavorite(any(), any(), any(), any())).thenReturn(Optional.empty());
+    when(repository.findFavorites(any(), any())).thenReturn(List.of());
+    when(repository.saveProfile(any())).thenAnswer(i -> i.getArgument(0));
+
+    ContactMemberProfileEntity ceoProfile =
+        profile("t-org", "u-ceo", "CEO", "E001", FieldVisibility.VISIBLE, FieldVisibility.VISIBLE);
+    when(repository.findProfile("t-org", "u-ceo")).thenReturn(Optional.of(ceoProfile));
+
+    ContactMemberDetailView updated =
+        service.updateMemberVisibility(
+            "u-ceo",
+            new ContactMemberVisibilityCommand(FieldVisibility.HIDDEN, FieldVisibility.MASKED));
+    assertEquals(FieldVisibility.HIDDEN, updated.phoneVisibility());
+    assertEquals(FieldVisibility.MASKED, updated.emailVisibility());
+
+    // Now simulate an ordinary employee exporting organization contacts
+    setScope("u-staff", AuthorizationScopeType.TENANT, "t-org", "ROLE_User");
+    when(repository.findProfilesByTenant("t-org")).thenReturn(List.of(ceoProfile));
+
+    ContactsExportResult csv = service.exportContacts("csv", "organization", null, null);
+    assertTrue(csv.body().startsWith("\uFEFF姓名,工号"));
+    assertTrue(csv.body().contains("'=CEO"));
+    assertFalse(csv.body().contains("13800138000"));
+    assertTrue(csv.body().contains("+14155550199"));
+
+    ContactsExportResult vcard = service.exportContacts("vcard", "organization", null, null);
+    assertTrue(vcard.body().contains("BEGIN:VCARD"));
+    assertFalse(vcard.body().contains("13800138000"));
+    assertTrue(vcard.body().contains("TEL;TYPE=WORK,VOICE:+14155550199"));
   }
 }

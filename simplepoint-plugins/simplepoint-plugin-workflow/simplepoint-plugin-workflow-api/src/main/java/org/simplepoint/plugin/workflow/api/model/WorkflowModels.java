@@ -213,7 +213,104 @@ public final class WorkflowModels {
       boolean claimable,
       boolean actionable,
       String businessKey,
-      String instanceTitle) {}
+      String instanceTitle,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          String delegationState) {
+
+    /** Compatibility constructor without explicit delegation state. */
+    public TaskSummary(
+        String id,
+        String processInstanceId,
+        String definitionKey,
+        String definitionName,
+        String name,
+        String taskDefinitionKey,
+        String assignee,
+        String owner,
+        Instant createdAt,
+        Instant dueAt,
+        Instant completedAt,
+        int priority,
+        boolean claimable,
+        boolean actionable,
+        String businessKey,
+        String instanceTitle) {
+      this(
+          id,
+          processInstanceId,
+          definitionKey,
+          definitionName,
+          name,
+          taskDefinitionKey,
+          assignee,
+          owner,
+          createdAt,
+          dueAt,
+          completedAt,
+          priority,
+          claimable,
+          actionable,
+          businessKey,
+          instanceTitle,
+          null);
+    }
+  }
+
+  /** Transfers a running task permanently to another active member in the same tenant. */
+  public record TransferTaskCommand(String targetUserId, String reason, String idempotencyKey) {
+    /** Compatibility constructor without idempotency key. */
+    public TransferTaskCommand(String targetUserId, String reason) {
+      this(targetUserId, reason, null);
+    }
+  }
+
+  /** Delegates a running task to another member; resolving it returns the task to the owner. */
+  public record DelegateTaskCommand(String targetUserId, String reason, String idempotencyKey) {
+    /** Compatibility constructor without idempotency key. */
+    public DelegateTaskCommand(String targetUserId, String reason) {
+      this(targetUserId, reason, null);
+    }
+  }
+
+  /** Appends additional CC watchers to an existing workflow instance. */
+  public record AddCcCommand(List<String> userIds, String comment) {}
+
+  /** Urges current assignees/candidates on a running process instance. */
+  public record RemindInstanceCommand(String message) {}
+
+  /** Outcome of a rate-limited remind action. */
+  public record RemindResult(
+      String processInstanceId,
+      int notifiedCount,
+      Instant remindedAt,
+      Instant nextAllowedAt) {}
+
+  /** Out-of-office approval proxy rule projection. */
+  public record DelegationView(
+      String id,
+      String delegatorId,
+      String delegatorName,
+      String delegateId,
+      String delegateName,
+      String definitionKey,
+      Instant startAt,
+      Instant endAt,
+      boolean enabled,
+      boolean activeNow,
+      String reason,
+      Instant createdAt,
+      Instant updatedAt) {}
+
+  /** Creates or updates an out-of-office approval delegation rule. */
+  public record SaveDelegationCommand(
+      String delegatorId,
+      String delegateId,
+      String definitionKey,
+      Instant startAt,
+      Instant endAt,
+      Boolean enabled,
+      String reason) {}
 
   /** One historic or active BPMN activity occurrence. */
   public record ActivityState(

@@ -53,6 +53,8 @@ import org.simplepoint.plugin.attendance.api.AttendanceModels.MonthlyRosterView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.MonthlySummaryView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PeriodLockStatus;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PeriodLockView;
+import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchAuditPageView;
+import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchAuditView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchCommand;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchRecordView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchResultStatus;
@@ -1095,6 +1097,167 @@ public class AttendanceServiceImpl implements AttendanceService {
       }
     }
     return new ReminderDispatchResult(dateIso, checked, sent);
+  }
+
+  @Override
+  public PunchAuditPageView listPunchesAudit(
+      final String startDate,
+      final String endDate,
+      final String userId,
+      final String orgId,
+      final boolean outOfRangeOnly,
+      final int page,
+      final int size) {
+    ActorScope actor = currentActor();
+    ZoneId zone = ZoneId.of(DEFAULT_TIME_ZONE);
+    LocalDate today = LocalDate.ofInstant(clock.instant(), zone);
+    LocalDate from =
+        trimToNull(startDate) == null ? today.minusDays(6) : parseIsoDate(startDate);
+    LocalDate to = trimToNull(endDate) == null ? today : parseIsoDate(endDate);
+    if (to.isBefore(from)
+        || Duration.between(from.atStartOfDay(), to.atStartOfDay()).toDays() > MAX_RECALC_DAYS) {
+      throw badRequest(
+          "ATTENDANCE_INVALID_RANGE",
+          "attendance.error.invalidRange",
+          "打卡审计查询日期范围无效或超过最大 62 天限制");
+    }
+
+    Map<String, MemberSnapshot> memberMap = loadMemberMap(actor.tenantId());
+    Set<String> allowedUsers = allowedUserIdsForTeamView(actor, orgId, memberMap);
+    Map<String, String> groupNames = groupNameMap(repository.findGroups(actor.workspace()));
+    String targetUserId = trimToNull(userId);
+
+    List<PunchAuditView> filtered =
+        repository
+            .findPunchesByDateRange(actor.workspace(), from.toString(), to.toString())
+            .stream()
+            .filter(p -> allowedUsers == null || allowedUsers.contains(p.getUserId()))
+            .filter(p -> targetUserId == null || targetUserId.equals(p.getUserId()))
+            .filter(
+                p ->
+                    !outOfRangeOnly
+                        || p.isFieldWork()
+                        || p.isMockDetected()
+                        || PunchResultStatus.OUTSIDE_FIELD.name().equals(p.getStatus())
+                        || PunchResultStatus.SUSPECTED_MOCK.name().equals(p.getStatus()))
+            .sorted(
+                Comparator.comparing(
+                        AttendancePunchEntity::getPunchedAt,
+                        Comparator.nullsLast(Comparator.reverseOrder()))
+                    .thenComparing(
+                        AttendancePunchEntity::getId,
+                        Comparator.nullsLast(Comparator.reverseOrder())))
+            .map(
+                p -> {
+                  MemberSnapshot m = memberMap.get(p.getUserId());
+                  return new PunchAuditView(
+                      p.getId(),
+                      p.getUserId(),
+                      m == null ? p.getUserId() : memberDisplayName(m),
+                      m == null ? null : m.orgName(),
+                      p.getGroupId(),
+                      p.getGroupId() == null ? null : groupNames.get(p.getGroupId()),
+                      p.getWorkDate(),
+                      PunchType.valueOf(p.getPunchType()),
+                      PunchResultStatus.valueOf(p.getStatus()),
+                      p.getPunchedAt(),
+                      p.getLatitude(),
+                      p.getLongitude(),
+                      p.getAccuracyMeters(),
+                      p.getCoordinateSystem() == null
+                          ? null
+                          : CoordinateSystem.valueOf(p.getCoordinateSystem()),
+                      p.getDistanceMeters(),
+                      p.getMatchedSiteName(),
+                      p.getMatchedWifiSsid(),
+                      p.getAddress(),
+                      p.isFieldWork(),
+                      p.getFieldWorkReason(),
+                      p.getPhotoAttachmentId(),
+                      p.isMockDetected(),
+                      p.getDeviceId());
+                })
+            .toList();
+
+    int safePage = Math.max(0, page);
+    int safeSize = Math.max(1, Math.min(500, size <= 0 ? 50 : size));
+    int fromIdx = Math.min(filtered.size(), safePage * safeSize);
+    int toIdx = Math.min(filtered.size(), fromIdx + safeSize);
+    return new PunchAuditPageView(
+        filtered.subList(fromIdx, toIdx), filtered.size(), safePage, safeSize);
+  }
+
+  @Override
+  public String exportTeamMonthlyCsv(
+      final String yearMonth, final String orgId, final String keyword) {
+    TeamMonthlySummaryView summary = teamMonthlySummary(yearMonth, orgId, keyword);
+    StringBuilder csv = new StringBuilder("\uFEFF");
+    csv.append(
+        "月份,员工姓名,部门,考勤组,应出勤天数,实出勤天数,正常天数,迟到次数,迟到分钟,早退次数,早退分钟,"
+            + "缺卡次数,旷工天数,请假天数,出差天数,外勤次数,有效工时(h),加班工时(h),异常天数\r\n");
+    for (TeamMonthlySummaryRow row : summary.rows()) {
+      csv.append(csvCell(summary.yearMonth())).append(',');
+      csv.append(csvCell(row.userName())).append(',');
+      csv.append(csvCell(row.orgName())).append(',');
+      csv.append(csvCell(row.groupName())).append(',');
+      csv.append(row.scheduledWorkDays()).append(',');
+      csv.append(row.actualWorkDays()).append(',');
+      csv.append(row.normalDays()).append(',');
+      csv.append(row.lateCount()).append(',');
+      csv.append(row.lateMinutes()).append(',');
+      csv.append(row.earlyLeaveCount()).append(',');
+      csv.append(row.earlyLeaveMinutes()).append(',');
+      csv.append(row.missingPunchCount()).append(',');
+      csv.append(row.absentDays()).append(',');
+      csv.append(row.leaveDays() == null ? "0" : row.leaveDays().toPlainString()).append(',');
+      csv.append(row.tripDays() == null ? "0" : row.tripDays().toPlainString()).append(',');
+      csv.append(row.fieldWorkCount()).append(',');
+      csv.append(row.workHours() == null ? "0" : row.workHours().toPlainString()).append(',');
+      csv.append(row.overtimeHours() == null ? "0" : row.overtimeHours().toPlainString())
+          .append(',');
+      csv.append(row.abnormalDays()).append("\r\n");
+    }
+    return csv.toString();
+  }
+
+  /** Package-private scheduled hook settling yesterday's ledgers for every unlocked workspace. */
+  @Transactional
+  int settleYesterdayAcrossWorkspaces() {
+    ZoneId zone = ZoneId.of(DEFAULT_TIME_ZONE);
+    LocalDate yesterday = LocalDate.ofInstant(clock.instant(), zone).minusDays(1);
+    String ym = YearMonth.from(yesterday).toString();
+    int settled = 0;
+    for (String workspace : repository.findDistinctWorkspaces()) {
+      if (workspace == null || !workspace.startsWith("TENANT:")) {
+        continue;
+      }
+      if (periodLockStatus(workspace, ym) == PeriodLockStatus.LOCKED) {
+        continue;
+      }
+      String tenantId = workspace.substring("TENANT:".length()).trim();
+      if (tenantId.isEmpty()) {
+        continue;
+      }
+      settled += recalculateInternal(workspace, tenantId, yesterday, yesterday, null);
+    }
+    return settled;
+  }
+
+  private static String csvCell(final String raw) {
+    if (raw == null || raw.isEmpty()) {
+      return "";
+    }
+    String safe = raw;
+    char first = safe.charAt(0);
+    if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t'
+        || first == '\r') {
+      safe = "'" + safe;
+    }
+    if (safe.indexOf(',') >= 0 || safe.indexOf('"') >= 0 || safe.indexOf('\n') >= 0
+        || safe.indexOf('\r') >= 0) {
+      return '"' + safe.replace("\"", "\"\"") + '"';
+    }
+    return safe;
   }
 
   // --- Trusted Automation Port Operations (Package-Private) ---

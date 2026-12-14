@@ -19,6 +19,7 @@ import {useWorkflowRefresh} from './useWorkflowRefresh';
 import {useWorkflowArchive} from './useWorkflowArchive';
 import {WorkflowStatus} from './Status';
 import ProgressDrawer from './ProgressDrawer';
+import DelegationsDrawer from './DelegationsDrawer';
 import type {WorkflowVariablesEditorHandle} from '../WorkflowForms/VariablesEditor';
 import {useSearchParams} from 'react-router';
 import WorkspaceBoundary from './WorkspaceBoundary';
@@ -47,6 +48,9 @@ function TasksSession() {
   const [completeTarget, setCompleteTarget] = useState<WorkflowInboxItem>();
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectData, setRejectData] = useState<{reason?: string}>({});
+  const [oaAction, setOaAction] = useState<'transfer' | 'delegate' | null>(null);
+  const [oaFormData, setOaFormData] = useState<{targetUserId?: string; reason?: string}>({});
+  const [delegationsOpen, setDelegationsOpen] = useState(false);
   const [completeData, setCompleteData] = useState<CompleteValues>({});
   const [diagramId, setDiagramId] = useState<string>();
   const [variables, setVariables] = useState<Record<string, unknown>>({});
@@ -57,7 +61,7 @@ function TasksSession() {
   const [formSession, setFormSession] = useState(0);
   const [dirty, setDirty] = useState(false), [discardOpen, setDiscardOpen] = useState(false), [error, setError] = useState('');
   const targetRef = useRef<WorkflowInboxItem | undefined>(undefined);
-  const interactionOpen = submitting || !!completeTarget || !!diagramId || discardOpen;
+  const interactionOpen = submitting || !!completeTarget || !!diagramId || discardOpen || delegationsOpen || !!oaAction;
   const suffix = archived ? '/archived' : '';
   const pending = useRemoteList<WorkflowInboxItem>('/workflow/inbox/pending' + suffix, view === 'pending');
   const completed = useRemoteList<WorkflowInboxItem>('/workflow/inbox/completed' + suffix, view === 'completed');
@@ -177,8 +181,37 @@ function TasksSession() {
     } finally {submittingRef.current = false; if (mutation.current()) setSubmitting(false);}
   };
   const abandon = () => {if (submittingRef.current || uncertain) return; targetRef.current = undefined; setCompleteTarget(undefined);
-    setCompleteData({}); setDirty(false); setDiscardOpen(false); setError(''); setRejectOpen(false); setRejectData({}); clearLink();};
+    setCompleteData({}); setDirty(false); setDiscardOpen(false); setError(''); setRejectOpen(false); setRejectData({}); setOaAction(null); setOaFormData({}); clearLink();};
   const close = () => {if (submittingRef.current || uncertain) return; if (dirty) setDiscardOpen(true); else abandon();};
+
+  const submitOaAction = async (values: {targetUserId?: string; reason?: string}) => {
+    const target = targetRef.current;
+    if (!target?.taskId || !oaAction || !values.targetUserId || submittingRef.current) return;
+    const request = mutation.begin(); if (!request) return;
+    submittingRef.current = true; setSubmitting(true); setError('');
+    try {
+      const payload = {targetUserId: values.targetUserId, reason: values.reason?.trim() || undefined};
+      if (oaAction === 'transfer') {
+        await workflowApi.transfer(target.taskId, payload, request.signal);
+      } else {
+        await workflowApi.delegate(target.taskId, payload, request.signal);
+      }
+      if (!mutation.current(request.signal)) return;
+      const doneKind = oaAction;
+      targetRef.current = undefined; setCompleteTarget(undefined); setOaAction(null); setOaFormData({});
+      setCompleteData({}); setDirty(false); setDiscardOpen(false); clearLink();
+      await refreshWorkflow();
+      if (mutation.current(request.signal)) {
+        message.success(doneKind === 'transfer'
+          ? t('workflow.task.transferred', '任务已转交处理')
+          : t('workflow.task.delegated', '任务已委派协办'));
+      }
+    } catch (cause) {
+      if (mutation.current(request.signal)) {
+        setError(resolveApiErrorMessage(cause, t('workflow.task.oaActionFailed', '任务转交或委派失败')));
+      }
+    } finally {submittingRef.current = false; if (mutation.current()) setSubmitting(false);}
+  };
 
   const statusTag = (value: string) => <WorkflowStatus value={value}/>;
   const columns: ColumnsType<WorkflowInboxItem> = [
@@ -250,8 +283,15 @@ function TasksSession() {
               tasks.reset(); setArchived(value === 'archived');
             }
           }}/>
-          <TableActions buttons={archive.actions} selectedKeys={archive.selectedKeys} selectedRows={archive.selectedRows}
-            isButtonDisabled={() => locked} onButtonEvents={{personalArchive: (_keys, rows) => void archive.change(rows)}}/>
+          <TableActions buttons={[
+            ...archive.actions,
+            {key: 'delegations', sort: 90, icon: 'SwapOutlined', text: t('workflow.delegation.manage', '审批代理')},
+          ]} selectedKeys={archive.selectedKeys} selectedRows={archive.selectedRows}
+            isButtonDisabled={(btn) => btn.key === 'delegations' ? locked : locked}
+            onButtonEvents={{
+              personalArchive: (_keys, rows) => void archive.change(rows),
+              delegations: () => setDelegationsOpen(true),
+            }}/>
         </Space>}/>
 
     <Drawer rootClassName="workflow-task-editor" title={completeTarget?.title} open={Boolean(completeTarget) && mutation.selected}
@@ -265,9 +305,14 @@ function TasksSession() {
       ]}/>}
       <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
         {key: 'progress', sort: 1, text: t('workflow.action.diagram', '进度')},
-        {key: 'reject', sort: 2, text: t('workflow.action.reject', '驳回'), danger: true},
+        {key: 'transfer', sort: 2, icon: 'SwapOutlined', text: t('workflow.action.transfer', '转交')},
+        {key: 'delegate', sort: 3, icon: 'UserSwitchOutlined', text: t('workflow.action.delegate', '委派')},
+        {key: 'reject', sort: 4, text: t('workflow.action.reject', '驳回'), danger: true},
       ]} isButtonDisabled={() => submitting || !!uncertain} onButtonEvents={{
-        progress: () => setDiagramId(completeTarget?.processInstanceId), reject: () => setRejectOpen(true),
+        progress: () => setDiagramId(completeTarget?.processInstanceId),
+        transfer: () => {setOaAction('transfer'); setOaFormData({}); setError('');},
+        delegate: () => {setOaAction('delegate'); setOaFormData({}); setError('');},
+        reject: () => setRejectOpen(true),
       }}/>
       {taskForm.isFetching ? <Spin/> : taskForm.isError ? <Alert type="error" showIcon
         title={t('workflow.form.loadFailed', '流程表单加载失败，请关闭后重试')}/> : taskForm.data && <>
@@ -300,6 +345,30 @@ function TasksSession() {
     </Modal>
 
     {diagramId && <ProgressDrawer id={diagramId} onClose={() => {setDiagramId(undefined); clearLink();}}/>}
+    <DelegationsDrawer open={delegationsOpen && mutation.selected} onClose={() => setDelegationsOpen(false)}/>
+    <Modal wrapClassName="workflow-task-oa-action" open={Boolean(oaAction) && mutation.selected}
+      title={oaAction === 'transfer' ? t('workflow.action.transfer', '转交') : t('workflow.action.delegate', '委派')}
+      footer={null} closable={!submitting} maskClosable={false} keyboard={!submitting}
+      onCancel={() => {if (!submittingRef.current) setOaAction(null);}}>
+      <Alert type="info" showIcon style={{marginBottom: 12}} title={oaAction === 'transfer'
+        ? t('workflow.task.transferHint', '转交后任务将由目标成员直接审批并推进后续流程。')
+        : t('workflow.task.delegateHint', '委派后由协办人填写处理意见并提交，任务将自动退回给你做最终审批决策。')}/>
+      {error && <Alert type="error" showIcon title={error} style={{marginBottom: 12}}/>}
+      <SForm schema={{type: 'object', required: ['targetUserId'], properties: {
+        targetUserId: {type: 'string', title: oaAction === 'transfer'
+          ? t('workflow.task.transferTarget', '转交给')
+          : t('workflow.task.delegateTarget', '委派给')},
+        reason: {type: 'string', title: t('workflow.task.oaReason', '操作说明'), maxLength: 500},
+      }}} uiSchema={{
+        targetUserId: {'ui:widget': 'UserSelect'},
+        reason: {'ui:widget': 'textarea'},
+        'ui:submitButtonOptions': {submitText: oaAction === 'transfer'
+          ? t('workflow.action.confirmTransfer', '确认转交')
+          : t('workflow.action.confirmDelegate', '确认委派')},
+      }} formData={oaFormData} disabled={submitting} submitLoading={submitting}
+        onChange={(event: {formData?: {targetUserId?: string; reason?: string}}) => setOaFormData(event.formData ?? {})}
+        onSubmit={(event: {formData?: {targetUserId?: string; reason?: string}}) => void submitOaAction(event.formData ?? {})}/>
+    </Modal>
     <Modal wrapClassName="workflow-task-discard" open={discardOpen && mutation.selected} title={t('workflow.unsaved.title', '放弃未保存的修改？')}
       destroyOnHidden={!discardOpen}
       onCancel={() => setDiscardOpen(false)} footer={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[

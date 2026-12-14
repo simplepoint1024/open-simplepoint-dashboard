@@ -42,6 +42,10 @@ export function fieldSchema(field: FormFieldDefinition, component: FormComponent
   if (component.componentType === 'field.location') {
     base['x-ui'] = {widget: 'Location'};
   }
+  if (component.componentType === 'field.phone') {
+    base['x-ui'] = {widget: 'Phone'};
+    base['x-display-format'] = 'phone';
+  }
   if (field.choices.length) {
     base.type = field.type === 'BOOLEAN' ? 'boolean' : field.type === 'INT32' ? 'integer' : 'string';
     delete base['x-ui'];

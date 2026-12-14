@@ -12,6 +12,7 @@ import org.simplepoint.plugin.attendance.api.AttendanceModels.DailyStatus;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.MonthlyRosterView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.MonthlySummaryView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PeriodLockView;
+import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchAuditPageView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchCommand;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchRecordView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.RecalculateCommand;
@@ -101,4 +102,17 @@ public interface AttendanceService {
 
   /** Dispatches missing-punch or pre-shift attendance reminders to eligible shift members. */
   ReminderDispatchResult dispatchReminders(String workDate);
+
+  /** Pages raw punch audit logs (GPS, Wi-Fi, anti-mock, device) within the caller's team scope. */
+  PunchAuditPageView listPunchesAudit(
+      String startDate,
+      String endDate,
+      String userId,
+      String orgId,
+      boolean outOfRangeOnly,
+      int page,
+      int size);
+
+  /** Exports formula-injection-safe UTF-8 BOM CSV for the team monthly attendance summary. */
+  String exportTeamMonthlyCsv(String yearMonth, String orgId, String keyword);
 }

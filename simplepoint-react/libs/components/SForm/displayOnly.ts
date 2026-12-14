@@ -18,7 +18,8 @@ export function displayOnlyProjection(source: any, sourceUi: any = {}): {schema:
       ...(source['x-field-access'] !== 'MASKED' && source['x-form-reference'] ? {'x-form-reference': source['x-form-reference']} : {}),
       ...(Object.prototype.hasOwnProperty.call(source, 'x-reference-label') ? {'x-reference-label': source['x-reference-label']} : {}),
       ...(source['x-display-selection'] ? {'x-display-selection': source['x-display-selection']} : {}),
-      ...(['date', 'date-time', 'time'].includes(source.format) ? {'x-display-format': source.format} : {}),
+      ...(['date', 'date-time', 'time'].includes(source.format) ? {'x-display-format': source.format}
+        : source['x-display-format'] === 'phone' ? {'x-display-format': 'phone'} : {}),
       'x-display-choices': source.oneOf ?? source.enum?.map((value: unknown) => ({const: value, title: String(value)})),
       ...(Object.prototype.hasOwnProperty.call(source, 'default') ? {default: source.default} : {}),
     }, uiSchema: {...sourceUi, 'ui:field': 'DisplayValue', 'ui:readonly': true}};

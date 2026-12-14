@@ -1165,5 +1165,14 @@
   "app.execution.con.jobTitleField": "Job title field (optional)",
   "app.execution.con.workPhoneField": "Work phone field (optional)",
   "app.execution.con.workEmailField": "Work email field (optional)",
-  "app.execution.con.workLocationField": "Work location field (optional)"
+  "app.execution.con.workLocationField": "Work location field (optional)",
+  "app.designer.component.phone": "International Phone",
+  "app.designer.phone.settings": "Regional Phone Settings",
+  "app.designer.phone.autoRegionTag": "Auto by locale/region",
+  "app.designer.phone.requireMobileTag": "Mobile only",
+  "app.designer.phone.autoRegionOption": "Follow active locale/region (AUTO)",
+  "app.designer.phone.defaultRegion": "Default country/region",
+  "app.designer.phone.allowInternational": "Allow international dial codes",
+  "app.designer.phone.requireMobile": "Require mobile number format",
+  "app.designer.phone.allowedRegions": "Allowed region codes (optional, e.g. CN,HK,US)"
 }

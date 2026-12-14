@@ -1,4 +1,5 @@
 import {formatTemporal} from '@simplepoint/shared/format/temporal';
+import {formatPhoneDisplay} from '@simplepoint/shared/format/regional';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import type {FieldProps} from '@rjsf/utils';
 import {ID_KEY} from '@rjsf/utils';
@@ -16,6 +17,7 @@ export default function DisplayValue({fieldPathId, formData, schema}: FieldProps
   return <span id={fieldPathId[ID_KEY]} className="sp-form-display-value">
     {reference ? <ReferenceLabel value={formData} projection={reference}/>
       : schema['x-form-reference']?.relationId ? <FormReferenceValue value={formData} relationId={schema['x-form-reference'].relationId}/>
+      : format === 'phone' && !schema['x-display-choices']?.length ? formatPhoneDisplay(formData, locale)
       : format && !schema['x-display-choices']?.length ? formatTemporal(formData, {locale,
       kind: format === 'date' ? 'date' : format === 'time' ? 'time' : 'datetime'}) : selection ?? (
         typeof formData === 'boolean' && !schema['x-display-choices']?.length

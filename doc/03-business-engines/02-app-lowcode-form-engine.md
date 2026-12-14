@@ -34,9 +34,9 @@ stateDiagram-v2
 
 ---
 
-## 二、完整 42 个表单组件契约清单（前后端 1:1 强一致）
+## 二、完整 43 个表单组件契约清单（前后端 1:1 强一致）
 
-后端 `DefaultFormComponentRegistry` 与前端 `platformFormComponents`（`simplepoint-react/libs/components/FormRuntime/componentRegistry.ts`）共同锁定 **42 个版本化（`@1`）组件**：
+后端 `DefaultFormComponentRegistry` 与前端 `platformFormComponents`（`simplepoint-react/libs/components/FormRuntime/componentRegistry.ts`）共同锁定 **43 个版本化（`@1`）组件**：
 
 ### 2.1 内置平台组件（25 个）
 
@@ -59,10 +59,11 @@ stateDiagram-v2
 | | `field.attachment@1` | `JSON`（`storageMode=ATTACHMENT`） | `FormAttachments` 对象存储受控附件上传（支持 `captureOnly` 现场拍照与 `watermarkPolicy` 水印策略） |
 | **表单动作 (7)** | `action.save@1`、`action.submit@1`、`action.reset@1`、`action.open-dialog@1`、`action.open-drawer@1`、`action.close@1`、`action.apply@1` | 动作 | 保存草稿、提交、重置、弹窗/抽屉子场景导航、关闭、确认应用 |
 
-### 2.2 扩展 Contributor 组件（17 个，来自 7 个 Contributor）
+### 2.2 扩展 Contributor 组件（18 个，来自 8 个 Contributor）
 
 | Contributor | 组件标识 | 支持字段类型 | 关键声明属性与边界校验 |
 | --- | --- | --- | --- |
+| **Phone (1)** | `field.phone@1` | `STRING` | `PhoneComponentContributor`；按当前语言环境（`zh-CN`→`+86`、`en-US`→`+1`、`en-GB`→`+44`、`ja-JP`→`+81` 等 14 个主流地区）自动切换默认国家区号与展示格式，持久化严格归一化为国际标准 E.164（`+<dial><subscriber>`）；支持 `defaultRegion`（`AUTO` 或 ISO-2）、`allowedRegions`、`allowInternational`、`requireMobile` 服务端强校验 |
 | **Location (1)** | `field.location@1` | `JSON` | `LocationComponentContributor`；结构化地理定位存证（`latitude`/`longitude`/`coordinateSystem: GCJ02|WGS84`/`accuracyMeters`/`source: GPS|NETWORK|FUSED|MANUAL`/`isMockDetected`），服务端校验精度阈值（`10..500m`）、微调半径（`0..500m`）与反模拟定位策略 |
 | **Matrix (2)** | `layout.matrix@1`、`layout.cell@1` | 容器 | `rows` / `columns` 整数 `1..6`，子节点数量必须严格等于 `rows * columns` 且仅限 `layout.cell` |
 | **Detail (1)** | `data.detail@1` | 归属子表 | `detailId`（必填）、`showRowIdentifier`（布尔）；行内共享宿主表单字段注册表与校验，绝不建第二套未提交缓冲 |
@@ -157,6 +158,7 @@ flowchart LR
    - **页面/行/列三级隔离**：每个组件独立复用 `PublishedApplicationFormResolver`、`DnaInvocationContextFactory` 与 `FormRecordQueries` 进行实时权限校验；若当前用户无权访问某组件的来源页面或所引用字段被 `FieldScope` 隐藏/脱敏，该组件返回 `accessible=false` 且不泄露任何数值或行数据，其余有权限组件正常渲染。
    - **短事务元数据读取 + 无外层事务评估**：`ApplicationAnalyticsServiceImpl.evaluateDashboard` 与 `listTargets` 仅使用模块归属只读 `TransactionTemplate` 读取驾驶舱定义/目标元数据，随后在事务外逐组件评估与调用 DNA/引用服务，既不占用数据库连接池，也避免单组件 `RESOURCE_ACCESS_DENIED` 异常将外层事务标记为 `rollback-only`。
    - **前端平台规范合规**：驾驶舱展示页与组件编排抽屉（`DashboardEditorDrawer`）完全基于 `DataTable`、`TableActions`、`SForm` 与 Ant Design 语义卡片/抽屉实现，通过 `audit.mjs --strict` 零未审原生控件门禁。
-3. **企业级 6 模块标准 ERP + HR 全链路闭环实践**：
+    - **最小权限上下文投影与大租户扩展性**：`DnaInvocationContextFactory` 与 `FormSubmissionAuthorization` 仅投影当前表单及服务端解析的关联页面/工作流权限码（并设置 4096 企业级上限），既消除大租户（OA+HR+ERP+CRM 超过 512 权限码）时的上下文超限风险，又减少 RPC 序列化开销。
+3. **企业级全场景 OA + ERP + HR + CRM 闭环实践**：已基于平台标准能力落地 **财务管理**（含银企对账银行收支流水台账、报销抵扣借款自动出款、月度结账锁期）、**项目管理**（工时人工成本归集至项目台账、里程碑验收自动推财务应收）、**供应链与采购**（防超收/超发、低库存边缘触发 Mini-MRP 自动推采购需求单、序列号与批次追溯台账）、**销售与全量 CRM**（客户分级授信与防超授信强风控、多国自适应 `field.phone@1` 客户联系人、外勤定位打卡拜访记录、销售合同审批与续签提醒、售后工单 SLA 定时预警与 CSAT 评分）以及 **人力考勤与薪酬** 全链路闭环，配套三大实时驾驶舱（《企业经营总览驾驶舱》、《人力与组织效能驾驶舱》、《CRM 销售与客户服务驾驶舱》）。
    - **ERP 经营闭环**：在租户运行态完成 **人力办公、财务管理（含 AR 应收 + AP 应付三单匹配）、供应链管理、采购管理、销售管理、项目管理** 6 大标准模块的端到端串联，涵盖 P2P 采购入库按行履约核销 + 应付三单匹配四账联平、OTC 报价转单 + 原子锁库防超卖 + 按行出库防超发 + 回款四账联平、安全库存边缘触发预警、库间调拨/盘点/采退/销退全分支、分岗最小权限与 10 组件跨应用《企业经营总览驾驶舱》。
    - **HR 全生命周期闭环（6 大目录 / 27 业务页 + 10 组件《人力与组织效能驾驶舱》）**：打通 **招聘职位需求 → 候选人与面试评价 → Offer 审批（自动下推入职草稿）→ 入职办理（自动建档/入租户/赋权/通讯录同步/考勤加组）→ 劳动合同与假期余额定时提醒 → 请假/销假/补卡/加班/出差外勤（定位+财务报销联动）→ 月度考勤锁账 → 月度薪资核算单（明细跨应用推送财务付款申请并真实扣减对公银行账户）→ 个人工资条（`DataScope: SELF` 强隔离 + 自动通知）→ 办公资产领用归还（联动 SCM 库存 + 离职未归还资产准入拦截）→ 绩效考核评估（自动回写档案评级）→ 离职交接（全域级联清理）**，并配齐 `ROLE_Hr_payroll` 薪酬专员角色与 7 列薪酬银行卡 `FieldScope` 服务端彻底隐藏策略。

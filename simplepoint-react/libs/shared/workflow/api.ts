@@ -138,6 +138,36 @@ export type NodeExecution = {
   status: string; assigned: boolean; assigneeName?: string; actorName?: string; outcome?: string; comment?: string;
   startedAt?: string; endedAt?: string; candidateUsers: Array<{name?: string}>; candidateRoles: Array<{name?: string}>;
 };
+export type RemindResult = {
+  processInstanceId: string;
+  notifiedCount: number;
+  remindedAt: string;
+  nextAllowedAt: string;
+};
+export type WorkflowDelegation = {
+  id: string;
+  delegatorId: string;
+  delegatorName?: string;
+  delegateId: string;
+  delegateName?: string;
+  definitionKey?: string;
+  startAt: string;
+  endAt: string;
+  enabled: boolean;
+  activeNow: boolean;
+  reason?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+export type SaveDelegationCommand = {
+  delegatorId?: string;
+  delegateId: string;
+  definitionKey?: string;
+  startAt: string;
+  endAt: string;
+  enabled?: boolean;
+  reason?: string;
+};
 
 const quiet = {notifyOnError: false} as const;
 
@@ -216,4 +246,20 @@ export const workflowApi = {
     post<ProcessInstance>(`${root}/tasks/${encodeURIComponent(id)}/reject`, {reason, idempotencyKey: `reject:${id}`}, {...quiet, signal}),
   withdraw: (id: string, reason: string, signal?: AbortSignal) =>
     post<ProcessInstance>(`${root}/instances/${encodeURIComponent(id)}/withdraw`, {reason, idempotencyKey: `withdraw:${id}`}, {...quiet, signal}),
+  transfer: (id: string, data: {targetUserId: string; reason?: string}, signal?: AbortSignal) =>
+    post<TaskSummary>(`${root}/tasks/${encodeURIComponent(id)}/transfer`, data, {...quiet, signal}),
+  delegate: (id: string, data: {targetUserId: string; reason?: string}, signal?: AbortSignal) =>
+    post<TaskSummary>(`${root}/tasks/${encodeURIComponent(id)}/delegate`, data, {...quiet, signal}),
+  addCc: (id: string, data: {userIds: string[]; comment?: string}, signal?: AbortSignal) =>
+    post<ProcessInstance>(`${root}/instances/${encodeURIComponent(id)}/cc`, data, {...quiet, signal}),
+  remind: (id: string, data: {message?: string}, signal?: AbortSignal) =>
+    post<RemindResult>(`${root}/instances/${encodeURIComponent(id)}/remind`, data, {...quiet, signal}),
+  delegations: (includeAll: boolean, page: number, size: number, signal?: AbortSignal) =>
+    get<PageResult<WorkflowDelegation>>(`${root}/delegations`, {includeAll, page, size}, {...quiet, signal}),
+  createDelegation: (data: SaveDelegationCommand, signal?: AbortSignal) =>
+    post<WorkflowDelegation>(`${root}/delegations`, data, {...quiet, signal}),
+  updateDelegation: (id: string, data: SaveDelegationCommand, signal?: AbortSignal) =>
+    put<WorkflowDelegation>(`${root}/delegations/${encodeURIComponent(id)}`, data, {...quiet, signal}),
+  deleteDelegation: (id: string, signal?: AbortSignal) =>
+    request<void>(`${root}/delegations/${encodeURIComponent(id)}`, {...quiet, method: 'DELETE', signal}),
 };

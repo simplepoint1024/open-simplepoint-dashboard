@@ -116,7 +116,7 @@ class AiModuleMigrationPostgresTest {
       var plan = ModuleMigrationPlan.discover(modules, persistence.bindings());
       assertEquals(List.of(), plan.undeclaredModules());
       assertEquals(5, plan.schemas().size());
-      assertEquals(26, plan.schemas().stream().mapToInt(schema -> schema.tables().size()).sum());
+      assertEquals(27, plan.schemas().stream().mapToInt(schema -> schema.tables().size()).sum());
       assertEquals(
           persistence.bindings().require("ai-catalog"), persistence.bindings().require("ai-mcp"));
       assertEquals(

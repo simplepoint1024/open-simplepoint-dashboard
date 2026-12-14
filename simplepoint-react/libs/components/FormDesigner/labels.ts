@@ -40,6 +40,7 @@ export function componentLabels(t: Translate): Record<string, string> {
     'field.attachment': t('app.designer.component.attachment', '附件'),
     'field.schedule-rule': t('app.designer.component.scheduleRule', '定时调度规则'),
     'field.location': t('app.designer.component.location', '地理位置'),
+    'field.phone': t('app.designer.component.phone', '国际手机号'),
     'action.save': t('app.designer.component.save', '保存草稿'),
     'action.submit': t('app.designer.component.submit', '提交'),
     'action.reset': t('app.designer.component.reset', '重置'),

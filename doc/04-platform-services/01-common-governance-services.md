@@ -42,9 +42,10 @@
 - **双通道投递 RPC（`notification.delivery`）**：
   - 当 `tenantId != null`（如工作流通知、租户定时调度告警、APP 表单通知）：自动定向写入 `PersonalInboxGateway.deliverMessage(...)` 进入目标租户的「个人消息」（以 `notification:<sha256(externalKey)>` 幂等去重；个人网关不可用直接快速失败，绝不降级为全局广播）。
   - 当 `tenantId == null`（如平台级调度熔断告警）：幂等创建并发布 `USER` 受众系统通知。
-- **数据库事实源 + Redis Pub/Sub + SSE 推送**：
+- **数据库事实源 + Redis Pub/Sub + SSE 推送 + 移动端推送运维**：
   - 数据库收件箱是唯一事实源。事务提交后（`AFTER_COMMIT`），`NotificationPushDispatcher` 向 Redis 频道 `simplepoint:notifications:changed` 发送轻量唤醒信号（无 Redis 或无订阅者时本地降级直推）。
   - `NotificationSseBroker`（`GET /common/notifications/stream`）约束单连接 `30m` 超时、单用户最多 `5` 条并发 SSE（超额驱逐最旧）、每 `25s` 发送 `heartbeat`，显式响应 `X-Accel-Buffering: no` 防止 Nginx 缓冲卡死。
+  - **移动端推送运维控制台（`PLATFORM` 域）**：`NotificationMobileOpsController`（`/common/system/notifications/mobile/{devices,outbox}`）提供已注册设备（脱敏令牌展示）分页查询、强制停用设备与 `FAILED`/`RETRY`/`DEAD` 推送出箱单条即时重试，前端集成于 `/system/notifications`「移动端推送运维」页签。
 
 ---
 
@@ -94,15 +95,20 @@
 - **`simpoint_attendance_period_locks`**：月度考勤账期锁（`OPEN` / `LOCKED`）；账期锁定后，任何落入该月份的排班写入、审批调整项写入或手工重算均在服务端以 **HTTP `409 Conflict`** 强制拦截，保障发薪周期数据不可篡改；解锁操作强制填写原因并留痕审计。
 
 ### 6.2 跨模块契约、提醒与 Web 权限治理
-- **对内消费契约**：`AttendanceModule` 声明消费 `WorkCalendarDirectory`、`ContactsDirectory` 与 `NotificationDeliveryService`（需由平台安装流程为 `attendance` 模块配置 `service-router.invoke` 服务客户端凭据），实现真实租户花名册与部门读取、节假日调休自动判定与缺卡一键提醒推送（`POST /common/attendance/reminders/missing-punch`）。
+- **对内消费契约**：`AttendanceModule` 声明消费 `WorkCalendarDirectory`、`ContactsDirectory` 与 `NotificationDeliveryService`（需由平台安装流程为 `attendance` 模块配置 `service-router.invoke` 服务客户端凭据），实现真实租户花名册与部门读取、节假日调休自动判定与缺卡一键提醒推送（`POST /common/attendance/reminders/dispatch`）。
 - **对外提供契约**：提供 `@RemoteContract("attendance.automation:1")`（`AttendanceAutomationPort`），向 APP 表单执行引擎暴露 `upsertAdjustment`、`cancelAdjustment`、`syncMember`（`ENROLL_DEFAULT` / `ASSIGN_GROUP` / `REMOVE_FROM_ALL`）与 `lockPeriod` 四个幂等操作。
-- **细粒度权限与 Web UI**：基于 `attendance.view`（基础查看与本人打卡）、`attendance.team.view`（团队每日明细与月报）、`attendance.groups.manage`（班次/排班/考勤组维护）与 `attendance.period.lock`（月度锁账与解锁）四个权限码，经 `GET /common/attendance/capabilities` 动态派生 5 个前端页签（我的考勤、每日明细台账、团队月报与锁账、多班次与按天排班矩阵、考勤组与围栏策略），100% 遵循 `DataTable`/`TableActions`/`ResourceDrawer`/`SForm`/`StatusTag` 平台组件标准。
+- **细粒度权限、原始打卡审计、服务端导出与夜间自动核算**：
+  - 基于 `attendance.view`（基础查看与本人打卡）、`attendance.team.view`（团队每日明细、月报、原始打卡审计与 CSV 导出）、`attendance.groups.manage`（班次/排班/考勤组维护）与 `attendance.period.lock`（月度锁账与解锁）四个权限码，经 `GET /common/attendance/capabilities` 动态派生 **6 个前端页签**（我的考勤、每日明细台账、团队月报与锁账、多班次与按天排班矩阵、考勤组与围栏策略、**原始打卡审计**），100% 遵循平台 UI 标准。
+  - 新增 **原始打卡流水审计（`GET /common/attendance/punches`）**（支持按日期区间、人员、打卡类型与越界/模拟定位告警筛选）与 **服务端团队月报 CSV 导出（`GET /common/attendance/monthly/team/export`）**（UTF-8 BOM 兼容 Excel，自动中和 `=`, `+`, `-`, `@` 公式注入）。
+  - 内置 `AttendanceAutoSettlementScheduler` 每日凌晨 `01:15`（`0 15 1 * * *`）自动遍历活跃工作空间核算前一日每日考勤台账，确保出勤报表无需人工点击即可次日自动就绪。
 
 ---
 
 ## 七、企业通讯录同步与离职全域会话/设备管控
 
-- **企业通讯录自动化同步（`simplepoint-plugin-contacts`）**：`ContactsModule` 提供 `@RemoteContract("contacts.sync:1")`（`ContactsSyncPort`），支持 `upsertMemberProfile`（同步工号、岗位头衔、办公电话、工作邮箱、办公地点等扩展名片属性）与 `clearMemberProfile`（离职清理企业名片），与 APP 表单 `ContactsSyncSpec` 协同保证员工入职/转正/调岗/离职后 `/contacts` 企业通讯录零滞后一致。
+- **企业通讯录自动化同步、隐私可见策略与安全导出（`simplepoint-plugin-contacts`）**：
+  - `ContactsModule` 提供 `@RemoteContract("contacts.sync:1")`（`ContactsSyncPort`），支持 `upsertMemberProfile`（同步工号、岗位头衔、办公电话、工作邮箱、办公地点等扩展名片属性）与 `clearMemberProfile`（离职清理企业名片），与 APP 表单 `ContactsSyncSpec` 协同保证员工入职/转正/调岗/离职后 `/contacts` 企业通讯录零滞后一致。
+  - 新增管理员成员隐私可见性策略控制（`PUT /common/contacts/members/{userId}/visibility`，支持 `phoneVisibility`/`emailVisibility` 独立设为 `VISIBLE`/`MASKED`/`HIDDEN`）与安全通讯录导出（`GET /common/contacts/export?scope=organization|external&format=csv|vcard`）：CSV 导出带 UTF-8 BOM 并中和公式注入，vCard 导出遵循 RFC 6350 转义规范，且**服务端在导出前严格执行 `HIDDEN`/`MASKED` 隐私裁剪，杜绝隐藏号码与脱敏邮箱外泄**。
 - **离职全域会话吊销与推送停用**：
   - `oidc` 模块提供 `@RemoteContract("oidc.session-control:1")`（`AccountSessionControlPort`），支持 `revokeAllUserSessions(userId)` 一键作废用户在 OAuth2 授权服务器中的全部访问/刷新令牌及活跃登录会话；同时 `/common/oidc/account` 向用户自身提供在线设备管理与强制下线能力。
   - `notification` 模块提供 `@RemoteContract("notification.mobile-device-control:1")`（`MobileDeviceControlPort`），支持 `deactivateUserDevices(userId)` 在离职瞬间停用该账号名下所有移动端推送设备令牌，阻断任何后续敏感通知外泄。

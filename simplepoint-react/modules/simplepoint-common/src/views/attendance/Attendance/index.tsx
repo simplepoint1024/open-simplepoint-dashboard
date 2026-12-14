@@ -37,6 +37,7 @@ import {
   type DailyStatus,
   type MonthlyRosterView,
   type MonthlySummaryView,
+  type PunchAuditView,
   type PunchType,
   type RosterRowView,
   type ShiftInput,
@@ -61,7 +62,7 @@ import {
 } from '../components/status';
 import '../components/attendance.css';
 
-type TabKey = 'my' | 'daily' | 'monthly' | 'shiftsRoster' | 'groups';
+type TabKey = 'my' | 'daily' | 'punches' | 'monthly' | 'shiftsRoster' | 'groups';
 
 const AttendancePage = () => {
   const scope = useSyncExternalStore(
@@ -102,6 +103,14 @@ const AttendanceWorkspace = ({scope}: {scope: string}) => {
   const [dailyRows, setDailyRows] = useState<DailyLedgerView[]>([]);
   const [dailyTotal, setDailyTotal] = useState(0);
   const [dailyLoading, setDailyLoading] = useState(false);
+
+  // Raw Punch Audit
+  const [punchOutOfRangeOnly, setPunchOutOfRangeOnly] = useState(false);
+  const [punchPage, setPunchPage] = useState(0);
+  const [punchSize, setPunchSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
+  const [punchRows, setPunchRows] = useState<PunchAuditView[]>([]);
+  const [punchTotal, setPunchTotal] = useState(0);
+  const [punchLoading, setPunchLoading] = useState(false);
 
   // Team Monthly
   const [teamKeyword, setTeamKeyword] = useState('');
@@ -217,6 +226,66 @@ const AttendanceWorkspace = ({scope}: {scope: string}) => {
       });
     return () => controller.abort();
   }, [capabilities, activeTab, month, dailyStatusFilter, abnormalOnly, dailyPage, dailySize, reloadNonce, message]);
+
+  // Tab 2B: Raw Punch Audit
+  useEffect(() => {
+    if (!capabilities || (!capabilities.canViewTeam && !capabilities.canManageGroups) || activeTab !== 'punches') {
+      return;
+    }
+    const controller = new AbortController();
+    const {startDate, endDate} = monthBounds(month);
+    setPunchLoading(true);
+    attendanceApi
+      .listPunchesAudit(
+        {
+          startDate,
+          endDate,
+          outOfRangeOnly: punchOutOfRangeOnly,
+          page: punchPage,
+          size: punchSize,
+        },
+        controller.signal,
+      )
+      .then(pageData => {
+        if (controller.signal.aborted) return;
+        setPunchRows(pageData.content ?? []);
+        setPunchTotal(pageData.totalElements ?? 0);
+      })
+      .catch(err => {
+        if (!controller.signal.aborted) {
+          setPunchRows([]);
+          setPunchTotal(0);
+          message.error(err?.message || t('attendance.error.loadPunchesFailed', '加载打卡审计流水失败'));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setPunchLoading(false);
+      });
+    return () => controller.abort();
+  }, [capabilities, activeTab, month, punchOutOfRangeOnly, punchPage, punchSize, reloadNonce, message, t]);
+
+  const handleServerExportMonthlyCsv = useCallback(async () => {
+    setBusy(true);
+    try {
+      const blob = await attendanceApi.downloadTeamMonthlyCsv({
+        month,
+        keyword: teamKeyword.trim() || undefined,
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `attendance-${month}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      exportTeamMonthlyCsv(
+        month,
+        (teamMonthly?.rows ?? []) as unknown as Array<Record<string, unknown>>,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }, [month, teamKeyword, teamMonthly?.rows]);
 
   // Tab 3: Team monthly
   useEffect(() => {
@@ -763,6 +832,67 @@ const AttendanceWorkspace = ({scope}: {scope: string}) => {
     return [...baseCols, ...dayCols];
   }, [roster, capabilities?.canManageGroups]);
 
+  // Columns: Raw Punch Audit
+  const punchAuditColumns = useMemo<ColumnsType<PunchAuditView>>(
+    () => [
+      {title: t('attendance.field.workDate', '考勤日期'), dataIndex: 'workDate', width: 115},
+      {title: t('attendance.field.employee', '员工'), dataIndex: 'userName', width: 130, render: (v, r) => v || r.userId},
+      {title: t('attendance.field.department', '部门'), dataIndex: 'orgName', width: 130, render: v => v || '—'},
+      {
+        title: t('attendance.field.punchType', '打卡类型'),
+        dataIndex: 'punchType',
+        width: 100,
+        render: v => (v === 'CHECK_IN' ? t('attendance.punch.checkIn', '上班卡') : t('attendance.punch.checkOut', '下班卡')),
+      },
+      {
+        title: t('attendance.field.punchStatus', '打卡状态'),
+        dataIndex: 'status',
+        width: 120,
+        render: v => {
+          const m = punchStatusMeta(v);
+          return <StatusTag label={m.label} tone={m.tone} />;
+        },
+      },
+      {
+        title: t('attendance.field.punchedAt', '打卡时间'),
+        dataIndex: 'punchedAt',
+        width: 180,
+        render: v => formatInstant(v, locale),
+      },
+      {
+        title: t('attendance.field.location', '围栏 / Wi-Fi / 定位'),
+        key: 'loc',
+        width: 240,
+        ellipsis: true,
+        render: (_, r) =>
+          r.matchedSiteName ||
+          (r.matchedWifiSsid ? `Wi-Fi: ${r.matchedWifiSsid}` : null) ||
+          r.address ||
+          (r.latitude != null && r.longitude != null ? `${r.latitude.toFixed(5)}, ${r.longitude.toFixed(5)}` : '—'),
+      },
+      {
+        title: t('attendance.field.distance', '围栏距离'),
+        dataIndex: 'distanceMeters',
+        width: 100,
+        render: (v?: number | null) => (v != null ? `${Math.round(v)}m` : '—'),
+      },
+      {
+        title: t('attendance.field.riskFlags', '外勤 / 反作弊'),
+        key: 'flags',
+        width: 160,
+        render: (_, r) => (
+          <Space size={4}>
+            {r.fieldWork && <StatusTag label={t('attendance.flag.fieldWork', '外勤')} tone="warning" />}
+            {r.mockDetected && <StatusTag label={t('attendance.flag.mock', '疑似模拟定位')} tone="error" />}
+            {!r.fieldWork && !r.mockDetected && <StatusTag label={t('attendance.flag.clean', '正常校验')} tone="success" />}
+          </Space>
+        ),
+      },
+      {title: t('attendance.field.deviceId', '设备标识'), dataIndex: 'deviceId', width: 150, ellipsis: true, render: v => v || '—'},
+    ],
+    [locale, t],
+  );
+
   // Columns: Attendance Groups
   const groupColumns = useMemo<ColumnsType<AttendanceGroupView>>(
     () => [
@@ -1079,6 +1209,49 @@ const AttendanceWorkspace = ({scope}: {scope: string}) => {
               </div>
             ),
           },
+          {
+            key: 'punches',
+            label: t('attendance.tab.punches', '原始打卡审计'),
+            children: (
+              <div className="sp-attendance-split">
+                <div className="sp-attendance-toolbar">
+                  <div className="sp-attendance-filters">
+                    <Space size={6}>
+                      <Switch
+                        checked={punchOutOfRangeOnly}
+                        onChange={v => {
+                          setPunchOutOfRangeOnly(v);
+                          setPunchPage(0);
+                        }}
+                      />
+                      <Typography.Text>
+                        {t('attendance.filter.outOfRangeOnly', '仅看外勤 / 超围栏 / 疑似模拟定位')}
+                      </Typography.Text>
+                    </Space>
+                  </div>
+                </div>
+                <div className="sp-attendance-table-wrap">
+                  <DataTable<PunchAuditView>
+                    rowKey="id"
+                    columns={punchAuditColumns}
+                    dataSource={punchRows}
+                    loading={punchLoading}
+                    pagination={{
+                      current: punchPage + 1,
+                      pageSize: punchSize,
+                      total: punchTotal,
+                      showSizeChanger: true,
+                      onChange: (page, size) => {
+                        setPunchPage(page - 1);
+                        setPunchSize(size);
+                      },
+                    }}
+                    scroll={{x: 1460}}
+                  />
+                </div>
+              </div>
+            ),
+          },
         ]
       : []),
     ...(canSeeMonthly
@@ -1143,11 +1316,7 @@ const AttendanceWorkspace = ({scope}: {scope: string}) => {
                     onButtonEvents={{
                       unlock: () => setDrawerMode({kind: 'unlock', yearMonth: month}),
                       lock: handleLockPeriod,
-                      export: () =>
-                        exportTeamMonthlyCsv(
-                          month,
-                          (teamMonthly?.rows ?? []) as unknown as Array<Record<string, unknown>>,
-                        ),
+                      export: () => void handleServerExportMonthlyCsv(),
                     }}
                   />
                 </div>
