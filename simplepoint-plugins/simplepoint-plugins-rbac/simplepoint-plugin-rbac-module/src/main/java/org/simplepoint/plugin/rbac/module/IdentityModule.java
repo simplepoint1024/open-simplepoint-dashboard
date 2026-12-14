@@ -12,6 +12,7 @@ import org.simplepoint.plugin.rbac.core.api.service.CredentialAuthenticationServ
 import org.simplepoint.plugin.rbac.core.api.service.IdentityPermissionAutomationPort;
 import org.simplepoint.plugin.rbac.core.api.service.UserDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.service.AuditIdentityDirectory;
+import org.simplepoint.plugin.rbac.tenant.api.service.ContactsDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.service.ManagedTenantResourceService;
 import org.simplepoint.plugin.rbac.tenant.api.service.MemberLabelDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.service.TenantDirectory;
@@ -47,6 +48,7 @@ import org.simplepoint.security.service.ResourceRegistrationService;
       IdentityPermissionAutomationPort.class,
       UserDirectory.class,
       TenantDirectory.class,
+      ContactsDirectory.class,
       AuditIdentityDirectory.class,
       MemberLabelDirectory.class,
       WorkCalendarDirectory.class,

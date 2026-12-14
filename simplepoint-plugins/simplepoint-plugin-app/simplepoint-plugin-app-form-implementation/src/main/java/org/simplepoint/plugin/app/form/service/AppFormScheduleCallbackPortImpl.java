@@ -71,6 +71,8 @@ public class AppFormScheduleCallbackPortImpl implements AppFormScheduleCallbackP
   private final FormNotificationExecutor notifications;
   private final @Nullable FormPermissionChangeExecutor permissionChanges;
   private final @Nullable FormScheduleExecutor schedules;
+  private final @Nullable FormAttendanceActionExecutor attendanceActions;
+  private final @Nullable FormContactsSyncExecutor contactsSyncs;
   private final FormSubmissionCodec codec;
   private final Clock clock;
   private final ObjectProvider<ApplicationFormRecordServiceImpl> recordsProvider;
@@ -105,6 +107,37 @@ public class AppFormScheduleCallbackPortImpl implements AppFormScheduleCallbackP
   }
 
   /** Creates the APP form schedule callback RPC provider with optional caller allowlist settings. */
+  public AppFormScheduleCallbackPortImpl(
+      final AuthorizationContextService authorization,
+      final PublishedApplicationFormResolver forms,
+      final DnaInvocationContextFactory contexts,
+      final FormSubmissionJournal submissions,
+      final FormExecutionRuleStore rules,
+      final FormNotificationExecutor notifications,
+      final @Nullable FormPermissionChangeExecutor permissionChanges,
+      final @Nullable FormScheduleExecutor schedules,
+      final FormSubmissionCodec codec,
+      final Clock clock,
+      final ObjectProvider<ApplicationFormRecordServiceImpl> recordsProvider,
+      final @Nullable ApplicationFormScheduleCallbackProperties callbackProperties) {
+    this(
+        authorization,
+        forms,
+        contexts,
+        submissions,
+        rules,
+        notifications,
+        permissionChanges,
+        schedules,
+        null,
+        null,
+        codec,
+        clock,
+        recordsProvider,
+        callbackProperties);
+  }
+
+  /** Creates the APP form schedule callback RPC provider with full HR automation executors. */
   @Autowired
   public AppFormScheduleCallbackPortImpl(
       final AuthorizationContextService authorization,
@@ -115,6 +148,8 @@ public class AppFormScheduleCallbackPortImpl implements AppFormScheduleCallbackP
       final FormNotificationExecutor notifications,
       @Autowired(required = false) @Nullable final FormPermissionChangeExecutor permissionChanges,
       @Autowired(required = false) @Nullable final FormScheduleExecutor schedules,
+      @Autowired(required = false) @Nullable final FormAttendanceActionExecutor attendanceActions,
+      @Autowired(required = false) @Nullable final FormContactsSyncExecutor contactsSyncs,
       final FormSubmissionCodec codec,
       final Clock clock,
       final ObjectProvider<ApplicationFormRecordServiceImpl> recordsProvider,
@@ -128,6 +163,8 @@ public class AppFormScheduleCallbackPortImpl implements AppFormScheduleCallbackP
     this.notifications = notifications;
     this.permissionChanges = permissionChanges;
     this.schedules = schedules;
+    this.attendanceActions = attendanceActions;
+    this.contactsSyncs = contactsSyncs;
     this.codec = codec;
     this.clock = clock;
     this.recordsProvider = recordsProvider;
@@ -386,6 +423,28 @@ public class AppFormScheduleCallbackPortImpl implements AppFormScheduleCallbackP
               command.submissionId(),
               command.actorId(),
               policy);
+      return applied ? StepResult.succeeded(sourceRecord.id(), null) : StepResult.skippedResult();
+    }
+    if (step.attendance() != null) {
+      if (attendanceActions == null) {
+        throw new ApplicationFormException(
+            ApplicationFormErrorCode.RUNTIME_UNAVAILABLE,
+            "Attendance automation service is unavailable");
+      }
+      boolean applied =
+          attendanceActions.executeForRecordEvent(
+              form, step.attendance(), sourceRecord, command.actorId(), operationId, policy);
+      return applied ? StepResult.succeeded(sourceRecord.id(), null) : StepResult.skippedResult();
+    }
+    if (step.contacts() != null) {
+      if (contactsSyncs == null) {
+        throw new ApplicationFormException(
+            ApplicationFormErrorCode.RUNTIME_UNAVAILABLE,
+            "Contacts synchronization service is unavailable");
+      }
+      boolean applied =
+          contactsSyncs.executeForRecordEvent(
+              form, step.contacts(), sourceRecord, command.actorId(), policy);
       return applied ? StepResult.succeeded(sourceRecord.id(), null) : StepResult.skippedResult();
     }
     if (step.writeback() != null && step.writeback().relatedTarget() == null) {

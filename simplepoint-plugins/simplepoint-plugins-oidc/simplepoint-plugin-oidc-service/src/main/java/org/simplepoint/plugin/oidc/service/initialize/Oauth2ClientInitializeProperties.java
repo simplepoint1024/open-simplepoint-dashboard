@@ -2,6 +2,7 @@ package org.simplepoint.plugin.oidc.service.initialize;
 
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import lombok.Getter;
@@ -28,6 +29,11 @@ public class Oauth2ClientInitializeProperties implements InitializingBean {
    * Defaults applied to all initialized clients unless overridden per registration.
    */
   private final Defaults defaults = new Defaults();
+
+  /**
+   * Built-in native mobile public client registration settings.
+   */
+  private final MobileClient mobile = new MobileClient();
 
   /**
    * OAuth client registrations.
@@ -91,6 +97,11 @@ public class Oauth2ClientInitializeProperties implements InitializingBean {
      * Redirect URI. May be left blank when using a pre-defined provider.
      */
     private @Nullable String redirectUri;
+
+    /**
+     * Additional redirect URIs (e.g. custom mobile schemes and Universal/App Links).
+     */
+    private @Nullable Set<String> redirectUris;
 
     /**
      * Post-logout redirect URIs. Registered with the authorization server so that it
@@ -190,6 +201,14 @@ public class Oauth2ClientInitializeProperties implements InitializingBean {
 
     public void setRedirectUri(@Nullable String redirectUri) {
       this.redirectUri = redirectUri;
+    }
+
+    public @Nullable Set<String> getRedirectUris() {
+      return this.redirectUris;
+    }
+
+    public void setRedirectUris(@Nullable Set<String> redirectUris) {
+      this.redirectUris = redirectUris;
     }
 
     public @Nullable Set<String> getPostLogoutRedirectUris() {
@@ -381,5 +400,104 @@ public class Oauth2ClientInitializeProperties implements InitializingBean {
       this.jwkSetUri = jwkSetUri;
     }
 
+  }
+
+  /**
+   * Built-in public PKCE OAuth 2.1 client defaults for native mobile apps.
+   */
+  public static class MobileClient {
+
+    private boolean enabled = true;
+
+    private String clientId = "simplepoint-mobile";
+
+    private String clientName = "SimplePoint Mobile";
+
+    private Set<String> redirectUris = new LinkedHashSet<>(Set.of("simplepoint://oauth/callback"));
+
+    private Set<String> postLogoutRedirectUris =
+        new LinkedHashSet<>(Set.of("simplepoint://oauth/logout"));
+
+    private Set<String> scope =
+        new LinkedHashSet<>(
+            Set.of("openid", "profile", "roles", "tenant", "organs", "email", "phone"));
+
+    private boolean requireAuthorizationConsent = false;
+
+    private Duration accessTokenTimeToLive = Duration.ofHours(2);
+
+    private Duration refreshTokenTimeToLive = Duration.ofDays(180);
+
+    public boolean isEnabled() {
+      return enabled;
+    }
+
+    public void setEnabled(boolean enabled) {
+      this.enabled = enabled;
+    }
+
+    public String getClientId() {
+      return clientId;
+    }
+
+    public void setClientId(String clientId) {
+      this.clientId = clientId;
+    }
+
+    public String getClientName() {
+      return clientName;
+    }
+
+    public void setClientName(String clientName) {
+      this.clientName = clientName;
+    }
+
+    public Set<String> getRedirectUris() {
+      return redirectUris;
+    }
+
+    public void setRedirectUris(Set<String> redirectUris) {
+      this.redirectUris = redirectUris;
+    }
+
+    public Set<String> getPostLogoutRedirectUris() {
+      return postLogoutRedirectUris;
+    }
+
+    public void setPostLogoutRedirectUris(Set<String> postLogoutRedirectUris) {
+      this.postLogoutRedirectUris = postLogoutRedirectUris;
+    }
+
+    public Set<String> getScope() {
+      return scope;
+    }
+
+    public void setScope(Set<String> scope) {
+      this.scope = scope;
+    }
+
+    public boolean isRequireAuthorizationConsent() {
+      return requireAuthorizationConsent;
+    }
+
+    public void setRequireAuthorizationConsent(boolean requireAuthorizationConsent) {
+      this.requireAuthorizationConsent = requireAuthorizationConsent;
+    }
+
+    public Duration getAccessTokenTimeToLive() {
+      return accessTokenTimeToLive;
+    }
+
+    public void setAccessTokenTimeToLive(Duration accessTokenTimeToLive) {
+      this.accessTokenTimeToLive = accessTokenTimeToLive;
+    }
+
+    public Duration getRefreshTokenTimeToLive() {
+      return refreshTokenTimeToLive;
+    }
+
+    public void setRefreshTokenTimeToLive(Duration refreshTokenTimeToLive) {
+      this.refreshTokenTimeToLive = refreshTokenTimeToLive;
+    }
   }
 }

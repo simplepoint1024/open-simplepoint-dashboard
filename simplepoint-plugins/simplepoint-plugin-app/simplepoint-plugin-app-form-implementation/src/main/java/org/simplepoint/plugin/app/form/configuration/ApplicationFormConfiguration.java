@@ -16,9 +16,13 @@ import org.simplepoint.plugin.app.form.service.FormDocumentCodec;
 import org.simplepoint.plugin.app.form.service.FormDocumentValidator;
 import org.simplepoint.plugin.app.form.service.FormRequestContext;
 import org.simplepoint.plugin.app.form.service.FormStorageProjectionCompiler;
+import org.simplepoint.plugin.attendance.api.AttendanceAutomationPort;
+import org.simplepoint.plugin.contacts.api.ContactsSyncPort;
 import org.simplepoint.plugin.dna.runtime.api.service.DnaFormRuntimeService;
 import org.simplepoint.plugin.dna.runtime.api.service.DnaOwnedRecordService;
+import org.simplepoint.plugin.notification.api.service.MobileDeviceControlPort;
 import org.simplepoint.plugin.notification.api.service.NotificationDeliveryService;
+import org.simplepoint.plugin.oidc.api.service.AccountSessionControlPort;
 import org.simplepoint.plugin.rbac.core.api.service.IdentityPermissionAutomationPort;
 import org.simplepoint.plugin.rbac.core.api.service.UserDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.service.AuditIdentityDirectory;
@@ -54,6 +58,10 @@ import org.springframework.context.annotation.Configuration;
       ManagedTenantResourceService.class,
       WorkCalendarDirectory.class,
       NotificationDeliveryService.class,
+      MobileDeviceControlPort.class,
+      AccountSessionControlPort.class,
+      AttendanceAutomationPort.class,
+      ContactsSyncPort.class,
       ObjectStorageSourceService.class,
       WorkflowBusinessRuntimeService.class,
       SchedulerControlPort.class

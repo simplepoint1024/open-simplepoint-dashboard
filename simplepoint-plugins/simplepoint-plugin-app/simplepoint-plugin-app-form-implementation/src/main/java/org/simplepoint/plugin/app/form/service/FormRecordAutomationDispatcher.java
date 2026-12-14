@@ -48,6 +48,8 @@ class FormRecordAutomationDispatcher {
   private final @org.jspecify.annotations.Nullable FormScheduleExecutor schedules;
   private final @org.jspecify.annotations.Nullable FormAutomatedReferenceMappingResolver
       referenceMappings;
+  private final @org.jspecify.annotations.Nullable FormAttendanceActionExecutor attendanceActions;
+  private final @org.jspecify.annotations.Nullable FormContactsSyncExecutor contactsSyncs;
   private final FormSubmissionCodec codec;
   private final Clock clock;
   private final ObjectProvider<ApplicationFormRecordServiceImpl> recordsProvider;
@@ -104,6 +106,36 @@ class FormRecordAutomationDispatcher {
         recordsProvider);
   }
 
+  FormRecordAutomationDispatcher(
+      FormExecutionRuleStore rules,
+      PublishedApplicationFormResolver forms,
+      FormRelationTargetResolver relations,
+      DnaInvocationContextFactory contexts,
+      FormRequestContext actors,
+      FormNotificationExecutor notifications,
+      @org.jspecify.annotations.Nullable FormPermissionChangeExecutor permissionChanges,
+      @org.jspecify.annotations.Nullable FormScheduleExecutor schedules,
+      @org.jspecify.annotations.Nullable FormAutomatedReferenceMappingResolver referenceMappings,
+      FormSubmissionCodec codec,
+      Clock clock,
+      ObjectProvider<ApplicationFormRecordServiceImpl> recordsProvider) {
+    this(
+        rules,
+        forms,
+        relations,
+        contexts,
+        actors,
+        notifications,
+        permissionChanges,
+        schedules,
+        referenceMappings,
+        null,
+        null,
+        codec,
+        clock,
+        recordsProvider);
+  }
+
   @org.springframework.beans.factory.annotation.Autowired
   FormRecordAutomationDispatcher(
       FormExecutionRuleStore rules,
@@ -121,6 +153,12 @@ class FormRecordAutomationDispatcher {
       @org.springframework.beans.factory.annotation.Autowired(required = false)
           @org.jspecify.annotations.Nullable
           FormAutomatedReferenceMappingResolver referenceMappings,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          @org.jspecify.annotations.Nullable
+          FormAttendanceActionExecutor attendanceActions,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          @org.jspecify.annotations.Nullable
+          FormContactsSyncExecutor contactsSyncs,
       FormSubmissionCodec codec,
       Clock clock,
       ObjectProvider<ApplicationFormRecordServiceImpl> recordsProvider) {
@@ -133,6 +171,8 @@ class FormRecordAutomationDispatcher {
     this.permissionChanges = permissionChanges;
     this.schedules = schedules;
     this.referenceMappings = referenceMappings;
+    this.attendanceActions = attendanceActions;
+    this.contactsSyncs = contactsSyncs;
     this.codec = codec;
     this.clock = clock;
     this.recordsProvider = recordsProvider;
@@ -318,6 +358,28 @@ class FormRecordAutomationDispatcher {
       boolean applied =
           schedules.executeForRecordEvent(
               form, step.schedule(), sourceRecord, null, actorId, sourcePolicy);
+      return applied ? StepOutcome.succeeded(sourceRecord.id(), null) : StepOutcome.skippedOutcome();
+    }
+    if (step.attendance() != null) {
+      if (attendanceActions == null) {
+        throw new ApplicationFormException(
+            ApplicationFormErrorCode.RUNTIME_UNAVAILABLE,
+            "Attendance automation service is unavailable");
+      }
+      boolean applied =
+          attendanceActions.executeForRecordEvent(
+              form, step.attendance(), sourceRecord, actorId, operationId, sourcePolicy);
+      return applied ? StepOutcome.succeeded(sourceRecord.id(), null) : StepOutcome.skippedOutcome();
+    }
+    if (step.contacts() != null) {
+      if (contactsSyncs == null) {
+        throw new ApplicationFormException(
+            ApplicationFormErrorCode.RUNTIME_UNAVAILABLE,
+            "Contacts synchronization service is unavailable");
+      }
+      boolean applied =
+          contactsSyncs.executeForRecordEvent(
+              form, step.contacts(), sourceRecord, actorId, sourcePolicy);
       return applied ? StepOutcome.succeeded(sourceRecord.id(), null) : StepOutcome.skippedOutcome();
     }
     if (step.writeback() != null) {

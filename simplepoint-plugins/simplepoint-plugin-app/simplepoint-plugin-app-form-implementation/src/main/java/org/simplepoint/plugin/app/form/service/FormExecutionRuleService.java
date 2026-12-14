@@ -43,6 +43,8 @@ public class FormExecutionRuleService {
   private final FormExternalResultService external;
   private final @org.jspecify.annotations.Nullable FormPermissionChangeExecutor permissionChanges;
   private final @org.jspecify.annotations.Nullable FormScheduleExecutor schedules;
+  private final @org.jspecify.annotations.Nullable FormAttendanceActionExecutor attendanceActions;
+  private final @org.jspecify.annotations.Nullable FormContactsSyncExecutor contactsSyncs;
 
   /** Creates the form execution rule service. */
   public FormExecutionRuleService(
@@ -68,10 +70,43 @@ public class FormExecutionRuleService {
         history,
         external,
         null,
+        null,
+        null,
         null);
   }
 
   /** Creates the form execution rule service with permission and schedule automation support. */
+  public FormExecutionRuleService(
+      FormRequestContext actors,
+      ApplicationAccessPort applications,
+      PublishedApplicationFormResolver forms,
+      FormRelationTargetResolver relations,
+      DnaInvocationContextFactory contexts,
+      FormWorkflowGateway workflow,
+      FormExecutionRuleStore store,
+      FormSubmissionJournal submissions,
+      FormSubmissionHistory history,
+      FormExternalResultService external,
+      @org.jspecify.annotations.Nullable FormPermissionChangeExecutor permissionChanges,
+      @org.jspecify.annotations.Nullable FormScheduleExecutor schedules) {
+    this(
+        actors,
+        applications,
+        forms,
+        relations,
+        contexts,
+        workflow,
+        store,
+        submissions,
+        history,
+        external,
+        permissionChanges,
+        schedules,
+        null,
+        null);
+  }
+
+  /** Creates the form execution rule service with permission, schedule, attendance, and contacts support. */
   @org.springframework.beans.factory.annotation.Autowired
   public FormExecutionRuleService(
       FormRequestContext actors,
@@ -89,7 +124,13 @@ public class FormExecutionRuleService {
           FormPermissionChangeExecutor permissionChanges,
       @org.springframework.beans.factory.annotation.Autowired(required = false)
           @org.jspecify.annotations.Nullable
-          FormScheduleExecutor schedules) {
+          FormScheduleExecutor schedules,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          @org.jspecify.annotations.Nullable
+          FormAttendanceActionExecutor attendanceActions,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          @org.jspecify.annotations.Nullable
+          FormContactsSyncExecutor contactsSyncs) {
     this.actors = actors;
     this.applications = applications;
     this.forms = forms;
@@ -102,6 +143,8 @@ public class FormExecutionRuleService {
     this.external = external;
     this.permissionChanges = permissionChanges;
     this.schedules = schedules;
+    this.attendanceActions = attendanceActions;
+    this.contactsSyncs = contactsSyncs;
   }
 
   /** Returns authorized field, action, and writeback metadata for configuring execution rules. */
@@ -398,6 +441,16 @@ public class FormExecutionRuleService {
             throw invalid("Unified scheduler automation is currently unavailable");
           }
           schedules.validate(form, step.schedule(), policy.fieldPermissions());
+        } else if (step.attendance() != null) {
+          if (attendanceActions == null) {
+            throw invalid("Attendance automation is currently unavailable");
+          }
+          attendanceActions.validate(form, step.attendance(), policy.fieldPermissions());
+        } else if (step.contacts() != null) {
+          if (contactsSyncs == null) {
+            throw invalid("Contacts synchronization automation is currently unavailable");
+          }
+          contactsSyncs.validate(form, step.contacts(), policy.fieldPermissions());
         } else {
           steps.put(step.key(), validateAction(scope, step.action(), policy.fieldPermissions()));
           if (step.action().action() == Action.REQUEST_EXTERNAL_RESULT) {
@@ -483,6 +536,12 @@ public class FormExecutionRuleService {
     }
     if (step.schedule() != null) {
       return step.schedule().condition();
+    }
+    if (step.attendance() != null) {
+      return step.attendance().condition();
+    }
+    if (step.contacts() != null) {
+      return step.contacts().condition();
     }
     return step.action().condition();
   }
@@ -571,6 +630,10 @@ public class FormExecutionRuleService {
                   form, step.permissionChange(), record, actorId, policy);
         } else if (step.schedule() != null && schedules != null) {
           input = schedules.preview(form, step.schedule(), record, actorId, policy);
+        } else if (step.attendance() != null && attendanceActions != null) {
+          input = attendanceActions.preview(form, step.attendance(), record, actorId, policy);
+        } else if (step.contacts() != null && contactsSyncs != null) {
+          input = contactsSyncs.preview(form, step.contacts(), record, actorId, policy);
         } else if (sample && step.action() != null) {
           input = previewInput(form, actions.get(step.key()), record, policy);
         }

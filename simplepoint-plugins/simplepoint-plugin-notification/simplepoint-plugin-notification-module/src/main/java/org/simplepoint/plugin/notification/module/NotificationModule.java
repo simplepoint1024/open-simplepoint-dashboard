@@ -6,6 +6,7 @@ import org.simplepoint.platform.composition.PlatformModule;
 import org.simplepoint.platform.dictionary.ModuleDictionaries;
 import org.simplepoint.platform.dictionary.registration.DictionaryModuleInitializer;
 import org.simplepoint.plugin.notification.api.initialization.NotificationDictionaries;
+import org.simplepoint.plugin.notification.api.service.MobileDeviceControlPort;
 import org.simplepoint.plugin.notification.api.service.NotificationDeliveryService;
 
 /** Declares the notification module and its deployment-independent dependencies. */
@@ -21,7 +22,7 @@ import org.simplepoint.plugin.notification.api.service.NotificationDeliveryServi
     },
     requires = {@ModuleDependency(id = "personal")},
     initializers = DictionaryModuleInitializer.class,
-    provides = {NotificationDeliveryService.class})
+    provides = {NotificationDeliveryService.class, MobileDeviceControlPort.class})
 public final class NotificationModule {
   private NotificationModule() {}
 }

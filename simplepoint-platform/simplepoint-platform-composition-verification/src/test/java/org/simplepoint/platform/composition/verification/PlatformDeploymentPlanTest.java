@@ -38,6 +38,8 @@ class PlatformDeploymentPlanTest {
           "oidc-http",
           "storage-http",
           "personal-http",
+          "attendance-http",
+          "contacts-http",
           "notification-http",
           "bootstrap-registry");
   private static final List<String> AI = List.of("ai-http");
@@ -83,12 +85,21 @@ class PlatformDeploymentPlanTest {
     var adapter =
         catalog.plan(
             List.of(
-                "identity-http", "oidc-http", "i18n-http", "personal-http", "notification-http"));
+                "identity-http",
+                "oidc-http",
+                "i18n-http",
+                "personal-http",
+                "attendance-http",
+                "contacts-http",
+                "notification-http"));
     var paths = ModuleHttpPlan.from(adapter).routes();
     assertEquals(
-        Set.of("/common/oidc/clients", "/common/oidc/external-providers"), paths.get("oidc-http"));
+        Set.of("/common/oidc/clients", "/common/oidc/external-providers", "/common/oidc/account"),
+        paths.get("oidc-http"));
     assertEquals(6, paths.get("i18n-http").size());
     assertEquals(Set.of("/common/personal"), paths.get("personal-http"));
+    assertEquals(Set.of("/common/attendance"), paths.get("attendance-http"));
+    assertEquals(Set.of("/common/contacts"), paths.get("contacts-http"));
     assertEquals(
         Set.of("/common/notifications", "/common/system/notifications"),
         paths.get("notification-http"));
@@ -153,7 +164,7 @@ class PlatformDeploymentPlanTest {
             .flatMap(d -> d.dictionaries().stream())
             .mapToInt(d -> d.items().size())
             .sum());
-    assertEquals(37, all.size());
+    assertEquals(41, all.size());
     assertEquals(
         all.size(),
         distributed.hosts().values().stream().mapToInt(plan -> plan.modules().size()).sum());
@@ -256,7 +267,7 @@ class PlatformDeploymentPlanTest {
       actual.add(contract);
     }
     assertEquals(actual, declared);
-    assertEquals(25, actual.size());
+    assertEquals(30, actual.size());
   }
 
   @Test
@@ -302,6 +313,10 @@ class PlatformDeploymentPlanTest {
             "authorization-audit",
             "personal",
             "personal-http",
+            "attendance",
+            "attendance-http",
+            "contacts",
+            "contacts-http",
             "notification",
             "notification-http",
             "bootstrap-registry"),

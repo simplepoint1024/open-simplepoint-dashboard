@@ -86,8 +86,10 @@ dependencies {
     implementation(project(":simplepoint-plugins:simplepoint-plugins-storage:simplepoint-plugin-storage-api"))
     implementation(project(":simplepoint-plugins:simplepoint-plugins-storage:simplepoint-plugin-storage-http"))
 
-    // 系统通知、用户收件箱与主动推送
+    // 系统通知、用户收件箱与主动推送、移动端考勤打卡与通讯录
     implementation(project(":simplepoint-plugins:simplepoint-plugin-personal:simplepoint-plugin-personal-rest"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-attendance:simplepoint-plugin-attendance-rest"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-contacts:simplepoint-plugin-contacts-rest"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-notification:simplepoint-plugin-notification-rest"))
 
     // 引入平台启动编排

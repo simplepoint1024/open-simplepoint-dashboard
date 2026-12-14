@@ -492,6 +492,164 @@ public record FormExecutionPlan(List<Step> steps) {
   }
 
   /** Each step owns one business action, writeback, notification, permission, or schedule task. */
+  /** Operation kind for a tenant-scoped attendance automation step. */
+  public enum AttendanceOperation {
+    UPSERT_ADJUSTMENT,
+    CANCEL_ADJUSTMENT,
+    SYNC_MEMBER,
+    LOCK_PERIOD
+  }
+
+  /** Tenant-scoped attendance ledger, roster enrollment, or period-lock automation step. */
+  public record AttendanceActionSpec(
+      @JsonInclude(JsonInclude.Include.NON_NULL) FormCondition condition,
+      AttendanceOperation operation,
+      @JsonInclude(JsonInclude.Include.NON_NULL) PermissionUserMode userMode,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String userFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String adjustmentType,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String startDateFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String endDateFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String effectiveTimeFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String durationDaysFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String durationHoursFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String leaveTypeFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String remarkFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String cancelSourceFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String memberAction,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String groupIdFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String effectiveDateFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String yearMonthFieldId) {
+    private static final Set<String> ADJUSTMENT_TYPES =
+        Set.of("LEAVE", "MAKEUP_IN", "MAKEUP_OUT", "OVERTIME", "BUSINESS_TRIP", "FIELD_WORK");
+    private static final Set<String> MEMBER_ACTIONS =
+        Set.of("JOIN_DEFAULT_OR_GROUP", "REMOVE_FROM_ALL");
+
+    /** Validates operation-specific required fields and identity syntax. */
+    public AttendanceActionSpec {
+      Objects.requireNonNull(operation, "operation");
+      if (userFieldId != null) {
+        identity(userFieldId);
+      }
+      if (startDateFieldId != null) {
+        identity(startDateFieldId);
+      }
+      if (endDateFieldId != null) {
+        identity(endDateFieldId);
+      }
+      if (effectiveTimeFieldId != null) {
+        identity(effectiveTimeFieldId);
+      }
+      if (durationDaysFieldId != null) {
+        identity(durationDaysFieldId);
+      }
+      if (durationHoursFieldId != null) {
+        identity(durationHoursFieldId);
+      }
+      if (leaveTypeFieldId != null) {
+        identity(leaveTypeFieldId);
+      }
+      if (remarkFieldId != null) {
+        identity(remarkFieldId);
+      }
+      if (cancelSourceFieldId != null) {
+        identity(cancelSourceFieldId);
+      }
+      if (groupIdFieldId != null) {
+        identity(groupIdFieldId);
+      }
+      if (effectiveDateFieldId != null) {
+        identity(effectiveDateFieldId);
+      }
+      if (yearMonthFieldId != null) {
+        identity(yearMonthFieldId);
+      }
+      switch (operation) {
+        case UPSERT_ADJUSTMENT -> {
+          if (adjustmentType == null || !ADJUSTMENT_TYPES.contains(adjustmentType)) {
+            throw new IllegalArgumentException("Unsupported attendance adjustmentType");
+          }
+          if (startDateFieldId == null) {
+            throw new IllegalArgumentException(
+                "Attendance adjustment requires a startDateFieldId");
+          }
+        }
+        case CANCEL_ADJUSTMENT -> {
+          if (cancelSourceFieldId == null) {
+            throw new IllegalArgumentException(
+                "Attendance adjustment cancellation requires a cancelSourceFieldId");
+          }
+        }
+        case SYNC_MEMBER -> {
+          if (memberAction == null || !MEMBER_ACTIONS.contains(memberAction)) {
+            throw new IllegalArgumentException("Unsupported attendance memberAction");
+          }
+        }
+        case LOCK_PERIOD -> {
+          if (yearMonthFieldId == null) {
+            throw new IllegalArgumentException("Attendance period lock requires yearMonthFieldId");
+          }
+        }
+      }
+    }
+
+    /** Returns effective user targeting mode. */
+    public PermissionUserMode effectiveUserMode() {
+      if (userMode != null) {
+        return userMode;
+      }
+      return userFieldId != null ? PermissionUserMode.USER_FIELD : PermissionUserMode.SUBMITTER;
+    }
+  }
+
+  /** Operation kind for synchronizing HR employee fields into enterprise contacts directory. */
+  public enum ContactsSyncOperation {
+    UPSERT_PROFILE,
+    CLEAR_PROFILE
+  }
+
+  /** Tenant-scoped enterprise directory member card synchronization step. */
+  public record ContactsSyncSpec(
+      @JsonInclude(JsonInclude.Include.NON_NULL) FormCondition condition,
+      ContactsSyncOperation operation,
+      @JsonInclude(JsonInclude.Include.NON_NULL) PermissionUserMode userMode,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String userFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String employeeNoFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String jobTitleFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String workPhoneFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String workEmailFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String workLocationFieldId) {
+    /** Validates operation and optional field identities. */
+    public ContactsSyncSpec {
+      Objects.requireNonNull(operation, "operation");
+      if (userFieldId != null) {
+        identity(userFieldId);
+      }
+      if (employeeNoFieldId != null) {
+        identity(employeeNoFieldId);
+      }
+      if (jobTitleFieldId != null) {
+        identity(jobTitleFieldId);
+      }
+      if (workPhoneFieldId != null) {
+        identity(workPhoneFieldId);
+      }
+      if (workEmailFieldId != null) {
+        identity(workEmailFieldId);
+      }
+      if (workLocationFieldId != null) {
+        identity(workLocationFieldId);
+      }
+    }
+
+    /** Returns effective user targeting mode. */
+    public PermissionUserMode effectiveUserMode() {
+      if (userMode != null) {
+        return userMode;
+      }
+      return userFieldId != null ? PermissionUserMode.USER_FIELD : PermissionUserMode.SUBMITTER;
+    }
+  }
+
   public record Step(
       String key,
       String label,
@@ -501,8 +659,10 @@ public record FormExecutionPlan(List<Step> steps) {
       String resumeNode,
       @JsonInclude(JsonInclude.Include.NON_NULL) NotificationSpec notification,
       @JsonInclude(JsonInclude.Include.NON_NULL) PermissionChangeSpec permissionChange,
-      @JsonInclude(JsonInclude.Include.NON_NULL) ScheduleSpec schedule) {
-    /** Creates an execution step without a notification, permission, or schedule operation. */
+      @JsonInclude(JsonInclude.Include.NON_NULL) ScheduleSpec schedule,
+      @JsonInclude(JsonInclude.Include.NON_NULL) AttendanceActionSpec attendance,
+      @JsonInclude(JsonInclude.Include.NON_NULL) ContactsSyncSpec contacts) {
+    /** Creates an execution step without notification, permission, schedule, attendance, or contacts. */
     public Step(
         String key,
         String label,
@@ -510,10 +670,10 @@ public record FormExecutionPlan(List<Step> steps) {
         FormExecutionRule.Spec action,
         Writeback writeback,
         String resumeNode) {
-      this(key, label, trigger, action, writeback, resumeNode, null, null, null);
+      this(key, label, trigger, action, writeback, resumeNode, null, null, null, null, null);
     }
 
-    /** Creates an execution step without a permission change or schedule operation. */
+    /** Creates an execution step without permission, schedule, attendance, or contacts. */
     public Step(
         String key,
         String label,
@@ -522,10 +682,10 @@ public record FormExecutionPlan(List<Step> steps) {
         Writeback writeback,
         String resumeNode,
         NotificationSpec notification) {
-      this(key, label, trigger, action, writeback, resumeNode, notification, null, null);
+      this(key, label, trigger, action, writeback, resumeNode, notification, null, null, null, null);
     }
 
-    /** Creates an execution step without a schedule operation. */
+    /** Creates an execution step without schedule, attendance, or contacts. */
     public Step(
         String key,
         String label,
@@ -535,7 +695,43 @@ public record FormExecutionPlan(List<Step> steps) {
         String resumeNode,
         NotificationSpec notification,
         PermissionChangeSpec permissionChange) {
-      this(key, label, trigger, action, writeback, resumeNode, notification, permissionChange, null);
+      this(
+          key,
+          label,
+          trigger,
+          action,
+          writeback,
+          resumeNode,
+          notification,
+          permissionChange,
+          null,
+          null,
+          null);
+    }
+
+    /** Creates an execution step without attendance or contacts. */
+    public Step(
+        String key,
+        String label,
+        Trigger trigger,
+        FormExecutionRule.Spec action,
+        Writeback writeback,
+        String resumeNode,
+        NotificationSpec notification,
+        PermissionChangeSpec permissionChange,
+        ScheduleSpec schedule) {
+      this(
+          key,
+          label,
+          trigger,
+          action,
+          writeback,
+          resumeNode,
+          notification,
+          permissionChange,
+          schedule,
+          null,
+          null);
     }
 
     /** Validates the step key, label, operation exclusivity, and receipt dependencies. */
@@ -547,7 +743,9 @@ public record FormExecutionPlan(List<Step> steps) {
               + (writeback != null ? 1 : 0)
               + (notification != null ? 1 : 0)
               + (permissionChange != null ? 1 : 0)
-              + (schedule != null ? 1 : 0);
+              + (schedule != null ? 1 : 0)
+              + (attendance != null ? 1 : 0)
+              + (contacts != null ? 1 : 0);
       if (label == null
           || label.isBlank()
           || label.length() > 120

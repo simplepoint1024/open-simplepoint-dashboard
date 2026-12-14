@@ -8,6 +8,7 @@
 
 package org.simplepoint.plugin.oidc.service.repository;
 
+import java.util.List;
 import java.util.Optional;
 import org.simplepoint.plugin.oidc.api.entity.Authorization;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -25,6 +26,14 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 public interface JpaAuthorizationRepository extends JpaRepository<Authorization, String> {
+
+  /**
+   * Lists all OAuth2 authorizations belonging to a user principal.
+   *
+   * @param principalName authenticated user principal name (user ID)
+   * @return matching authorization records
+   */
+  List<Authorization> findAllByPrincipalName(String principalName);
 
   /**
    * Finds an authorization by state.

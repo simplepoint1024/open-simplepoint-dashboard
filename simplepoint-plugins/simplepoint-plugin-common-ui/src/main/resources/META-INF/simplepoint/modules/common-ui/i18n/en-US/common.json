@@ -538,5 +538,11 @@
   "session.expiring.acknowledge": "Got it",
   "session.expiring.logout": "Sign out",
   "dictionaries.error.invalidRequest": "Invalid dictionary request. Please review the input and try again.",
-  "identityProviders.error.invalidRequest": "Invalid external identity provider configuration. Please review the input and try again."
+  "identityProviders.error.invalidRequest": "Invalid external identity provider configuration. Please review the input and try again.",
+  "nav.mobileConnect": "Connect Mobile App",
+  "nav.mobileConnectTitle": "Scan to Connect SimplePoint Mobile",
+  "nav.mobileConnectHint": "Open the SimplePoint Mobile app and tap Scan to Connect to automatically fill in this server address and sign in.",
+  "nav.mobileConnectCopy": "Copy server URL",
+  "nav.mobileConnectCopied": "Server URL copied",
+  "nav.mobileConnectCopyFailed": "Copy failed, please copy the URL manually"
 }

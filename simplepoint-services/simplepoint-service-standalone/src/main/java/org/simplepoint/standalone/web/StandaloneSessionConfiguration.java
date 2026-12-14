@@ -6,11 +6,13 @@ import jakarta.servlet.http.HttpSession;
 import java.util.List;
 import org.simplepoint.cloud.oauth.server.configuration.BrowserSessionProperties;
 import org.simplepoint.cloud.oauth.server.service.LoginSession;
+import org.simplepoint.security.token.BrowserSessionEvictor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.session.SessionRepository;
 import org.springframework.session.data.redis.config.annotation.web.http.EnableRedisHttpSession;
 import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.session.web.http.DefaultCookieSerializer;
@@ -53,6 +55,13 @@ public class StandaloneSessionConfiguration {
       serializer.writeCookieValue(
           new CookieSerializer.CookieValue(request, response, session.getId()));
     };
+  }
+
+  /** Physically evicts forcefully terminated browser sessions from Spring Session Redis. */
+  @Bean
+  public BrowserSessionEvictor standaloneBrowserSessionEvictor(
+      final SessionRepository<?> sessionRepository) {
+    return sessionRepository::deleteById;
   }
 
   /** Thread-safe delegate that applies per-request persistent Max-Age without shared mutation. */

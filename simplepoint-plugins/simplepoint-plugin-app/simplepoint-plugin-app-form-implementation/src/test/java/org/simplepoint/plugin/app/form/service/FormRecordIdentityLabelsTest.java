@@ -311,6 +311,82 @@ class FormRecordIdentityLabelsTest {
         .isEqualTo("分管负责人、部门负责人、员工");
   }
 
+  @Test
+  void resolveValuesBatchHandlesLiveOrganizationAndMultiUserValuesInSingleDirectoryCall() {
+    when(directory.resolve(any()))
+        .thenReturn(
+            new AuditIdentityLabels(
+                "tenant",
+                null,
+                Map.of("u-1", "张三", "u-2", "李四"),
+                Map.of("d-platform", "平台部")));
+    var root =
+        new org.simplepoint.plugin.app.form.api.model.FormComponentDefinition(
+            "root",
+            "layout.form",
+            "1",
+            null,
+            12,
+            null,
+            null,
+            null,
+            null,
+            false,
+            Map.of(),
+            List.of(
+                new org.simplepoint.plugin.app.form.api.model.FormComponentDefinition(
+                    "c1",
+                    "field.organization",
+                    "1",
+                    "originDepartmentId",
+                    6,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    Map.of(),
+                    List.of()),
+                new org.simplepoint.plugin.app.form.api.model.FormComponentDefinition(
+                    "c2",
+                    "field.user",
+                    "1",
+                    "watchers",
+                    6,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    Map.of(),
+                    List.of())));
+    var document =
+        new org.simplepoint.plugin.app.form.api.model.ApplicationFormDocument(
+            "1",
+            List.of(),
+            List.of(),
+            List.of(
+                new org.simplepoint.plugin.app.form.api.model.FormSceneDefinition(
+                    "main",
+                    "main",
+                    "Main",
+                    org.simplepoint.plugin.app.form.api.model.FormSceneType.MAIN,
+                    null,
+                    root)),
+            List.of());
+    var rows =
+        List.of(
+            Map.<String, Object>of(
+                "originDepartmentId", "d-platform", "watchers", "[\"u-1\",\"u-2\"]"),
+            Map.<String, Object>of("originDepartmentId", "***"));
+    var batch = labels.resolveValuesBatch("tenant", document, rows);
+    assertThat(batch).hasSize(2);
+    assertThat(batch.get(0).get("originDepartmentId").label()).isEqualTo("平台部");
+    assertThat(batch.get(0).get("watchers").label()).isEqualTo("张三、李四");
+    assertThat(batch.get(1)).isEmpty();
+    verify(directory, times(1)).resolve(any());
+  }
+
   private static ApplicationFormRecordView record(Map<String, Object> system) {
     return new ApplicationFormRecordView(
         "record", 1, FormRecordState.SUBMITTED, Map.of("amount", "10.01"), system);

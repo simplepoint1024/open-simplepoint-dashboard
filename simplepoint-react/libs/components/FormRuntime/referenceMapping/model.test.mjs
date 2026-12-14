@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mappingEntry, applyMapping, mappingIntent, mappingDisplay, reconcileMappings, mappingDefaultIds} from './model.ts';
+import {mappingEntry, applyMapping, mappingIntent, mappingDisplay, mappingValueLabels, reconcileMappings, mappingDefaultIds} from './model.ts';
 import {detailPayload, detailFormValues} from '../../FormComponents/Detail/payload.ts';
 import {sceneDraft} from '../sceneState.ts';
 const id = n => `aaaaaaaa-1111-2222-3333-${String(n).padStart(12, '0')}`;
@@ -111,4 +111,27 @@ test('preserve-null defaults are omitted without clearing user input; other miss
   assert.equal(next.values.amount, 'manual');
   assert.deepEqual(next.draft[0].defaults, []);
   assert.throws(() => mappingEntry(document, {fieldId: 'customer'}, id(1), ['default'], view), /projection/);
+});
+
+test('mappingValueLabels preserves server identity labels for active root snapshots and unchanged defaults', () => {
+  const labeled = {...response(id(1)), valueLabels: {
+    name: {id: '客户漢字😀', label: '平台部'},
+    amount: {id: '9007199254740993.12', label: '张三'},
+    foreign: {id: 'x', label: 'ignored'},
+  }};
+  const observed = mappingEntry(document, {fieldId: 'customer'}, id(1), ['default'], labeled);
+  const next = applyMapping({}, [], observed, ['default']);
+  assert.deepEqual(mappingValueLabels(next.draft, next.values), {
+    name: {id: '客户漢字😀', label: '平台部'},
+    amount: {id: '9007199254740993.12', label: '张三'},
+  });
+  // Manual edit to default drops default's label while keeping snapshot's label.
+  const edited = {...next.values, amount: '42.00'};
+  assert.deepEqual(mappingValueLabels(next.draft, edited), {
+    name: {id: '客户漢字😀', label: '平台部'},
+  });
+  assert.throws(() => mappingEntry(document, {fieldId: 'customer'}, null, ['default'], {
+    ...response(null),
+    valueLabels: {name: {id: 'x', label: 'stale'}},
+  }));
 });

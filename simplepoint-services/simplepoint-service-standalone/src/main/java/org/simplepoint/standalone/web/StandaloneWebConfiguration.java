@@ -11,6 +11,7 @@ import org.simplepoint.cloud.oauth.server.browser.BrowserSessionIdentityFilter;
 import org.simplepoint.cloud.oauth.server.configuration.BrowserSessionProperties;
 import org.simplepoint.cloud.oauth.server.service.LoginSession;
 import org.simplepoint.plugin.rbac.core.api.service.UserManagementService;
+import org.simplepoint.security.token.BrowserSessionRegistry;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -119,7 +120,8 @@ public class StandaloneWebConfiguration {
       final HttpSecurity http,
       final UserManagementService users,
       final ObjectProvider<BrowserSessionProperties> sessionPropertiesProvider,
-      final ObjectProvider<LoginSession.CookieWriter> cookieWriterProvider)
+      final ObjectProvider<LoginSession.CookieWriter> cookieWriterProvider,
+      final ObjectProvider<BrowserSessionRegistry> browserSessionRegistryProvider)
       throws Exception {
     var entry =
         new org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint(
@@ -131,7 +133,10 @@ public class StandaloneWebConfiguration {
                 Clock.systemUTC(),
                 entry,
                 sessionPropertiesProvider.getIfAvailable(BrowserSessionProperties::defaults),
-                cookieWriterProvider.getIfAvailable()),
+                cookieWriterProvider.getIfAvailable(),
+                browserSessionRegistryProvider == null
+                    ? null
+                    : browserSessionRegistryProvider.getIfAvailable()),
             AuthorizationFilter.class)
         .authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
         .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(entry))

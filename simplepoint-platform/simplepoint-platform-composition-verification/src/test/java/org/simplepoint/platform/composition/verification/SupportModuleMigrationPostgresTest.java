@@ -89,7 +89,7 @@ class SupportModuleMigrationPostgresTest {
       assertEquals(List.of(), plan.undeclaredModules());
       assertEquals(split ? 9 : 7, plan.schemas().size());
       assertEquals(
-          split ? 71 : 65,
+          split ? 73 : 67,
           plan.schemas().stream().mapToInt(schema -> schema.tables().size()).sum());
       assertEquals(
           persistence.bindings().require("identity"), persistence.bindings().require("storage"));
@@ -111,7 +111,7 @@ class SupportModuleMigrationPostgresTest {
                   .getSingleResult());
         }
       }
-      assertEquals(51, entities);
+      assertEquals(53, entities);
       var personalStore = split ? personal.jdbc() : identity.jdbc();
       var notifications = split ? notification.jdbc() : identity.jdbc();
       var rateLimits = split ? limits.jdbc() : identity.jdbc();

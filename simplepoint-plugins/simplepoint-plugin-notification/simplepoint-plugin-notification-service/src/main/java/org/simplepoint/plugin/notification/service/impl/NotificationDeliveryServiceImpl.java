@@ -17,6 +17,7 @@ import org.simplepoint.plugin.personal.api.PersonalModels.Delivery;
 import org.simplepoint.plugin.personal.api.PersonalModels.DeliveryTarget;
 import org.simplepoint.remoting.RemoteProvider;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,15 +32,27 @@ public class NotificationDeliveryServiceImpl implements NotificationDeliveryServ
   private final SystemNotificationRepository repository;
   private final NotificationManagementService managementService;
   private final ObjectProvider<PersonalInboxGateway> personalInbox;
+  private final ObjectProvider<MobilePushOutboxService> mobilePushOutbox;
 
   /** Creates the idempotent notification delivery provider. */
   public NotificationDeliveryServiceImpl(
       final SystemNotificationRepository repository,
       final NotificationManagementService managementService,
       final ObjectProvider<PersonalInboxGateway> personalInbox) {
+    this(repository, managementService, personalInbox, null);
+  }
+
+  /** Creates the idempotent notification delivery provider with optional mobile push outbox. */
+  @Autowired
+  public NotificationDeliveryServiceImpl(
+      final SystemNotificationRepository repository,
+      final NotificationManagementService managementService,
+      final ObjectProvider<PersonalInboxGateway> personalInbox,
+      final ObjectProvider<MobilePushOutboxService> mobilePushOutbox) {
     this.repository = repository;
     this.managementService = managementService;
     this.personalInbox = personalInbox;
+    this.mobilePushOutbox = mobilePushOutbox;
   }
 
   @Override
@@ -81,19 +94,23 @@ public class NotificationDeliveryServiceImpl implements NotificationDeliveryServ
           case HIGH -> 2;
           case URGENT -> 3;
         };
-    return gateway
+    String targetUserId = required(command.targetUserId(), "通知目标用户不能为空", 64);
+    String title = required(command.title(), "通知标题不能为空", 200);
+    String messageId = gateway
         .deliverMessage(
-            new DeliveryTarget(
-                required(command.targetUserId(), "通知目标用户不能为空", 64), "TENANT:" + tenant),
+            new DeliveryTarget(targetUserId, "TENANT:" + tenant),
             new Delivery(
                 source,
                 personalKey(externalKey),
-                required(command.title(), "通知标题不能为空", 200),
+                title,
                 required(command.content(), "通知内容不能为空", 8000),
                 priority,
                 null,
                 command.linkUrl()))
         .id();
+    enqueueMobilePush(source, externalKey, targetUserId, tenant, command.priority(), title,
+        command.linkUrl());
+    return messageId;
   }
 
   private static String personalKey(String externalKey) {
@@ -125,7 +142,33 @@ public class NotificationDeliveryServiceImpl implements NotificationDeliveryServ
     notification.setLinkUrl(command.linkUrl());
     notification.setExpireAt(command.expireAt());
     SystemNotification created = managementService.create(notification);
-    return managementService.publish(created.getId()).getId();
+    String publishedId = managementService.publish(created.getId()).getId();
+    enqueueMobilePush(
+        source,
+        externalKey,
+        notification.getAudienceId(),
+        null,
+        notification.getPriority(),
+        notification.getTitle(),
+        notification.getLinkUrl());
+    return publishedId;
+  }
+
+  private void enqueueMobilePush(
+      final String source,
+      final String externalKey,
+      final String targetUserId,
+      final String tenantId,
+      final NotificationPriority priority,
+      final String title,
+      final String linkUrl
+  ) {
+    MobilePushOutboxService outbox =
+        mobilePushOutbox == null ? null : mobilePushOutbox.getIfAvailable();
+    if (outbox != null) {
+      outbox.enqueueInTransaction(
+          source, externalKey, targetUserId, tenantId, priority, title, linkUrl);
+    }
   }
 
   private static String required(final String value, final String message, final int maxLength) {

@@ -47,7 +47,7 @@ class FormAutomatedReferenceMappingResolver {
                 relation ->
                     !relation.retired()
                         && relation.sourceField() != null
-                        && !relation.mappings().isEmpty())
+                        && hasWriteMappings(relation))
             .toList();
     if (mappedRelations.isEmpty() || input == null || input.isEmpty()) {
       return new ResolvedWrite(input == null ? Map.of() : input, null);
@@ -112,7 +112,7 @@ class FormAutomatedReferenceMappingResolver {
                     !relation.retired()
                         && relation.sourceField() != null
                         && relation.sourceField().detailId() == null
-                        && !relation.mappings().isEmpty())
+                        && hasWriteMappings(relation))
             .toList();
     if (mappedRelations.isEmpty() || patchValues == null || patchValues.isEmpty()) {
       return new ResolvedWrite(patchValues == null ? Map.of() : patchValues, null);
@@ -251,6 +251,11 @@ class FormAutomatedReferenceMappingResolver {
   private static Map<String, Object> mutableRowValues(final Map<String, Object> row) {
     Object raw = row.get("values");
     return raw instanceof Map<?, ?> map ? (Map<String, Object>) map : null;
+  }
+
+  private static boolean hasWriteMappings(final FormRelationDefinition relation) {
+    return relation.mappings().stream()
+        .anyMatch(mapping -> mapping.mode() != FormReferenceMapping.Mode.LIVE);
   }
 
   private static String normalizeId(final Object raw) {

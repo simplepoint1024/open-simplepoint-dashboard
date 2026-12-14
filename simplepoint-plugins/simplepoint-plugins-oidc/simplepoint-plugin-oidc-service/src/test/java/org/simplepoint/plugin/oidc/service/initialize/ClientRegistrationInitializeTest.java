@@ -64,6 +64,33 @@ class ClientRegistrationInitializeTest {
         );
   }
 
+  @Test
+  void buildMobileRegisteredClientEnforcesPkceAndSingleUseRefreshRotation() {
+    Oauth2ClientInitializeProperties properties = new Oauth2ClientInitializeProperties();
+    properties.getMobile().setRedirectUris(
+        Set.of("simplepoint://oauth/callback", "https://app.example.test/oauth/callback"));
+    ClientRegistrationInitialize initializer = new ClientRegistrationInitialize(properties, null);
+
+    RegisteredClient mobile = initializer.buildMobileRegisteredClient(properties.getMobile());
+
+    assertThat(mobile.getClientId()).isEqualTo("simplepoint-mobile");
+    assertThat(mobile.getClientAuthenticationMethods())
+        .containsExactly(ClientAuthenticationMethod.NONE);
+    assertThat(mobile.getAuthorizationGrantTypes())
+        .containsExactlyInAnyOrder(
+            AuthorizationGrantType.AUTHORIZATION_CODE,
+            AuthorizationGrantType.REFRESH_TOKEN);
+    assertThat(mobile.getRedirectUris())
+        .containsExactlyInAnyOrder(
+            "simplepoint://oauth/callback",
+            "https://app.example.test/oauth/callback");
+    assertThat(mobile.getClientSettings().isRequireProofKey()).isTrue();
+    assertThat(mobile.getClientSettings().isRequireAuthorizationConsent()).isFalse();
+    assertThat(mobile.getTokenSettings().isReuseRefreshTokens()).isFalse();
+    assertThat(mobile.getTokenSettings().getAccessTokenTimeToLive()).isEqualTo(Duration.ofHours(2));
+    assertThat(mobile.getTokenSettings().getRefreshTokenTimeToLive()).isEqualTo(Duration.ofDays(180));
+  }
+
   private Oauth2ClientInitializeProperties.Registration registration() {
     Oauth2ClientInitializeProperties.Registration registration =
         new Oauth2ClientInitializeProperties.Registration();

@@ -1,6 +1,6 @@
 # 平台公共治理与支撑服务
 
-本文档汇总 SimplePoint 平台级 6 大公共支撑能力域的设计与安全边界：**国际化（i18n）、对象存储（Storage）、系统通知与 SSE（Notification）、个人工作中心（Personal）、审计与限流（Auditing）以及安全 Redis 浏览器（Audit Redis）**。
+本文档汇总 SimplePoint 平台级 8 大公共支撑能力域的设计与安全边界：**国际化（i18n）、对象存储（Storage）、系统通知与 SSE（Notification）、个人工作中心（Personal）、审计与限流（Auditing）、安全 Redis 浏览器（Audit Redis）、考勤引擎 V2 与多班排班管理（Attendance）以及企业通讯录同步与离职全域会话管控（Contacts / OIDC / Mobile Push）**。
 
 ---
 
@@ -77,3 +77,32 @@
 ### 5.3 安全有界 Redis 浏览器（`audit-redis`，无数据库表）
 - **有界进程快照（`RedisEntryQueryService`）**：由单后台线程（`redis-metadata-scan`）执行有界 `SCAN` 扫描并签发 `snapshotId` 版本号供稳定分页/筛选/排序，严格受控预算：`max-keys=100,000`、`max-estimated-bytes=32 MiB`、`max-snapshots=2`、`scan-timeout=60s`、`retention=300s`；任何写操作立即失效旧快照。
 - **安全编辑与字段权控**：列表不拉取完整 Value，详情按需读取；仅允许编辑完整的 UTF-8 `STRING` 键值且体积不超过 **`256 KiB`**；批量删除上限 `100` 个键；`RedisEntryFieldPolicy` 全链路执行列级字段权限，若 `key` 字段被隐藏或脱敏则直接拒绝全部浏览与写入操作。
+
+---
+
+## 六、考勤引擎 V2 与多班排班管理（`simplepoint-plugin-attendance`）
+
+考勤模块（`attendance` + `attendance-http`，挂载于 `/common/attendance/*`，前端联邦入口 `common/attendance/Attendance`，路由 `/attendance`）提供从个人打卡到多班次按天排班、每日自动核算与月度锁账的完整企业考勤底座：
+
+### 6.1 模块存储与迁移模型（7 张自有表，`V1` + `V2`）
+- **`simpoint_attendance_groups`**：考勤组策略，支持 `FIXED`（固定班制）与 `ROSTER`（按天多班排班制）、关联企业工作日历编码（`work_calendar_code`，消费 `WorkCalendarDirectory`）、默认班次、GPS 地理围栏半径、Wi-Fi BSSID 白名单、适用部门与成员名单。
+- **`simpoint_attendance_shifts`**：多班次模板，支持 `FIXED`（标准固定班，如 `09:00-18:00`）、`FLEXIBLE`（弹性工时班，如 `08:30-10:30` 弹性上班 + 8h 核算）与 `OVERNIGHT`（跨天夜班，如 `22:00-次日06:00`），配置午休扣除、迟到/早退宽限分钟、严重迟到阈值与排班显示色值。
+- **`simpoint_attendance_rosters`**：按天多班排班表，按 `(workspace, user_id, work_date)` 唯一，支持为任意员工的每一天指定不同班次或公休（`rest_day=true`），支持单次最多 2000 条批量排班写入。
+- **`simpoint_attendance_punches`**：原始打卡流水（含经纬度、精度、Wi-Fi、设备与反模拟定位字段）。
+- **`simpoint_attendance_adjustments`**：来自审批表单或人工干预的考勤调整项（`LEAVE`、`MAKEUP_IN`、`MAKEUP_OUT`、`OVERTIME`、`BUSINESS_TRIP`、`FIELD_WORK`），按 `(workspace, source_type, source_id, adjustment_type, start_date)` 幂等去重，支持 `CANCELLED` 冲销状态。
+- **`simpoint_attendance_daily_ledger`**：每日结算台账（`AttendanceLedgerCalculator`），综合当日有效班次、工作日历（节假日/调休补班）、原始打卡记录与生效调整项，自动核算上下班时间、有效工时、迟到/早退/加班分钟与最终状态（`NORMAL`/`LATE`/`EARLY_LEAVE`/`MISSING_IN`/`MISSING_OUT`/`ABSENT`/`LEAVE`/`BUSINESS_TRIP`/`FIELD_WORK`/`REST`/`OVERTIME`）。
+- **`simpoint_attendance_period_locks`**：月度考勤账期锁（`OPEN` / `LOCKED`）；账期锁定后，任何落入该月份的排班写入、审批调整项写入或手工重算均在服务端以 **HTTP `409 Conflict`** 强制拦截，保障发薪周期数据不可篡改；解锁操作强制填写原因并留痕审计。
+
+### 6.2 跨模块契约、提醒与 Web 权限治理
+- **对内消费契约**：`AttendanceModule` 声明消费 `WorkCalendarDirectory`、`ContactsDirectory` 与 `NotificationDeliveryService`（需由平台安装流程为 `attendance` 模块配置 `service-router.invoke` 服务客户端凭据），实现真实租户花名册与部门读取、节假日调休自动判定与缺卡一键提醒推送（`POST /common/attendance/reminders/missing-punch`）。
+- **对外提供契约**：提供 `@RemoteContract("attendance.automation:1")`（`AttendanceAutomationPort`），向 APP 表单执行引擎暴露 `upsertAdjustment`、`cancelAdjustment`、`syncMember`（`ENROLL_DEFAULT` / `ASSIGN_GROUP` / `REMOVE_FROM_ALL`）与 `lockPeriod` 四个幂等操作。
+- **细粒度权限与 Web UI**：基于 `attendance.view`（基础查看与本人打卡）、`attendance.team.view`（团队每日明细与月报）、`attendance.groups.manage`（班次/排班/考勤组维护）与 `attendance.period.lock`（月度锁账与解锁）四个权限码，经 `GET /common/attendance/capabilities` 动态派生 5 个前端页签（我的考勤、每日明细台账、团队月报与锁账、多班次与按天排班矩阵、考勤组与围栏策略），100% 遵循 `DataTable`/`TableActions`/`ResourceDrawer`/`SForm`/`StatusTag` 平台组件标准。
+
+---
+
+## 七、企业通讯录同步与离职全域会话/设备管控
+
+- **企业通讯录自动化同步（`simplepoint-plugin-contacts`）**：`ContactsModule` 提供 `@RemoteContract("contacts.sync:1")`（`ContactsSyncPort`），支持 `upsertMemberProfile`（同步工号、岗位头衔、办公电话、工作邮箱、办公地点等扩展名片属性）与 `clearMemberProfile`（离职清理企业名片），与 APP 表单 `ContactsSyncSpec` 协同保证员工入职/转正/调岗/离职后 `/contacts` 企业通讯录零滞后一致。
+- **离职全域会话吊销与推送停用**：
+  - `oidc` 模块提供 `@RemoteContract("oidc.session-control:1")`（`AccountSessionControlPort`），支持 `revokeAllUserSessions(userId)` 一键作废用户在 OAuth2 授权服务器中的全部访问/刷新令牌及活跃登录会话；同时 `/common/oidc/account` 向用户自身提供在线设备管理与强制下线能力。
+  - `notification` 模块提供 `@RemoteContract("notification.mobile-device-control:1")`（`MobileDeviceControlPort`），支持 `deactivateUserDevices(userId)` 在离职瞬间停用该账号名下所有移动端推送设备令牌，阻断任何后续敏感通知外泄。

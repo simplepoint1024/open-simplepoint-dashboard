@@ -34,17 +34,41 @@ class FormReferenceLiveProtocolTest {
                 new FormValue(FormValueKind.INTEGER, "9007199254740993"),
                 "name",
                 new FormValue(FormValueKind.STRING, "客户・日本")));
+    assertThat(mapper.writeValueAsString(result)).doesNotContain("valueLabels");
     assertThat(mapper.readValue(mapper.writeValueAsBytes(result), FormReferenceLiveView.class))
         .isEqualTo(result);
+    var withLabels =
+        new FormReferenceLiveView(
+            "11111111-1111-1111-1111-111111111111",
+            1L,
+            Map.of("originDepartmentId", new FormValue(FormValueKind.STRING, "dept-1")),
+            Map.of(
+                "originDepartmentId",
+                new org.simplepoint.plugin.app.form.api.model.FormRecordReferenceLabel(
+                    "dept-1", "平台部")));
+    assertThat(mapper.readValue(mapper.writeValueAsBytes(withLabels), FormReferenceLiveView.class))
+        .isEqualTo(withLabels);
   }
 
   @Test
   void unavailableOrClearedSelectionsCannotCarryStaleValues() {
     var value = Map.of("name", new FormValue(FormValueKind.STRING, "stale"));
+    var labels =
+        Map.of(
+            "originDepartmentId",
+            new org.simplepoint.plugin.app.form.api.model.FormRecordReferenceLabel(
+                "dept-1", "平台部"));
     assertThatThrownBy(() -> new FormReferenceLiveView(null, null, value))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new FormReferenceLiveView(null, null, Map.of(), labels))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(
             () -> new FormReferenceLiveView("11111111-1111-1111-1111-111111111111", null, value))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () ->
+                new FormReferenceLiveView(
+                    "11111111-1111-1111-1111-111111111111", null, Map.of(), labels))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(
             () ->

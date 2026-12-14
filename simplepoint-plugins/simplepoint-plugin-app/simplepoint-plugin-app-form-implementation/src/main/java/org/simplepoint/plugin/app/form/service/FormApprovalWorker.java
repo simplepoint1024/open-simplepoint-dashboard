@@ -31,6 +31,8 @@ public class FormApprovalWorker {
   private final @Nullable FormPermissionChangeExecutor permissionChanges;
   private final @Nullable FormScheduleExecutor schedules;
   private final @Nullable FormAutomatedReferenceMappingResolver referenceMappings;
+  private final @Nullable FormAttendanceActionExecutor attendanceActions;
+  private final @Nullable FormContactsSyncExecutor contactsSyncs;
 
   /** Creates the approval worker with journal, form, record, external, and writeback services. */
   public FormApprovalWorker(
@@ -121,6 +123,41 @@ public class FormApprovalWorker {
   }
 
   /** Creates the approval worker with all executors and automated reference mapping support. */
+  public FormApprovalWorker(
+      FormApprovalExecutionJournal executions,
+      FormSubmissionJournal submissions,
+      AuthorizationContextService authorization,
+      PublishedApplicationFormResolver forms,
+      DnaInvocationContextFactory contexts,
+      FormSubmissionHistory history,
+      ApplicationFormRecordServiceImpl records,
+      FormSubmissionCodec codec,
+      FormExternalResultService external,
+      FormWritebackExecutor writebacks,
+      @Nullable FormNotificationExecutor notifications,
+      @Nullable FormPermissionChangeExecutor permissionChanges,
+      @Nullable FormScheduleExecutor schedules,
+      @Nullable FormAutomatedReferenceMappingResolver referenceMappings) {
+    this(
+        executions,
+        submissions,
+        authorization,
+        forms,
+        contexts,
+        history,
+        records,
+        codec,
+        external,
+        writebacks,
+        notifications,
+        permissionChanges,
+        schedules,
+        referenceMappings,
+        null,
+        null);
+  }
+
+  /** Creates the approval worker with all step executors including attendance and contacts sync. */
   @Autowired
   public FormApprovalWorker(
       FormApprovalExecutionJournal executions,
@@ -136,7 +173,9 @@ public class FormApprovalWorker {
       @Nullable FormNotificationExecutor notifications,
       @Autowired(required = false) @Nullable FormPermissionChangeExecutor permissionChanges,
       @Autowired(required = false) @Nullable FormScheduleExecutor schedules,
-      @Autowired(required = false) @Nullable FormAutomatedReferenceMappingResolver referenceMappings) {
+      @Autowired(required = false) @Nullable FormAutomatedReferenceMappingResolver referenceMappings,
+      @Autowired(required = false) @Nullable FormAttendanceActionExecutor attendanceActions,
+      @Autowired(required = false) @Nullable FormContactsSyncExecutor contactsSyncs) {
     this.executions = executions;
     this.submissions = submissions;
     this.authorization = authorization;
@@ -151,6 +190,8 @@ public class FormApprovalWorker {
     this.permissionChanges = permissionChanges;
     this.schedules = schedules;
     this.referenceMappings = referenceMappings;
+    this.attendanceActions = attendanceActions;
+    this.contactsSyncs = contactsSyncs;
   }
 
   /** Expires overdue external waits and dispatches all currently due approval executions. */
@@ -239,6 +280,20 @@ public class FormApprovalWorker {
         throw unavailable();
       }
       schedules.execute(work, snapshot, step.schedule());
+      return;
+    }
+    if (step.attendance() != null) {
+      if (attendanceActions == null) {
+        throw unavailable();
+      }
+      attendanceActions.execute(work, snapshot, step.attendance());
+      return;
+    }
+    if (step.contacts() != null) {
+      if (contactsSyncs == null) {
+        throw unavailable();
+      }
+      contactsSyncs.execute(work, snapshot, step.contacts());
       return;
     }
     submissions.requireCurrentAttempt(snapshot);

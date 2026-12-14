@@ -13,6 +13,9 @@ import org.simplepoint.cloud.oauth.server.provider.PendingMfaAuthentication;
 import org.simplepoint.cloud.oauth.server.service.LoginSession;
 import org.simplepoint.plugin.rbac.core.api.service.UserManagementService;
 import org.simplepoint.security.entity.User;
+import org.simplepoint.security.token.BrowserSessionRegistry;
+import org.simplepoint.security.token.CurrentDeviceMetadataContext;
+import org.simplepoint.security.token.DeviceMetadataParser;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -29,10 +32,11 @@ public final class BrowserSessionIdentityFilter extends OncePerRequestFilter {
   private final AuthenticationEntryPoint rejected;
   private final BrowserSessionProperties sessionProperties;
   private final LoginSession.CookieWriter cookieWriter;
+  private final BrowserSessionRegistry browserSessionRegistry;
 
   /** Uses identity-owned management; never reads identity persistence from this HTTP adapter. */
   public BrowserSessionIdentityFilter(final UserManagementService users, final Clock clock) {
-    this(users, clock, defaultEntryPoint(), BrowserSessionProperties.defaults(), null);
+    this(users, clock, defaultEntryPoint(), BrowserSessionProperties.defaults(), null, null);
   }
 
   /** Allows the document boundary to redirect to login while APIs retain their JSON 401. */
@@ -40,7 +44,7 @@ public final class BrowserSessionIdentityFilter extends OncePerRequestFilter {
       final UserManagementService users,
       final Clock clock,
       final AuthenticationEntryPoint rejected) {
-    this(users, clock, rejected, BrowserSessionProperties.defaults(), null);
+    this(users, clock, rejected, BrowserSessionProperties.defaults(), null, null);
   }
 
   /** Configures bounded session lifetimes and optional sliding persistent-cookie refresh. */
@@ -50,12 +54,24 @@ public final class BrowserSessionIdentityFilter extends OncePerRequestFilter {
       final AuthenticationEntryPoint rejected,
       final BrowserSessionProperties sessionProperties,
       final LoginSession.CookieWriter cookieWriter) {
+    this(users, clock, rejected, sessionProperties, cookieWriter, null);
+  }
+
+  /** Configures session lifetimes, cookie writer, and immediate revocation registry checks. */
+  public BrowserSessionIdentityFilter(
+      final UserManagementService users,
+      final Clock clock,
+      final AuthenticationEntryPoint rejected,
+      final BrowserSessionProperties sessionProperties,
+      final LoginSession.CookieWriter cookieWriter,
+      final BrowserSessionRegistry browserSessionRegistry) {
     this.users = users;
     this.clock = clock;
     this.rejected = Objects.requireNonNull(rejected);
     this.sessionProperties =
         sessionProperties == null ? BrowserSessionProperties.defaults() : sessionProperties;
     this.cookieWriter = cookieWriter;
+    this.browserSessionRegistry = browserSessionRegistry;
   }
 
   private static AuthenticationEntryPoint defaultEntryPoint() {
@@ -99,7 +115,10 @@ public final class BrowserSessionIdentityFilter extends OncePerRequestFilter {
             : null;
     Instant now = clock.instant();
     if (original == null
-        || !LoginSession.isWithinAbsoluteLifetime(session, now, sessionProperties)) {
+        || !LoginSession.isWithinAbsoluteLifetime(session, now, sessionProperties)
+        || (session != null
+            && browserSessionRegistry != null
+            && browserSessionRegistry.isSessionRevoked(session.getId()))) {
       // Anonymous pre-login requests and active MFA challenges share the same origin cookie jar;
       // invalidating their session here destroys the CSRF token or pending challenge mid-login.
       reject(request, response, shouldClearSession(auth, completed));
@@ -118,12 +137,35 @@ public final class BrowserSessionIdentityFilter extends OncePerRequestFilter {
     }
     LoginSession.maybeRefreshPersistentCookie(
         request, response, session, now, sessionProperties, cookieWriter);
+    if (session != null && browserSessionRegistry != null) {
+      String ip =
+          DeviceMetadataParser.resolveClientIp(
+              request.getHeader("X-Forwarded-For"),
+              request.getHeader("X-Real-IP"),
+              request.getRemoteAddr());
+      Instant createdAt = Instant.ofEpochMilli(session.getCreationTime());
+      Instant expiresAt = LoginSession.absoluteExpiresAt(session, sessionProperties);
+      browserSessionRegistry.touchOrRegister(
+          session.getId(),
+          current.getId(),
+          request.getHeader("User-Agent"),
+          ip,
+          createdAt,
+          expiresAt,
+          LoginSession.isPersistent(session),
+          now);
+    }
     var context = SecurityContextHolder.createEmptyContext();
     context.setAuthentication(LoginSession.authenticated(current));
     SecurityContextHolder.setContext(context);
+    String previousBrowserSessionId = CurrentDeviceMetadataContext.getBrowserSessionId();
+    if (session != null) {
+      CurrentDeviceMetadataContext.setBrowserSessionId(session.getId());
+    }
     try {
       chain.doFilter(request, response);
     } finally {
+      CurrentDeviceMetadataContext.setBrowserSessionId(previousBrowserSessionId);
       SecurityContextHolder.setContext(previous);
     }
   }

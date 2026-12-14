@@ -191,6 +191,95 @@ class ApplicationFormReferenceLiveServiceTest {
     verifyNoInteractions(empty.relations, empty.reads, empty.dna);
   }
 
+  @Test
+  void attachesIdentityValueLabelsForLiveOrganizationFieldsInOneBatch() {
+    var f = new Fixture();
+    var directory = mock(org.simplepoint.plugin.rbac.tenant.api.service.AuditIdentityDirectory.class);
+    when(directory.resolve(any()))
+        .thenReturn(
+            new org.simplepoint.plugin.rbac.tenant.api.vo.AuditIdentityLabels(
+                "tenant-1", null, Map.of(), Map.of("dept-1", "平台部")));
+    var identityLabels = new FormRecordIdentityLabels(directory);
+    var relation =
+        new FormRelationDefinition(
+            "1",
+            "employee",
+            FormRelationCardinality.MANY_TO_ONE,
+            new FormRelationField(null, "employee"),
+            new FormRelationTarget("app", "target", "page"),
+            null,
+            null,
+            List.of(
+                mapping("department", "originDepartmentId", FormReferenceMapping.Conversion.IDENTITY)));
+    var root =
+        new org.simplepoint.plugin.app.form.api.model.FormComponentDefinition(
+            "root",
+            "layout.form",
+            "1",
+            null,
+            12,
+            null,
+            null,
+            null,
+            null,
+            false,
+            Map.of(),
+            List.of(
+                new org.simplepoint.plugin.app.form.api.model.FormComponentDefinition(
+                    "c-dept",
+                    "field.organization",
+                    "1",
+                    "originDepartmentId",
+                    6,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    Map.of(),
+                    List.of())));
+    when(f.form.tenantId()).thenReturn("tenant-1");
+    when(f.form.document())
+        .thenReturn(
+            new ApplicationFormDocument(
+                "1",
+                List.of(
+                    field("employee", false, FormStorageMode.REFERENCE),
+                    field("originDepartmentId", false, FormStorageMode.TRANSIENT)),
+                List.of(),
+                List.of(
+                    new org.simplepoint.plugin.app.form.api.model.FormSceneDefinition(
+                        "main",
+                        "main",
+                        "Main",
+                        org.simplepoint.plugin.app.form.api.model.FormSceneType.MAIN,
+                        null,
+                        root)),
+                List.of(),
+                List.of(),
+                null,
+                null,
+                List.of(relation)));
+    when(f.target.document())
+        .thenReturn(
+            new ApplicationFormDocument(
+                "1",
+                List.of(field("department", false)),
+                List.of(),
+                List.of(),
+                List.of()));
+    when(f.relations.resolve(f.form, "employee"))
+        .thenReturn(new FormRelationTargetResolver.ResolvedRelation(relation, f.target));
+    when(f.dna.pageRecords(any(), any()))
+        .thenReturn(page(ROW, 3, Map.of("stored_department", "dept-1")));
+    var svc =
+        new ApplicationFormReferenceLiveServiceImpl(
+            f.forms, f.relations, f.contexts, f.reads, f.dna, identityLabels);
+    var view = svc.read("app", "page", "employee", new FormReferenceLiveQuery(RUNTIME, ROW));
+    assertThat(view.values().get("originDepartmentId").value()).isEqualTo("dept-1");
+    assertThat(view.valueLabels().get("originDepartmentId").label()).isEqualTo("平台部");
+  }
+
   private static org.simplepoint.plugin.dna.runtime.api.record.RecordPageView page(
       String id, long version, Map<String, Object> values) {
     return new org.simplepoint.plugin.dna.runtime.api.record.RecordPageView(

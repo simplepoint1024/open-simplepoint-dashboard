@@ -5,10 +5,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeIdentity;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
+import org.simplepoint.plugin.app.form.api.model.FormRecordReferenceLabel;
 import org.simplepoint.plugin.app.form.api.model.FormRecordState;
 import org.simplepoint.plugin.app.form.api.model.FormValue;
 import org.simplepoint.plugin.app.form.api.model.FormValueKind;
@@ -22,6 +24,7 @@ import org.simplepoint.plugin.dna.runtime.api.record.RecordReferenceMappingQuery
 import org.simplepoint.plugin.dna.runtime.api.record.RecordSchemaReference;
 import org.simplepoint.plugin.dna.runtime.api.schema.LogicalValue;
 import org.simplepoint.plugin.dna.runtime.api.service.DnaOwnedRecordService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /** Read-only mapping adapter; source operation, field policy and exact target stay server-owned. */
@@ -32,6 +35,7 @@ public class ApplicationFormReferenceMappingServiceImpl
   private final ApplicationFormRecordServiceImpl records;
   private final DnaOwnedRecordService dna;
   private final FormReferenceMappingAuthority mappingAuthority;
+  private final @Nullable FormRecordIdentityLabels identityLabels;
 
   /** Reuses the published form, record authorization and trusted DNA read boundaries. */
   public ApplicationFormReferenceMappingServiceImpl(
@@ -39,10 +43,22 @@ public class ApplicationFormReferenceMappingServiceImpl
       ApplicationFormRecordServiceImpl records,
       DnaOwnedRecordService dna,
       FormReferenceMappingAuthority mappingAuthority) {
+    this(forms, records, dna, mappingAuthority, null);
+  }
+
+  /** Attaches response-only identity labels after DNA mapping observation succeeds. */
+  @Autowired
+  public ApplicationFormReferenceMappingServiceImpl(
+      PublishedApplicationFormResolver forms,
+      ApplicationFormRecordServiceImpl records,
+      DnaOwnedRecordService dna,
+      FormReferenceMappingAuthority mappingAuthority,
+      @Autowired(required = false) @Nullable FormRecordIdentityLabels identityLabels) {
     this.forms = forms;
     this.records = records;
     this.dna = dna;
     this.mappingAuthority = mappingAuthority;
+    this.identityLabels = identityLabels;
   }
 
   @Override
@@ -150,11 +166,31 @@ public class ApplicationFormReferenceMappingServiceImpl
             ApplicationFormErrorCode.RECORD_OPERATION_FAILED, "Mapping response is inconsistent");
       }
       var observed = result.observation();
+      Map<String, FormValue> snapshotValues = values(result.snapshots());
+      Map<String, FormValue> defaultValues = values(result.defaults());
+      Map<String, FormRecordReferenceLabel> valueLabels = Map.of();
+      if (identityLabels != null && detailId == null && observed.targetRecordId() != null) {
+        Map<String, Object> combinedRaw = new LinkedHashMap<>();
+        snapshotValues.forEach(
+            (id, value) -> {
+              if (value != null && value.kind() != FormValueKind.NULL && value.value() != null) {
+                combinedRaw.put(id, value.value());
+              }
+            });
+        defaultValues.forEach(
+            (id, value) -> {
+              if (value != null && value.kind() != FormValueKind.NULL && value.value() != null) {
+                combinedRaw.put(id, value.value());
+              }
+            });
+        valueLabels = identityLabels.resolveValues(form.tenantId(), form.document(), combinedRaw);
+      }
       return new FormReferenceMappingView(
           new FormReferenceMappingObservation(
               observed.revision(), observed.targetRecordId(), observed.targetVersion()),
-          values(result.snapshots()),
-          values(result.defaults()));
+          snapshotValues,
+          defaultValues,
+          valueLabels);
     } catch (DnaRuntimeException failure) {
       throw FormRecordFailures.fromDna(failure);
     } catch (IllegalArgumentException failure) {

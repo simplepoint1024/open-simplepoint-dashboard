@@ -41,8 +41,12 @@ import {
 } from './executionRuleModel';
 import {executionRuleSchema} from './executionRuleSchema';
 import {
+  buildAttendanceSchemaProperties,
+  buildContactsSyncSchemaProperties,
   buildPermissionChangeSchemaProperties,
   buildScheduleSchemaProperties,
+  compileAttendanceActionSpec,
+  compileContactsSyncSpec,
   compilePermissionChangeSpec,
   compileScheduleSpec,
   createInitialStepInput,
@@ -90,7 +94,8 @@ export default function ExecutionPlanEditor({url, binding, app, source, targets,
   const unassigned = resolvedNodes?.waits.filter(wait => !steps.some(step => {
     if (step.resumeNode !== wait.id) return false;
     const cond = step.action?.condition ?? step.writeback?.condition ?? step.notification?.condition
-      ?? step.permissionChange?.condition ?? step.schedule?.condition;
+      ?? step.permissionChange?.condition ?? step.schedule?.condition
+      ?? step.attendance?.condition ?? step.contacts?.condition;
     const path = executionPath(step.trigger, steps, step.key, Boolean(cond));
     return path?.canResume && path.root.reference === wait.approvalNode;
   }));
@@ -101,6 +106,8 @@ export default function ExecutionPlanEditor({url, binding, app, source, targets,
     setEditing(undefined);
   };
   const stepOperationLabel = (step: ExecutionStep) => {
+    if (step.attendance) return t('app.execution.plan.attendance', '考勤联动');
+    if (step.contacts) return t('app.execution.plan.contacts', '通讯录同步');
     if (step.schedule) return t('app.execution.plan.schedule', '编排定时任务');
     if (step.permissionChange) return t('app.execution.plan.permissionChange', '自动权限变更');
     if (step.notification) return t('app.execution.plan.notification', '发送站内通知');
@@ -172,7 +179,8 @@ function StepEditor({id, initial, steps, source, app, targets, crossAppTargets, 
 }) {
   const {t, locale} = useI18n(), selected = usePageSelected(), labels = useTriggers();
   const existingCondition = initial?.writeback?.condition ?? initial?.action?.condition
-    ?? initial?.notification?.condition ?? initial?.permissionChange?.condition ?? initial?.schedule?.condition;
+    ?? initial?.notification?.condition ?? initial?.permissionChange?.condition
+    ?? initial?.schedule?.condition ?? initial?.attendance?.condition ?? initial?.contacts?.condition;
   const relatedTargets = source.relatedWritebacks ?? [];
   const relatedRoleTargets = source.relatedRoleTargets ?? [];
   const availableBusinessActions = source.actions.filter(action =>
@@ -237,6 +245,8 @@ function StepEditor({id, initial, steps, source, app, targets, crossAppTargets, 
       {value: 'NOTIFICATION', label: t('app.execution.plan.notification', '发送站内通知')},
       {value: 'PERMISSION_CHANGE', label: t('app.execution.plan.permissionChange', '自动权限变更')},
       {value: 'SCHEDULE', label: t('app.execution.plan.schedule', '编排定时任务')},
+      {value: 'ATTENDANCE', label: t('app.execution.plan.attendance', '考勤联动')},
+      {value: 'CONTACTS', label: t('app.execution.plan.contacts', '通讯录同步')},
       ...(firstAction ? [{value: 'BUSINESS', label: t('app.execution.plan.business', '领域业务动作')}] : []),
     ]),
     ...(settings.operation === 'WRITEBACK' && {
@@ -324,6 +334,10 @@ function StepEditor({id, initial, steps, source, app, targets, crossAppTargets, 
       && buildPermissionChangeSchemaProperties({settings, source, locale, userFieldOptions, t})),
     ...(settings.operation === 'SCHEDULE'
       && buildScheduleSchemaProperties({settings, source, locale, t})),
+    ...(settings.operation === 'ATTENDANCE'
+      && buildAttendanceSchemaProperties({settings, source, locale, userFieldOptions, t})),
+    ...(settings.operation === 'CONTACTS'
+      && buildContactsSyncSchemaProperties({settings, source, locale, userFieldOptions, t})),
   };
 
   const sourceIsReceipt = receiptTrigger(settings.kind);
@@ -409,6 +423,12 @@ function StepEditor({id, initial, steps, source, app, targets, crossAppTargets, 
       } else if (settings.operation === 'SCHEDULE') {
         const filter = settings.conditional ? compileExecutionCondition(condition, source.fields) : undefined;
         onSave({...base, schedule: compileScheduleSpec(settings, filter)});
+      } else if (settings.operation === 'ATTENDANCE') {
+        const filter = settings.conditional ? compileExecutionCondition(condition, source.fields) : undefined;
+        onSave({...base, attendance: compileAttendanceActionSpec(settings, filter)});
+      } else if (settings.operation === 'CONTACTS') {
+        const filter = settings.conditional ? compileExecutionCondition(condition, source.fields) : undefined;
+        onSave({...base, contacts: compileContactsSyncSpec(settings, filter)});
       } else {
         if (!value || value.action === 'NONE' || !availableBusinessActions.includes(value.action)
           || value.action === 'CREATE_RECEIPT' && (!target.data || target.error)) throw new Error();

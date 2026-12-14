@@ -17,6 +17,7 @@ import org.springframework.context.annotation.Configuration;
       @ModuleDependency(id = "oidc-http"),
       @ModuleDependency(id = "i18n-http"),
       @ModuleDependency(id = "personal-http"),
+      @ModuleDependency(id = "contacts-http"),
       @ModuleDependency(id = "notification-http"),
       @ModuleDependency(id = "storage-http")
     },

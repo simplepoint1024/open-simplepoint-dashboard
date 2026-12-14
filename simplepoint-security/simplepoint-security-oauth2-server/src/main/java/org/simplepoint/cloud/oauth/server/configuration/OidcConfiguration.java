@@ -8,6 +8,7 @@
 
 package org.simplepoint.cloud.oauth.server.configuration;
 
+import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import java.net.URI;
@@ -27,10 +28,13 @@ import org.simplepoint.cloud.oauth.server.expansion.oidc.OidcConfigurerExpansion
 import org.simplepoint.cloud.oauth.server.expansion.oidc.OidcUserInfoAuthenticationExpansion;
 import org.simplepoint.cloud.oauth.server.oidc.DefaultOidcConfigurerExpansion;
 import org.simplepoint.cloud.oauth.server.oidc.OpenidOidcUserInfoAuthentication;
+import org.simplepoint.cloud.oauth.server.token.PublicClientRefreshTokenGenerator;
 import org.simplepoint.plugin.rbac.core.api.service.UserManagementService;
 import org.simplepoint.security.decorator.TokenDecorator;
 import org.simplepoint.security.token.TokenRevocationService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -45,13 +49,19 @@ import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequ
 import org.springframework.security.oauth2.core.oidc.endpoint.OidcParameterNames;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationGrantAuthenticationToken;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
+import org.springframework.security.oauth2.server.authorization.token.DelegatingOAuth2TokenGenerator;
 import org.springframework.security.oauth2.server.authorization.token.JwtEncodingContext;
+import org.springframework.security.oauth2.server.authorization.token.JwtGenerator;
+import org.springframework.security.oauth2.server.authorization.token.OAuth2AccessTokenGenerator;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenCustomizer;
+import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenGenerator;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
@@ -162,6 +172,11 @@ public class OidcConfiguration {
       if (OAuth2TokenType.ACCESS_TOKEN.equals(context.getTokenType())) {
         context.getClaims().claim("client_id", context.getRegisteredClient().getClientId());
         context.getClaims().claim("grant_type", context.getAuthorizationGrantType().getValue());
+        // Always guarantee a unique JWT ID (`jti`) so stateless access tokens can be immediately
+        // revoked via TokenRevocationService when a device session is terminated.
+        if (!context.getClaims().build().hasClaim("jti")) {
+          context.getClaims().id(java.util.UUID.randomUUID().toString());
+        }
       }
     };
   }
@@ -356,5 +371,29 @@ public class OidcConfiguration {
   @ConditionalOnMissingBean
   public JwtDecoder jwtDecoder(JWKSource<SecurityContext> jwkSource) {
     return OAuth2AuthorizationServerConfiguration.jwtDecoder(jwkSource);
+  }
+
+  /**
+   * Composes the platform OAuth 2.1 token generator with PS256 JWT customization and strict
+   * single-use rotating refresh tokens for eligible PKCE public clients.
+   */
+  @Bean
+  @ConditionalOnBean(JWKSource.class)
+  @ConditionalOnMissingBean(OAuth2TokenGenerator.class)
+  public OAuth2TokenGenerator<?> oauth2TokenGenerator(
+      final JWKSource<SecurityContext> jwkSource,
+      final ObjectProvider<JwtEncoder> jwtEncoderProvider,
+      final OAuth2TokenCustomizer<JwtEncodingContext> jwtCustomizer
+  ) {
+    JwtEncoder jwtEncoder = jwtEncoderProvider.getIfAvailable(
+        () -> new NimbusJwtEncoder(
+            (selector, context) ->
+                jwkSource.get(selector, context).stream().filter(JWK::isPrivate).toList()));
+    JwtGenerator jwtGenerator = new JwtGenerator(jwtEncoder);
+    jwtGenerator.setJwtCustomizer(jwtCustomizer);
+    return new DelegatingOAuth2TokenGenerator(
+        jwtGenerator,
+        new OAuth2AccessTokenGenerator(),
+        new PublicClientRefreshTokenGenerator());
   }
 }

@@ -65,7 +65,7 @@
 
 | 命名空间 | 所属模块 | 代表性核心端点 | 主要能力 |
 | --- | --- | --- | --- |
-| **`/common`** | `common-http` 等 | `/common/resources/service-routes`<br/>`/common/users`、`/common/roles`、`/common/permissions`、`/common/resources`<br/>`/common/tenants`、`/common/packages`、`/common/entitlements`<br/>`/common/organizations`、`/common/departments`<br/>`/common/data-permissions`、`/common/field-permissions`<br/>`/common/i18n/*`、`/common/storage/*`<br/>`/common/notifications/*`（含 SSE）、`/common/work-calendars/*`<br/>`/common/personal/*`、`/common/preferences/*` | 微前端路由清单、身份与 RBAC、多租户与套餐权益、组织架构、行列权控、国际化、对象存储、实时通知、工作日历、个人中心与外观偏好 |
+| **`/common`** | `common-http` 等 | `/common/resources/service-routes`<br/>`/common/users`、`/common/roles`、`/common/permissions`、`/common/resources`<br/>`/common/tenants`、`/common/packages`、`/common/entitlements`<br/>`/common/organizations`、`/common/departments`<br/>`/common/data-permissions`、`/common/field-permissions`<br/>`/common/i18n/*`、`/common/storage/*`<br/>`/common/notifications/*`（含 SSE）、`/common/work-calendars/*`<br/>`/common/personal/*`、`/common/attendance/*`、`/common/preferences/*` | 微前端路由清单、身份与 RBAC、多租户与套餐权益、组织架构、行列权控、国际化、对象存储、实时通知、工作日历、个人中心、考勤打卡与外观偏好 |
 | **`/auditing`** | `auditing-http` | `/auditing/audit-logs`、`/auditing/error-logs`<br/>`/auditing/rate-limits`<br/>`/auditing/metrics/*`、`/auditing/redis/*` | 审计与错误日志、限流规则管理、运行指标与受控 Redis 浏览器 |
 | **`/dna`** | `dna-http` | `/dna/drivers`、`/dna/data-sources`、`/dna/metadata/*`<br/>`/dna/sql/execute`、`/dna/federation/*`<br/>`/dna/runtime/*` | 隔离 JDBC 驱动与数据源、元数据目录、SQL 控制台、Calcite 联邦查询与 DNA 运行时表治理 |
 | **`/app`** | `app-http` | `/app/applications`、`/app/pages`、`/app/forms/*`<br/>`/app/forms/{formId}/calculations/preview`<br/>`/app/runtime/{pageId}/schema`、`/records`、`/records/preview`<br/>`/app/runtime/{pageId}/{import,export,print}`<br/>`/app/packages/{export,import}`<br/>`/app/permission-automation/*` | 低代码应用与导航、表单设计/发布/上下线、动态单据 CRUD、公式预览、导入导出与打印、应用包移植、表单驱动权限自动化台账 |
@@ -81,7 +81,20 @@
 
 | 集成场景 | 协议与端点 | 认证方式 | 适用客户端 |
 | --- | --- | --- | --- |
-| **统一 SSO / 第三方应用接入** | OAuth 2.1 / OIDC<br/>`/.well-known/openid-configuration`<br/>`/oauth2/authorize`、`/oauth2/token`、`/oauth2/jwks` | 授权码 + PKCE S256 / `client_credentials`（`PS256`） | 企业自研应用、OIDC 客户端、自动化脚本 |
+| **统一 SSO / 第三方应用接入** | OAuth 2.1 / OIDC<br/>`/.well-known/openid-configuration`<br/>`/oauth2/authorize`、`/oauth2/token`、`/oauth2/revoke`、`/oauth2/jwks` | 授权码 + PKCE S256 / `client_credentials`（`PS256`） | 企业自研应用、OIDC 客户端、自动化脚本 |
+| **原生移动端（iOS + Android）** | 实例自动发现与直通 API<br/>`GET /.well-known/simplepoint-mobile`<br/>`GET/PUT/DELETE /common/notifications/devices`<br/>全业务命名空间直通（`/common`、`/workflow`、`/app`、`/userinfo` 等） | OAuth 2.1 PKCE S256 公开客户端（`simplepoint-mobile`，强制单次旋转 Refresh Token + 登出 Redis 即时吊销）+ `Authorization: Bearer <PS256-JWT>`（单机与微服务网关双形态无状态直通） | `open-simplepoint-mobile` 官方原生 App 与私有化重打包客户端 |
 | **大模型统一网关** | OpenAI & Anthropic 兼容 HTTP + SSE<br/>`/v1/models`、`/v1/chat/completions`<br/>`/v1/responses/*`、`/v1/messages` | AI API Key（`Bearer sk-...`） | OpenAI SDK、Anthropic SDK、LangChain、Dify 等 |
 | **企业 AI 工具网关（MCP）** | MCP `2025-11-25` Streamable HTTP<br/>`/mcp/{publication-code}`<br/>`/.well-known/oauth-protected-resource` | OAuth 2.1 PKCE S256（支持 RFC 9728 / 8707 / CIMD / DCR） | Claude / Cursor / VS Code / 自研 Agent |
 | **联邦 SQL / BI 工具直连** | DNA JDBC Socket 协议<br/>`jdbc:simplepoint:dna://<host>:15432/<catalog>` | 平台账号或非浏览器凭证会话（受数据权限与行/列策略保护） | DBeaver、DataGrip、Superset、BI 报表工具 |
+
+### 5.1 原生移动端接入与推送配置摘要
+
+- **实例发现（`GET /.well-known/simplepoint-mobile`）**：单机聚合与微服务网关统一暴露无鉴权 JSON v1 发现文档（`Cache-Control: no-store`），返回 `serverId`、`deploymentMode`、`oauth`（`issuer`、`clientId`、`redirectUri`、PKCE 与旋转刷新标记）、核心业务路径与能力矩阵；支持多服务器地址自由切换。
+- **双模式离线推送 SPI（`simplepoint.notification.mobile-push.*`）**：
+  - `mode=DISABLED`（默认）：纯内网降级为前台 SSE 与轮询，外发箱自动安全消费；
+  - `mode=RELAY`：向无状态 `Push Relay` 网关转发脱敏唤醒载荷（仅含 `serverId`、`tenantId`、截断 `<=120` 码点脱敏标题与经校验站内路由 `routePath`，绝不透传受 `FieldScope` 管控的正文），遇到 `404`/`410`/`INVALID_TOKEN` 自动停用失效设备令牌；
+  - `mode=DIRECT`：供政企重打包客户通过注册自定义 `MobilePushTransport` Bean 直连自有 APNs / 厂商推送凭据。
+- **独立考勤模块与定位契约（`attendance` / `attendance-http`）**：
+  - 端点统一挂载于 `/common/attendance/{server-time,today,punch,monthly,groups}`，通过 `/.well-known/simplepoint-mobile` 自动声明 `endpoints.attendance` 与 `capabilities.attendance`；
+  - 服务端时钟权威判定迟到/早退，显式区分并高精度归一化 `WGS84` / `GCJ02` 坐标，支持多 GPS 围栏 + 企业 Wi-Fi BSSID SHA-256 哈希白名单 + 模拟定位拒绝（`422` `attendance.error.mockLocationRejected`）+ `idempotencyKey`/`nonce` 防重放；
+  - 低代码表单扩展 `field.location@1` 定位组件与 `field.attachment@1` 的可选 `captureOnly` / `watermarkPolicy` 防翻拍属性，完整兼容存量表单快照。

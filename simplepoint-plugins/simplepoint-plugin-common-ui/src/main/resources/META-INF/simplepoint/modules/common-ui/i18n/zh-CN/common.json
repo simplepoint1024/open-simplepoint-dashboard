@@ -538,5 +538,11 @@
   "session.expiring.acknowledge": "我知道了",
   "session.expiring.logout": "退出登录",
   "dictionaries.error.invalidRequest": "字典参数无效，请检查后重试",
-  "identityProviders.error.invalidRequest": "外部身份提供商配置无效，请检查后重试"
+  "identityProviders.error.invalidRequest": "外部身份提供商配置无效，请检查后重试",
+  "nav.mobileConnect": "手机扫码连接",
+  "nav.mobileConnectTitle": "扫码连接 SimplePoint 移动端",
+  "nav.mobileConnectHint": "打开 SimplePoint 移动端 App，点击“扫码连接”扫描此二维码即可自动填入当前服务器并登录。",
+  "nav.mobileConnectCopy": "复制服务器地址",
+  "nav.mobileConnectCopied": "服务器地址已复制",
+  "nav.mobileConnectCopyFailed": "复制失败，请手动复制地址"
 }

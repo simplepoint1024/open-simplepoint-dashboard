@@ -1,11 +1,14 @@
 package org.simplepoint.plugin.app.form.service;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeIdentity;
+import org.simplepoint.plugin.app.form.api.model.FormRecordReferenceLabel;
 import org.simplepoint.plugin.app.form.api.model.FormValue;
 import org.simplepoint.plugin.app.form.api.model.FormValueKind;
 import org.simplepoint.plugin.app.form.api.model.relation.FormReferenceLiveQuery;
@@ -24,6 +27,7 @@ import org.simplepoint.plugin.dna.runtime.api.record.RecordSchemaReference;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordView;
 import org.simplepoint.plugin.dna.runtime.api.schema.ReferenceMappingConversions;
 import org.simplepoint.plugin.dna.runtime.api.service.DnaFormRuntimeService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /** Read-only LIVE adapter; value conversion shares the exact persisted mapping type contract. */
@@ -35,6 +39,7 @@ public class ApplicationFormReferenceLiveServiceImpl
   private final DnaInvocationContextFactory contexts;
   private final FormRecordReadAuthority reads;
   private final DnaFormRuntimeService dna;
+  private final @Nullable FormRecordIdentityLabels identityLabels;
 
   /** No write service, mutation controller or workflow history enters this projection. */
   public ApplicationFormReferenceLiveServiceImpl(
@@ -43,11 +48,24 @@ public class ApplicationFormReferenceLiveServiceImpl
       DnaInvocationContextFactory contexts,
       FormRecordReadAuthority reads,
       DnaFormRuntimeService dna) {
+    this(forms, relations, contexts, reads, dna, null);
+  }
+
+  /** Attaches response-only identity labels after target/field authorization succeeds. */
+  @Autowired
+  public ApplicationFormReferenceLiveServiceImpl(
+      PublishedApplicationFormResolver forms,
+      FormRelationTargetResolver relations,
+      DnaInvocationContextFactory contexts,
+      FormRecordReadAuthority reads,
+      DnaFormRuntimeService dna,
+      @Autowired(required = false) @Nullable FormRecordIdentityLabels identityLabels) {
     this.forms = forms;
     this.relations = relations;
     this.contexts = contexts;
     this.reads = reads;
     this.dna = dna;
+    this.identityLabels = identityLabels;
   }
 
   @Override
@@ -177,6 +195,27 @@ public class ApplicationFormReferenceLiveServiceImpl
       Map<String, FormReferenceLiveView> projected = new LinkedHashMap<>();
       page.records()
           .forEach(record -> projected.put(record.id(), project(record, inputs, selected)));
+      if (identityLabels != null
+          && relation.sourceField().detailId() == null
+          && !projected.isEmpty()) {
+        List<String> keys = new ArrayList<>(projected.keySet());
+        List<Map<String, Object>> rawRows = new ArrayList<>(keys.size());
+        for (String key : keys) {
+          rawRows.add(rawValues(projected.get(key).values()));
+        }
+        List<Map<String, FormRecordReferenceLabel>> resolvedLabels =
+            identityLabels.resolveValuesBatch(form.tenantId(), form.document(), rawRows);
+        for (int i = 0; i < keys.size(); i++) {
+          Map<String, FormRecordReferenceLabel> labels = resolvedLabels.get(i);
+          if (!labels.isEmpty()) {
+            FormReferenceLiveView view = projected.get(keys.get(i));
+            projected.put(
+                keys.get(i),
+                new FormReferenceLiveView(
+                    view.targetRecordId(), view.targetVersion(), view.values(), labels));
+          }
+        }
+      }
       return ids.stream()
           .map(id -> projected.getOrDefault(id, new FormReferenceLiveView(id, null, Map.of())))
           .toList();
@@ -216,6 +255,17 @@ public class ApplicationFormReferenceLiveServiceImpl
           new FormValue(FormValueKind.valueOf(value.kind().name()), value.canonicalValue()));
     }
     return new FormReferenceLiveView(record.id(), record.version(), values);
+  }
+
+  private static Map<String, Object> rawValues(Map<String, FormValue> values) {
+    Map<String, Object> raw = new LinkedHashMap<>(values.size());
+    values.forEach(
+        (fieldId, value) -> {
+          if (value != null && value.kind() != FormValueKind.NULL && value.value() != null) {
+            raw.put(fieldId, value.value());
+          }
+        });
+    return raw;
   }
 
   private static ApplicationFormException invalid() {

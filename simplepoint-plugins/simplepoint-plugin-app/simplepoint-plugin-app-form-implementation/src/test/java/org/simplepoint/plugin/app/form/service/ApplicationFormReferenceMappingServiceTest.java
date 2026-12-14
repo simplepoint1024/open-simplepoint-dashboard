@@ -230,6 +230,90 @@ class ApplicationFormReferenceMappingServiceTest {
                     .isEqualTo(ApplicationFormErrorCode.RECORD_OPERATION_FAILED));
   }
 
+  @Test
+  void attachesIdentityValueLabelsForMappedOrganizationAndUserFields() {
+    var f = new Fixture(null, false);
+    var directory = mock(org.simplepoint.plugin.rbac.tenant.api.service.AuditIdentityDirectory.class);
+    when(directory.resolve(any()))
+        .thenReturn(
+            new org.simplepoint.plugin.rbac.tenant.api.vo.AuditIdentityLabels(
+                "tenant-1", null, Map.of("user-1", "张三"), Map.of("dept-1", "平台部")));
+    var identityLabels = new FormRecordIdentityLabels(directory);
+    var root =
+        new org.simplepoint.plugin.app.form.api.model.FormComponentDefinition(
+            "root",
+            "layout.form",
+            "1",
+            null,
+            12,
+            null,
+            null,
+            null,
+            null,
+            false,
+            Map.of(),
+            List.of(
+                new org.simplepoint.plugin.app.form.api.model.FormComponentDefinition(
+                    "c-dept",
+                    "field.organization",
+                    "1",
+                    "amount",
+                    6,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    Map.of(),
+                    List.of()),
+                new org.simplepoint.plugin.app.form.api.model.FormComponentDefinition(
+                    "c-user",
+                    "field.user",
+                    "1",
+                    "memo",
+                    6,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    Map.of(),
+                    List.of())));
+    var originalDoc = f.form.document();
+    when(f.form.tenantId()).thenReturn("tenant-1");
+    when(f.form.document())
+        .thenReturn(
+            new ApplicationFormDocument(
+                "1",
+                originalDoc.fields(),
+                List.of(),
+                List.of(
+                    new org.simplepoint.plugin.app.form.api.model.FormSceneDefinition(
+                        "main",
+                        "main",
+                        "Main",
+                        org.simplepoint.plugin.app.form.api.model.FormSceneType.MAIN,
+                        null,
+                        root)),
+                List.of(),
+                originalDoc.details(),
+                null,
+                null,
+                originalDoc.relations()));
+    when(f.dna.observeMapping(any(), any()))
+        .thenReturn(
+            new RecordReferenceMappingView(
+                new RecordReferenceMappingObservation("b".repeat(64), TARGET, 4L),
+                Map.of("amount", new LogicalValue(LogicalValueKind.STRING, "dept-1")),
+                Map.of("memo", new LogicalValue(LogicalValueKind.STRING, "user-1"))));
+    var svc =
+        new ApplicationFormReferenceMappingServiceImpl(
+            f.forms, f.records, f.dna, f.mappingAuthority, identityLabels);
+    var view = svc.observe("app", "page", "customer-relation", f.query(null, null, TARGET));
+    assertThat(view.valueLabels().get("amount").label()).isEqualTo("平台部");
+    assertThat(view.valueLabels().get("memo").label()).isEqualTo("张三");
+  }
+
   private static final class Fixture {
     final PublishedApplicationFormResolver forms = mock(PublishedApplicationFormResolver.class);
     final FormRelationTargetResolver relations = mock(FormRelationTargetResolver.class);

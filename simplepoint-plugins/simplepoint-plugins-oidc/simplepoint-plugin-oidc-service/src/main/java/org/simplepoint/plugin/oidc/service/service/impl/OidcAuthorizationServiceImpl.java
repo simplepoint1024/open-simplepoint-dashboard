@@ -16,12 +16,15 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import org.simplepoint.plugin.oidc.api.entity.Authorization;
 import org.simplepoint.plugin.oidc.service.repository.JpaAuthorizationRepository;
+import org.simplepoint.security.token.CurrentDeviceMetadataContext;
+import org.simplepoint.security.token.DeviceMetadataParser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataRetrievalFailureException;
@@ -58,6 +61,14 @@ import org.springframework.util.StringUtils;
 @Transactional
 public class OidcAuthorizationServiceImpl implements OAuth2AuthorizationService {
   private static final Logger log = LoggerFactory.getLogger(OidcAuthorizationServiceImpl.class);
+
+  static final String ATTR_CLIENT_TYPE = "sp.device.clientType";
+  static final String ATTR_DEVICE_NAME = "sp.device.name";
+  static final String ATTR_OS_NAME = "sp.device.os";
+  static final String ATTR_APP_VERSION = "sp.device.appVersion";
+  static final String ATTR_IP_ADDRESS = "sp.device.ip";
+  static final String ATTR_CREATED_AT = "sp.device.createdAt";
+  static final String ATTR_LAST_ACTIVE_AT = "sp.device.lastActiveAt";
 
   /** Repository for storing OAuth2 authorization data. */
   private final JpaAuthorizationRepository authorizationRepository;
@@ -243,7 +254,7 @@ public class OidcAuthorizationServiceImpl implements OAuth2AuthorizationService 
     entity.setAuthorizationGrantType(authorization.getAuthorizationGrantType().getValue());
     entity.setAuthorizedScopes(
         StringUtils.collectionToDelimitedString(authorization.getAuthorizedScopes(), ","));
-    entity.setAttributes(writeMap(authorization.getAttributes()));
+    entity.setAttributes(writeMap(enrichDeviceAttributes(authorization)));
     entity.setState(authorization.getAttribute(OAuth2ParameterNames.STATE));
 
     OAuth2Authorization.Token<OAuth2AuthorizationCode> authorizationCode =
@@ -321,6 +332,47 @@ public class OidcAuthorizationServiceImpl implements OAuth2AuthorizationService 
       issuedAtConsumer.accept(auth2Token.getIssuedAt());
       expiresAtConsumer.accept(auth2Token.getExpiresAt());
       metadataConsumer.accept(writeMap(token.getMetadata()));
+    }
+  }
+
+  private Map<String, Object> enrichDeviceAttributes(final OAuth2Authorization authorization) {
+    Map<String, Object> attrs = new LinkedHashMap<>(authorization.getAttributes());
+    // Only record device metadata once an actual user access token is issued/refreshed,
+    // never from the temporary browser redirect that only writes an authorization code.
+    if (AuthorizationGrantType.CLIENT_CREDENTIALS.equals(authorization.getAuthorizationGrantType())
+        || authorization.getToken(OAuth2AccessToken.class) == null) {
+      return attrs;
+    }
+    Instant now = Instant.now();
+    attrs.putIfAbsent(ATTR_CREATED_AT, now.toString());
+    attrs.put(ATTR_LAST_ACTIVE_AT, now.toString());
+
+    DeviceMetadataParser.ParsedDeviceMetadata parsed = CurrentDeviceMetadataContext.get();
+    if (parsed != null) {
+      putIfPresent(attrs, ATTR_CLIENT_TYPE, parsed.clientType());
+      putIfPresent(attrs, ATTR_DEVICE_NAME, parsed.deviceName());
+      putIfPresent(attrs, ATTR_OS_NAME, parsed.osName());
+      putIfPresent(attrs, ATTR_APP_VERSION, parsed.appVersion());
+      putIfPresent(attrs, ATTR_IP_ADDRESS, parsed.ipAddress());
+    }
+    return attrs;
+  }
+
+  private static void putIfPresent(
+      final Map<String, Object> target, final String key, final String value) {
+    if (StringUtils.hasText(value)) {
+      target.put(key, value);
+    }
+  }
+
+  Map<String, Object> readRawAttributes(final String data) {
+    if (!StringUtils.hasText(data)) {
+      return Map.of();
+    }
+    try {
+      return parseMap(data);
+    } catch (Exception ex) {
+      return Map.of();
     }
   }
 

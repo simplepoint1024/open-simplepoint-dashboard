@@ -13,6 +13,8 @@ import org.simplepoint.cloud.oauth.server.service.LoginSession;
 import org.simplepoint.plugin.rbac.authentication.LoginProtection;
 import org.simplepoint.plugin.rbac.core.api.service.UserManagementService;
 import org.simplepoint.security.entity.User;
+import org.simplepoint.security.token.BrowserSessionRegistry;
+import org.simplepoint.security.token.DeviceMetadataParser;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
@@ -34,6 +36,7 @@ public final class LoginAuthenticationSuccessHandler implements AuthenticationSu
   private final LoginProtection protection;
   private final BrowserSessionProperties sessionProperties;
   private final LoginSession.CookieWriter cookieWriter;
+  private final BrowserSessionRegistry browserSessionRegistry;
 
   /** Login Authentication Success Handler using default session lifetime policy. */
   public LoginAuthenticationSuccessHandler(
@@ -47,11 +50,11 @@ public final class LoginAuthenticationSuccessHandler implements AuthenticationSu
         externalIdentityLinkFlow,
         protection,
         BrowserSessionProperties.defaults(),
+        null,
         null);
   }
 
   /** Login Authentication Success Handler with configured session lifetime and cookie strategy. */
-  @Autowired
   public LoginAuthenticationSuccessHandler(
       final LoginAuditEventPublisher loginAuditEventPublisher,
       final UserManagementService usersService,
@@ -64,10 +67,33 @@ public final class LoginAuthenticationSuccessHandler implements AuthenticationSu
         usersService,
         externalIdentityLinkFlow,
         protection,
+        sessionPropertiesProvider,
+        cookieWriterProvider,
+        null);
+  }
+
+  /** Login Authentication Success Handler with session lifetime, cookie writer, and session index. */
+  @Autowired
+  public LoginAuthenticationSuccessHandler(
+      final LoginAuditEventPublisher loginAuditEventPublisher,
+      final UserManagementService usersService,
+      final ExternalIdentityLinkFlow externalIdentityLinkFlow,
+      final LoginProtection protection,
+      final ObjectProvider<BrowserSessionProperties> sessionPropertiesProvider,
+      final ObjectProvider<LoginSession.CookieWriter> cookieWriterProvider,
+      final ObjectProvider<BrowserSessionRegistry> browserSessionRegistryProvider) {
+    this(
+        loginAuditEventPublisher,
+        usersService,
+        externalIdentityLinkFlow,
+        protection,
         sessionPropertiesProvider == null
             ? BrowserSessionProperties.defaults()
             : sessionPropertiesProvider.getIfAvailable(BrowserSessionProperties::defaults),
-        cookieWriterProvider == null ? null : cookieWriterProvider.getIfAvailable());
+        cookieWriterProvider == null ? null : cookieWriterProvider.getIfAvailable(),
+        browserSessionRegistryProvider == null
+            ? null
+            : browserSessionRegistryProvider.getIfAvailable());
   }
 
   private LoginAuthenticationSuccessHandler(
@@ -76,7 +102,8 @@ public final class LoginAuthenticationSuccessHandler implements AuthenticationSu
       final ExternalIdentityLinkFlow externalIdentityLinkFlow,
       final LoginProtection protection,
       final BrowserSessionProperties sessionProperties,
-      final LoginSession.CookieWriter cookieWriter) {
+      final LoginSession.CookieWriter cookieWriter,
+      final BrowserSessionRegistry browserSessionRegistry) {
     this.loginAuditEventPublisher = loginAuditEventPublisher;
     this.usersService = usersService;
     this.externalIdentityLinkFlow = externalIdentityLinkFlow;
@@ -84,6 +111,7 @@ public final class LoginAuthenticationSuccessHandler implements AuthenticationSu
     this.sessionProperties =
         sessionProperties == null ? BrowserSessionProperties.defaults() : sessionProperties;
     this.cookieWriter = cookieWriter;
+    this.browserSessionRegistry = browserSessionRegistry;
   }
 
   @Override
@@ -188,10 +216,42 @@ public final class LoginAuthenticationSuccessHandler implements AuthenticationSu
       }
       LoginSession.save(
           request, response, authentication, persistent, sessionProperties, cookieWriter);
+      recordActiveBrowserSession(request, authentication, persistent);
     } catch (RuntimeException ex) {
       LoginSession.clear(request, response);
       throw ex;
     }
+  }
+
+  private void recordActiveBrowserSession(
+      final HttpServletRequest request,
+      final Authentication authentication,
+      final boolean persistent) {
+    if (browserSessionRegistry == null || request == null || authentication == null) {
+      return;
+    }
+    var session = request.getSession(false);
+    if (session == null) {
+      return;
+    }
+    String userId =
+        authentication.getPrincipal() instanceof User user && user.getId() != null
+            ? user.getId()
+            : authentication.getName();
+    String ip =
+        DeviceMetadataParser.resolveClientIp(
+            request.getHeader("X-Forwarded-For"),
+            request.getHeader("X-Real-IP"),
+            request.getRemoteAddr());
+    java.time.Instant expiresAt = LoginSession.absoluteExpiresAt(session, sessionProperties);
+    browserSessionRegistry.recordSession(
+        session.getId(),
+        userId,
+        request.getHeader("User-Agent"),
+        ip,
+        java.time.Instant.now(),
+        expiresAt,
+        persistent);
   }
 
   private boolean resolvePersistentOptIn(final HttpServletRequest request) {

@@ -6,13 +6,13 @@ import {fieldWriteAllowed} from '../writePolicy.ts';
 import type {RecordState} from '../recordTableModel.ts';
 
 export type MappingObservation = {revision: string; targetRecordId: string | null; targetVersion: number | null};
-export type MappingView = {observation: MappingObservation; snapshots: Record<string, FormValue>; defaults: Record<string, FormValue>};
+export type MappingView = {observation: MappingObservation; snapshots: Record<string, FormValue>; defaults: Record<string, FormValue>; valueLabels?: Record<string, unknown>};
 export type MappingLocation = {fieldId: string; detailId?: string; rowKey?: string};
 export type MappingConfirmation = {relationId: string; detailId?: string; rowIndex?: number; sourceRowId?: string;
   observation: MappingObservation; applyDefaultMappingIds: string[]};
 export type MappingIntent = {contractVersion: '1'; confirmations: MappingConfirmation[]};
 export type MappingEntry = {location: MappingLocation; relationId: string; observation: MappingObservation;
-  snapshots: FormValues; defaults: Array<{mappingId: string; fieldId: string; value: unknown}>};
+  snapshots: FormValues; defaults: Array<{mappingId: string; fieldId: string; value: unknown}>; valueLabels?: Record<string, unknown>};
 export type MappingDraft = readonly MappingEntry[];
 type DetailRow = {id?: string; clientId?: string; version?: number; values: FormValues};
 export type MappingSourceRow = {sourceRowId?: string; newDetailRow?: true};
@@ -78,8 +78,18 @@ export function mappingEntry(document: ApplicationFormDocument, location: Mappin
   };
   const snapshots = convert('SERVER_SNAPSHOT', response.snapshots), defaults = convert('EDITABLE_DEFAULT', response.defaults);
   if (snapshots.length + defaults.length > 32) throw new Error('Mapping budget exceeded');
+  if (response.valueLabels !== undefined) {
+    if (!response.valueLabels || typeof response.valueLabels !== 'object' || Array.isArray(response.valueLabels)
+      || Object.keys(response.valueLabels).length > 32
+      || targetId === null && Object.keys(response.valueLabels).length > 0) throw new Error('Invalid mapping value labels');
+  }
+  const allowedLabelFields = new Set([...snapshots.map(item => item.fieldId), ...defaults.map(item => item.fieldId)]);
+  const valueLabels = response.valueLabels
+    ? Object.fromEntries(Object.entries(response.valueLabels).filter(([fieldId]) => allowedLabelFields.has(fieldId)))
+    : undefined;
   return {location: {...location}, relationId: source.reference!.relationId, observation: {...observation},
-    snapshots: Object.fromEntries(snapshots.map(item => [item.fieldId, item.value])), defaults};
+    snapshots: Object.fromEntries(snapshots.map(item => [item.fieldId, item.value])), defaults,
+    ...(valueLabels && Object.keys(valueLabels).length ? {valueLabels} : {})};
 }
 
 /** A subsequent user edit turns a default into an ordinary value. Never silently restore a suggestion. */
@@ -115,6 +125,21 @@ export function mappingDisplay(values: FormValues, draft: MappingDraft): FormVal
       .map((item, index) => index === row.index ? {...item, values: nextRow} : item)} : nextRow;
   }
   return result;
+}
+
+/** Response-only display labels for active reconciled root snapshots and unchanged defaults. */
+export function mappingValueLabels(draft: MappingDraft, values: FormValues): Record<string, unknown> {
+  const labels: Record<string, unknown> = {};
+  for (const entry of reconcileMappings(draft, values)) {
+    if (entry.location.detailId || !entry.valueLabels) continue;
+    const activeDefaults = new Set(entry.defaults.map(item => item.fieldId));
+    for (const [fieldId, label] of Object.entries(entry.valueLabels)) {
+      if (Object.prototype.hasOwnProperty.call(entry.snapshots, fieldId) || activeDefaults.has(fieldId)) {
+        labels[fieldId] = label;
+      }
+    }
+  }
+  return labels;
 }
 
 export function mappingIntent(draft: MappingDraft, values: FormValues): MappingIntent | undefined {

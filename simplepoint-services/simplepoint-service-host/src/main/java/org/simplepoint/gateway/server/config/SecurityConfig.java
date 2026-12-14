@@ -10,21 +10,39 @@ package org.simplepoint.gateway.server.config;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import org.simplepoint.gateway.server.controller.MobileDiscoveryController;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.oidc.web.server.logout.OidcClientInitiatedServerLogoutSuccessHandler;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
+import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
+import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoderFactory;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.security.web.server.ServerAuthenticationEntryPoint;
+import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
 import org.springframework.security.web.server.csrf.WebSessionServerCsrfTokenRepository;
 import org.springframework.util.StringUtils;
 import org.springframework.web.util.UriComponents;
@@ -32,16 +50,134 @@ import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Mono;
 
 /**
- * SecurityConfig class configures the Spring Security web filter chain
- * to support OAuth2 login and logout functionality.
+ * SecurityConfig class configures the Spring Security web filter chains to support both stateless
+ * Bearer JWT mobile/API clients and browser OAuth2 login/logout sessions.
  */
 @Configuration
-@EnableConfigurationProperties(GatewaySessionProperties.class)
+@EnableConfigurationProperties({GatewaySessionProperties.class, MobileGatewayProperties.class})
 public class SecurityConfig {
 
   private static final String END_SESSION_ENDPOINT = "end_session_endpoint";
 
   private static final String DEFAULT_OIDC_LOGOUT_PATH = "/connect/logout";
+
+  private static final byte[] UNAUTHORIZED_JSON =
+      ("{\"code\":\"SECURITY_AUTHENTICATION_REQUIRED\","
+          + "\"messageKey\":\"common.error.authenticationRequired\"}")
+          .getBytes(StandardCharsets.UTF_8);
+
+  /**
+   * Stateless PS256 Bearer JWT security chain for native mobile apps and direct API callers.
+   *
+   * <p>Runs before the browser OAuth2 login chain and matches only platform API paths carrying an
+   * {@code Authorization: Bearer} header. Valid requests authenticate as a JWT principal (not an
+   * {@code OAuth2AuthenticationToken}), so {@code TokenRelay} preserves the caller's Bearer header
+   * verbatim to downstream microservices while avoiding Redis browser sessions and CSRF checks.
+   */
+  @Bean
+  @Order(1)
+  public SecurityWebFilterChain bearerApiSecurityWebFilterChain(
+      final ServerHttpSecurity http,
+      final ReactiveJwtDecoder bearerApiJwtDecoder
+  ) {
+    return http
+        .securityMatcher(new BearerApiRequestMatcher())
+        .csrf(ServerHttpSecurity.CsrfSpec::disable)
+        .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
+        .authorizeExchange(exchanges -> exchanges.anyExchange().authenticated())
+        .oauth2ResourceServer(oauth2 -> oauth2
+            .jwt(jwt -> jwt.jwtDecoder(bearerApiJwtDecoder))
+            .authenticationEntryPoint(bearerAuthenticationEntryPoint()))
+        .build();
+  }
+
+  /**
+   * Configures a lazy PS256 {@link ReactiveJwtDecoder} for gateway Bearer JWT verification.
+   */
+  @Bean
+  @ConditionalOnMissingBean(ReactiveJwtDecoder.class)
+  public ReactiveJwtDecoder bearerApiJwtDecoder(
+      final Environment environment,
+      final ObjectProvider<ReactiveClientRegistrationRepository> clientRegistrationProvider
+  ) {
+    String expectedAudience =
+        environment.getProperty("simplepoint.security.oauth2.token.audience", "simplepoint-api");
+    String configuredJwkSetUri =
+        environment.getProperty("spring.security.oauth2.resourceserver.jwt.jwk-set-uri");
+    if (!StringUtils.hasText(configuredJwkSetUri)) {
+      String issuerUri =
+          environment.getProperty("spring.security.oauth2.resourceserver.jwt.issuer-uri");
+      if (StringUtils.hasText(issuerUri)) {
+        configuredJwkSetUri = stripTrailingSlash(issuerUri) + "/oauth2/jwks";
+      }
+    }
+    if (StringUtils.hasText(configuredJwkSetUri)) {
+      return buildPs256JwtDecoder(configuredJwkSetUri, expectedAudience);
+    }
+    AtomicReference<ReactiveJwtDecoder> cached = new AtomicReference<>();
+    return token -> {
+      ReactiveJwtDecoder existing = cached.get();
+      if (existing != null) {
+        return existing.decode(token);
+      }
+      ReactiveClientRegistrationRepository repository = clientRegistrationProvider.getIfAvailable();
+      if (repository == null) {
+        return Mono.error(new JwtException("No JWK Set URI configured for Bearer JWT validation"));
+      }
+      return repository.findByRegistrationId("simplepoint-client")
+          .mapNotNull(reg -> reg.getProviderDetails().getJwkSetUri())
+          .filter(StringUtils::hasText)
+          .switchIfEmpty(Mono.error(
+              new JwtException("No JWK Set URI available on simplepoint-client registration")))
+          .flatMap(uri -> {
+            ReactiveJwtDecoder created = buildPs256JwtDecoder(uri, expectedAudience);
+            cached.compareAndSet(null, created);
+            return cached.get().decode(token);
+          });
+    };
+  }
+
+  static NimbusReactiveJwtDecoder buildPs256JwtDecoder(
+      final String jwkSetUri,
+      final String expectedAudience
+  ) {
+    NimbusReactiveJwtDecoder decoder = NimbusReactiveJwtDecoder
+        .withJwkSetUri(jwkSetUri)
+        .jwsAlgorithms(algorithms -> algorithms.add(SignatureAlgorithm.PS256))
+        .build();
+    decoder.setJwtValidator(ps256TokenValidator(expectedAudience));
+    return decoder;
+  }
+
+  static OAuth2TokenValidator<Jwt> ps256TokenValidator(final String expectedAudience) {
+    OAuth2TokenValidator<Jwt> defaults = JwtValidators.createDefault();
+    if (!StringUtils.hasText(expectedAudience)) {
+      return defaults;
+    }
+    OAuth2TokenValidator<Jwt> audienceValidator = new JwtClaimValidator<List<String>>(
+        "aud",
+        audiences -> audiences != null && audiences.contains(expectedAudience.trim()));
+    return new DelegatingOAuth2TokenValidator<>(defaults, audienceValidator);
+  }
+
+  private static ServerAuthenticationEntryPoint bearerAuthenticationEntryPoint() {
+    return (exchange, ex) -> {
+      var response = exchange.getResponse();
+      response.setStatusCode(HttpStatus.UNAUTHORIZED);
+      response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+      response.getHeaders().set(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+      var buffer = response.bufferFactory().wrap(UNAUTHORIZED_JSON);
+      return response.writeWith(Mono.just(buffer));
+    };
+  }
+
+  private static String stripTrailingSlash(final String value) {
+    String trimmed = value.trim();
+    while (trimmed.endsWith("/")) {
+      trimmed = trimmed.substring(0, trimmed.length() - 1);
+    }
+    return trimmed;
+  }
 
   /**
    * Configures Spring Security's web filter chain, defining authorization rules,
@@ -52,6 +188,7 @@ public class SecurityConfig {
    * @return SecurityWebFilterChain instance
    */
   @Bean
+  @Order(2)
   public SecurityWebFilterChain securityWebFilterChain(
       final ServerHttpSecurity http,
       final ReactiveClientRegistrationRepository clientRegistrationRepository,
@@ -78,6 +215,7 @@ public class SecurityConfig {
                 "/mcp/**",
                 "/.well-known/oauth-protected-resource/**",
                 "/.well-known/oauth-client/**",
+                MobileDiscoveryController.DISCOVERY_PATH,
                 "/svg.svg",
                 "/.well-known/appspecific/**"
             ).permitAll()

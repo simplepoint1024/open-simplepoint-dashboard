@@ -1,6 +1,6 @@
 import {ReferenceMappingContext} from './referenceMapping/Context';
 import {useMappingEditor} from './referenceMapping/useMappingEditor';
-import {mappingDisplay, mappingIntent, type MappingDraft} from './referenceMapping/model';
+import {mappingDisplay, mappingIntent, mappingValueLabels, reconcileMappings, type MappingDraft} from './referenceMapping/model';
 import {requiredValueIssues} from './requiredValues';
 import {useCalculationPreview} from './useCalculationPreview';
 import {useLiveReferenceValues} from './useLiveReferenceValues';
@@ -62,7 +62,18 @@ export default function SceneForm(props: SceneFormProps) {
   const localForm = useRef<SFormHandle | null>(null), actionLock = useRef(false);
   const [intent, setIntent] = useState<'save' | 'submit' | 'apply'>();
   const [validationAction, setValidationAction] = useState<'save' | 'submit' | 'apply'>('save');
+  const draftValueLabels = useMemo(() => mappingValueLabels(mappingDraft, value), [mappingDraft, value]);
+  const mappingLabelsForEditor = useMemo(() => {
+    const merged: Record<string, unknown> = {...(valueLabels ?? {})};
+    for (const entry of reconcileMappings(mappingDraft, value)) {
+      if (entry.location.detailId) continue;
+      for (const fieldId of Object.keys(entry.snapshots)) delete merged[fieldId];
+      for (const item of entry.defaults) delete merged[item.fieldId];
+    }
+    return {...merged, ...draftValueLabels};
+  }, [valueLabels, mappingDraft, value, draftValueLabels]);
   const mapping = useMappingEditor({document, values: value, draft: mappingDraft, state: recordState,
+    valueLabels: mappingLabelsForEditor,
     disabled: readOnly || disabled || submitting || !onMappingChange,
     onChange: (values, draft) => onMappingChange?.(deriveFormTotals(document, values), draft)});
   const confirmation = mappingIntent(mappingDraft, value);
@@ -75,6 +86,13 @@ export default function SceneForm(props: SceneFormProps) {
     !readOnly && !disabled && !submitting && !fixedConfirmationRequired, confirmation);
   const live = useLiveReferenceValues(document, sceneId, calculation.values);
   const displayValues = calculationPreview ? live.values : mappingDisplay(live.values, mappingDraft);
+  const mergedValueLabels = useMemo(() => {
+    const merged: Record<string, unknown> = {...mappingLabelsForEditor};
+    for (const field of document.fields) {
+      if (field.referenceValueMode === 'LIVE') delete merged[field.fieldId];
+    }
+    return {...merged, ...live.valueLabels};
+  }, [document.fields, mappingLabelsForEditor, live.valueLabels]);
   const [validationNotice, setValidationNotice] = useState('');
   const [validationAttempt, setValidationAttempt] = useState(0);
   const validationFeedback = useRef<HTMLDivElement>(null);
@@ -88,9 +106,9 @@ export default function SceneForm(props: SceneFormProps) {
   const compilation = useMemo(() => {
     try { return {model: runtimeFormModel(document, sceneId, displayValues, {
       enforceRequired: !onAction && !onApply || recordState === 'SUBMITTED' || validationAction === 'submit',
-      registry, recordState, readOnly, valueLabels,
+      registry, recordState, readOnly, valueLabels: mergedValueLabels,
     })}; } catch (error) { return {error}; }
-  }, [document, sceneId, displayValues, onAction, onApply, validationAction, registry, recordState, readOnly, valueLabels]);
+  }, [document, sceneId, displayValues, onAction, onApply, validationAction, registry, recordState, readOnly, mergedValueLabels]);
   const bindForm = useCallback((handle: SFormHandle | null) => {
     localForm.current = handle;
     if (typeof formRef === 'function') formRef(handle);

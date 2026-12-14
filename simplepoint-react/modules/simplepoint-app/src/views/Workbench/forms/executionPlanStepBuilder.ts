@@ -1,6 +1,12 @@
 import type {RJSFSchema} from '@rjsf/utils';
 import {resolveLocalizedText} from '@simplepoint/shared/i18n/localizedText';
 import type {
+  AttendanceActionSpec,
+  AttendanceAdjustmentType,
+  AttendanceMemberAction,
+  AttendanceOperation,
+  ContactsSyncOperation,
+  ContactsSyncSpec,
   ExecutionStep,
   NotificationPriority,
   NotificationRecipientMode,
@@ -18,7 +24,14 @@ import type {
 } from './executionPlanModel';
 import {choice, type RulePage} from './executionRuleModel';
 
-export type StepOperation = 'WRITEBACK' | 'NOTIFICATION' | 'PERMISSION_CHANGE' | 'SCHEDULE' | 'BUSINESS';
+export type StepOperation =
+  | 'WRITEBACK'
+  | 'NOTIFICATION'
+  | 'PERMISSION_CHANGE'
+  | 'SCHEDULE'
+  | 'ATTENDANCE'
+  | 'CONTACTS'
+  | 'BUSINESS';
 export type WritebackScope = 'SELF' | 'RELATED';
 export type StepTranslate = (key: string, fallback?: string) => string;
 
@@ -69,6 +82,30 @@ export type StepInput = {
   schedCalendarCode?: string;
   schedHolidayPolicy?: 'RUN' | 'SKIP' | 'NEXT_WORKDAY';
   schedJobNameTemplate?: string;
+  attOperation?: AttendanceOperation;
+  attUserMode?: PermissionUserMode;
+  attUserFieldId?: string;
+  attAdjustmentType?: AttendanceAdjustmentType;
+  attStartDateFieldId?: string;
+  attEndDateFieldId?: string;
+  attEffectiveTimeFieldId?: string;
+  attDurationDaysFieldId?: string;
+  attDurationHoursFieldId?: string;
+  attLeaveTypeFieldId?: string;
+  attRemarkFieldId?: string;
+  attCancelSourceFieldId?: string;
+  attMemberAction?: AttendanceMemberAction;
+  attGroupIdFieldId?: string;
+  attEffectiveDateFieldId?: string;
+  attYearMonthFieldId?: string;
+  conOperation?: ContactsSyncOperation;
+  conUserMode?: PermissionUserMode;
+  conUserFieldId?: string;
+  conEmployeeNoFieldId?: string;
+  conJobTitleFieldId?: string;
+  conWorkPhoneFieldId?: string;
+  conWorkEmailFieldId?: string;
+  conWorkLocationFieldId?: string;
 };
 
 export function createInitialStepInput(
@@ -79,13 +116,19 @@ export function createInitialStepInput(
   const relatedRoleTargets = source.relatedRoleTargets ?? [];
   const directRoleFields = source.roleFields ?? [];
   const scheduleRuleFields = source.scheduleRuleFields ?? [];
-  const initialOp: StepOperation = initial?.schedule
-    ? 'SCHEDULE'
-    : initial?.permissionChange
-      ? 'PERMISSION_CHANGE'
-      : initial?.notification ? 'NOTIFICATION' : initial?.action ? 'BUSINESS' : 'WRITEBACK';
+  const initialOp: StepOperation = initial?.attendance
+    ? 'ATTENDANCE'
+    : initial?.contacts
+      ? 'CONTACTS'
+      : initial?.schedule
+        ? 'SCHEDULE'
+        : initial?.permissionChange
+          ? 'PERMISSION_CHANGE'
+          : initial?.notification ? 'NOTIFICATION' : initial?.action ? 'BUSINESS' : 'WRITEBACK';
   const initPerm = initial?.permissionChange;
   const initSched = initial?.schedule;
+  const initAtt = initial?.attendance;
+  const initCon = initial?.contacts;
   const defaultRoleSource: PermissionRoleSource = relatedRoleTargets.length
     ? 'RELATED_FORM_ROLE_FIELD' : directRoleFields.length ? 'DIRECT_ROLE_FIELD' : 'STATIC_ROLES';
 
@@ -103,7 +146,8 @@ export function createInitialStepInput(
     fulfillmentRowMatchFieldId: initial?.writeback?.relatedTarget?.rowMatchFieldId,
     onTransitionOnly: initial?.notification?.onTransitionOnly ?? false,
     conditional: Boolean(initial?.writeback?.condition ?? initial?.notification?.condition
-      ?? initial?.permissionChange?.condition ?? initial?.schedule?.condition),
+      ?? initial?.permissionChange?.condition ?? initial?.schedule?.condition
+      ?? initial?.attendance?.condition ?? initial?.contacts?.condition),
     conflict: initial?.writeback?.conflict ?? 'PROTECT_FIELDS',
     recipientMode: initial?.notification?.recipientMode ?? 'SUBMITTER',
     userFieldId: initial?.notification?.userFieldId,
@@ -138,6 +182,30 @@ export function createInitialStepInput(
     schedCalendarCode: initSched?.calendarCode ?? '',
     schedHolidayPolicy: initSched?.holidayPolicy ?? 'RUN',
     schedJobNameTemplate: initSched?.jobNameTemplate ?? '',
+    attOperation: initAtt?.operation ?? 'UPSERT_ADJUSTMENT',
+    attUserMode: initAtt?.userMode ?? 'USER_FIELD',
+    attUserFieldId: initAtt?.userFieldId,
+    attAdjustmentType: initAtt?.adjustmentType ?? 'LEAVE',
+    attStartDateFieldId: initAtt?.startDateFieldId,
+    attEndDateFieldId: initAtt?.endDateFieldId ?? '',
+    attEffectiveTimeFieldId: initAtt?.effectiveTimeFieldId ?? '',
+    attDurationDaysFieldId: initAtt?.durationDaysFieldId ?? '',
+    attDurationHoursFieldId: initAtt?.durationHoursFieldId ?? '',
+    attLeaveTypeFieldId: initAtt?.leaveTypeFieldId ?? '',
+    attRemarkFieldId: initAtt?.remarkFieldId ?? '',
+    attCancelSourceFieldId: initAtt?.cancelSourceFieldId,
+    attMemberAction: initAtt?.memberAction ?? 'JOIN_DEFAULT_OR_GROUP',
+    attGroupIdFieldId: initAtt?.groupIdFieldId ?? '',
+    attEffectiveDateFieldId: initAtt?.effectiveDateFieldId ?? '',
+    attYearMonthFieldId: initAtt?.yearMonthFieldId,
+    conOperation: initCon?.operation ?? 'UPSERT_PROFILE',
+    conUserMode: initCon?.userMode ?? 'USER_FIELD',
+    conUserFieldId: initCon?.userFieldId,
+    conEmployeeNoFieldId: initCon?.employeeNoFieldId ?? '',
+    conJobTitleFieldId: initCon?.jobTitleFieldId ?? '',
+    conWorkPhoneFieldId: initCon?.workPhoneFieldId ?? '',
+    conWorkEmailFieldId: initCon?.workEmailFieldId ?? '',
+    conWorkLocationFieldId: initCon?.workLocationFieldId ?? '',
   };
 }
 
@@ -424,5 +492,185 @@ export function compileScheduleSpec(settings: StepInput, condition?: ScheduleSpe
     ...(settings.schedCalendarCode?.trim() ? {calendarCode: settings.schedCalendarCode.trim()} : {}),
     holidayPolicy: settings.schedHolidayPolicy ?? 'RUN',
     ...(settings.schedJobNameTemplate?.trim() ? {jobNameTemplate: settings.schedJobNameTemplate.trim()} : {}),
+  };
+}
+
+export function buildAttendanceSchemaProperties(params: {
+  settings: StepInput;
+  source: RulePage;
+  locale: string;
+  userFieldOptions: Array<{value: string; label: string}>;
+  t: StepTranslate;
+}): Record<string, RJSFSchema> {
+  const {settings, source, locale, userFieldOptions, t} = params;
+  const fieldLabel = (field: RulePage['fields'][number]) =>
+    resolveLocalizedText(field.labelLocalization, locale, undefined, 'TENANT', field.label).text;
+  const allReadable = source.fields.filter(f => !f.masked).map(f => ({value: f.id, label: fieldLabel(f)}));
+  const optionalField = [{value: '', label: t('app.execution.optionalSkip', '不映射')}, ...allReadable];
+  const op = settings.attOperation ?? 'UPSERT_ADJUSTMENT';
+  const needsUser = op === 'UPSERT_ADJUSTMENT' || op === 'SYNC_MEMBER';
+  return {
+    attOperation: choice(t('app.execution.att.operation', '考勤联动动作'), [
+      {value: 'UPSERT_ADJUSTMENT', label: t('app.execution.att.opUpsert', '写入假勤调整（请假/补卡/加班/出差/外勤）')},
+      {value: 'CANCEL_ADJUSTMENT', label: t('app.execution.att.opCancel', '冲销/撤销历史假勤调整（销假）')},
+      {value: 'SYNC_MEMBER', label: t('app.execution.att.opSyncMember', '入离职同步考勤组成员与未来排班')},
+      {value: 'LOCK_PERIOD', label: t('app.execution.att.opLockPeriod', '锁定月度考勤周期（供薪资核算）')},
+    ]),
+    ...(needsUser && {
+      attUserMode: choice(t('app.execution.att.userMode', '目标员工来源'), [
+        {value: 'USER_FIELD', label: t('app.execution.perm.userField', '表单中的人员字段')},
+        {value: 'SUBMITTER', label: t('app.execution.perm.userSubmitter', '提交人本人')},
+      ]),
+      ...(settings.attUserMode !== 'SUBMITTER' && {
+        attUserFieldId: choice(t('app.execution.att.userField', '员工用户字段'), userFieldOptions),
+      }),
+    }),
+    ...(op === 'UPSERT_ADJUSTMENT' && {
+      attAdjustmentType: choice(t('app.execution.att.adjustmentType', '调整类型'), [
+        {value: 'LEAVE', label: '请假 (LEAVE)'},
+        {value: 'MAKEUP_IN', label: '上班补卡 (MAKEUP_IN)'},
+        {value: 'MAKEUP_OUT', label: '下班补卡 (MAKEUP_OUT)'},
+        {value: 'OVERTIME', label: '加班 (OVERTIME)'},
+        {value: 'BUSINESS_TRIP', label: '出差 (BUSINESS_TRIP)'},
+        {value: 'FIELD_WORK', label: '外勤 (FIELD_WORK)'},
+      ]),
+      attStartDateFieldId: choice(t('app.execution.att.startDateField', '开始日期字段'), allReadable),
+      attEndDateFieldId: choice(t('app.execution.att.endDateField', '结束日期字段（可选）'), optionalField),
+      attEffectiveTimeFieldId: choice(t('app.execution.att.effectiveTimeField', '补卡时间字段（可选）'), optionalField),
+      attDurationDaysFieldId: choice(t('app.execution.att.durationDaysField', '天数统计字段（可选）'), optionalField),
+      attDurationHoursFieldId: choice(t('app.execution.att.durationHoursField', '小时统计字段（可选）'), optionalField),
+      attLeaveTypeFieldId: choice(t('app.execution.att.leaveTypeField', '假别字段（可选）'), optionalField),
+      attRemarkFieldId: choice(t('app.execution.att.remarkField', '备注说明字段（可选）'), optionalField),
+    }),
+    ...(op === 'CANCEL_ADJUSTMENT' && {
+      attCancelSourceFieldId: choice(t('app.execution.att.cancelSourceField', '待撤销原申请单引用字段'), allReadable),
+      attRemarkFieldId: choice(t('app.execution.att.remarkField', '撤销原因字段（可选）'), optionalField),
+    }),
+    ...(op === 'SYNC_MEMBER' && {
+      attMemberAction: choice(t('app.execution.att.memberAction', '成员同步策略'), [
+        {value: 'JOIN_DEFAULT_OR_GROUP', label: '入职加入默认或指定考勤组'},
+        {value: 'REMOVE_FROM_ALL', label: '离职移出全部考勤组并清理未来排班'},
+      ]),
+      attGroupIdFieldId: choice(t('app.execution.att.groupIdField', '目标考勤组字段（可选）'), optionalField),
+      attEffectiveDateFieldId: choice(t('app.execution.att.effectiveDateField', '生效日期字段（可选）'), optionalField),
+    }),
+    ...(op === 'LOCK_PERIOD' && {
+      attYearMonthFieldId: choice(t('app.execution.att.yearMonthField', '考勤月份字段 (YYYY-MM)'), allReadable),
+    }),
+    conditional: {type: 'boolean', title: t('app.execution.conditional', '仅在满足以下条件时执行')},
+  };
+}
+
+export function buildContactsSyncSchemaProperties(params: {
+  settings: StepInput;
+  source: RulePage;
+  locale: string;
+  userFieldOptions: Array<{value: string; label: string}>;
+  t: StepTranslate;
+}): Record<string, RJSFSchema> {
+  const {settings, source, locale, userFieldOptions, t} = params;
+  const fieldLabel = (field: RulePage['fields'][number]) =>
+    resolveLocalizedText(field.labelLocalization, locale, undefined, 'TENANT', field.label).text;
+  const optionalField = [
+    {value: '', label: t('app.execution.optionalSkip', '不映射')},
+    ...source.fields.filter(f => !f.masked).map(f => ({value: f.id, label: fieldLabel(f)})),
+  ];
+  const op = settings.conOperation ?? 'UPSERT_PROFILE';
+  return {
+    conOperation: choice(t('app.execution.con.operation', '通讯录同步动作'), [
+      {value: 'UPSERT_PROFILE', label: t('app.execution.con.opUpsert', '同步更新企业通讯录员工名片')},
+      {value: 'CLEAR_PROFILE', label: t('app.execution.con.opClear', '离职清理企业通讯录员工名片')},
+    ]),
+    conUserMode: choice(t('app.execution.con.userMode', '目标员工来源'), [
+      {value: 'USER_FIELD', label: t('app.execution.perm.userField', '表单中的人员字段')},
+      {value: 'SUBMITTER', label: t('app.execution.perm.userSubmitter', '提交人本人')},
+    ]),
+    ...(settings.conUserMode !== 'SUBMITTER' && {
+      conUserFieldId: choice(t('app.execution.con.userField', '员工用户字段'), userFieldOptions),
+    }),
+    ...(op === 'UPSERT_PROFILE' && {
+      conEmployeeNoFieldId: choice(t('app.execution.con.employeeNoField', '工号字段（可选）'), optionalField),
+      conJobTitleFieldId: choice(t('app.execution.con.jobTitleField', '职位/头衔字段（可选）'), optionalField),
+      conWorkPhoneFieldId: choice(t('app.execution.con.workPhoneField', '工作电话字段（可选）'), optionalField),
+      conWorkEmailFieldId: choice(t('app.execution.con.workEmailField', '工作邮箱字段（可选）'), optionalField),
+      conWorkLocationFieldId: choice(t('app.execution.con.workLocationField', '办公地点字段（可选）'), optionalField),
+    }),
+    conditional: {type: 'boolean', title: t('app.execution.conditional', '仅在满足以下条件时执行')},
+  };
+}
+
+export function compileAttendanceActionSpec(
+  settings: StepInput,
+  condition?: AttendanceActionSpec['condition'],
+): AttendanceActionSpec {
+  const operation = settings.attOperation ?? 'UPSERT_ADJUSTMENT';
+  const userMode = settings.attUserMode ?? 'USER_FIELD';
+  const opt = (v?: string) => (v && v.trim() ? v.trim() : undefined);
+  if (operation === 'UPSERT_ADJUSTMENT') {
+    if (!settings.attAdjustmentType || !settings.attStartDateFieldId) {
+      throw new Error('Attendance adjustment type and start date field required');
+    }
+    if (userMode === 'USER_FIELD' && !settings.attUserFieldId) throw new Error('User field required');
+    return {
+      condition,
+      operation,
+      userMode,
+      ...(userMode === 'USER_FIELD' ? {userFieldId: settings.attUserFieldId} : {}),
+      adjustmentType: settings.attAdjustmentType,
+      startDateFieldId: settings.attStartDateFieldId,
+      ...(opt(settings.attEndDateFieldId) ? {endDateFieldId: opt(settings.attEndDateFieldId)} : {}),
+      ...(opt(settings.attEffectiveTimeFieldId) ? {effectiveTimeFieldId: opt(settings.attEffectiveTimeFieldId)} : {}),
+      ...(opt(settings.attDurationDaysFieldId) ? {durationDaysFieldId: opt(settings.attDurationDaysFieldId)} : {}),
+      ...(opt(settings.attDurationHoursFieldId) ? {durationHoursFieldId: opt(settings.attDurationHoursFieldId)} : {}),
+      ...(opt(settings.attLeaveTypeFieldId) ? {leaveTypeFieldId: opt(settings.attLeaveTypeFieldId)} : {}),
+      ...(opt(settings.attRemarkFieldId) ? {remarkFieldId: opt(settings.attRemarkFieldId)} : {}),
+    };
+  }
+  if (operation === 'CANCEL_ADJUSTMENT') {
+    if (!settings.attCancelSourceFieldId) throw new Error('Cancel source field required');
+    return {
+      condition,
+      operation,
+      cancelSourceFieldId: settings.attCancelSourceFieldId,
+      ...(opt(settings.attRemarkFieldId) ? {remarkFieldId: opt(settings.attRemarkFieldId)} : {}),
+    };
+  }
+  if (operation === 'SYNC_MEMBER') {
+    if (!settings.attMemberAction) throw new Error('Member sync action required');
+    if (userMode === 'USER_FIELD' && !settings.attUserFieldId) throw new Error('User field required');
+    return {
+      condition,
+      operation,
+      userMode,
+      ...(userMode === 'USER_FIELD' ? {userFieldId: settings.attUserFieldId} : {}),
+      memberAction: settings.attMemberAction,
+      ...(opt(settings.attGroupIdFieldId) ? {groupIdFieldId: opt(settings.attGroupIdFieldId)} : {}),
+      ...(opt(settings.attEffectiveDateFieldId) ? {effectiveDateFieldId: opt(settings.attEffectiveDateFieldId)} : {}),
+    };
+  }
+  if (!settings.attYearMonthFieldId) throw new Error('Year-month field required');
+  return {condition, operation, yearMonthFieldId: settings.attYearMonthFieldId};
+}
+
+export function compileContactsSyncSpec(
+  settings: StepInput,
+  condition?: ContactsSyncSpec['condition'],
+): ContactsSyncSpec {
+  const operation = settings.conOperation ?? 'UPSERT_PROFILE';
+  const userMode = settings.conUserMode ?? 'USER_FIELD';
+  const opt = (v?: string) => (v && v.trim() ? v.trim() : undefined);
+  if (userMode === 'USER_FIELD' && !settings.conUserFieldId) throw new Error('User field required');
+  return {
+    condition,
+    operation,
+    userMode,
+    ...(userMode === 'USER_FIELD' ? {userFieldId: settings.conUserFieldId} : {}),
+    ...(operation === 'UPSERT_PROFILE' ? {
+      ...(opt(settings.conEmployeeNoFieldId) ? {employeeNoFieldId: opt(settings.conEmployeeNoFieldId)} : {}),
+      ...(opt(settings.conJobTitleFieldId) ? {jobTitleFieldId: opt(settings.conJobTitleFieldId)} : {}),
+      ...(opt(settings.conWorkPhoneFieldId) ? {workPhoneFieldId: opt(settings.conWorkPhoneFieldId)} : {}),
+      ...(opt(settings.conWorkEmailFieldId) ? {workEmailFieldId: opt(settings.conWorkEmailFieldId)} : {}),
+      ...(opt(settings.conWorkLocationFieldId) ? {workLocationFieldId: opt(settings.conWorkLocationFieldId)} : {}),
+    } : {}),
   };
 }

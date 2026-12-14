@@ -21,6 +21,7 @@ import { ensureContextId } from '@simplepoint/shared/api/contextId';
 import {switchAuthorizedContext} from '@simplepoint/shared/api/contextSwitch';
 import { clearClientCaches, redirectToLogout } from '@simplepoint/shared/api/session';
 import {NotificationButton} from './NotificationButton';
+import {MobileConnectButton} from './MobileConnectButton';
 import {useNavigationGuard} from './NavigationGuard';
 
 // 简单的文本组件，便于在任意位置渲染 t()
@@ -598,7 +599,7 @@ export const toolsSwitcherGroupItem = (): ItemType => ({
   key: 'tools-switcher',
   style: {paddingInline: 4, minWidth: 120, textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%'},
   label: <div className="nb-tools-item">
-    <NotificationButton/><ExtraTools/><ThemeButton compact/><DisplayTools/>
+    <NotificationButton/><MobileConnectButton/><ExtraTools/><ThemeButton compact/><DisplayTools/>
   </div>,
 });
 
@@ -608,6 +609,7 @@ export const WorkspaceTools = () => {
   const label = t('table.more', '更多操作');
   return <div className="nb-workspace-tools">
     <NotificationButton/>
+    <MobileConnectButton/>
     <ThemeButton compact/>
     <Popover open={open} onOpenChange={setOpen} trigger="click" placement="bottomRight"
       content={<div className="nb-workspace-extra-tools" role="group" aria-label={label}>

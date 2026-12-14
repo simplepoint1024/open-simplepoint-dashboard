@@ -159,3 +159,27 @@ test('cross-application receipt preserves targetApplicationId and resets page wh
   assert.equal(switched.targetPageId, undefined);
   assert.deepEqual(switched.fields, {});
 });
+
+test('attendance and contacts automation steps preserve wait-node condition fencing', () => {
+  const approval = {kind: 'APPROVAL_NODE', reference: 'hr'};
+  const attStep = {
+    key: 'att1',
+    label: '写入请假考勤',
+    trigger: approval,
+    attendance: {operation: 'UPSERT_ADJUSTMENT', adjustmentType: 'LEAVE', startDateFieldId: 'startDate'},
+  };
+  const conStep = {
+    key: 'con1',
+    label: '同步通讯录',
+    trigger: {kind: 'STEP_SUCCEEDED', reference: 'att1'},
+    contacts: {operation: 'UPSERT_PROFILE', userFieldId: 'employeeUserId', condition: {}},
+  };
+  assert.deepEqual(executionPath({kind: 'STEP_SUCCEEDED', reference: 'att1'}, [attStep, conStep], 'next'), {
+    root: approval,
+    canResume: true,
+  });
+  assert.equal(
+    executionPath({kind: 'STEP_SUCCEEDED', reference: 'con1'}, [attStep, conStep], 'next').canResume,
+    false,
+  );
+});

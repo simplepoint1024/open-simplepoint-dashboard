@@ -5,6 +5,7 @@ import org.simplepoint.cloud.oauth.server.configuration.BrowserSessionProperties
 import org.simplepoint.cloud.oauth.server.service.LoginSession;
 import org.simplepoint.plugin.rbac.core.api.service.UserManagementService;
 import org.simplepoint.security.oauth2.resourceserver.composition.ModuleAuthorizationContexts;
+import org.simplepoint.security.token.BrowserSessionRegistry;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -27,7 +28,8 @@ public class BrowserSessionSecurityConfiguration {
       final ModuleAuthorizationContexts contexts,
       final UserManagementService users,
       final ObjectProvider<BrowserSessionProperties> sessionPropertiesProvider,
-      final ObjectProvider<LoginSession.CookieWriter> cookieWriterProvider)
+      final ObjectProvider<LoginSession.CookieWriter> cookieWriterProvider,
+      final ObjectProvider<BrowserSessionRegistry> browserSessionRegistryProvider)
       throws Exception {
     java.util.Set<String> endpoints =
         java.util.Set.of(
@@ -71,7 +73,10 @@ public class BrowserSessionSecurityConfiguration {
             java.time.Clock.systemUTC(),
             entryPoint,
             sessionPropertiesProvider.getIfAvailable(BrowserSessionProperties::defaults),
-            cookieWriterProvider.getIfAvailable());
+            cookieWriterProvider.getIfAvailable(),
+            browserSessionRegistryProvider == null
+                ? null
+                : browserSessionRegistryProvider.getIfAvailable());
     http.addFilterBefore(identity, AuthorizationFilter.class);
     http.addFilterAfter(
         contexts.browserFilter(BrowserSessionIdentityFilter::subject),

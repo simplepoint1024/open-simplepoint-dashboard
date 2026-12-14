@@ -98,6 +98,41 @@ final class ApplicationBundleAdvisorySupport {
                 null,
                 desc.toString()));
       }
+      if (step.attendance() != null) {
+        var att = step.attendance();
+        StringBuilder desc = new StringBuilder("ATTENDANCE:").append(att.operation().name());
+        if (att.adjustmentType() != null) {
+          desc.append("|type=").append(att.adjustmentType());
+        }
+        if (att.memberAction() != null) {
+          desc.append("|memberAction=").append(att.memberAction());
+        }
+        rebindItems.add(
+            new RebindItem(
+                RebindKind.EXECUTION_RULE,
+                TargetScope.WORKFLOW_OR_EXTERNAL,
+                sourceFormCode,
+                sourcePageKey,
+                "att_" + step.key(),
+                att.userFieldId() != null ? att.userFieldId() : att.startDateFieldId(),
+                null,
+                null,
+                desc.toString()));
+      }
+      if (step.contacts() != null) {
+        var con = step.contacts();
+        rebindItems.add(
+            new RebindItem(
+                RebindKind.EXECUTION_RULE,
+                TargetScope.WORKFLOW_OR_EXTERNAL,
+                sourceFormCode,
+                sourcePageKey,
+                "contacts_" + step.key(),
+                con.userFieldId(),
+                null,
+                null,
+                "CONTACTS:" + con.operation().name()));
+      }
     }
   }
 

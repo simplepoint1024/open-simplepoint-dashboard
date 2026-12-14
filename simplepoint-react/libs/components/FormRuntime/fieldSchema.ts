@@ -39,6 +39,9 @@ export function fieldSchema(field: FormFieldDefinition, component: FormComponent
   if (component.componentType === 'field.schedule-rule') {
     base['x-ui'] = {widget: 'ScheduleRule'};
   }
+  if (component.componentType === 'field.location') {
+    base['x-ui'] = {widget: 'Location'};
+  }
   if (field.choices.length) {
     base.type = field.type === 'BOOLEAN' ? 'boolean' : field.type === 'INT32' ? 'integer' : 'string';
     delete base['x-ui'];

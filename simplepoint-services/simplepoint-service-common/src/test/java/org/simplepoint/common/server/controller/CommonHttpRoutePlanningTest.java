@@ -33,6 +33,7 @@ class CommonHttpRoutePlanningTest {
         .containsEntry("/common/role-resource-configuration/roles", "identity-host")
         .containsEntry("/common/oidc/clients", "oidc-host")
         .containsEntry("/common/oidc/external-providers", "oidc-host")
+        .containsEntry("/common/oidc/account", "oidc-host")
         .containsEntry("/common/i18n/messages", "locale-host")
         .doesNotContainKey("/common");
     var identities =
@@ -41,7 +42,10 @@ class CommonHttpRoutePlanningTest {
         .contains("/common/users")
         .doesNotContain("/common/users/preferences", "/common/users/me");
     assertThat(ModuleHttpPlan.from(split.hosts().get("oidc-host")).routes().get("oidc-http"))
-        .containsExactlyInAnyOrder("/common/oidc/clients", "/common/oidc/external-providers");
+        .containsExactlyInAnyOrder(
+            "/common/oidc/clients",
+            "/common/oidc/external-providers",
+            "/common/oidc/account");
     assertThat(ModuleHttpPlan.from(split.hosts().get("locale-host")).routes().get("locale-http"))
         .hasSize(6);
   }

@@ -1,7 +1,7 @@
 import type {ApplicationFormDocument, FormFieldDefinition, FormValue} from './contracts.ts';
 import type {FormValues} from './sceneState.ts';
 
-export type LiveReferenceView = {targetRecordId: string | null; targetVersion: number | null; values: Record<string, FormValue>};
+export type LiveReferenceView = {targetRecordId: string | null; targetVersion: number | null; values: Record<string, FormValue>; valueLabels?: Record<string, unknown>};
 export type LiveReferenceQuery = {relationId: string; ids: string[]};
 type Placement = {relationId: string; targetId?: string; detailId?: string; rowIndex?: number; fields: FormFieldDefinition[]};
 export type LiveReferencePlan = {queries: LiveReferenceQuery[]; placements: Placement[]};
@@ -98,12 +98,31 @@ export function mergeLiveReferences(values: FormValues, plan: LiveReferencePlan,
   return result;
 }
 
+/** Collect response-only labels for active root LIVE placements; absent/cleared targets drop stale labels. */
+export function mergeLiveReferenceLabels(plan: LiveReferencePlan,
+  results: ReadonlyMap<string, LiveReferenceView> = new Map()): Record<string, unknown> {
+  const labels: Record<string, unknown> = {};
+  for (const placement of plan.placements) {
+    if (placement.detailId !== undefined || !placement.targetId) continue;
+    const found = results.get(liveReferenceKey(placement.relationId, placement.targetId));
+    const sourceLabels = found?.valueLabels;
+    if (!sourceLabels || typeof sourceLabels !== 'object' || Array.isArray(sourceLabels)) continue;
+    for (const field of placement.fields) {
+      if (Object.prototype.hasOwnProperty.call(sourceLabels, field.fieldId)) {
+        labels[field.fieldId] = sourceLabels[field.fieldId];
+      }
+    }
+  }
+  return labels;
+}
+
 export function validateLiveBatch(ids: readonly string[], rows: LiveReferenceView[]) {
   if (!Array.isArray(rows) || rows.length !== ids.length || new Set(rows.map(row => row.targetRecordId)).size !== rows.length
     || rows.some(row => !row || !row.targetRecordId || !ids.includes(row.targetRecordId)
       || row.targetVersion !== null && (!Number.isSafeInteger(row.targetVersion) || row.targetVersion < 0)
       || !row.values || typeof row.values !== 'object' || Array.isArray(row.values) || Object.keys(row.values).length > 32
-      || row.targetVersion === null && Object.keys(row.values).length > 0)) throw new Error('Invalid live reference batch');
+      || row.valueLabels !== undefined && (!row.valueLabels || typeof row.valueLabels !== 'object' || Array.isArray(row.valueLabels) || Object.keys(row.valueLabels).length > 32)
+      || row.targetVersion === null && (Object.keys(row.values).length > 0 || Boolean(row.valueLabels && Object.keys(row.valueLabels).length > 0)))) throw new Error('Invalid live reference batch');
   return rows;
 }
 

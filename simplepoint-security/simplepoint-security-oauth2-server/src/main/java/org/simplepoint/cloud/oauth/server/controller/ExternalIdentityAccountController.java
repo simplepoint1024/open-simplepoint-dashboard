@@ -8,6 +8,9 @@ import org.simplepoint.plugin.oidc.api.model.ResolvedExternalIdentityProvider;
 import org.simplepoint.plugin.oidc.api.service.ExternalIdentityAccountService;
 import org.simplepoint.plugin.oidc.api.service.ExternalIdentityProviderService;
 import org.simplepoint.security.entity.User;
+import org.simplepoint.security.token.ExternalIdentityLinkTicketStore;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
@@ -28,20 +31,45 @@ public class ExternalIdentityAccountController {
 
   private final ExternalIdentityLinkFlow linkFlow;
   private final ExternalIdentityProviderService providers;
+  private final ExternalIdentityLinkTicketStore linkTicketStore;
 
   /**
    * Creates the external identity account controller.
    *
    * @param accountManager external account query and unlink operations
    * @param linkFlow session-bound external account link flow
+   * @param providers external identity provider resolver
    */
   public ExternalIdentityAccountController(
       final ExternalIdentityAccountService accountManager,
       final ExternalIdentityLinkFlow linkFlow,
       final ExternalIdentityProviderService providers) {
+    this(accountManager, linkFlow, providers, (ExternalIdentityLinkTicketStore) null);
+  }
+
+  /** Creates the controller with optional single-use mobile handoff ticket support. */
+  @Autowired
+  public ExternalIdentityAccountController(
+      final ExternalIdentityAccountService accountManager,
+      final ExternalIdentityLinkFlow linkFlow,
+      final ExternalIdentityProviderService providers,
+      final ObjectProvider<ExternalIdentityLinkTicketStore> linkTicketStoreProvider) {
+    this(
+        accountManager,
+        linkFlow,
+        providers,
+        linkTicketStoreProvider == null ? null : linkTicketStoreProvider.getIfAvailable());
+  }
+
+  private ExternalIdentityAccountController(
+      final ExternalIdentityAccountService accountManager,
+      final ExternalIdentityLinkFlow linkFlow,
+      final ExternalIdentityProviderService providers,
+      final ExternalIdentityLinkTicketStore linkTicketStore) {
     this.accountManager = accountManager;
     this.linkFlow = linkFlow;
     this.providers = providers;
+    this.linkTicketStore = linkTicketStore;
   }
 
   /**
@@ -107,6 +135,37 @@ public class ExternalIdentityAccountController {
       @RequestParam(name = "gateway", defaultValue = "false") final boolean gateway) {
     accountManager.unlink(currentUserId(authentication), registrationId);
     return redirectToSettings(gateway, "unlinked=" + registrationId);
+  }
+
+  /**
+   * Consumes a single-use, short-lived handoff ticket issued by the Bearer account API and
+   * immediately initiates the interactive external provider OAuth2 linking flow.
+   *
+   * @param ticket opaque single-use handoff ticket
+   * @param session browser HTTP session for CSRF/state binding
+   * @param gateway whether routed through the authorization gateway
+   * @return redirect to the external provider authorization endpoint or login fallback
+   */
+  @GetMapping("/handoff")
+  public String handoff(
+      @RequestParam("ticket") final String ticket,
+      final HttpSession session,
+      @RequestParam(name = "gateway", defaultValue = "false") final boolean gateway) {
+    String prefix = gateway ? "/authorization" : "";
+    if (linkTicketStore == null) {
+      return "redirect:" + prefix + "/login?error=invalid_link_ticket";
+    }
+    var payloadOpt = linkTicketStore.consume(ticket);
+    if (payloadOpt.isEmpty()) {
+      return "redirect:" + prefix + "/login?error=invalid_link_ticket";
+    }
+    var payload = payloadOpt.get();
+    if (accountManager.isLinked(payload.userId(), payload.registrationId())) {
+      return redirectToSettings(gateway, "alreadyLinked=" + payload.registrationId());
+    }
+    ResolvedExternalIdentityProvider provider = providers.resolve(payload.registrationId());
+    linkFlow.begin(session, payload.userId(), provider, gateway);
+    return "redirect:" + prefix + "/oauth2/authorization/" + provider.registrationId();
   }
 
   /** Returns a stable, translated domain key without submitted identity values. */

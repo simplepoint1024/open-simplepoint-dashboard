@@ -24,6 +24,115 @@
       ]
     },
     {
+      "code": "contacts.view",
+      "name": "通讯录",
+      "label": "通讯录",
+      "title": "menu.contacts",
+      "type": "PAGE",
+      "path": "/contacts",
+      "component": "common/contacts/Contacts",
+      "icon": "ContactsOutlined",
+      "routeKind": "item",
+      "description": "企业组织通讯录与外部联系人",
+      "sort": 15,
+      "publicAccess": true,
+      "requireOrgTenant": false,
+      "grantable": false,
+      "disabled": false,
+      "scopeTypes": [
+        "TENANT",
+        "PERSONAL"
+      ],
+      "children": [
+        {
+          "code": "contacts.manage",
+          "name": "维护成员名片与共享联系人",
+          "label": "维护成员名片与共享联系人",
+          "title": "contacts.manageProfiles",
+          "type": "ACTION",
+          "icon": "EditOutlined",
+          "sort": 0,
+          "publicAccess": false,
+          "requireOrgTenant": true,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "TENANT"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "attendance.view",
+      "name": "考勤管理",
+      "label": "考勤管理",
+      "title": "menu.attendance",
+      "type": "PAGE",
+      "path": "/attendance",
+      "component": "common/attendance/Attendance",
+      "icon": "ClockCircleOutlined",
+      "routeKind": "item",
+      "description": "个人打卡、每日考勤明细、多班按天排班表与月度锁账",
+      "sort": 16,
+      "publicAccess": true,
+      "requireOrgTenant": true,
+      "grantable": false,
+      "disabled": false,
+      "scopeTypes": [
+        "TENANT"
+      ],
+      "children": [
+        {
+          "code": "attendance.groups.manage",
+          "name": "维护考勤组、班次与排班",
+          "label": "维护考勤组、班次与排班",
+          "title": "attendance.perm.manageGroups",
+          "type": "ACTION",
+          "icon": "SettingOutlined",
+          "sort": 0,
+          "publicAccess": false,
+          "requireOrgTenant": true,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "TENANT"
+          ]
+        },
+        {
+          "code": "attendance.team.view",
+          "name": "查看团队考勤台账与月报",
+          "label": "查看团队考勤台账与月报",
+          "title": "attendance.perm.viewTeam",
+          "type": "ACTION",
+          "icon": "TeamOutlined",
+          "sort": 1,
+          "publicAccess": false,
+          "requireOrgTenant": true,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "TENANT"
+          ]
+        },
+        {
+          "code": "attendance.period.lock",
+          "name": "月度考勤锁账与解锁",
+          "label": "月度考勤锁账与解锁",
+          "title": "attendance.perm.lockPeriod",
+          "type": "ACTION",
+          "icon": "LockOutlined",
+          "sort": 2,
+          "publicAccess": false,
+          "requireOrgTenant": true,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "TENANT"
+          ]
+        }
+      ]
+    },
+    {
       "publicAccess": true,
       "requireOrgTenant": false,
       "grantable": false,

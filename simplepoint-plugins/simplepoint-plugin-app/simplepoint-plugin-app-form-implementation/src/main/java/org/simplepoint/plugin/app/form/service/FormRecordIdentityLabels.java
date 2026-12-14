@@ -64,6 +64,9 @@ public class FormRecordIdentityLabels {
       final String tenant,
       final ApplicationFormDocument document,
       final List<ApplicationFormRecordView> records) {
+    if (records == null || records.isEmpty()) {
+      return List.of();
+    }
     Map<String, IdentityFieldSpec> businessFields = identityFields(document);
     Set<Reference> references = new LinkedHashSet<>();
     Set<String> globalFallbackUserIds = new LinkedHashSet<>();
@@ -83,30 +86,145 @@ public class FormRecordIdentityLabels {
                   id));
         }
       }
-      for (var entry : businessFields.entrySet()) {
-        IdentityFieldSpec spec = entry.getValue();
-        Object rawValue = record.values().get(entry.getKey());
-        if (spec.kind() == IdentityKind.TENANT) {
-          String id = identity(rawValue);
-          if (id != null) {
-            tenantVisible |= tenant.equals(id);
-          }
-        } else if (spec.kind() == IdentityKind.ROLE_ID
-            || spec.kind() == IdentityKind.ROLE_AUTHORITY) {
-          for (String roleKey : FormComponentValues.extractRoleValues(rawValue, spec.multiple())) {
-            references.add(new Reference(spec.kind(), roleKey));
-          }
-        } else {
-          String id = identity(rawValue);
-          if (id != null) {
-            references.add(new Reference(spec.kind(), id));
-            if (spec.kind() == IdentityKind.USER) {
-              globalFallbackUserIds.add(id);
-            }
+      tenantVisible |=
+          collectBusinessReferences(
+              tenant, businessFields, record.values(), references, globalFallbackUserIds);
+    }
+    ResolvedNames resolved =
+        resolveDirectoryNames(tenant, tenantVisible, references, globalFallbackUserIds);
+
+    List<ApplicationFormRecordView> result = new ArrayList<>(records.size());
+    for (var record : records) {
+      Map<String, FormRecordReferenceLabel> labels = new LinkedHashMap<>();
+      for (var field : FIELDS) {
+        String id = identity(record.systemValues().get(field));
+        if (id != null) {
+          String name =
+              field.equals("tenantId")
+                  ? tenant.equals(id) ? resolved.tenantName() : null
+                  : resolved
+                      .names()
+                      .get(
+                          new Reference(
+                              field.equals("createOrgDeptId")
+                                  ? IdentityKind.DEPARTMENT
+                                  : IdentityKind.USER,
+                              id));
+          labels.put(field, new FormRecordReferenceLabel(id, name));
+        }
+      }
+      Map<String, FormRecordReferenceLabel> valueLabels =
+          projectBusinessLabels(tenant, businessFields, record.values(), resolved);
+      result.add(
+          new ApplicationFormRecordView(
+              record.id(),
+              record.version(),
+              record.state(),
+              record.values(),
+              record.systemValues(),
+              labels,
+              record.referenceSnapshots(),
+              valueLabels));
+    }
+    return List.copyOf(result);
+  }
+
+  /** Resolves response-only labels for one authorized root-level value map (e.g. mapping output). */
+  Map<String, FormRecordReferenceLabel> resolveValues(
+      final String tenant,
+      final ApplicationFormDocument document,
+      final Map<String, Object> values) {
+    if (values == null || values.isEmpty()) {
+      return Map.of();
+    }
+    return resolveValuesBatch(tenant, document, List.of(values)).getFirst();
+  }
+
+  /**
+   * Resolves response-only labels for a batch of authorized root-level value maps (e.g. LIVE
+   * reference projections) in bounded directory batches.
+   */
+  List<Map<String, FormRecordReferenceLabel>> resolveValuesBatch(
+      final String tenant,
+      final ApplicationFormDocument document,
+      final List<Map<String, Object>> rows) {
+    if (rows == null || rows.isEmpty()) {
+      return List.of();
+    }
+    Map<String, IdentityFieldSpec> businessFields = identityFields(document);
+    if (tenant == null || tenant.isBlank() || businessFields.isEmpty()) {
+      return rows.stream().map(ignored -> Map.<String, FormRecordReferenceLabel>of()).toList();
+    }
+    Set<Reference> references = new LinkedHashSet<>();
+    Set<String> globalFallbackUserIds = new LinkedHashSet<>();
+    boolean tenantVisible = false;
+    for (var row : rows) {
+      if (row != null && !row.isEmpty()) {
+        tenantVisible |=
+            collectBusinessReferences(tenant, businessFields, row, references, globalFallbackUserIds);
+      }
+    }
+    if (!tenantVisible && references.isEmpty()) {
+      return rows.stream().map(ignored -> Map.<String, FormRecordReferenceLabel>of()).toList();
+    }
+    ResolvedNames resolved =
+        resolveDirectoryNames(tenant, tenantVisible, references, globalFallbackUserIds);
+    List<Map<String, FormRecordReferenceLabel>> result = new ArrayList<>(rows.size());
+    for (var row : rows) {
+      result.add(
+          row == null || row.isEmpty()
+              ? Map.of()
+              : Map.copyOf(projectBusinessLabels(tenant, businessFields, row, resolved)));
+    }
+    return List.copyOf(result);
+  }
+
+  private boolean collectBusinessReferences(
+      final String tenant,
+      final Map<String, IdentityFieldSpec> businessFields,
+      final Map<String, Object> values,
+      final Set<Reference> references,
+      final Set<String> globalFallbackUserIds) {
+    boolean tenantVisible = false;
+    for (var entry : businessFields.entrySet()) {
+      IdentityFieldSpec spec = entry.getValue();
+      Object rawValue = values.get(entry.getKey());
+      if (rawValue == null) {
+        continue;
+      }
+      if (spec.kind() == IdentityKind.TENANT) {
+        String id = identity(rawValue);
+        if (id != null) {
+          tenantVisible |= tenant.equals(id);
+        }
+      } else if (spec.kind() == IdentityKind.ROLE_ID
+          || spec.kind() == IdentityKind.ROLE_AUTHORITY) {
+        for (String roleKey : FormComponentValues.extractRoleValues(rawValue, spec.multiple())) {
+          references.add(new Reference(spec.kind(), roleKey));
+        }
+      } else if (spec.kind() == IdentityKind.USER && isMultiValue(rawValue)) {
+        for (String userId : FormComponentValues.extractRoleValues(rawValue, true)) {
+          references.add(new Reference(IdentityKind.USER, userId));
+          globalFallbackUserIds.add(userId);
+        }
+      } else {
+        String id = identity(rawValue);
+        if (id != null) {
+          references.add(new Reference(spec.kind(), id));
+          if (spec.kind() == IdentityKind.USER) {
+            globalFallbackUserIds.add(id);
           }
         }
       }
     }
+    return tenantVisible;
+  }
+
+  private ResolvedNames resolveDirectoryNames(
+      final String tenant,
+      final boolean tenantVisible,
+      final Set<Reference> references,
+      final Set<String> globalFallbackUserIds) {
     Map<Reference, String> names = new LinkedHashMap<>();
     String tenantName = null;
     var ordered = new ArrayList<>(references);
@@ -189,69 +307,64 @@ public class FormRecordIdentityLabels {
         }
       }
     }
+    return new ResolvedNames(tenantName, names);
+  }
 
-    List<ApplicationFormRecordView> result = new ArrayList<>();
-    for (var record : records) {
-      Map<String, FormRecordReferenceLabel> labels = new LinkedHashMap<>();
-      for (var field : FIELDS) {
-        String id = identity(record.systemValues().get(field));
-        if (id != null) {
-          String name =
-              field.equals("tenantId")
-                  ? tenant.equals(id) ? tenantName : null
-                  : names.get(
-                      new Reference(
-                          field.equals("createOrgDeptId")
-                              ? IdentityKind.DEPARTMENT
-                              : IdentityKind.USER,
-                          id));
-          labels.put(field, new FormRecordReferenceLabel(id, name));
-        }
+  private Map<String, FormRecordReferenceLabel> projectBusinessLabels(
+      final String tenant,
+      final Map<String, IdentityFieldSpec> businessFields,
+      final Map<String, Object> values,
+      final ResolvedNames resolved) {
+    Map<String, FormRecordReferenceLabel> valueLabels = new LinkedHashMap<>();
+    for (var entry : businessFields.entrySet()) {
+      IdentityFieldSpec spec = entry.getValue();
+      Object rawValue = values.get(entry.getKey());
+      if (rawValue == null) {
+        continue;
       }
-      Map<String, FormRecordReferenceLabel> valueLabels = new LinkedHashMap<>();
-      for (var entry : businessFields.entrySet()) {
-        IdentityFieldSpec spec = entry.getValue();
-        Object rawValue = record.values().get(entry.getKey());
-        if (spec.kind() == IdentityKind.ROLE_ID || spec.kind() == IdentityKind.ROLE_AUTHORITY) {
-          List<String> keys = FormComponentValues.extractRoleValues(rawValue, spec.multiple());
-          if (!keys.isEmpty()) {
-            List<String> resolvedNames = new ArrayList<>(keys.size());
-            for (String key : keys) {
-              String resolved = names.get(new Reference(spec.kind(), key));
-              if (resolved != null) {
-                resolvedNames.add(resolved);
-              }
-            }
-            String display =
-                resolvedNames.isEmpty() ? null : boundedLabel(String.join("、", resolvedNames));
-            String refId = rawValue instanceof String text ? text : String.join(",", keys);
-            if (isSupportedReferenceId(refId)) {
-              valueLabels.put(entry.getKey(), new FormRecordReferenceLabel(refId, display));
+      if (spec.kind() == IdentityKind.ROLE_ID
+          || spec.kind() == IdentityKind.ROLE_AUTHORITY
+          || (spec.kind() == IdentityKind.USER && isMultiValue(rawValue))) {
+        boolean multiple = spec.kind() == IdentityKind.USER || spec.multiple();
+        List<String> keys = FormComponentValues.extractRoleValues(rawValue, multiple);
+        if (!keys.isEmpty()) {
+          List<String> resolvedNames = new ArrayList<>(keys.size());
+          for (String key : keys) {
+            String name = resolved.names().get(new Reference(spec.kind(), key));
+            if (name != null) {
+              resolvedNames.add(name);
             }
           }
-          continue;
+          String display =
+              resolvedNames.isEmpty() ? null : boundedLabel(String.join("、", resolvedNames));
+          String refId = rawValue instanceof String text ? text : String.join(",", keys);
+          if (isSupportedReferenceId(refId)) {
+            valueLabels.put(entry.getKey(), new FormRecordReferenceLabel(refId, display));
+          }
         }
-        String id = identity(rawValue);
-        if (id != null) {
-          String name =
-              spec.kind() == IdentityKind.TENANT
-                  ? tenant.equals(id) ? tenantName : null
-                  : names.get(new Reference(spec.kind(), id));
-          valueLabels.put(entry.getKey(), new FormRecordReferenceLabel(id, name));
-        }
+        continue;
       }
-      result.add(
-          new ApplicationFormRecordView(
-              record.id(),
-              record.version(),
-              record.state(),
-              record.values(),
-              record.systemValues(),
-              labels,
-              record.referenceSnapshots(),
-              valueLabels));
+      String id = identity(rawValue);
+      if (id != null) {
+        String name =
+            spec.kind() == IdentityKind.TENANT
+                ? tenant.equals(id) ? resolved.tenantName() : null
+                : resolved.names().get(new Reference(spec.kind(), id));
+        valueLabels.put(entry.getKey(), new FormRecordReferenceLabel(id, name));
+      }
     }
-    return List.copyOf(result);
+    return valueLabels;
+  }
+
+  private static boolean isMultiValue(final Object rawValue) {
+    if (rawValue instanceof List<?>) {
+      return true;
+    }
+    if (rawValue instanceof String text) {
+      String trimmed = text.strip();
+      return trimmed.startsWith("[") && trimmed.endsWith("]");
+    }
+    return false;
   }
 
   /** Extracts root business fields bound to platform user/role/department/tenant pickers. */
@@ -351,4 +464,6 @@ public class FormRecordIdentityLabels {
   private record IdentityFieldSpec(IdentityKind kind, boolean multiple) {}
 
   private record Reference(IdentityKind kind, String id) {}
+
+  private record ResolvedNames(String tenantName, Map<Reference, String> names) {}
 }

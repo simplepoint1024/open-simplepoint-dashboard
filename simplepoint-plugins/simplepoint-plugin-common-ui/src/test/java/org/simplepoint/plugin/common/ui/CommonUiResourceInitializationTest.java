@@ -94,7 +94,8 @@ class CommonUiResourceInitializationTest {
     ArgumentCaptor<Set<ResourceDeclaration>> declarations = ArgumentCaptor.captor();
     verify(resources).sync(eq("common"), declarations.capture());
     org.junit.jupiter.api.Assertions.assertTrue(
-        claimed.containsAll(Set.of("dashboard.view", "storage.objects.view", "personal.view")));
+        claimed.containsAll(
+            Set.of("dashboard.view", "storage.objects.view", "personal.view", "attendance.view")));
     assertFalse(claimed.isEmpty());
     var scopes = new ClasspathResourceScopeRegistry(new ObjectMapper(), plan, loader);
     assertEquals(claimed, scopes.snapshot().keySet());
@@ -102,7 +103,7 @@ class CommonUiResourceInitializationTest {
     ArgumentCaptor<Set<org.simplepoint.plugin.i18n.api.model.NamespaceDeclaration>> namespaces =
         ArgumentCaptor.captor();
     verify(messages).register(namespaces.capture(), translated.capture());
-    assertEquals(7, namespaces.getValue().size());
+    assertEquals(9, namespaces.getValue().size());
     assertFalse(translated.getValue().isEmpty());
     assertEquals(
         Set.of("en-US", "zh-CN"),

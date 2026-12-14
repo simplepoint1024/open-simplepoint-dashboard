@@ -17,6 +17,7 @@ import {usePageRetention} from '@simplepoint/shared/page/hooks';
 import {useI18n} from '@/layouts/i18n/useI18n';
 import {type CurrentProfile, useCurrentProfile, useUserInfo} from '@/fetches/user';
 import {ProfileAccessSection, ProfileOrganizationSection} from './ProfileSections';
+import {ProfileSessionsSection} from './ProfileSessionsSection';
 import {passwordSchema, profileDraft, profilePayload, profileSchema, type PasswordDraft, type ProfileDraft} from './forms';
 import './index.css';
 
@@ -170,6 +171,7 @@ export const Profile: React.FC = () => {
               text: t('profile.externalAccounts.manage', '管理第三方账号')}])}
           </div>
         </div><Divider/>
+        <ProfileSessionsSection/><Divider/>
         <div className="profile-content-group"><h3 className="profile-group-title"><LockOutlined/> {t('profile.changePassword', '修改密码')}</h3>
           <SForm ref={pwdForm} className="profile-password-form" hideSubmit schema={pwdSchema} uiSchema={passwordUi}
             widgets={passwordWidgets} disabled={!!busy} formData={password} onChange={event => setPassword(event.formData ?? {})}

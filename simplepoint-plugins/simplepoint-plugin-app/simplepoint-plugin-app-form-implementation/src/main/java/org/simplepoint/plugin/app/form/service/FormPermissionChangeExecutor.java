@@ -21,12 +21,20 @@ import org.simplepoint.plugin.app.form.api.model.FormFieldType;
 import org.simplepoint.plugin.app.form.api.model.FormStorageMode;
 import org.simplepoint.plugin.app.form.component.IdentityComponentsContributor;
 import org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.PublishedApplicationForm;
+import org.simplepoint.plugin.attendance.api.AttendanceAutomationPort;
+import org.simplepoint.plugin.attendance.api.AttendanceAutomationPort.AttendanceMemberSyncCommand;
+import org.simplepoint.plugin.attendance.api.AttendanceAutomationPort.MemberSyncAction;
+import org.simplepoint.plugin.contacts.api.ContactsSyncPort;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordPermissionModel;
+import org.simplepoint.plugin.notification.api.service.MobileDeviceControlPort;
+import org.simplepoint.plugin.oidc.api.service.AccountSessionControlPort;
 import org.simplepoint.plugin.rbac.core.api.pojo.command.PermissionAutomationCommand;
 import org.simplepoint.plugin.rbac.core.api.pojo.command.PermissionAutomationOperation;
 import org.simplepoint.plugin.rbac.core.api.pojo.command.PermissionAutomationSource;
 import org.simplepoint.plugin.rbac.core.api.service.IdentityPermissionAutomationPort;
 import org.simplepoint.security.context.AuthorizationContextService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
@@ -42,6 +50,7 @@ import org.springframework.stereotype.Component;
 @Component
 class FormPermissionChangeExecutor {
 
+  private static final Logger LOG = LoggerFactory.getLogger(FormPermissionChangeExecutor.class);
   private static final Set<String> PERMISSION_AUTHORING_RESOURCES =
       Set.of("users.config.role", "roles.config.resource", "tenants.members.manage");
 
@@ -53,6 +62,34 @@ class FormPermissionChangeExecutor {
   private final AuthorizationContextService authorization;
   private final @Nullable IdentityPermissionAutomationPort permissionAutomation;
   private final ObjectProvider<ApplicationFormRecordServiceImpl> recordsProvider;
+  private final @Nullable AccountSessionControlPort sessionControl;
+  private final @Nullable MobileDeviceControlPort mobileDeviceControl;
+  private final @Nullable ContactsSyncPort contactsSync;
+  private final @Nullable AttendanceAutomationPort attendanceAutomation;
+
+  FormPermissionChangeExecutor(
+      final FormApprovalExecutionJournal executions,
+      final FormSubmissionHistory history,
+      final PublishedApplicationFormResolver forms,
+      final FormRelationTargetResolver relations,
+      final DnaInvocationContextFactory contexts,
+      final AuthorizationContextService authorization,
+      final @Nullable IdentityPermissionAutomationPort permissionAutomation,
+      final ObjectProvider<ApplicationFormRecordServiceImpl> recordsProvider) {
+    this(
+        executions,
+        history,
+        forms,
+        relations,
+        contexts,
+        authorization,
+        permissionAutomation,
+        recordsProvider,
+        null,
+        null,
+        null,
+        null);
+  }
 
   @Autowired
   FormPermissionChangeExecutor(
@@ -64,7 +101,11 @@ class FormPermissionChangeExecutor {
       final AuthorizationContextService authorization,
       @Autowired(required = false) @Nullable
           final IdentityPermissionAutomationPort permissionAutomation,
-      final ObjectProvider<ApplicationFormRecordServiceImpl> recordsProvider) {
+      final ObjectProvider<ApplicationFormRecordServiceImpl> recordsProvider,
+      @Autowired(required = false) @Nullable final AccountSessionControlPort sessionControl,
+      @Autowired(required = false) @Nullable final MobileDeviceControlPort mobileDeviceControl,
+      @Autowired(required = false) @Nullable final ContactsSyncPort contactsSync,
+      @Autowired(required = false) @Nullable final AttendanceAutomationPort attendanceAutomation) {
     this.executions = executions;
     this.history = history;
     this.forms = forms;
@@ -73,6 +114,10 @@ class FormPermissionChangeExecutor {
     this.authorization = authorization;
     this.permissionAutomation = permissionAutomation;
     this.recordsProvider = recordsProvider;
+    this.sessionControl = sessionControl;
+    this.mobileDeviceControl = mobileDeviceControl;
+    this.contactsSync = contactsSync;
+    this.attendanceAutomation = attendanceAutomation;
   }
 
   /** Requires RBAC role-assignment or tenant-administrator authority to author/publish rules. */
@@ -392,6 +437,9 @@ class FormPermissionChangeExecutor {
                 spec.operation().name()));
     try {
       permissionAutomation.execute(command);
+      if (spec.operation() == PermissionOperation.OFFBOARD_TENANT_MEMBER) {
+        cleanupOffboardedMemberDownstreams(form.tenantId(), actorId, targetUserId);
+      }
       return true;
     } catch (AccessDeniedException denied) {
       throw accessDenied(denied.getMessage());
@@ -588,6 +636,40 @@ class FormPermissionChangeExecutor {
       throw accessDenied("Permission automation field is outside the current authorization");
     }
     return field;
+  }
+
+  private void cleanupOffboardedMemberDownstreams(
+      final String tenantId, final String actorId, final String targetUserId) {
+    if (attendanceAutomation != null) {
+      try {
+        attendanceAutomation.syncMember(
+            new AttendanceMemberSyncCommand(
+                tenantId, actorId, targetUserId, MemberSyncAction.REMOVE_FROM_ALL, null, null));
+      } catch (RuntimeException ex) {
+        LOG.warn("Offboarding attendance cleanup failed for user {}: {}", targetUserId, ex.getMessage());
+      }
+    }
+    if (contactsSync != null) {
+      try {
+        contactsSync.clearMemberProfile(tenantId, targetUserId);
+      } catch (RuntimeException ex) {
+        LOG.warn("Offboarding contacts cleanup failed for user {}: {}", targetUserId, ex.getMessage());
+      }
+    }
+    if (mobileDeviceControl != null) {
+      try {
+        mobileDeviceControl.deactivateUserDevices(targetUserId);
+      } catch (RuntimeException ex) {
+        LOG.warn("Offboarding mobile push cleanup failed for user {}: {}", targetUserId, ex.getMessage());
+      }
+    }
+    if (sessionControl != null) {
+      try {
+        sessionControl.revokeAllUserSessions(targetUserId);
+      } catch (RuntimeException ex) {
+        LOG.warn("Offboarding session revocation failed for user {}: {}", targetUserId, ex.getMessage());
+      }
+    }
   }
 
   private static ApplicationFormException accessDenied(final String message) {

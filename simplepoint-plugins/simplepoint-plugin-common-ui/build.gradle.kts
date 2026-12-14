@@ -3,6 +3,7 @@ dependencies {
     api(project(":simplepoint-plugins:simplepoint-plugins-oidc:simplepoint-plugin-oidc-rest"))
     api(project(":simplepoint-plugins:simplepoint-plugins-i18n:simplepoint-plugin-i18n-rest"))
     api(project(":simplepoint-plugins:simplepoint-plugin-personal:simplepoint-plugin-personal-rest"))
+    api(project(":simplepoint-plugins:simplepoint-plugin-contacts:simplepoint-plugin-contacts-rest"))
     api(project(":simplepoint-plugins:simplepoint-plugin-notification:simplepoint-plugin-notification-rest"))
     api(project(":simplepoint-plugins:simplepoint-plugins-storage:simplepoint-plugin-storage-http"))
     implementation(project(":simplepoint-platform:simplepoint-platform-composition"))

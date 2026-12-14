@@ -57,6 +57,7 @@ export const platformFormComponents = new FormComponentRegistry([
   field('field.organization', 'OrganizationSelect'), field('field.tenant', 'TenantSelect'),
   field('field.attachment', 'FormAttachments'),
   field('field.schedule-rule', 'ScheduleRule'),
+  field('field.location', 'Location'),
   field('field.reference', 'FormReference'),
   ...(['save', 'submit', 'reset', 'open-dialog', 'open-drawer', 'close', 'apply'] as const).map(action),
 ]);

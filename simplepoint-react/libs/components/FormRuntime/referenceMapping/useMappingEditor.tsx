@@ -7,16 +7,24 @@ import {ReferenceRuntimeContext} from '../../FormComponents/Reference/RuntimeCon
 import DataTable from '../../DataTable';
 import TableActions from '../../Table/Actions';
 import {displayValue} from '../../SForm/displayOnly';
+import {projectedReference} from '../../ReferenceLabel/model';
 import {sameFormValues, type FormValues} from '../sceneState';
-import type {ApplicationFormDocument} from '../contracts';
+import type {ApplicationFormDocument, FormFieldDefinition} from '../contracts';
 import type {RecordState} from '../recordTableModel';
 import {applyMapping, mappingDefaultIds, mappingEntry, mappingFields, mappingReview, mappingRow,
   type MappingDraft, type MappingEntry, type MappingReviewRow} from './model';
 import type {MappingEditor} from './Context';
 
 type Props = {document: ApplicationFormDocument; values: FormValues; draft: MappingDraft; state?: RecordState;
-  disabled: boolean; onChange: (values: FormValues, draft: MappingDraft) => void};
+  valueLabels?: Record<string, unknown>; disabled: boolean; onChange: (values: FormValues, draft: MappingDraft) => void};
 type Pending = {entry: MappingEntry; original: FormValues; selected: string[]; rows: MappingReviewRow[]; request: AbortController};
+
+function formatMappingCell(field: FormFieldDefinition, value: unknown, projection: unknown): string {
+  const projected = projectedReference(value, projection);
+  if (projected?.label) return projected.label;
+  const choices = field.choices?.length ? field.choices.map(item => ({const: item.value, title: item.label})) : undefined;
+  return displayValue(value, choices);
+}
 
 /** One scene owns preparation and confirmation. A target read never creates a second form buffer. */
 export function useMappingEditor(props: Props) {
@@ -92,8 +100,10 @@ export function useMappingEditor(props: Props) {
             ? {...value, selected: keys.map(String).filter(id => value.entry.defaults.some(item => item.mappingId === id))} : value)}}
         columns={[
           {key: 'field', title: t('app.relation.mappingField', '字段'), width: 180, render: (_, row) => row.field.label},
-          {key: 'current', title: t('app.relation.mappingCurrent', '当前值'), width: 210, render: (_, row) => displayValue(row.current)},
-          {key: 'suggested', title: t('app.relation.mappingSuggested', '带出值'), width: 210, render: (_, row) => displayValue(row.suggested)},
+          {key: 'current', title: t('app.relation.mappingCurrent', '当前值'), width: 210, render: (_, row) =>
+            formatMappingCell(row.field, row.current, props.valueLabels?.[row.field.fieldId])},
+          {key: 'suggested', title: t('app.relation.mappingSuggested', '带出值'), width: 210, render: (_, row) =>
+            formatMappingCell(row.field, row.suggested, pending?.entry.valueLabels?.[row.field.fieldId])},
         ]}/>
     </Modal>};
 }

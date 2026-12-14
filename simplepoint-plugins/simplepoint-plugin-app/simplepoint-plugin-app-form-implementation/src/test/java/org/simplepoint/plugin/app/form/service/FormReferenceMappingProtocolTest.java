@@ -165,14 +165,37 @@ class FormReferenceMappingProtocolTest {
             observation,
             Map.of("amount", new FormValue(FormValueKind.DECIMAL, "9007199254740993.12")),
             Map.of("name", new FormValue(FormValueKind.STRING, "客户・日本")));
+    assertThat(json.writeValueAsString(view)).doesNotContain("valueLabels");
     assertThat(json.readValue(json.writeValueAsString(view), FormReferenceMappingView.class))
         .isEqualTo(view);
+    var labels =
+        Map.of(
+            "originDepartmentId",
+            new org.simplepoint.plugin.app.form.api.model.FormRecordReferenceLabel(
+                "dept-1", "平台部"));
+    var labeledView =
+        new FormReferenceMappingView(
+            observation,
+            Map.of("originDepartmentId", new FormValue(FormValueKind.STRING, "dept-1")),
+            Map.of(),
+            labels);
+    assertThat(
+            json.readValue(json.writeValueAsString(labeledView), FormReferenceMappingView.class))
+        .isEqualTo(labeledView);
     assertThatThrownBy(
             () ->
                 new FormReferenceMappingView(
                     new FormReferenceMappingObservation("a".repeat(64), null, null),
                     view.snapshots(),
                     Map.of()))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () ->
+                new FormReferenceMappingView(
+                    new FormReferenceMappingObservation("a".repeat(64), null, null),
+                    Map.of(),
+                    Map.of(),
+                    labels))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(
             () -> new FormReferenceMappingView(observation, view.snapshots(), view.snapshots()))

@@ -22,9 +22,19 @@ import org.simplepoint.cloud.oauth.server.client.DatabaseOauth2UserService;
 import org.simplepoint.cloud.oauth.server.client.DatabaseOidcUserService;
 import org.simplepoint.cloud.oauth.server.client.DevicePublicClientAuthenticationConverter;
 import org.simplepoint.cloud.oauth.server.client.DevicePublicClientAuthenticationProvider;
+import org.simplepoint.cloud.oauth.server.client.PublicClientRevocationAuthenticationConverter;
+import org.simplepoint.cloud.oauth.server.client.PublicClientRevocationAuthenticationProvider;
+import org.simplepoint.cloud.oauth.server.controller.MobileDiscoveryController;
 import org.simplepoint.cloud.oauth.server.expansion.oidc.OidcConfigurerExpansion;
 import org.simplepoint.cloud.oauth.server.handler.LoginAuthenticationFailureHandler;
 import org.simplepoint.cloud.oauth.server.handler.LoginAuthenticationSuccessHandler;
+import org.simplepoint.cloud.oauth.server.handler.RevokingTokenRevocationSuccessHandler;
+import org.simplepoint.security.entity.User;
+import org.simplepoint.security.token.BrowserSessionRegistry;
+import org.simplepoint.security.token.CurrentDeviceMetadataContext;
+import org.simplepoint.security.token.DeviceMetadataParser;
+import org.simplepoint.security.token.ExternalIdentityLinkTicketStore;
+import org.simplepoint.security.token.TokenRevocationService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -45,6 +55,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.annotation.web.configurers.oauth2.server.authorization.OAuth2AuthorizationServerConfigurer;
 import org.springframework.security.core.session.SessionRegistry;
 import org.springframework.security.core.session.SessionRegistryImpl;
+import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
 import org.springframework.security.web.AuthenticationEntryPoint;
@@ -63,7 +74,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Slf4j
 @Configuration
 @EnableWebSecurity
-@EnableConfigurationProperties(BrowserSessionProperties.class)
+@EnableConfigurationProperties({BrowserSessionProperties.class, MobileDiscoveryProperties.class})
 public class AuthorizationServerConfiguration {
 
   /** Single logout path shared by the security adapter and metadata planner. */
@@ -138,10 +149,15 @@ public class AuthorizationServerConfiguration {
       final RegisteredClientRepository registeredClientRepository,
       final ClientIdMetadataDocumentProperties clientMetadataProperties,
       final ObjectProvider<BrowserSessionProperties> sessionPropertiesProvider,
+      final ObjectProvider<OAuth2AuthorizationService> authorizationServiceProvider,
+      final ObjectProvider<TokenRevocationService> tokenRevocationServiceProvider,
       @Autowired(required = false) final OidcConfigurerExpansion oidcConfigurerExpansion)
       throws Exception {
     OAuth2AuthorizationServerConfigurer authorizationServerConfigurer =
         new OAuth2AuthorizationServerConfigurer();
+    http.addFilterBefore(
+        deviceMetadataCaptureFilter(),
+        org.springframework.security.web.context.SecurityContextHolderFilter.class);
     http.addFilterAfter(
         new PendingMfaFilter(
             sessionPropertiesProvider.getIfAvailable(BrowserSessionProperties::defaults)),
@@ -193,7 +209,19 @@ public class AuthorizationServerConfiguration {
                                       authorizationServerSettings))
                               .authenticationProvider(
                                   new DevicePublicClientAuthenticationProvider(
+                                      registeredClientRepository))
+                              .authenticationConverter(
+                                  new PublicClientRevocationAuthenticationConverter(
+                                      authorizationServerSettings))
+                              .authenticationProvider(
+                                  new PublicClientRevocationAuthenticationProvider(
                                       registeredClientRepository)))
+                  .tokenRevocationEndpoint(
+                      endpoint ->
+                          endpoint.revocationResponseHandler(
+                              new RevokingTokenRevocationSuccessHandler(
+                                  authorizationServiceProvider,
+                                  tokenRevocationServiceProvider)))
                   .deviceAuthorizationEndpoint(endpoint -> endpoint.verificationUri("/activate"))
                   .deviceVerificationEndpoint(
                       endpoint ->
@@ -242,6 +270,7 @@ public class AuthorizationServerConfiguration {
       final DatabaseOidcUserService databaseOidcUserService,
       final org.simplepoint.plugin.rbac.authentication.LoginProtection protection,
       final ObjectProvider<BrowserSessionProperties> sessionPropertiesProvider,
+      final ObjectProvider<BrowserSessionRegistry> browserSessionRegistryProvider,
       org.springframework.beans.factory.ObjectProvider<
               org.simplepoint.platform.composition.ModulePlan>
           modules)
@@ -253,7 +282,26 @@ public class AuthorizationServerConfiguration {
               .map(root -> root + "/**")
               .toArray(String[]::new));
     }
-    http.logout(logout -> logout.logoutUrl(LOGOUT_PATH));
+    http.logout(
+        logout ->
+            logout
+                .logoutUrl(LOGOUT_PATH)
+                .addLogoutHandler(
+                    (request, response, authentication) -> {
+                      BrowserSessionRegistry registry =
+                          browserSessionRegistryProvider == null
+                              ? null
+                              : browserSessionRegistryProvider.getIfAvailable();
+                      var session = request.getSession(false);
+                      if (registry != null && session != null && authentication != null) {
+                        String userId =
+                            authentication.getPrincipal() instanceof User user
+                                    && user.getId() != null
+                                ? user.getId()
+                                : authentication.getName();
+                        registry.removeSession(userId, session.getId());
+                      }
+                    }));
     http.addFilterAfter(eagerFormCsrfFilter(), CsrfFilter.class);
     http.addFilterAfter(
         new PendingMfaFilter(
@@ -281,11 +329,13 @@ public class AuthorizationServerConfiguration {
                         "/images/**",
                         "/**.svg",
                         "/.well-known/appspecific/**",
+                        MobileDiscoveryController.DISCOVERY_PATH,
                         "/register",
                         "/login",
                         "/identity.css",
                         "/external-account/link",
                         "/external-account/cancel",
+                        "/account/external-identities/handoff",
                         "/two-factor/verify",
                         "/two-factor.css")
                     .permitAll()
@@ -325,6 +375,35 @@ public class AuthorizationServerConfiguration {
    * Materializes deferred CSRF tokens before Thymeleaf renders auth HTML pages whose CSS/header
    * can exceed Tomcat's 8 KB buffer and flush headers before the form element evaluates {@code _csrf}.
    */
+  private static OncePerRequestFilter deviceMetadataCaptureFilter() {
+    return new OncePerRequestFilter() {
+      @Override
+      protected void doFilterInternal(
+          final HttpServletRequest request,
+          final HttpServletResponse response,
+          final FilterChain filterChain)
+          throws ServletException, IOException {
+        String ip =
+            DeviceMetadataParser.resolveClientIp(
+                request.getHeader("X-Forwarded-For"),
+                request.getHeader("X-Real-IP"),
+                request.getRemoteAddr());
+        CurrentDeviceMetadataContext.set(
+            DeviceMetadataParser.parse(
+                request.getHeader(DeviceMetadataParser.HEADER_CLIENT),
+                request.getHeader(DeviceMetadataParser.HEADER_DEVICE_NAME),
+                request.getHeader("User-Agent"),
+                ip,
+                null));
+        try {
+          filterChain.doFilter(request, response);
+        } finally {
+          CurrentDeviceMetadataContext.clear();
+        }
+      }
+    };
+  }
+
   private static OncePerRequestFilter eagerFormCsrfFilter() {
     return new OncePerRequestFilter() {
       @Override
@@ -380,6 +459,26 @@ public class AuthorizationServerConfiguration {
   @Bean
   public HttpSessionEventPublisher httpSessionEventPublisher() {
     return new HttpSessionEventPublisher();
+  }
+
+  /** Shared browser session registry when CacheService is present on authorization-only hosts. */
+  @Bean
+  @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
+  @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(
+      org.simplepoint.cache.CacheService.class)
+  public BrowserSessionRegistry authorizationBrowserSessionRegistry(
+      final org.simplepoint.cache.CacheService cacheService) {
+    return new BrowserSessionRegistry(cacheService);
+  }
+
+  /** Single-use handoff ticket store when CacheService is present on authorization-only hosts. */
+  @Bean
+  @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
+  @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(
+      org.simplepoint.cache.CacheService.class)
+  public ExternalIdentityLinkTicketStore authorizationExternalIdentityLinkTicketStore(
+      final org.simplepoint.cache.CacheService cacheService) {
+    return new ExternalIdentityLinkTicketStore(cacheService);
   }
 
   /**

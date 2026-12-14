@@ -23,6 +23,7 @@ import org.springframework.security.oauth2.server.authorization.settings.OAuth2T
 import org.springframework.security.oauth2.server.authorization.settings.TokenSettings;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 /**
  * Initializes OAuth2 client registrations on application startup.
@@ -83,6 +84,17 @@ public class ClientRegistrationInitialize implements ApplicationRunner {
       registeredClientRepository.save(registeredClient);
       log.info("Saved registered client {}", registeredClient.getClientId());
     });
+    Oauth2ClientInitializeProperties.MobileClient mobile = clientProperties.getMobile();
+    if (mobile != null && mobile.isEnabled() && StringUtils.hasText(mobile.getClientId())) {
+      boolean overridden = clientProperties.getRegistration().values().stream()
+          .anyMatch(reg -> mobile.getClientId().equals(reg.getClientId()));
+      if (!overridden) {
+        RegisteredClient mobileClient = buildMobileRegisteredClient(mobile);
+        log.info("Upserting default mobile PKCE client registration for {}",
+            mobileClient.getClientId());
+        registeredClientRepository.save(mobileClient);
+      }
+    }
   }
 
   /**
@@ -124,6 +136,12 @@ public class ClientRegistrationInitialize implements ApplicationRunner {
 
     if (registration.getRedirectUri() != null) {
       builder.redirectUri(registration.getRedirectUri());
+    }
+
+    if (registration.getRedirectUris() != null) {
+      registration.getRedirectUris().stream()
+          .filter(StringUtils::hasText)
+          .forEach(builder::redirectUri);
     }
 
     if (registration.getPostLogoutRedirectUris() != null) {
@@ -174,6 +192,30 @@ public class ClientRegistrationInitialize implements ApplicationRunner {
         ))
         .build());
     return builder.build();
+  }
+
+  /**
+   * Builds the default native mobile OAuth 2.1 public client enforcing PKCE S256 and single-use
+   * rotating refresh tokens.
+   */
+  protected RegisteredClient buildMobileRegisteredClient(
+      final Oauth2ClientInitializeProperties.MobileClient mobile
+  ) {
+    Oauth2ClientInitializeProperties.Registration registration =
+        new Oauth2ClientInitializeProperties.Registration();
+    registration.setClientId(mobile.getClientId());
+    registration.setClientName(mobile.getClientName());
+    registration.setClientAuthenticationMethod(ClientAuthenticationMethod.NONE.getValue());
+    registration.setAuthorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE.getValue());
+    registration.setRedirectUris(mobile.getRedirectUris());
+    registration.setPostLogoutRedirectUris(mobile.getPostLogoutRedirectUris());
+    registration.setScope(mobile.getScope());
+    registration.setRequireAuthorizationConsent(mobile.isRequireAuthorizationConsent());
+    registration.setRequireProofKey(true);
+    registration.setReuseRefreshTokens(false);
+    registration.setAccessTokenTimeToLive(mobile.getAccessTokenTimeToLive());
+    registration.setRefreshTokenTimeToLive(mobile.getRefreshTokenTimeToLive());
+    return buildRegisteredClient(registration, null);
   }
 
   private boolean resolveBoolean(Boolean configured, Boolean fallback) {

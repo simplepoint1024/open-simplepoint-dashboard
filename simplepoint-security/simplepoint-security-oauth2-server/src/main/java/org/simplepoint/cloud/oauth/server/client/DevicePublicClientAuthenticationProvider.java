@@ -1,5 +1,6 @@
 package org.simplepoint.cloud.oauth.server.client;
 
+import org.simplepoint.cloud.oauth.server.token.PublicClientRefreshTokenGenerator;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
@@ -12,7 +13,8 @@ import org.springframework.security.oauth2.server.authorization.client.Registere
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 
 /**
- * Validates public device clients without applying authorization-code PKCE rules.
+ * Validates public device clients and strict rotating-PKCE mobile public clients without applying
+ * authorization-code verifier rules on device or refresh-token exchanges.
  */
 public final class DevicePublicClientAuthenticationProvider
     implements AuthenticationProvider {
@@ -54,15 +56,22 @@ public final class DevicePublicClientAuthenticationProvider
     if (registeredClient == null
         || !registeredClient.getClientAuthenticationMethods().contains(
             ClientAuthenticationMethod.NONE
-        )
-        || !registeredClient.getAuthorizationGrantTypes().contains(
-            AuthorizationGrantType.DEVICE_CODE
-        )
-        || (AuthorizationGrantType.REFRESH_TOKEN.getValue().equals(
-            requestGrantType
-        ) && !registeredClient.getAuthorizationGrantTypes().contains(
-            AuthorizationGrantType.REFRESH_TOKEN
-        ))) {
+        )) {
+      throw invalidClient();
+    }
+    if (AuthorizationGrantType.REFRESH_TOKEN.getValue().equals(requestGrantType)) {
+      boolean allowedDeviceRefresh =
+          registeredClient.getAuthorizationGrantTypes().contains(AuthorizationGrantType.DEVICE_CODE)
+              && registeredClient.getAuthorizationGrantTypes()
+                  .contains(AuthorizationGrantType.REFRESH_TOKEN);
+      boolean allowedMobilePkceRefresh =
+          PublicClientRefreshTokenGenerator.isEligibleRotatingPkcePublicClient(registeredClient);
+      if (!allowedDeviceRefresh && !allowedMobilePkceRefresh) {
+        throw invalidClient();
+      }
+    } else if (!registeredClient.getAuthorizationGrantTypes().contains(
+        AuthorizationGrantType.DEVICE_CODE
+    )) {
       throw invalidClient();
     }
     return new OAuth2ClientAuthenticationToken(

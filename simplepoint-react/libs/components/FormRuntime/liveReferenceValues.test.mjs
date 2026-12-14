@@ -1,7 +1,7 @@
 import {clearLiveReferences} from './liveReferenceValues.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {liveReferenceKey, liveSceneFields, mergeLiveReferences, planLiveReferences,
+import {liveReferenceKey, liveSceneFields, mergeLiveReferenceLabels, mergeLiveReferences, planLiveReferences,
   referenceDisplayValue, validateLiveBatch} from './liveReferenceValues.ts';
 
 const first = '11111111-1111-1111-1111-111111111111', second = '22222222-2222-2222-2222-222222222222';
@@ -94,4 +94,14 @@ test('invalid read plans cannot display stale live copies or mutate oversized in
   assert.deepEqual(cleared.lines, []);
   assert.equal(input.lines.length, 41);
   assert.equal(input.lines[0].values.live, 'stale');
+});
+
+test('mergeLiveReferenceLabels surfaces root identity labels and rejects stale labels on unavailable rows', () => {
+  const plan = planLiveReferences(document, values());
+  const labeled = {...view(first, '10'), valueLabels: {amount: {id: '10', label: '平台部'}}};
+  assert.deepEqual(validateLiveBatch([first], [labeled]), [labeled]);
+  assert.throws(() => validateLiveBatch([first], [{targetRecordId: first, targetVersion: null, values: {}, valueLabels: {amount: {id: '10', label: 'stale'}}}]));
+  const merged = mergeLiveReferenceLabels(plan, new Map([[liveReferenceKey('customer', first), labeled]]));
+  assert.deepEqual(merged, {amount: {id: '10', label: '平台部'}});
+  assert.deepEqual(mergeLiveReferenceLabels(plan, new Map()), {});
 });

@@ -20,6 +20,8 @@ import org.simplepoint.security.oauth2.resourceserver.AuthorizationContextFilter
 import org.simplepoint.security.oauth2.resourceserver.delegate.JwtAuthenticationConverterDelegate;
 import org.simplepoint.security.oauth2.resourceserver.scope.ClasspathResourceScopeRegistry;
 import org.simplepoint.security.oauth2.resourceserver.scope.ResourceScopeHandlerInterceptor;
+import org.simplepoint.security.token.BrowserSessionRegistry;
+import org.simplepoint.security.token.ExternalIdentityLinkTicketStore;
 import org.simplepoint.security.token.TokenRevocationService;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -88,6 +90,21 @@ public class ResourceServerAutoConfiguration {
     return new TokenRevocationService(cacheService);
   }
 
+  /** Shared registry tracking active and revoked browser sessions across deployments. */
+  @Bean
+  @ConditionalOnMissingBean
+  public BrowserSessionRegistry browserSessionRegistry(final CacheService cacheService) {
+    return new BrowserSessionRegistry(cacheService);
+  }
+
+  /** Single-use handoff ticket store bridging Bearer APIs into browser external-account linking. */
+  @Bean
+  @ConditionalOnMissingBean
+  public ExternalIdentityLinkTicketStore externalIdentityLinkTicketStore(
+      final CacheService cacheService) {
+    return new ExternalIdentityLinkTicketStore(cacheService);
+  }
+
   /**
    * @ Bean.
    */
@@ -148,7 +165,8 @@ public class ResourceServerAutoConfiguration {
                       "/js/**",
                       "/images/**",
                       "/.well-known/oauth-protected-resource",
-                      "/.well-known/oauth-protected-resource/**")
+                      "/.well-known/oauth-protected-resource/**",
+                      "/.well-known/simplepoint-mobile")
                   .permitAll();
               if ("oauth2".equalsIgnoreCase(serviceRouterMode)) {
                 request

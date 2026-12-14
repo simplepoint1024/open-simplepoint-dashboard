@@ -48,6 +48,8 @@ dependencies {
     testRuntimeOnly(project(":simplepoint-plugins:simplepoint-plugin-dna:simplepoint-plugin-dna-http"))
     testRuntimeOnly(project(":simplepoint-plugins:simplepoint-plugin-notification:simplepoint-plugin-notification-rest"))
     testRuntimeOnly(project(":simplepoint-plugins:simplepoint-plugin-personal:simplepoint-plugin-personal-rest"))
+    testRuntimeOnly(project(":simplepoint-plugins:simplepoint-plugin-attendance:simplepoint-plugin-attendance-rest"))
+    testRuntimeOnly(project(":simplepoint-plugins:simplepoint-plugin-contacts:simplepoint-plugin-contacts-rest"))
     testImplementation(project(":simplepoint-plugins:simplepoint-plugin-workflow:simplepoint-plugin-workflow-implementation"))
     testRuntimeOnly(project(":simplepoint-plugins:simplepoint-plugin-workflow:simplepoint-plugin-workflow-http"))
     testRuntimeOnly(project(":simplepoint-plugins:simplepoint-plugin-scheduler:simplepoint-plugin-scheduler-http"))

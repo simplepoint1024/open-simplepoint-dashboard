@@ -139,13 +139,51 @@ export type ScheduleSpec = {
   jobNameTemplate?: string;
 };
 
+export type AttendanceOperation = 'UPSERT_ADJUSTMENT' | 'CANCEL_ADJUSTMENT' | 'SYNC_MEMBER' | 'LOCK_PERIOD';
+export type AttendanceAdjustmentType = 'LEAVE' | 'MAKEUP_IN' | 'MAKEUP_OUT' | 'OVERTIME' | 'BUSINESS_TRIP' | 'FIELD_WORK';
+export type AttendanceMemberAction = 'JOIN_DEFAULT_OR_GROUP' | 'REMOVE_FROM_ALL';
+export type AttendanceActionSpec = {
+  condition?: FormCondition;
+  operation: AttendanceOperation;
+  userMode?: PermissionUserMode;
+  userFieldId?: string;
+  adjustmentType?: AttendanceAdjustmentType;
+  startDateFieldId?: string;
+  endDateFieldId?: string;
+  effectiveTimeFieldId?: string;
+  durationDaysFieldId?: string;
+  durationHoursFieldId?: string;
+  leaveTypeFieldId?: string;
+  remarkFieldId?: string;
+  cancelSourceFieldId?: string;
+  memberAction?: AttendanceMemberAction;
+  groupIdFieldId?: string;
+  effectiveDateFieldId?: string;
+  yearMonthFieldId?: string;
+};
+
+export type ContactsSyncOperation = 'UPSERT_PROFILE' | 'CLEAR_PROFILE';
+export type ContactsSyncSpec = {
+  condition?: FormCondition;
+  operation: ContactsSyncOperation;
+  userMode?: PermissionUserMode;
+  userFieldId?: string;
+  employeeNoFieldId?: string;
+  jobTitleFieldId?: string;
+  workPhoneFieldId?: string;
+  workEmailFieldId?: string;
+  workLocationFieldId?: string;
+};
+
 export type ExecutionStep = {key: string; label: string; trigger: PlanTrigger; resumeNode?: string}
   & (
-    | {action: RuleSpec; writeback?: never; notification?: never; permissionChange?: never; schedule?: never}
-    | {writeback: Writeback; action?: never; notification?: never; permissionChange?: never; schedule?: never}
-    | {notification: NotificationSpec; action?: never; writeback?: never; permissionChange?: never; schedule?: never}
-    | {permissionChange: PermissionChangeSpec; action?: never; writeback?: never; notification?: never; schedule?: never}
-    | {schedule: ScheduleSpec; action?: never; writeback?: never; notification?: never; permissionChange?: never}
+    | {action: RuleSpec; writeback?: never; notification?: never; permissionChange?: never; schedule?: never; attendance?: never; contacts?: never}
+    | {writeback: Writeback; action?: never; notification?: never; permissionChange?: never; schedule?: never; attendance?: never; contacts?: never}
+    | {notification: NotificationSpec; action?: never; writeback?: never; permissionChange?: never; schedule?: never; attendance?: never; contacts?: never}
+    | {permissionChange: PermissionChangeSpec; action?: never; writeback?: never; notification?: never; schedule?: never; attendance?: never; contacts?: never}
+    | {schedule: ScheduleSpec; action?: never; writeback?: never; notification?: never; permissionChange?: never; attendance?: never; contacts?: never}
+    | {attendance: AttendanceActionSpec; action?: never; writeback?: never; notification?: never; permissionChange?: never; schedule?: never; contacts?: never}
+    | {contacts: ContactsSyncSpec; action?: never; writeback?: never; notification?: never; permissionChange?: never; schedule?: never; attendance?: never}
   );
 export type ExecutionPlan = {steps: ExecutionStep[]};
 
@@ -182,7 +220,9 @@ export function executionPath(trigger: PlanTrigger, steps: ExecutionStep[], excl
       && !parent.writeback?.condition
       && !parent.notification?.condition
       && !parent.permissionChange?.condition
-      && !parent.schedule?.condition;
+      && !parent.schedule?.condition
+      && !parent.attendance?.condition
+      && !parent.contacts?.condition;
     current = parent.trigger;
   }
   return {root: current, canResume: unconditional && current.kind === 'APPROVAL_NODE'};

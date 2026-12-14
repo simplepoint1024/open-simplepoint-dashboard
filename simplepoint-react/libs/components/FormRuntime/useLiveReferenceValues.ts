@@ -5,7 +5,7 @@ import {getQueryScopeSnapshot} from '@simplepoint/shared/api/queryScope';
 import {ReferenceRuntimeContext} from '../FormComponents/Reference/RuntimeContext';
 import type {ApplicationFormDocument} from './contracts';
 import type {FormValues} from './sceneState';
-import {clearLiveReferences, liveReferenceKey, liveSceneFields, mergeLiveReferences, planLiveReferences, validateLiveBatch,
+import {clearLiveReferences, liveReferenceKey, liveSceneFields, mergeLiveReferenceLabels, mergeLiveReferences, planLiveReferences, validateLiveBatch,
   type LiveReferenceQuery, type LiveReferenceView} from './liveReferenceValues';
 
 /** Current display overlay only. The owning SForm remains the sole editable business buffer. */
@@ -49,10 +49,13 @@ export function useLiveReferenceValues(document: ApplicationFormDocument, sceneI
   }, [active, sources, queries, scope, token]);
   const result = active && state?.token === token ? state : undefined;
   let display = planned.failed ? clearLiveReferences(document, values) : values, failed = Boolean(planned.failed || result?.failed);
+  let valueLabels: Record<string, unknown> = {};
   if (planned.plan) {
-    try {display = mergeLiveReferences(values, planned.plan, result?.values);}
-    catch {display = mergeLiveReferences(values, planned.plan); failed = true;}
+    try {
+      display = mergeLiveReferences(values, planned.plan, result?.values);
+      valueLabels = mergeLiveReferenceLabels(planned.plan, result?.values);
+    } catch {display = mergeLiveReferences(values, planned.plan); valueLabels = {}; failed = true;}
   }
-  return {values: display, loading: active && !result, failed, refreshable: active,
+  return {values: display, valueLabels, loading: active && !result, failed, refreshable: active,
     refresh: () => {if (active) setRevision(value => value + 1);}};
 }

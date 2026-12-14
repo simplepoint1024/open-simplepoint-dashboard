@@ -18,6 +18,9 @@ import {ROLE_COMPONENT, USER_COMPONENT} from '../../FormComponents/Identity/mode
 import ScheduleRuleProperties from '../../FormComponents/ScheduleRule/Properties';
 import ScheduleRulePreview from '../../FormComponents/ScheduleRule/Preview';
 import {SCHEDULE_RULE_COMPONENT} from '../../FormComponents/ScheduleRule/model';
+import LocationProperties from '../../FormComponents/Location/Properties';
+import LocationPreview from '../../FormComponents/Location/Preview';
+import {LOCATION_COMPONENT} from '../../FormComponents/Location/model';
 
 export type DesignerPropertyEditorProps = {
   node: FormComponentDefinition; document: DesignDocument; components: readonly ComponentDescriptor[];
@@ -49,6 +52,7 @@ export const designerPropertyEditors = new DesignerPropertyRegistry([
   [USER_COMPONENT + '@1', [{key: 'identity', labelKey: 'app.designer.identity.settings', label: '身份配置', icon: 'UserOutlined', component: IdentityProperties}]],
   [ROLE_COMPONENT + '@1', [{key: 'identity', labelKey: 'app.designer.identity.settings', label: '角色配置', icon: 'SafetyCertificateOutlined', component: IdentityProperties}]],
   [SCHEDULE_RULE_COMPONENT + '@1', [{key: 'scheduleRule', labelKey: 'app.designer.scheduleRule.settings', label: '调度规则配置', icon: 'ClockCircleOutlined', component: ScheduleRuleProperties}]],
+  [LOCATION_COMPONENT + '@1', [{key: 'location', labelKey: 'app.designer.location.settings', label: '定位规则配置', icon: 'AimOutlined', component: LocationProperties}]],
   ['field.reference@1', [{key: 'relation', labelKey: 'app.relation.settings', label: '关联配置', icon: 'LinkOutlined', component: ReferenceProperties}]],
   ...standardComponentTypes.filter(type => type !== 'display.divider').map(type => [type + '@1', [{key: 'content', labelKey: 'app.designer.componentSettings', label: '组件配置', icon: 'SettingOutlined', component: StandardProperties}]] as const),
   ['layout.matrix@1', [{key: 'layout', labelKey: 'app.designer.groupLayout', label: '布局与展示', icon: 'LayoutOutlined', component: MatrixProperties}]],
@@ -62,6 +66,7 @@ export const designerPropertyEditors = new DesignerPropertyRegistry([
 export const designerPreviews = new Map<string, ComponentType<Pick<DesignerPropertyEditorProps, 'node' | 'document'>>>([
   [SERIAL_NUMBER + '@1', SerialNumberPreview],
   [SCHEDULE_RULE_COMPONENT + '@1', ScheduleRulePreview],
+  [LOCATION_COMPONENT + '@1', LocationPreview],
   ['data.detail@1', DetailPreview],
   ...[...standardComponentTypes, 'field.switch'].map(type => [type + '@1', StandardPreview] as const),
 ]);
