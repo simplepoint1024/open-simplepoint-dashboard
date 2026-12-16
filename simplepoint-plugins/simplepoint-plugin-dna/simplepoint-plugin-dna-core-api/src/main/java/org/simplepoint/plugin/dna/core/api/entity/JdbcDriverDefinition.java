@@ -89,6 +89,9 @@ import org.springframework.core.annotation.Order;
     @org.simplepoint.core.query.QueryField("version"),
     @org.simplepoint.core.query.QueryField("driverClassName"),
     @org.simplepoint.core.query.QueryField("downloadUrl"),
+    @org.simplepoint.core.query.QueryField("mavenCoordinates"),
+    @org.simplepoint.core.query.QueryField("mavenRepositoryUrl"),
+    @org.simplepoint.core.query.QueryField("extraJarPaths"),
     @org.simplepoint.core.query.QueryField("jdbcUrlPattern"),
     @org.simplepoint.core.query.QueryField("enabled"),
     @org.simplepoint.core.query.QueryField("description"),
@@ -199,4 +202,29 @@ public class JdbcDriverDefinition extends BaseEntityImpl<String> {
       maxLength = 1024)
   @Column(length = 1024)
   private String lastDownloadMessage;
+
+  @Order(12)
+  @Schema(
+      title = "i18n:dna.drivers.title.mavenCoordinates",
+      description = "i18n:dna.drivers.description.mavenCoordinates",
+      maxLength = 512)
+  @Column(name = "maven_coordinates", length = 512)
+  private String mavenCoordinates;
+
+  @Order(13)
+  @Schema(
+      title = "i18n:dna.drivers.title.mavenRepositoryUrl",
+      description = "i18n:dna.drivers.description.mavenRepositoryUrl",
+      maxLength = 1024)
+  @Column(name = "maven_repository_url", length = 1024)
+  private String mavenRepositoryUrl;
+
+  @Order(14)
+  @Schema(
+      title = "i18n:dna.drivers.title.extraJarPaths",
+      description = "i18n:dna.drivers.description.extraJarPaths",
+      accessMode = Schema.AccessMode.READ_ONLY,
+      maxLength = 4000)
+  @Column(name = "extra_jar_paths", length = 4000)
+  private String extraJarPaths;
 }

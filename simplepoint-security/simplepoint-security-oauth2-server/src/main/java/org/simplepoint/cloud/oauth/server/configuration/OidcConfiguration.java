@@ -30,6 +30,7 @@ import org.simplepoint.cloud.oauth.server.oidc.DefaultOidcConfigurerExpansion;
 import org.simplepoint.cloud.oauth.server.oidc.OpenidOidcUserInfoAuthentication;
 import org.simplepoint.cloud.oauth.server.token.PublicClientRefreshTokenGenerator;
 import org.simplepoint.plugin.rbac.core.api.service.UserManagementService;
+import org.simplepoint.plugin.settings.api.service.SystemSettingContract;
 import org.simplepoint.security.decorator.TokenDecorator;
 import org.simplepoint.security.token.TokenRevocationService;
 import org.springframework.beans.factory.ObjectProvider;
@@ -114,18 +115,14 @@ public class OidcConfiguration {
   @Bean
   @ConditionalOnMissingBean(OidcUserInfoAuthenticationExpansion.class)
   public OidcUserInfoAuthenticationExpansion oidcUserInfoAuthentication(
-      final UserManagementService usersService
+      final UserManagementService usersService,
+      final ObjectProvider<SystemSettingContract> systemSettingContractProvider
   ) {
     /*
      * Uses {@link UserManagementService} as a dependency for user info authentication.
      * 使用 {@link UserManagementService} 作为用户信息认证服务的依赖项
-     *
-     * @param usersService The user service that provides user information retrieval.
-     *                     用户服务，提供用户信息获取功能
-     * @return The default implementation of OIDC user info authentication expansion.
-     *         默认的 OIDC 用户信息认证扩展实现
      */
-    return new OpenidOidcUserInfoAuthentication(usersService);
+    return new OpenidOidcUserInfoAuthentication(usersService, systemSettingContractProvider);
   }
 
   /**

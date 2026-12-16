@@ -1,4 +1,22 @@
-type Schema = {properties?: Record<string, any>; required?: string[]; [key: string]: any};
+type SchemaProperty = {
+  readOnly?: boolean;
+  type?: string;
+  minLength?: number;
+  maxLength?: number;
+  minimum?: number;
+  maximum?: number;
+  pattern?: string;
+  enum?: string[];
+  oneOf?: Array<{const: string; title: string}>;
+  title?: string;
+  description?: string;
+  default?: unknown;
+  format?: string;
+  'x-order'?: number;
+  'x-ui'?: Record<string, unknown>;
+  [key: string]: unknown;
+};
+type Schema = {properties?: Record<string, SchemaProperty>; required?: string[]; [key: string]: unknown};
 type Translate = (key: string, fallback?: string) => string;
 export const MB = 1024 * 1024;
 export const quotaMb = (bytes: unknown) => typeof bytes === 'number' ? Number((bytes / MB).toFixed(2)) : undefined;
@@ -18,7 +36,7 @@ const select = (schema: Schema, fields: string[]): Schema => {
 };
 
 /** Only server-declared writable fields become editable; ciphertext is never a client field. */
-export function providerFormSchema(schema: Schema, editing: Record<string, any> | null, t: Translate): Schema {
+export function providerFormSchema(schema: Schema, editing: Record<string, unknown> | null, t: Translate): Schema {
   const result = select(schema, providerFields);
   result.required = providerRequired.filter(field => writable(schema, field));
   if (!editing && writable(schema, 'secretKey')) result.required.push('secretKey');
@@ -53,8 +71,8 @@ export function providerFormSchema(schema: Schema, editing: Record<string, any> 
   return result;
 }
 
-export function providerPayload(schema: Schema, data: Record<string, any>, editing: Record<string, any> | null) {
-  const payload: Record<string, any> = {};
+export function providerPayload(schema: Schema, data: Record<string, unknown>, editing: Record<string, unknown> | null) {
+  const payload: Record<string, unknown> = {};
   for (const field of providerFields) if (writable(schema, field) && field in data) {
     payload[field] = typeof data[field] === 'string' ? data[field].trim() : data[field];
   }
@@ -68,7 +86,7 @@ export function providerPayload(schema: Schema, data: Record<string, any>, editi
 }
 
 /** MB is a presentation field inheriting quotaBytes permissions, not a second quota contract. */
-export function quotaFormSchema(schema: Schema, editing: Record<string, any> | null, t: Translate): Schema {
+export function quotaFormSchema(schema: Schema, editing: Record<string, unknown> | null, t: Translate): Schema {
   const result = select(schema, ['tenantId', 'quotaBytes', 'enabled', 'description']);
   const p = result.properties!;
   if (p.tenantId) {p.tenantId.type = 'string'; p.tenantId.minLength = 1; p.tenantId['x-order'] = 0;}
@@ -84,17 +102,18 @@ export function quotaFormSchema(schema: Schema, editing: Record<string, any> | n
   return result;
 }
 
-export function quotaPayload(schema: Schema, data: Record<string, any>, editing: Record<string, any> | null) {
-  const payload: Record<string, any> = {};
+export function quotaPayload(schema: Schema, data: Record<string, unknown>, editing: Record<string, unknown> | null) {
+  const payload: Record<string, unknown> = {};
   for (const field of ['tenantId', 'enabled', 'description']) if (writable(schema, field) && field in data) {
     payload[field] = typeof data[field] === 'string' ? data[field].trim() : data[field];
   }
   if (editing) payload.id = editing.id;
   if (writable(schema, 'quotaBytes')) {
+    const quotaMbValue = typeof data.quotaMb === 'number' ? data.quotaMb : undefined;
     // Merely editing a description must not round an existing byte-exact limit to two decimal MB.
-    payload.quotaBytes = editing && data.quotaMb === quotaMb(editing.quotaBytes)
-      ? editing.quotaBytes : data.quotaMb == null ? null : Math.round(data.quotaMb * MB);
-    if (payload.quotaBytes != null && (!Number.isSafeInteger(payload.quotaBytes) || payload.quotaBytes < 0)) {
+    payload.quotaBytes = editing && quotaMbValue === quotaMb(editing.quotaBytes)
+      ? editing.quotaBytes : quotaMbValue == null ? null : Math.round(quotaMbValue * MB);
+    if (payload.quotaBytes != null && (typeof payload.quotaBytes !== 'number' || !Number.isSafeInteger(payload.quotaBytes) || payload.quotaBytes < 0)) {
       throw new RangeError('QUOTA_RANGE_EXCEEDED');
     }
   }

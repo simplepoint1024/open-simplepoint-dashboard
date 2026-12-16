@@ -1,3 +1,4 @@
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn';
 import {identifiableMember, type OrganizationMember} from '../../platform/Organization/memberForms.ts';
 
 export type Member = OrganizationMember;
@@ -22,10 +23,10 @@ export function memberCommand(mode: 'add' | 'edit', row: Member | undefined, dra
     if (!writable('email') || typeof draft.email !== 'string' || !draft.email.trim()) throw Error('Member email unavailable');
     result.email = draft.email.trim();
   } else {
-    if (!identifiableMember(row) || !Object.prototype.hasOwnProperty.call(row, 'orgId') || row?.orgId === '***')
+    if (!row || !identifiableMember(row) || !hasOwn(row, 'orgId') || row.orgId === '***')
       throw Error('Member identity, organization or revision unavailable');
-    result.revision = row!.revision;
-    result.orgId = writable('orgId') ? draft.orgId ?? null : row!.orgId ?? null;
+    result.revision = row.revision;
+    result.orgId = writable('orgId') ? draft.orgId ?? null : row.orgId ?? null;
   }
   if (writable('orgId')) result.orgId = draft.orgId ?? null;
   if (result.orgId != null && (typeof result.orgId !== 'string' || result.orgId === '***')) throw Error('Organization unavailable');

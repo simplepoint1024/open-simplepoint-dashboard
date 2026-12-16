@@ -962,7 +962,8 @@ public class BaseServiceImpl<
     if (tenantId == null
         && context != null
         && Boolean.TRUE.equals(context.getIsAdministrator())
-        && context.getScopeType() == org.simplepoint.core.AuthorizationScopeType.PLATFORM) {
+        && (context.getScopeType() == org.simplepoint.core.AuthorizationScopeType.SYSTEM
+            || context.getScopeType() == org.simplepoint.core.AuthorizationScopeType.PLATFORM)) {
       return true;
     }
     return tenantId != null && tenantId.equals(tenantEntity.getTenantId());

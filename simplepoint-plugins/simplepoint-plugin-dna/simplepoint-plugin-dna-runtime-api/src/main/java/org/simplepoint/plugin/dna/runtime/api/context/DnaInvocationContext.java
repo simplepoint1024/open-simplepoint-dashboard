@@ -28,7 +28,10 @@ public record DnaInvocationContext(
         Map<String, DnaResourcePolicy> additionalResourcePolicies,
     @com.fasterxml.jackson.annotation.JsonInclude(
             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
-        List<DnaWorkCalendar> workCalendars) {
+        List<DnaWorkCalendar> workCalendars,
+    @com.fasterxml.jackson.annotation.JsonInclude(
+            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+        Set<String> organizationIds) {
 
   /** Legacy single-resource invocations retain their exact wire shape. */
   public DnaInvocationContext(
@@ -56,7 +59,8 @@ public record DnaInvocationContext(
         dataScopeExpressions,
         fieldPermissions,
         Map.of(),
-        List.of());
+        List.of(),
+        Set.of());
   }
 
   /** Multi-resource invocations without explicit work-calendar snapshots retain compatibility. */
@@ -86,7 +90,40 @@ public record DnaInvocationContext(
         dataScopeExpressions,
         fieldPermissions,
         additionalResourcePolicies,
-        List.of());
+        List.of(),
+        Set.of());
+  }
+
+  /** Multi-resource invocations without explicit organization subtree retain compatibility. */
+  public DnaInvocationContext(
+      String tenantId,
+      String actorId,
+      String organizationId,
+      String resourceCode,
+      boolean administrator,
+      Set<String> resources,
+      String dataScopeType,
+      Set<String> departmentIds,
+      boolean dataScopeIncludeSelf,
+      List<String> dataScopeExpressions,
+      Map<String, String> fieldPermissions,
+      Map<String, DnaResourcePolicy> additionalResourcePolicies,
+      List<DnaWorkCalendar> workCalendars) {
+    this(
+        tenantId,
+        actorId,
+        organizationId,
+        resourceCode,
+        administrator,
+        resources,
+        dataScopeType,
+        departmentIds,
+        dataScopeIncludeSelf,
+        dataScopeExpressions,
+        fieldPermissions,
+        additionalResourcePolicies,
+        workCalendars,
+        Set.of());
   }
 
   /** Validates the service boundary and defensively copies all policy collections. */
@@ -151,6 +188,8 @@ public record DnaInvocationContext(
       }
       workCalendars = List.copyOf(workCalendars);
     }
+    organizationIds = normalizeSet(organizationIds);
+    validateStrings(organizationIds, "organizationIds", 2000, 255);
   }
 
   private static long policyText(

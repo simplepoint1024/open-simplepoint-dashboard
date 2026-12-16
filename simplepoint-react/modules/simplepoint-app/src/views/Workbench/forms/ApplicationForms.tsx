@@ -104,7 +104,7 @@ export default function ApplicationForms({applicationId, pages, active, locked, 
   const openRuntime = (page?: ApplicationPage) => {
     if (!enabled || !page?.runtimePath) return;
     setPageChoices(undefined);
-    navigate(page.runtimePath);
+    void navigate(page.runtimePath);
   };
   return <section className="app-forms-tab">
     {contractQuery.error && <Alert type="error" showIcon title={t('app.designer.contractFailed', '设计权限和组件目录加载失败')}

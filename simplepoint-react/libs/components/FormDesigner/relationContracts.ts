@@ -10,7 +10,7 @@ export type FormRelationTarget = {
 export type FormRelationField = {detailId?: string | null; fieldId: string};
 export type FormReferenceContextFilter = {targetFieldId: string;
   operator: 'EQUALS' | 'NOT_EQUALS' | 'GREATER_THAN' | 'GREATER_THAN_OR_EQUAL' | 'LESS_THAN' | 'LESS_THAN_OR_EQUAL';
-} & ({source: 'FORM' | 'ROW'; sourceFieldId: string} | {source: 'ORGANIZATION'; sourceFieldId?: null});
+} & ({source: 'FORM' | 'ROW'; sourceFieldId: string} | {source: 'ORGANIZATION' | 'CURRENT_USER'; sourceFieldId?: null});
 export type FormReferenceView = {
   labelFieldId: string;
   searchFieldIds: string[];
@@ -18,6 +18,7 @@ export type FormReferenceView = {
   candidateFilter?: FormCondition | null;
   allowDrillThrough: boolean;
   contextFilters?: FormReferenceContextFilter[];
+  autoSelectSingle?: boolean | null;
 };
 /** Values stay separate from labels and candidate filters; destinations belong to this row. */
 export type FormReferenceMapping = {

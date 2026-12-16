@@ -3,7 +3,7 @@ import {DEFAULT_TABLE_PAGE_SIZE, TABLE_PAGE_SIZES} from './pagination.ts';
 /**
  * 空分页
  */
-export const emptyPage: Page<any> = {
+export const emptyPage: Page<never> = {
     content: [],
     page: {
         size: 0,
@@ -69,7 +69,7 @@ export function normalizePage<T>(raw: RawPage<T> | null | undefined, defaultSize
     };
 }
 
-export function toPagination(page: RawPage<any> | null | undefined) {
+export function toPagination<T = unknown>(page: RawPage<T> | null | undefined) {
     const normalized = normalizePage(page, DEFAULT_TABLE_PAGE_SIZE)
     const {size, number, totalElements} = normalized.page
     return {

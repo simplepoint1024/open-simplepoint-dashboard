@@ -15,7 +15,7 @@ export const NotFound: React.FC = () => {
         subTitle={t('error.404', '抱歉，您访问的页面不存在')}
         extra={
           <TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'home', sort: 0, type: 'primary',
-            text: t('error.backHome', '返回首页'), onClick: () => navigate('/dashboard')}]}/>
+            text: t('error.backHome', '返回首页'), onClick: () => {void navigate('/dashboard');}}]}/>
         }
       />
     </div>

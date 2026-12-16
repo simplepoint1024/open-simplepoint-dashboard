@@ -186,11 +186,14 @@ const App = () => {
     void ensure([...baseConfig.i18nNamespaces, 'table', 'common']);
   }, [ensure, locale]);
 
-  const addTypedField = useCallback((properties: Record<string, any>, key: string, field: Record<string, any>) => {
+  const addTypedField = useCallback((properties: Record<string, Record<string, unknown>>, key: string, field: Record<string, unknown>) => {
     properties[key] = field;
   }, []);
 
-  const formSchemaTransform = useCallback((schema: any, currentEditing: OidcClientFormData | null) => {
+  const formSchemaTransform = useCallback((
+    schema: {properties?: Record<string, Record<string, unknown>>; required?: string[]; [key: string]: unknown},
+    currentEditing: OidcClientFormData | null,
+  ) => {
     const next = structuredClone(schema);
     const properties = next?.properties ?? {};
 
@@ -373,25 +376,27 @@ const App = () => {
     tokenEndpointAuthenticationSigningAlgorithm: {'ui:widget': 'select'},
   }), []);
 
-  const customButtonEvents = useMemo<Record<string, (keys: React.Key[], rows: any[], props: TableButtonProps) => void>>(
+  const customButtonEvents = useMemo<Record<string, (keys: React.Key[], rows: Array<{id?: string}>, props: TableButtonProps) => void>>(
     () => ({
       add: () => {
         setEditingRecord(null);
         setInitialValues({...defaultFormData});
         setDrawerOpen(true);
       },
-      edit: async (_keys, rows) => {
+      edit: (_keys, rows) => {
         const id = rows?.[0]?.id;
         if (!id) return;
-        try {
-          const configuration = await get<OidcClientConfiguration>(`${baseConfig.baseUrl}/${id}/configuration`);
-          const formData = configurationToForm(configuration);
-          setEditingRecord(formData);
-          setInitialValues(formData);
-          setDrawerOpen(true);
-        } catch (error) {
-          message.error(t('table.actionFail', '操作失败: {msg}', {msg: resolveApiErrorMessage(error, '')}));
-        }
+        void (async () => {
+          try {
+            const configuration = await get<OidcClientConfiguration>(`${baseConfig.baseUrl}/${id}/configuration`);
+            const formData = configurationToForm(configuration);
+            setEditingRecord(formData);
+            setInitialValues(formData);
+            setDrawerOpen(true);
+          } catch (error) {
+            message.error(t('table.actionFail', '操作失败: {msg}', {msg: resolveApiErrorMessage(error, '')}));
+          }
+        })();
       },
     }),
     [message, t]

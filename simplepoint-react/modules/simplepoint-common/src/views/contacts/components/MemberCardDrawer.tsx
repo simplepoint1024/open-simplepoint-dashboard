@@ -6,6 +6,12 @@ import type {TableButtonProps} from '@simplepoint/components/Table';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {formatPhoneDisplay} from '@simplepoint/shared/format/regional';
 import type {ContactMemberDetail, FieldVisibility} from '@/api/contacts';
+import {
+  formatAvatarInitial,
+  formatOrgBreadcrumbPath,
+  resolvePrivacyFieldDisplay,
+  visibilityTone,
+} from './model';
 
 type Props = {
   open: boolean;
@@ -17,12 +23,6 @@ type Props = {
   onCopy: (value: string) => void;
   onEditProfile: (member: ContactMemberDetail) => void;
 };
-
-function visibilityTone(v: FieldVisibility): 'success' | 'warning' | 'neutral' {
-  if (v === 'VISIBLE') return 'success';
-  if (v === 'MASKED') return 'warning';
-  return 'neutral';
-}
 
 export default function MemberCardDrawer({
   open,
@@ -116,7 +116,7 @@ export default function MemberCardDrawer({
         <div>
           <div className="sp-contacts-card-hero">
             <Avatar size={56} src={member.avatarUrl || undefined}>
-              {member.name?.slice(0, 1).toUpperCase()}
+              {formatAvatarInitial(member.name)}
             </Avatar>
             <div className="sp-contacts-card-hero-info">
               <Space size={8} wrap>
@@ -155,9 +155,7 @@ export default function MemberCardDrawer({
 
           <Descriptions column={1} bordered size="small">
             <Descriptions.Item label={t('contacts.field.department', '所属部门')}>
-              {member.orgPath.length > 0
-                ? member.orgPath.map(item => item.name).join(' / ')
-                : member.orgName || '-'}
+              {formatOrgBreadcrumbPath(member.orgPath, member.orgName)}
             </Descriptions.Item>
             {member.departmentLeaderName && (
               <Descriptions.Item label={t('contacts.org.leader', '部门负责人')}>
@@ -176,11 +174,14 @@ export default function MemberCardDrawer({
             <Descriptions.Item label={t('contacts.field.phone', '手机号')}>
               <Space size={8} wrap>
                 <span>
-                  {member.phone
-                    ? formatPhoneDisplay(member.phone, locale)
-                    : member.phoneVisibility === 'HIDDEN'
-                      ? t('contacts.status.hidden', '已隐藏')
-                      : '-'}
+                  {
+                    resolvePrivacyFieldDisplay({
+                      value: member.phone,
+                      visibility: member.phoneVisibility,
+                      hiddenText: t('contacts.status.hidden', '已隐藏'),
+                      formatValue: raw => formatPhoneDisplay(raw, locale),
+                    }).text
+                  }
                 </span>
                 {member.phoneVisibility !== 'VISIBLE' && (
                   <StatusTag
@@ -193,10 +194,13 @@ export default function MemberCardDrawer({
             <Descriptions.Item label={t('contacts.field.email', '邮箱')}>
               <Space size={8} wrap>
                 <span>
-                  {member.email ??
-                    (member.emailVisibility === 'HIDDEN'
-                      ? t('contacts.status.hidden', '已隐藏')
-                      : '-')}
+                  {
+                    resolvePrivacyFieldDisplay({
+                      value: member.email,
+                      visibility: member.emailVisibility,
+                      hiddenText: t('contacts.status.hidden', '已隐藏'),
+                    }).text
+                  }
                 </span>
                 {member.emailVisibility !== 'VISIBLE' && (
                   <StatusTag

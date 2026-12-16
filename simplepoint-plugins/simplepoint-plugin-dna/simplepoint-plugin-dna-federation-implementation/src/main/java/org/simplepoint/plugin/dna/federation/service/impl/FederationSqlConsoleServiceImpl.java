@@ -3,10 +3,25 @@ package org.simplepoint.plugin.dna.federation.service.impl;
 import static org.simplepoint.plugin.dna.federation.service.support.FederationServiceSupport.requireValue;
 import static org.simplepoint.plugin.dna.federation.service.support.FederationServiceSupport.trimToNull;
 
+import java.lang.reflect.Array;
+import java.sql.Blob;
+import java.sql.Clob;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Time;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,15 +30,22 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.simplepoint.data.calcite.core.query.ActiveSqlStatementRegistry;
 import org.simplepoint.data.calcite.core.query.CalciteQueryAnalysis;
 import org.simplepoint.data.calcite.core.query.CalciteQueryEngine;
 import org.simplepoint.data.calcite.core.query.CalciteQueryRequest;
 import org.simplepoint.data.calcite.core.query.CalciteQueryResult;
 import org.simplepoint.data.calcite.core.query.CalciteUpdateRequest;
 import org.simplepoint.data.calcite.core.query.CalciteUpdateResult;
+import org.simplepoint.data.calcite.core.query.SqlDiagnostic;
+import org.simplepoint.data.calcite.core.query.SqlDiagnosticCarrier;
+import org.simplepoint.data.calcite.core.query.SqlDiagnosticExtractor;
+import org.simplepoint.data.calcite.core.query.SqlExecutionDiagnosticException;
+import org.simplepoint.data.calcite.core.query.SqlParseDiagnosticException;
 import org.simplepoint.data.datasource.jdbc.SimpleDataSource;
 import org.simplepoint.plugin.dna.core.api.entity.JdbcDataSourceDefinition;
 import org.simplepoint.plugin.dna.core.api.service.JdbcDataSourceDefinitionService;
+import org.simplepoint.plugin.dna.federation.api.entity.FederationQueryAudit;
 import org.simplepoint.plugin.dna.federation.api.entity.FederationQueryPolicy;
 import org.simplepoint.plugin.dna.federation.api.error.FederationSqlWriteException;
 import org.simplepoint.plugin.dna.federation.api.repository.FederationQueryPolicyRepository;
@@ -37,6 +59,11 @@ import org.simplepoint.plugin.dna.federation.service.support.FederationCalciteCa
 import org.simplepoint.plugin.dna.federation.service.support.FederationMetadataCacheService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 /** Federation SQL console service implementation. */
@@ -57,9 +84,19 @@ public class FederationSqlConsoleServiceImpl implements FederationSqlConsoleServ
   private static final Pattern SMART_FLUSH_CACHE_PATTERN =
       Pattern.compile("\\s*FLUSH\\s+CACHE\\s*;?\\s*", Pattern.CASE_INSENSITIVE);
 
+  private static final Pattern NATIVE_FORBIDDEN_WRITE_PATTERN =
+      Pattern.compile(
+          "^\\s*(INSERT|UPDATE|DELETE|MERGE|UPSERT|CREATE|ALTER|DROP|TRUNCATE|RENAME"
+              + "|COMMENT\\s+ON|GRANT|REVOKE|CALL|DO|COPY|VACUUM|REINDEX|CLUSTER|LOCK)\\b",
+          Pattern.CASE_INSENSITIVE);
+
+  private static final int NATIVE_LOB_PREVIEW_LENGTH = 8192;
+
   private final JdbcDataSourceDefinitionService dataSourceService;
 
   private final FederationQueryPolicyRepository policyRepository;
+
+  private final FederationQueryAuditService auditService;
 
   private final FederationCalciteCatalogAssembler catalogAssembler;
 
@@ -75,16 +112,10 @@ public class FederationSqlConsoleServiceImpl implements FederationSqlConsoleServ
 
   private final FederationSqlWriteOwnership writeOwnership;
 
+  private final FederationActiveQueryRegistry activeQueryRegistry;
+
   /**
-   * Creates a SQL console service implementation.
-   *
-   * @param dataSourceService datasource service
-   * @param policyRepository query policy repository
-   * @param auditService query audit service
-   * @param catalogAssembler Calcite catalog assembler
-   * @param queryEngine Calcite query engine
-   * @param metadataCacheService metadata cache service
-   * @param writeOwnership mandatory physical ownership boundary for console writes
+   * Creates a SQL console service implementation with an isolated active-query registry.
    */
   public FederationSqlConsoleServiceImpl(
       final JdbcDataSourceDefinitionService dataSourceService,
@@ -94,8 +125,33 @@ public class FederationSqlConsoleServiceImpl implements FederationSqlConsoleServ
       final CalciteQueryEngine queryEngine,
       final FederationMetadataCacheService metadataCacheService,
       final FederationSqlWriteOwnership writeOwnership) {
+    this(
+        dataSourceService,
+        policyRepository,
+        auditService,
+        catalogAssembler,
+        queryEngine,
+        metadataCacheService,
+        writeOwnership,
+        new FederationActiveQueryRegistry());
+  }
+
+  /**
+   * Creates a SQL console service implementation.
+   */
+  @Autowired
+  public FederationSqlConsoleServiceImpl(
+      final JdbcDataSourceDefinitionService dataSourceService,
+      final FederationQueryPolicyRepository policyRepository,
+      final FederationQueryAuditService auditService,
+      final FederationCalciteCatalogAssembler catalogAssembler,
+      final CalciteQueryEngine queryEngine,
+      final FederationMetadataCacheService metadataCacheService,
+      final FederationSqlWriteOwnership writeOwnership,
+      final FederationActiveQueryRegistry activeQueryRegistry) {
     this.dataSourceService = dataSourceService;
     this.policyRepository = policyRepository;
+    this.auditService = auditService;
     this.catalogAssembler = catalogAssembler;
     this.queryEngine = queryEngine;
     this.metadataCacheService = metadataCacheService;
@@ -103,13 +159,26 @@ public class FederationSqlConsoleServiceImpl implements FederationSqlConsoleServ
     this.ddlProcessor = new FederationDdlStatementProcessor(dataSourceService);
     this.sqlAuditor = new FederationSqlAuditor(auditService);
     this.writeOwnership = Objects.requireNonNull(writeOwnership, "writeOwnership");
+    this.activeQueryRegistry =
+        activeQueryRegistry == null ? new FederationActiveQueryRegistry() : activeQueryRegistry;
   }
 
   /** {@inheritDoc} */
   @Override
   public FederationQueryModels.SqlExplainResult explain(
       final FederationQueryModels.SqlConsoleRequest request) {
-    try (PreparedExecution prepared = prepare(null, request)) {
+    FederationQueryModels.SqlConsoleRequest resolved = resolveNamedParameters(request);
+    if (resolved != null
+        && resolved.resolvedMode() == FederationQueryModels.SqlExecutionMode.NATIVE) {
+      return explainNative(resolved);
+    }
+    try (FederationActiveQueryRegistry.TrackedExecution tracked =
+            activeQueryRegistry.start(
+                resolved == null ? null : resolved.executionId(),
+                resolved == null ? null : resolved.catalogCode(),
+                FederationQueryModels.SqlExecutionMode.FEDERATION,
+                resolved == null ? null : resolved.sql());
+        PreparedExecution prepared = prepare(null, resolved, tracked.executionId())) {
       return new FederationQueryModels.SqlExplainResult(
           prepared.catalogCode(),
           prepared.policy().code(),
@@ -140,10 +209,20 @@ public class FederationSqlConsoleServiceImpl implements FederationSqlConsoleServ
   @Override
   public FederationQueryModels.SqlQueryResult execute(
       final String dataSourceId, final FederationQueryModels.SqlConsoleRequest request) {
+    FederationQueryModels.SqlConsoleRequest resolved = resolveNamedParameters(request);
+    if (resolved != null
+        && resolved.resolvedMode() == FederationQueryModels.SqlExecutionMode.NATIVE) {
+      return executeNative(dataSourceId, resolved);
+    }
     PreparedExecution prepared = null;
     long startedAt = System.nanoTime();
-    try {
-      prepared = prepare(dataSourceId, request);
+    try (FederationActiveQueryRegistry.TrackedExecution tracked =
+        activeQueryRegistry.start(
+            resolved == null ? null : resolved.executionId(),
+            resolved == null ? null : resolved.catalogCode(),
+            FederationQueryModels.SqlExecutionMode.FEDERATION,
+            resolved == null ? null : resolved.sql())) {
+      prepared = prepare(dataSourceId, resolved, tracked.executionId());
       CalciteQueryResult result =
           queryEngine.execute(
               prepared.queryRequest(), prepared.assembly().schemaConfigurer(), prepared.analysis());
@@ -191,11 +270,28 @@ public class FederationSqlConsoleServiceImpl implements FederationSqlConsoleServ
           null);
       return response;
     } catch (IllegalArgumentException ex) {
-      throw auditFailureAndReturn(ex, request, prepared, startedAt, "REJECTED");
+      throw auditFailureAndReturn(ex, resolved, prepared, startedAt, "REJECTED");
     } catch (PolicyViolationException ex) {
-      throw auditFailureAndReturn(ex, request, prepared, startedAt, "REJECTED");
+      throw auditFailureAndReturn(ex, resolved, prepared, startedAt, "REJECTED");
     } catch (IllegalStateException ex) {
-      throw auditFailureAndReturn(ex, request, prepared, startedAt, "FAILED");
+      String status =
+          ex instanceof SqlDiagnosticCarrier carrier
+                  && carrier.diagnostic().stage() == SqlDiagnostic.Stage.CANCELLED
+              ? "CANCELLED"
+              : "FAILED";
+      throw auditFailureAndReturn(ex, resolved, prepared, startedAt, status);
+    } catch (RuntimeException ex) {
+      SqlDiagnostic diagnostic =
+          SqlDiagnosticExtractor.fromThrowable(
+              ex,
+              resolved == null ? null : resolved.sql(),
+              SqlDiagnostic.Stage.EXECUTION,
+              List.of(),
+              true,
+              false);
+      SqlExecutionDiagnosticException wrapped =
+          new SqlExecutionDiagnosticException("SQL 执行失败: " + diagnostic.detail(), diagnostic, ex);
+      throw auditFailureAndReturn(wrapped, resolved, prepared, startedAt, "FAILED");
     } finally {
       closePreparedExecution(prepared);
     }
@@ -211,9 +307,13 @@ public class FederationSqlConsoleServiceImpl implements FederationSqlConsoleServ
   /** {@inheritDoc} */
   @Override
   public FederationQueryModels.SqlUpdateResult executeUpdate(
-      final String dataSourceId, final FederationQueryModels.SqlConsoleRequest request) {
-    String catalogCode = requireValue(request == null ? null : request.catalogCode(), "数据源编码不能为空");
-    String sql = requireValue(request == null ? null : request.sql(), "SQL 不能为空");
+      final String dataSourceId, final FederationQueryModels.SqlConsoleRequest rawRequest) {
+    FederationQueryModels.SqlConsoleRequest request = resolveNamedParameters(rawRequest);
+    if (request == null) {
+      throw new IllegalArgumentException("数据源编码不能为空");
+    }
+    String catalogCode = requireValue(request.catalogCode(), "数据源编码不能为空");
+    String sql = requireValue(request.sql(), "SQL 不能为空");
     if (sql.length() > FederationSqlAuditor.SQL_TEXT_MAX_LENGTH) {
       throw new IllegalArgumentException(
           "SQL 长度不能超过 " + FederationSqlAuditor.SQL_TEXT_MAX_LENGTH + " 个字符");
@@ -229,7 +329,9 @@ public class FederationSqlConsoleServiceImpl implements FederationSqlConsoleServ
       normalizedSql =
           plan.calcite() ? FederationSqlAnalysisUtils.normalizeQualifiedIdentifiers(sql) : sql;
       JdbcDataSourceDefinition resolvedDataSource = resolveDataSource(dataSourceId, catalogCode);
+      requireWritableDataSource(resolvedDataSource);
       dmlTarget = dmlProcessor.resolve(resolvedDataSource, plan.references());
+      requireWritableDataSource(dmlTarget.dataSource());
     } catch (FederationSqlWriteException failure) {
       auditWriteRejection(catalogCode, sql, admissionStartedAt, failure);
       throw failure;
@@ -243,37 +345,61 @@ public class FederationSqlConsoleServiceImpl implements FederationSqlConsoleServ
     String defaultSchema = resolveDefaultSchema(request.defaultSchema(),
         dmlTarget.dataSource().getCode(), List.of(dmlTarget.dataSource()));
     FederationDmlPlan nativePlan = FederationDmlPlan.parse(plan.qualifiedSql(defaultSchema));
-    String pushedSql;
+    String pushedSql = null;
     long startedAt = System.nanoTime();
     int affectedRows;
-    try (Connection connection = simpleDataSource.getConnection();
+    try (FederationActiveQueryRegistry.TrackedExecution tracked =
+            activeQueryRegistry.start(
+                request.executionId(),
+                catalogCode,
+                FederationQueryModels.SqlExecutionMode.NATIVE,
+                normalizedSql);
+        Connection connection = simpleDataSource.getConnection();
         var ownership =
             Objects.requireNonNull(
                 writeOwnership.openNative(connection, nativePlan, dmlTarget.dataSource().getCode()))) {
       pushedSql = nativePlan.nativeSql(dmlTarget.dataSource().getCode(),
           connection.getMetaData().getIdentifierQuoteString());
       LOGGER.debug("DML 下推到物理数据源 [{}]: {}", dmlTarget.dataSource().getCode(), pushedSql);
-      try (PreparedStatement statement = connection.prepareStatement(pushedSql)) {
+      try (PreparedStatement statement = connection.prepareStatement(pushedSql);
+          AutoCloseable ignored =
+              ActiveSqlStatementRegistry.attach(tracked.executionId(), statement)) {
         statement.setQueryTimeout(DDL_DML_STATEMENT_TIMEOUT_SECONDS);
-        bindParameters(statement, request == null ? null : request.parameters());
+        bindParameters(statement, request.parameters());
         ownership.beforeExecution();
         affectedRows = statement.executeUpdate();
         ownership.completed();
+      } catch (Exception ex) {
+        if (ex instanceof SQLException sqlEx) {
+          throw sqlEx;
+        }
+        if (ex instanceof RuntimeException runtimeEx) {
+          throw runtimeEx;
+        }
+        throw new SQLException(ex.getMessage(), ex);
       }
     } catch (FederationSqlWriteException failure) {
       auditWriteRejection(catalogCode, normalizedSql, startedAt, failure);
       throw failure;
     } catch (SQLException ex) {
       long elapsed = FederationSqlAuditor.toElapsedMs(startedAt);
+      SqlDiagnostic diagnostic =
+          SqlDiagnosticExtractor.fromThrowable(
+              ex,
+              normalizedSql,
+              SqlDiagnostic.Stage.EXECUTION,
+              pushedSql == null ? List.of() : List.of(pushedSql),
+              false,
+              ActiveSqlStatementRegistry.isCancelled(request.executionId()));
       sqlAuditor.persist(
           catalogCode,
           normalizedSql,
-          "FAILED",
+          diagnostic.stage() == SqlDiagnostic.Stage.CANCELLED ? "CANCELLED" : "FAILED",
           elapsed,
           null,
           "DML 执行失败 - 目标数据源: " + dmlTarget.dataSource().getCode(),
-          FederationSqlAuditor.resolveMessage(ex));
-      throw new IllegalStateException("DML 执行失败: " + ex.getMessage(), ex);
+          diagnostic.detail());
+      throw new SqlExecutionDiagnosticException("DML 执行失败: " + diagnostic.detail(), diagnostic, ex);
     }
     long elapsed = FederationSqlAuditor.toElapsedMs(startedAt);
     sqlAuditor.persist(
@@ -329,10 +455,16 @@ public class FederationSqlConsoleServiceImpl implements FederationSqlConsoleServ
     Map<String, Set<String>> requestedCatalogs =
         FederationSqlAnalysisUtils.requestedCatalogs(
             preparedSql,
-            request == null ? null : request.defaultSchema(),
+            request.defaultSchema(),
             targetCode,
             List.of(targetCode));
-    try (var assembly =
+    try (FederationActiveQueryRegistry.TrackedExecution tracked =
+            activeQueryRegistry.start(
+                request.executionId(),
+                catalogCode,
+                FederationQueryModels.SqlExecutionMode.FEDERATION,
+                auditSql);
+        var assembly =
             catalogAssembler.assembleForWrite(targetCode, List.of(dataSource), requestedCatalogs);
         var ownership =
             Objects.requireNonNull(writeOwnership.openCalcite(assembly, original, targetCode))) {
@@ -342,7 +474,8 @@ public class FederationSqlConsoleServiceImpl implements FederationSqlConsoleServ
                   preparedSql,
                   defaultSchema,
                   DDL_DML_STATEMENT_TIMEOUT_SECONDS * 1_000,
-                  request.parameters()),
+                  request.parameters(),
+                  tracked.executionId()),
               ownership);
       ownership.requireVerified();
     } catch (FederationSqlWriteException failure) {
@@ -382,9 +515,13 @@ public class FederationSqlConsoleServiceImpl implements FederationSqlConsoleServ
   /** {@inheritDoc} */
   @Override
   public FederationQueryModels.SqlUpdateResult executeDdl(
-      final String dataSourceId, final FederationQueryModels.SqlConsoleRequest request) {
-    String catalogCode = requireValue(request == null ? null : request.catalogCode(), "数据源编码不能为空");
-    String sql = requireValue(request == null ? null : request.sql(), "SQL 不能为空");
+      final String dataSourceId, final FederationQueryModels.SqlConsoleRequest rawRequest) {
+    FederationQueryModels.SqlConsoleRequest request = resolveNamedParameters(rawRequest);
+    if (request == null) {
+      throw new IllegalArgumentException("数据源编码不能为空");
+    }
+    String catalogCode = requireValue(request.catalogCode(), "数据源编码不能为空");
+    String sql = requireValue(request.sql(), "SQL 不能为空");
     if (sql.length() > FederationSqlAuditor.SQL_TEXT_MAX_LENGTH) {
       throw new IllegalArgumentException(
           "SQL 长度不能超过 " + FederationSqlAuditor.SQL_TEXT_MAX_LENGTH + " 个字符");
@@ -396,7 +533,9 @@ public class FederationSqlConsoleServiceImpl implements FederationSqlConsoleServ
     try {
       ddlPlan = FederationDdlPlan.parse(sql);
       JdbcDataSourceDefinition resolvedDataSource = resolveDataSource(dataSourceId, catalogCode);
+      requireWritableDataSource(resolvedDataSource);
       ddlTarget = ddlProcessor.resolve(resolvedDataSource, ddlPlan);
+      requireWritableDataSource(ddlTarget.dataSource());
       pushedSql = ddlPlan.nativeSql(ddlTarget.dataSource().getCode());
     } catch (FederationSqlWriteException failure) {
       auditWriteRejection(catalogCode, sql, admissionStartedAt, failure);
@@ -407,25 +546,51 @@ public class FederationSqlConsoleServiceImpl implements FederationSqlConsoleServ
             requireValue(ddlTarget.dataSource().getId(), "数据源ID不能为空"));
     LOGGER.debug("DDL 下推到物理数据源 [{}]: {}", ddlTarget.dataSource().getCode(), pushedSql);
     long startedAt = System.nanoTime();
-    List<Object> params = request == null ? null : request.parameters();
+    List<Object> params = request.parameters();
     boolean hasParams = params != null && !params.isEmpty();
     int result;
-    try (Connection connection = simpleDataSource.getConnection();
+    try (FederationActiveQueryRegistry.TrackedExecution tracked =
+            activeQueryRegistry.start(
+                request.executionId(),
+                catalogCode,
+                FederationQueryModels.SqlExecutionMode.NATIVE,
+                sql);
+        Connection connection = simpleDataSource.getConnection();
         var ownership =
             Objects.requireNonNull(
                 writeOwnership.openNative(connection, ddlPlan, ddlTarget.dataSource().getCode()))) {
       if (hasParams) {
-        try (PreparedStatement ps = connection.prepareStatement(pushedSql)) {
+        try (PreparedStatement ps = connection.prepareStatement(pushedSql);
+            AutoCloseable ignored =
+                ActiveSqlStatementRegistry.attach(tracked.executionId(), ps)) {
           ps.setQueryTimeout(DDL_DML_STATEMENT_TIMEOUT_SECONDS);
           bindParameters(ps, params);
           ownership.beforeExecution();
           result = ps.executeUpdate();
+        } catch (Exception ex) {
+          if (ex instanceof SQLException sqlEx) {
+            throw sqlEx;
+          }
+          if (ex instanceof RuntimeException runtimeEx) {
+            throw runtimeEx;
+          }
+          throw new SQLException(ex.getMessage(), ex);
         }
       } else {
-        try (Statement statement = connection.createStatement()) {
+        try (Statement statement = connection.createStatement();
+            AutoCloseable ignored =
+                ActiveSqlStatementRegistry.attach(tracked.executionId(), statement)) {
           statement.setQueryTimeout(DDL_DML_STATEMENT_TIMEOUT_SECONDS);
           ownership.beforeExecution();
           result = statement.executeUpdate(pushedSql);
+        } catch (Exception ex) {
+          if (ex instanceof SQLException sqlEx) {
+            throw sqlEx;
+          }
+          if (ex instanceof RuntimeException runtimeEx) {
+            throw runtimeEx;
+          }
+          throw new SQLException(ex.getMessage(), ex);
         }
       }
       ownership.completed();
@@ -434,15 +599,23 @@ public class FederationSqlConsoleServiceImpl implements FederationSqlConsoleServ
       throw failure;
     } catch (SQLException ex) {
       long elapsed = FederationSqlAuditor.toElapsedMs(startedAt);
+      SqlDiagnostic diagnostic =
+          SqlDiagnosticExtractor.fromThrowable(
+              ex,
+              sql,
+              SqlDiagnostic.Stage.EXECUTION,
+              List.of(pushedSql),
+              false,
+              ActiveSqlStatementRegistry.isCancelled(request.executionId()));
       sqlAuditor.persist(
           catalogCode,
           sql,
-          "FAILED",
+          diagnostic.stage() == SqlDiagnostic.Stage.CANCELLED ? "CANCELLED" : "FAILED",
           elapsed,
           null,
           "DDL 执行失败 - 目标数据源: " + ddlTarget.dataSource().getCode(),
-          FederationSqlAuditor.resolveMessage(ex));
-      throw new IllegalStateException("DDL 执行失败: " + ex.getMessage(), ex);
+          diagnostic.detail());
+      throw new SqlExecutionDiagnosticException("DDL 执行失败: " + diagnostic.detail(), diagnostic, ex);
     }
     long elapsed = FederationSqlAuditor.toElapsedMs(startedAt);
     sqlAuditor.persist(
@@ -484,14 +657,529 @@ public class FederationSqlConsoleServiceImpl implements FederationSqlConsoleServ
     return FederationQueryModels.SqlExecuteResult.query(execute(request));
   }
 
+  /** {@inheritDoc} */
+  @Override
+  public boolean cancel(final String executionId) {
+    return activeQueryRegistry.cancel(executionId);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public List<FederationQueryModels.ActiveSqlExecution> listActiveQueries() {
+    return activeQueryRegistry.listActive();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public List<FederationQueryModels.SqlHistoryItem> recentHistory(final int limit) {
+    int bounded = Math.max(1, Math.min(limit <= 0 ? 50 : limit, 200));
+    Map<String, String> filters = new LinkedHashMap<>();
+    String principal = currentPrincipal();
+    if (!isAdministrator() && principal != null) {
+      filters.put("executedBy", "equals:" + principal);
+    }
+    var page =
+        auditService.limit(
+            filters, PageRequest.of(0, bounded, Sort.by(Sort.Direction.DESC, "executedAt")));
+    return page.getContent().stream()
+        .map(
+            item ->
+                new FederationQueryModels.SqlHistoryItem(
+                    item.getId(),
+                    item.getCatalogCode(),
+                    item.getStatus(),
+                    item.getExecutionTimeMs(),
+                    item.getResultRows(),
+                    item.getExecutedAt(),
+                    item.getQueryText(),
+                    item.getPushdownSummary(),
+                    item.getErrorMessage()))
+        .toList();
+  }
+
+  // ------------------------------------------------------------------
+  // Native passthrough execution (single physical datasource)
+  // ------------------------------------------------------------------
+
+  private FederationQueryModels.SqlExplainResult explainNative(
+      final FederationQueryModels.SqlConsoleRequest request) {
+    String catalogCode = requireValue(request == null ? null : request.catalogCode(), "数据源编码不能为空");
+    String sql = requireValue(request == null ? null : request.sql(), "SQL 不能为空");
+    if (sql.length() > FederationSqlAuditor.SQL_TEXT_MAX_LENGTH) {
+      throw new IllegalArgumentException(
+          "SQL 长度不能超过 " + FederationSqlAuditor.SQL_TEXT_MAX_LENGTH + " 个字符");
+    }
+    String cleanSql = trimTrailingSemicolons(sql);
+    validateNativeReadOnlySql(cleanSql);
+    JdbcDataSourceDefinition dataSource = resolveDataSource(catalogCode);
+    ResolvedPolicy policy = resolvePolicy(dataSource);
+    int effectiveMaxRows = resolveEffectiveMaxRows(policy, request);
+    String explainSql =
+        cleanSql.toUpperCase(Locale.ROOT).startsWith("EXPLAIN ")
+            ? cleanSql
+            : "EXPLAIN " + cleanSql;
+    SimpleDataSource simpleDataSource =
+        dataSourceService.requireSimpleDataSource(requireValue(dataSource.getId(), "数据源ID不能为空"));
+    try (FederationActiveQueryRegistry.TrackedExecution tracked =
+            activeQueryRegistry.start(
+                request.executionId(),
+                catalogCode,
+                FederationQueryModels.SqlExecutionMode.NATIVE,
+                cleanSql);
+        Connection connection = simpleDataSource.getConnection()) {
+      boolean previousReadOnly = applyConnectionReadOnly(connection);
+      try {
+        applyNativeDefaultSchema(connection, request.defaultSchema());
+        String planText =
+            executeNativePlanQuery(
+                connection,
+                explainSql,
+                request.parameters(),
+                policy.timeoutMs(),
+                tracked.executionId());
+        return new FederationQueryModels.SqlExplainResult(
+            dataSource.getCode(),
+            policy.code(),
+            effectiveMaxRows,
+            policy.timeoutMs(),
+            policy.allowCrossSourceJoin(),
+            false,
+            List.of(dataSource.getCode()),
+            planText,
+            List.of(cleanSql),
+            "原生直通执行计划 - 目标数据源: " + dataSource.getCode(),
+            false,
+            0L,
+            1,
+            List.of("NativePassthrough"),
+            false);
+      } finally {
+        restoreConnectionReadOnly(connection, previousReadOnly);
+      }
+    } catch (SQLException ex) {
+      SqlDiagnostic diagnostic =
+          SqlDiagnosticExtractor.fromThrowable(
+              ex,
+              cleanSql,
+              SqlDiagnostic.Stage.VALIDATE,
+              List.of(explainSql),
+              false,
+              ActiveSqlStatementRegistry.isCancelled(request.executionId()));
+      throw new SqlExecutionDiagnosticException(
+          "原生执行计划生成失败: " + diagnostic.detail(), diagnostic, ex);
+    }
+  }
+
+  private FederationQueryModels.SqlQueryResult executeNative(
+      final String dataSourceId, final FederationQueryModels.SqlConsoleRequest request) {
+    long startedAt = System.nanoTime();
+    String catalogCode = trimToNull(request == null ? null : request.catalogCode());
+    String rawSql = trimToNull(request == null ? null : request.sql());
+    JdbcDataSourceDefinition dataSource = null;
+    String cleanSql = rawSql == null ? null : trimTrailingSemicolons(rawSql);
+    try (FederationActiveQueryRegistry.TrackedExecution tracked =
+        activeQueryRegistry.start(
+            request == null ? null : request.executionId(),
+            catalogCode,
+            FederationQueryModels.SqlExecutionMode.NATIVE,
+            rawSql)) {
+      catalogCode = requireValue(catalogCode, "数据源编码不能为空");
+      cleanSql = trimTrailingSemicolons(requireValue(rawSql, "SQL 不能为空"));
+      if (cleanSql.length() > FederationSqlAuditor.SQL_TEXT_MAX_LENGTH) {
+        throw new IllegalArgumentException(
+            "SQL 长度不能超过 " + FederationSqlAuditor.SQL_TEXT_MAX_LENGTH + " 个字符");
+      }
+      validateNativeReadOnlySql(cleanSql);
+      dataSource = resolveDataSource(dataSourceId, catalogCode);
+      ResolvedPolicy policy = resolvePolicy(dataSource);
+      int effectiveMaxRows = resolveEffectiveMaxRows(policy, request);
+      SimpleDataSource simpleDataSource =
+          dataSourceService.requireSimpleDataSource(requireValue(dataSource.getId(), "数据源ID不能为空"));
+      try (Connection connection = simpleDataSource.getConnection()) {
+        boolean previousReadOnly = applyConnectionReadOnly(connection);
+        try {
+          applyNativeDefaultSchema(connection, request.defaultSchema());
+          long execStart = System.nanoTime();
+          List<Object> params = request.parameters();
+          boolean hasParams = params != null && !params.isEmpty();
+          NativeExtractedRows extracted;
+          if (hasParams) {
+            try (PreparedStatement ps = connection.prepareStatement(cleanSql);
+                AutoCloseable ignored =
+                    ActiveSqlStatementRegistry.attach(tracked.executionId(), ps)) {
+              ps.setQueryTimeout(toTimeoutSeconds(policy.timeoutMs()));
+              ps.setMaxRows(effectiveMaxRows == Integer.MAX_VALUE ? Integer.MAX_VALUE : effectiveMaxRows + 1);
+              bindParameters(ps, params);
+              try (ResultSet rs = ps.executeQuery()) {
+                extracted = extractNativeRows(rs, effectiveMaxRows);
+              }
+            } catch (Exception ex) {
+              if (ex instanceof SQLException sqlEx) {
+                throw sqlEx;
+              }
+              if (ex instanceof RuntimeException runtimeEx) {
+                throw runtimeEx;
+              }
+              throw new SQLException(ex.getMessage(), ex);
+            }
+          } else {
+            try (Statement st = connection.createStatement();
+                AutoCloseable ignored =
+                    ActiveSqlStatementRegistry.attach(tracked.executionId(), st)) {
+              st.setQueryTimeout(toTimeoutSeconds(policy.timeoutMs()));
+              st.setMaxRows(effectiveMaxRows == Integer.MAX_VALUE ? Integer.MAX_VALUE : effectiveMaxRows + 1);
+              try (ResultSet rs = st.executeQuery(cleanSql)) {
+                extracted = extractNativeRows(rs, effectiveMaxRows);
+              }
+            } catch (Exception ex) {
+              if (ex instanceof SQLException sqlEx) {
+                throw sqlEx;
+              }
+              if (ex instanceof RuntimeException runtimeEx) {
+                throw runtimeEx;
+              }
+              throw new SQLException(ex.getMessage(), ex);
+            }
+          }
+          long elapsed = FederationSqlAuditor.toElapsedMs(execStart);
+          String pushdownSummary = "原生直通执行 - 目标数据源: " + dataSource.getCode();
+          FederationQueryModels.SqlQueryResult response =
+              new FederationQueryModels.SqlQueryResult(
+                  dataSource.getCode(),
+                  policy.code(),
+                  effectiveMaxRows,
+                  policy.timeoutMs(),
+                  policy.allowCrossSourceJoin(),
+                  false,
+                  List.of(dataSource.getCode()),
+                  extracted.columns(),
+                  extracted.rows(),
+                  extracted.truncated(),
+                  extracted.returnedRows(),
+                  elapsed,
+                  "Native Passthrough (" + dataSource.getCode() + ")",
+                  List.of(cleanSql),
+                  pushdownSummary,
+                  false,
+                  0L,
+                  1,
+                  List.of("NativePassthrough"),
+                  false);
+          sqlAuditor.persist(
+              dataSource.getCode(),
+              cleanSql,
+              "SUCCESS",
+              elapsed,
+              extracted.returnedRows(),
+              pushdownSummary,
+              null);
+          return response;
+        } finally {
+          restoreConnectionReadOnly(connection, previousReadOnly);
+        }
+      } catch (SQLException ex) {
+        SqlDiagnostic diagnostic =
+            SqlDiagnosticExtractor.fromThrowable(
+                ex,
+                cleanSql,
+                SqlDiagnostic.Stage.EXECUTION,
+                List.of(cleanSql),
+                false,
+                tracked.isCancelled());
+        SqlExecutionDiagnosticException wrapped =
+            new SqlExecutionDiagnosticException(
+                "原生 SQL 执行失败: " + diagnostic.detail(), diagnostic, ex);
+        String status =
+            diagnostic.stage() == SqlDiagnostic.Stage.CANCELLED ? "CANCELLED" : "FAILED";
+        throw sqlAuditor.recordFailure(
+            wrapped,
+            dataSource.getCode(),
+            cleanSql,
+            startedAt,
+            status,
+            "原生直通执行失败 - 目标数据源: " + dataSource.getCode());
+      }
+    } catch (IllegalArgumentException | PolicyViolationException ex) {
+      throw sqlAuditor.recordFailure(ex, catalogCode, cleanSql, startedAt, "REJECTED", null);
+    } catch (SqlExecutionDiagnosticException ex) {
+      throw ex;
+    } catch (RuntimeException ex) {
+      SqlDiagnostic diagnostic =
+          SqlDiagnosticExtractor.fromThrowable(
+              ex, cleanSql, SqlDiagnostic.Stage.EXECUTION, List.of(), false, false);
+      SqlExecutionDiagnosticException wrapped =
+          new SqlExecutionDiagnosticException("原生 SQL 执行失败: " + diagnostic.detail(), diagnostic, ex);
+      throw sqlAuditor.recordFailure(wrapped, catalogCode, cleanSql, startedAt, "FAILED", null);
+    }
+  }
+
+  private static void validateNativeReadOnlySql(final String sql) {
+    String stripped = FederationSqlAnalysisUtils.stripLeadingComments(sql).strip();
+    if (NATIVE_FORBIDDEN_WRITE_PATTERN.matcher(stripped).lookingAt()) {
+      SqlDiagnostic diagnostic =
+          new SqlDiagnostic(
+              SqlDiagnostic.Stage.PARSE,
+              "SQL_READ_ONLY_REQUIRED",
+              "dna.sql.error.parse",
+              "仅支持只读查询 SQL",
+              1,
+              1,
+              1,
+              Math.min(stripped.length(), 20),
+              "42000",
+              null,
+              List.of(),
+              "只读查询通道不接受写操作或管理语句；写操作请通过智能执行并确保已满足写权限和所有权边界。");
+      throw new SqlParseDiagnosticException("仅支持只读查询 SQL", diagnostic);
+    }
+  }
+
+  private static String executeNativePlanQuery(
+      final Connection connection,
+      final String explainSql,
+      final List<Object> parameters,
+      final int timeoutMs,
+      final String executionId)
+      throws SQLException {
+    boolean hasParams = parameters != null && !parameters.isEmpty();
+    if (hasParams) {
+      try (PreparedStatement ps = connection.prepareStatement(explainSql);
+          AutoCloseable ignored = ActiveSqlStatementRegistry.attach(executionId, ps)) {
+        ps.setQueryTimeout(toTimeoutSeconds(timeoutMs));
+        bindParameters(ps, parameters);
+        try (ResultSet rs = ps.executeQuery()) {
+          return readPlanText(rs);
+        }
+      } catch (Exception ex) {
+        if (ex instanceof SQLException sqlEx) {
+          throw sqlEx;
+        }
+        throw new SQLException(ex.getMessage(), ex);
+      }
+    }
+    try (Statement st = connection.createStatement();
+        AutoCloseable ignored = ActiveSqlStatementRegistry.attach(executionId, st)) {
+      st.setQueryTimeout(toTimeoutSeconds(timeoutMs));
+      try (ResultSet rs = st.executeQuery(explainSql)) {
+        return readPlanText(rs);
+      }
+    } catch (Exception ex) {
+      if (ex instanceof SQLException sqlEx) {
+        throw sqlEx;
+      }
+      throw new SQLException(ex.getMessage(), ex);
+    }
+  }
+
+  private static String readPlanText(final ResultSet rs) throws SQLException {
+    ResultSetMetaData meta = rs.getMetaData();
+    int cols = meta.getColumnCount();
+    StringBuilder out = new StringBuilder();
+    boolean first = true;
+    while (rs.next()) {
+      if (!first) {
+        out.append('\n');
+      }
+      first = false;
+      for (int i = 1; i <= cols; i++) {
+        if (i > 1) {
+          out.append('\t');
+        }
+        Object val = rs.getObject(i);
+        if (val != null) {
+          out.append(val);
+        }
+      }
+    }
+    return out.toString().trim();
+  }
+
+  private static NativeExtractedRows extractNativeRows(final ResultSet rs, final int maxRows)
+      throws SQLException {
+    ResultSetMetaData meta = rs.getMetaData();
+    int count = meta.getColumnCount();
+    List<FederationQueryModels.SqlColumn> columns = new ArrayList<>(count);
+    for (int i = 1; i <= count; i++) {
+      String label = trimToNull(meta.getColumnLabel(i));
+      columns.add(
+          new FederationQueryModels.SqlColumn(
+              label == null ? meta.getColumnName(i) : label,
+              trimToNull(meta.getColumnTypeName(i)),
+              meta.getColumnType(i)));
+    }
+    List<List<Object>> rows = new ArrayList<>();
+    long returned = 0;
+    boolean truncated = false;
+    while (rs.next()) {
+      if (returned == maxRows) {
+        truncated = true;
+        break;
+      }
+      List<Object> row = new ArrayList<>(count);
+      for (int i = 1; i <= count; i++) {
+        row.add(normalizeNativeCell(rs.getObject(i)));
+      }
+      rows.add(Collections.unmodifiableList(row));
+      returned++;
+    }
+    return new NativeExtractedRows(List.copyOf(columns), rows, truncated, returned);
+  }
+
+  private static Object normalizeNativeCell(final Object value) throws SQLException {
+    if (value == null) {
+      return null;
+    }
+    if (value instanceof Timestamp
+        || value instanceof java.sql.Date
+        || value instanceof Time
+        || value instanceof java.util.Date
+        || value instanceof LocalDate
+        || value instanceof LocalTime
+        || value instanceof LocalDateTime
+        || value instanceof OffsetDateTime
+        || value instanceof Instant) {
+      return value.toString();
+    }
+    if (value instanceof Clob clob) {
+      long len = Math.min(clob.length(), NATIVE_LOB_PREVIEW_LENGTH);
+      return clob.getSubString(1, (int) len);
+    }
+    if (value instanceof Blob blob) {
+      long len = Math.min(blob.length(), NATIVE_LOB_PREVIEW_LENGTH);
+      return Base64.getEncoder().encodeToString(blob.getBytes(1, (int) len));
+    }
+    if (value instanceof java.sql.Array sqlArray) {
+      Object arr = sqlArray.getArray();
+      if (arr == null) {
+        return null;
+      }
+      int len = Array.getLength(arr);
+      List<Object> list = new ArrayList<>(len);
+      for (int i = 0; i < len; i++) {
+        list.add(normalizeNativeCell(Array.get(arr, i)));
+      }
+      return Collections.unmodifiableList(list);
+    }
+    if (value instanceof byte[] bytes) {
+      return Base64.getEncoder().encodeToString(bytes);
+    }
+    if (value instanceof String || value instanceof Number || value instanceof Boolean) {
+      return value;
+    }
+    return value.toString();
+  }
+
+  private static boolean applyConnectionReadOnly(final Connection connection) {
+    try {
+      boolean previous = connection.isReadOnly();
+      if (!previous) {
+        connection.setReadOnly(true);
+      }
+      return previous;
+    } catch (SQLException | RuntimeException ignored) {
+      return false;
+    }
+  }
+
+  private static void restoreConnectionReadOnly(
+      final Connection connection, final boolean previous) {
+    try {
+      if (connection.isReadOnly() != previous) {
+        connection.setReadOnly(previous);
+      }
+    } catch (SQLException | RuntimeException ignored) {
+      // Ignore drivers that disallow toggling readOnly on close.
+    }
+  }
+
+  private static void applyNativeDefaultSchema(
+      final Connection connection, final String requestedSchema) {
+    String schema = trimToNull(requestedSchema);
+    if (schema == null) {
+      return;
+    }
+    try {
+      connection.setSchema(schema);
+    } catch (SQLException | AbstractMethodError | RuntimeException ignored) {
+      try {
+        connection.setCatalog(schema);
+      } catch (SQLException | AbstractMethodError | RuntimeException alsoIgnored) {
+        // Best-effort schema switch; some drivers ignore setSchema/setCatalog.
+      }
+    }
+  }
+
+  private static FederationQueryModels.SqlConsoleRequest resolveNamedParameters(
+      final FederationQueryModels.SqlConsoleRequest request) {
+    if (request == null || request.namedParameters() == null || request.namedParameters().isEmpty()) {
+      return request;
+    }
+    FederationSqlParameterResolver.ResolvedSql resolved =
+        FederationSqlParameterResolver.resolve(
+            request.sql(), request.parameters(), request.namedParameters());
+    return new FederationQueryModels.SqlConsoleRequest(
+        request.catalogCode(),
+        resolved.sql(),
+        request.defaultSchema(),
+        resolved.parameters(),
+        request.maxRows(),
+        request.executionMode(),
+        request.executionId(),
+        null);
+  }
+
+  private static int resolveEffectiveMaxRows(
+      final ResolvedPolicy policy, final FederationQueryModels.SqlConsoleRequest request) {
+    int effective = policy.maxRows();
+    if (request != null && request.maxRows() != null && request.maxRows() > 0) {
+      effective = Math.min(effective, request.maxRows());
+    }
+    return effective;
+  }
+
+  private static int toTimeoutSeconds(final int timeoutMs) {
+    return Math.max(1, (int) Math.ceil(timeoutMs / 1000.0d));
+  }
+
+  private static String trimTrailingSemicolons(final String sql) {
+    String result = sql.trim();
+    while (result.endsWith(";")) {
+      result = result.substring(0, result.length() - 1).trim();
+    }
+    return result;
+  }
+
+  private static String currentPrincipal() {
+    Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+    return auth == null ? null : trimToNull(auth.getName());
+  }
+
+  private static boolean isAdministrator() {
+    Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+    return auth != null
+        && auth.getAuthorities().stream()
+            .anyMatch(granted -> "ROLE_Administrator".equals(granted.getAuthority()));
+  }
+
+  private record NativeExtractedRows(
+      List<FederationQueryModels.SqlColumn> columns,
+      List<List<Object>> rows,
+      boolean truncated,
+      long returnedRows) {}
+
   // ------------------------------------------------------------------
   // Internal helpers
   // ------------------------------------------------------------------
 
   private PreparedExecution prepare(
-      final String dataSourceId, final FederationQueryModels.SqlConsoleRequest request) {
-    String catalogCode = requireValue(request == null ? null : request.catalogCode(), "数据源编码不能为空");
-    String sql = requireValue(request == null ? null : request.sql(), "SQL 不能为空");
+      final String dataSourceId,
+      final FederationQueryModels.SqlConsoleRequest request,
+      final String executionId) {
+    if (request == null) {
+      throw new IllegalArgumentException("数据源编码不能为空");
+    }
+    String catalogCode = requireValue(request.catalogCode(), "数据源编码不能为空");
+    String sql = requireValue(request.sql(), "SQL 不能为空");
     if (sql.length() > FederationSqlAuditor.SQL_TEXT_MAX_LENGTH) {
       throw new IllegalArgumentException(
           "SQL 长度不能超过 " + FederationSqlAuditor.SQL_TEXT_MAX_LENGTH + " 个字符");
@@ -511,20 +1199,18 @@ public class FederationSqlConsoleServiceImpl implements FederationSqlConsoleServ
                 resolvedDataSource.getCode(),
                 queryDataSources.stream().map(JdbcDataSourceDefinition::getCode).toList()));
     try {
-      int effectiveMaxRows = policy.maxRows();
-      if (request != null && request.maxRows() != null && request.maxRows() > 0) {
-        effectiveMaxRows = Math.min(effectiveMaxRows, request.maxRows());
-      }
+      int effectiveMaxRows = resolveEffectiveMaxRows(policy, request);
       CalciteQueryRequest queryRequest =
           new CalciteQueryRequest(
               normalizedSql,
               resolveDefaultSchema(
-                  request == null ? null : request.defaultSchema(),
+                  request.defaultSchema(),
                   resolvedDataSource.getCode(),
                   queryDataSources),
               effectiveMaxRows,
               policy.timeoutMs(),
-              request == null ? null : request.parameters());
+              request.parameters(),
+              executionId);
       CalciteQueryAnalysis analysis =
           queryEngine.explain(queryRequest, assembly.schemaConfigurer());
       List<String> dataSources =
@@ -579,6 +1265,13 @@ public class FederationSqlConsoleServiceImpl implements FederationSqlConsoleServ
       throw new PolicyViolationException("数据源已禁用: " + catalogCode);
     }
     return dataSource;
+  }
+
+  private static void requireWritableDataSource(final JdbcDataSourceDefinition dataSource) {
+    if (dataSource != null && Boolean.TRUE.equals(dataSource.getReadOnly())) {
+      throw new PolicyViolationException(
+          "数据源已配置为只读保护模式，禁止执行 DML/DDL 写操作: " + dataSource.getCode());
+    }
   }
 
   private ResolvedPolicy resolvePolicy(final JdbcDataSourceDefinition dataSource) {
@@ -703,10 +1396,32 @@ public class FederationSqlConsoleServiceImpl implements FederationSqlConsoleServ
     prepared.close();
   }
 
-  private static final class PolicyViolationException extends IllegalStateException {
+  private static final class PolicyViolationException extends IllegalStateException
+      implements SqlDiagnosticCarrier {
+
+    private final SqlDiagnostic diagnostic;
 
     private PolicyViolationException(final String message) {
       super(message);
+      this.diagnostic =
+          new SqlDiagnostic(
+              SqlDiagnostic.Stage.POLICY,
+              "SQL_POLICY_VIOLATION",
+              "dna.sql.error.policy",
+              message,
+              null,
+              null,
+              null,
+              null,
+              "42501",
+              null,
+              List.of(),
+              "请前往「查询策略」页面检查该数据源是否启用了 SQL 控制台、跨源 Join、最大返回行数及超时配置。");
+    }
+
+    @Override
+    public SqlDiagnostic diagnostic() {
+      return diagnostic;
     }
   }
 

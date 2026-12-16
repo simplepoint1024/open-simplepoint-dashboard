@@ -214,7 +214,111 @@
               "scopeTypes": [
                 "TENANT"
               ]
+            },
+            {
+              "code": "app.analytics.create",
+              "name": "新建驾驶舱",
+              "label": "新建驾驶舱",
+              "title": "app.analytics.perm.create",
+              "alias": "i18n:app.analytics.perm.create",
+              "type": "ACTION",
+              "icon": "PlusOutlined",
+              "sort": 20,
+              "publicAccess": false,
+              "grantable": true,
+              "disabled": false,
+              "requireOrgTenant": true,
+              "scopeTypes": [
+                "TENANT"
+              ]
+            },
+            {
+              "code": "app.analytics.edit",
+              "name": "编辑驾驶舱",
+              "label": "编辑驾驶舱",
+              "title": "app.analytics.perm.edit",
+              "alias": "i18n:app.analytics.perm.edit",
+              "type": "ACTION",
+              "icon": "EditOutlined",
+              "sort": 30,
+              "publicAccess": false,
+              "grantable": true,
+              "disabled": false,
+              "requireOrgTenant": true,
+              "scopeTypes": [
+                "TENANT"
+              ]
+            },
+            {
+              "code": "app.analytics.publish",
+              "name": "发布与下线驾驶舱",
+              "label": "发布与下线驾驶舱",
+              "title": "app.analytics.perm.publish",
+              "alias": "i18n:app.analytics.perm.publish",
+              "type": "ACTION",
+              "icon": "RocketOutlined",
+              "sort": 40,
+              "publicAccess": false,
+              "grantable": true,
+              "disabled": false,
+              "requireOrgTenant": true,
+              "scopeTypes": [
+                "TENANT"
+              ]
+            },
+            {
+              "code": "app.analytics.navigation",
+              "name": "配置驾驶舱目录与菜单",
+              "label": "配置驾驶舱目录与菜单",
+              "title": "app.analytics.perm.navigation",
+              "alias": "i18n:app.analytics.perm.navigation",
+              "type": "ACTION",
+              "icon": "ApartmentOutlined",
+              "sort": 50,
+              "publicAccess": false,
+              "grantable": true,
+              "disabled": false,
+              "requireOrgTenant": true,
+              "scopeTypes": [
+                "TENANT"
+              ]
+            },
+            {
+              "code": "app.analytics.delete",
+              "name": "删除驾驶舱",
+              "label": "删除驾驶舱",
+              "title": "app.analytics.perm.delete",
+              "alias": "i18n:app.analytics.perm.delete",
+              "type": "ACTION",
+              "icon": "DeleteOutlined",
+              "sort": 60,
+              "publicAccess": false,
+              "grantable": true,
+              "disabled": false,
+              "requireOrgTenant": true,
+              "scopeTypes": [
+                "TENANT"
+              ]
             }
+          ]
+        },
+        {
+          "code": "app.analytics.host",
+          "name": "独立驾驶舱运行页",
+          "label": "独立驾驶舱运行页",
+          "title": "app.analytics.host",
+          "type": "PAGE",
+          "path": "/app/analytics-host",
+          "component": "app/AnalyticsView",
+          "routeKind": "hidden",
+          "description": "app.analytics.host",
+          "sort": 9995,
+          "publicAccess": false,
+          "requireOrgTenant": true,
+          "grantable": false,
+          "disabled": false,
+          "scopeTypes": [
+            "TENANT"
           ]
         },
         {

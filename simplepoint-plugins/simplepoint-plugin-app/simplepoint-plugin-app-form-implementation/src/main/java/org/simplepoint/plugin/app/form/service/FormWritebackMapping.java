@@ -42,6 +42,8 @@ import org.simplepoint.plugin.dna.runtime.api.record.RecordPermissionModel;
 
 /** Typed mapping and optimistic conflict checks shared by preview and execution. */
 final class FormWritebackMapping {
+  static final int MAX_RELATED_BATCH_TARGETS = 100;
+
   private FormWritebackMapping() {}
 
   static FormExecutionRule.WritebackCatalog catalog(
@@ -318,8 +320,6 @@ final class FormWritebackMapping {
         WorkCalendarLookup.DEFAULT);
   }
 
-  static final int MAX_RELATED_BATCH_TARGETS = 100;
-
   static List<RelatedAssignment> relatedInputs(
       PublishedApplicationForm sourceForm,
       PublishedApplicationForm targetForm,
@@ -460,25 +460,6 @@ final class FormWritebackMapping {
     var result = new LinkedHashMap<String, List<RelatedAssignment>>();
     aggregated.forEach((id, map) -> result.put(id, List.copyOf(map.values())));
     return Collections.unmodifiableMap(result);
-  }
-
-  static List<Change> previewRelatedChanges(
-      PublishedApplicationForm sourceForm,
-      PublishedApplicationForm targetForm,
-      Writeback writeback,
-      ApplicationFormRecordView sourceRecord,
-      Signal signal,
-      Map<String, String> sourcePolicy,
-      Map<String, String> targetPolicy) {
-    return previewRelatedChanges(
-        sourceForm,
-        targetForm,
-        writeback,
-        sourceRecord,
-        signal,
-        sourcePolicy,
-        targetPolicy,
-        WorkCalendarLookup.DEFAULT);
   }
 
   static List<RelatedAssignment> relatedParentInputs(
@@ -691,6 +672,25 @@ final class FormWritebackMapping {
       }
     }
     return new Mutation(Collections.unmodifiableMap(values), List.copyOf(applied));
+  }
+
+  static List<Change> previewRelatedChanges(
+      PublishedApplicationForm sourceForm,
+      PublishedApplicationForm targetForm,
+      Writeback writeback,
+      ApplicationFormRecordView sourceRecord,
+      Signal signal,
+      Map<String, String> sourcePolicy,
+      Map<String, String> targetPolicy) {
+    return previewRelatedChanges(
+        sourceForm,
+        targetForm,
+        writeback,
+        sourceRecord,
+        signal,
+        sourcePolicy,
+        targetPolicy,
+        WorkCalendarLookup.DEFAULT);
   }
 
   static List<Change> previewRelatedChanges(

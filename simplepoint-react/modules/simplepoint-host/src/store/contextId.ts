@@ -18,7 +18,9 @@ export function setContextId(contextId: ContextId | undefined, tenantId?: string
   try {
     const detail: ContextChangeDetail = { tenantId: resolvedTenantId, roleId: resolvedRoleId, contextId };
     window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail }));
-  } catch {}
+  } catch {
+    // Best-effort cross-module event notification.
+  }
 }
 
 export function onContextIdChange(handler: (contextId?: ContextId, tenantId?: string) => void) {

@@ -193,8 +193,8 @@ export default function RuntimeGovernance() {
           i18nNamespaces={config.i18nNamespaces} loadPage={loadModels}
           queryContext={String(revision)} columnOverrides={{...commonDateColumns, ...statusColumns}}
           isButtonDisabled={() => detailScope.busy || detailLoading || !!confirmation}
-          customButtonEvents={{view: (_keys, rows) => {if (rows[0]) void openModel(rows[0]);},
-            plan: (_keys, rows) => {if (rows[0]) void openPlan(rows[0]);}}}/>
+          customButtonEvents={{view: (_keys, rows) => {if (rows[0]) openModel(rows[0]);},
+            plan: (_keys, rows) => {if (rows[0]) openPlan(rows[0]);}}}/>
       },
       {key: 'versions', label: t('dna.runtime.versions.title', '模型版本'), children:
         <SimpleTable<Version> baseUrl={endpoint + '/versions'} name="dna-runtime-versions"
@@ -206,7 +206,7 @@ export default function RuntimeGovernance() {
           i18nNamespaces={config.i18nNamespaces} loadPage={loadMigrations}
           queryContext={String(revision)} columnOverrides={{...commonDateColumns, ...statusColumns}}
           customButtonEvents={{
-            view: (_keys, rows) => {if (rows[0]) void openMigration(rows[0]);},
+            view: (_keys, rows) => {if (rows[0]) openMigration(rows[0]);},
             recover: (_keys, rows) => {if (rows[0]) recoverMigration(rows[0]);},
             retry: (_keys, rows) => {if (rows[0]) retryMigration(rows[0]);},
           }}/>
@@ -224,7 +224,7 @@ export default function RuntimeGovernance() {
       {modelError && <Alert type="error" showIcon title={modelError}
         action={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'retry', sort: 0,
           text: t('dna.runtime.model.retry', '重试')}]}
-          onButtonEvents={{retry: () => {if (modelId) void openModel({id: modelId} as Model);}}}/>}/>}
+          onButtonEvents={{retry: () => {if (modelId) openModel({id: modelId} as Model);}}}/>}/>}
       {modelDetail && <>
         <Descriptions column={2} size="small" items={[
           {key: 'name', label: t('dna.runtime.column.displayName', '名称'), children: modelDetail.model.displayName},

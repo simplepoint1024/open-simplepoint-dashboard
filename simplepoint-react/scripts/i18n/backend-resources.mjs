@@ -20,7 +20,9 @@ const findResourceRoots = repoRoot => {
     const candidate = path.join(dir, 'src', 'main', 'resources');
     if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) roots.push(candidate);
     for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
-      if (entry.isDirectory() && !ignoredDirectories.has(entry.name)) visit(path.join(dir, entry.name));
+      if (entry.isDirectory() && entry.name !== 'src' && !ignoredDirectories.has(entry.name)) {
+        visit(path.join(dir, entry.name));
+      }
     }
   };
   visit(repoRoot);

@@ -3,21 +3,25 @@ package org.simplepoint.plugin.notification.service.impl;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.HexFormat;
 import org.simplepoint.plugin.notification.api.entity.SystemNotification;
 import org.simplepoint.plugin.notification.api.model.NotificationAudienceType;
 import org.simplepoint.plugin.notification.api.model.NotificationCategory;
+import org.simplepoint.plugin.notification.api.model.NotificationChangeType;
 import org.simplepoint.plugin.notification.api.model.NotificationPriority;
 import org.simplepoint.plugin.notification.api.repository.SystemNotificationRepository;
 import org.simplepoint.plugin.notification.api.service.NotificationDeliveryService;
 import org.simplepoint.plugin.notification.api.service.NotificationManagementService;
 import org.simplepoint.plugin.notification.api.vo.NotificationDeliveryCommand;
+import org.simplepoint.plugin.notification.api.vo.NotificationModels.NotificationChangedEvent;
 import org.simplepoint.plugin.personal.api.PersonalInboxGateway;
 import org.simplepoint.plugin.personal.api.PersonalModels.Delivery;
 import org.simplepoint.plugin.personal.api.PersonalModels.DeliveryTarget;
 import org.simplepoint.remoting.RemoteProvider;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,26 +37,38 @@ public class NotificationDeliveryServiceImpl implements NotificationDeliveryServ
   private final NotificationManagementService managementService;
   private final ObjectProvider<PersonalInboxGateway> personalInbox;
   private final ObjectProvider<MobilePushOutboxService> mobilePushOutbox;
+  private final ApplicationEventPublisher eventPublisher;
 
   /** Creates the idempotent notification delivery provider. */
   public NotificationDeliveryServiceImpl(
       final SystemNotificationRepository repository,
       final NotificationManagementService managementService,
       final ObjectProvider<PersonalInboxGateway> personalInbox) {
-    this(repository, managementService, personalInbox, null);
+    this(repository, managementService, personalInbox, null, null);
   }
 
   /** Creates the idempotent notification delivery provider with optional mobile push outbox. */
-  @Autowired
   public NotificationDeliveryServiceImpl(
       final SystemNotificationRepository repository,
       final NotificationManagementService managementService,
       final ObjectProvider<PersonalInboxGateway> personalInbox,
       final ObjectProvider<MobilePushOutboxService> mobilePushOutbox) {
+    this(repository, managementService, personalInbox, mobilePushOutbox, null);
+  }
+
+  /** Creates the idempotent notification delivery provider with mobile push and SSE wakeups. */
+  @Autowired
+  public NotificationDeliveryServiceImpl(
+      final SystemNotificationRepository repository,
+      final NotificationManagementService managementService,
+      final ObjectProvider<PersonalInboxGateway> personalInbox,
+      final ObjectProvider<MobilePushOutboxService> mobilePushOutbox,
+      final ApplicationEventPublisher eventPublisher) {
     this.repository = repository;
     this.managementService = managementService;
     this.personalInbox = personalInbox;
     this.mobilePushOutbox = mobilePushOutbox;
+    this.eventPublisher = eventPublisher;
   }
 
   @Override
@@ -110,6 +126,14 @@ public class NotificationDeliveryServiceImpl implements NotificationDeliveryServ
         .id();
     enqueueMobilePush(source, externalKey, targetUserId, tenant, command.priority(), title,
         command.linkUrl());
+    if (eventPublisher != null) {
+      eventPublisher.publishEvent(new NotificationChangedEvent(
+          NotificationChangeType.PUBLISHED,
+          messageId,
+          NotificationAudienceType.USER,
+          targetUserId,
+          Instant.now()));
+    }
     return messageId;
   }
 

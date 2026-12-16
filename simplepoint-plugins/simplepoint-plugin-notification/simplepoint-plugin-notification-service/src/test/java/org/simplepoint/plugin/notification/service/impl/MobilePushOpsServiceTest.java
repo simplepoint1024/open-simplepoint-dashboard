@@ -28,7 +28,7 @@ class MobilePushOpsServiceTest {
   void listsMaskedDevicesDeactivatesDeviceAndRetriesDeadOutboxEntries() {
     MobilePushDeviceRepository deviceRepo = mock(MobilePushDeviceRepository.class);
     MobilePushOutboxRepository outboxRepo = mock(MobilePushOutboxRepository.class);
-    MobilePushOpsServiceImpl ops = new MobilePushOpsServiceImpl(deviceRepo, outboxRepo);
+    final MobilePushOpsServiceImpl ops = new MobilePushOpsServiceImpl(deviceRepo, outboxRepo);
 
     MobilePushDevice device = new MobilePushDevice();
     device.setId("dev-row-1");

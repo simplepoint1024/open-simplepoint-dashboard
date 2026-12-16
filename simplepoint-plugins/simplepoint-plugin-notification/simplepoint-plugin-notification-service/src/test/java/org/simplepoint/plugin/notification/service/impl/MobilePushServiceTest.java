@@ -103,6 +103,80 @@ class MobilePushServiceTest {
   }
 
   @Test
+  void sseChannelRegistersOnAndroidAndIosAndIsSkippedByExternalRelayOutbox() {
+    final MobilePushDeviceRepository deviceRepository = mock(MobilePushDeviceRepository.class);
+    final MobilePushDeviceServiceImpl deviceService =
+        new MobilePushDeviceServiceImpl(deviceRepository);
+    setCurrentUser("user-sse");
+    when(deviceRepository.findByPushToken(any())).thenReturn(List.of());
+    when(deviceRepository.findByUserIdAndDeviceId(any(), any())).thenReturn(Optional.empty());
+    when(deviceRepository.save(any(MobilePushDevice.class)))
+        .thenAnswer(invocation -> {
+          MobilePushDevice saved = invocation.getArgument(0);
+          saved.setId("sse-row");
+          return saved;
+        });
+
+    MobileDeviceView androidView = deviceService.registerCurrentUserDevice(
+        new RegisterDeviceRequest(
+            "samsung-s24",
+            MobilePlatform.ANDROID,
+            MobilePushChannel.SSE,
+            "sse-stream-token-abcdef",
+            "1.0.0",
+            "Android 15",
+            "zh-CN"));
+    assertThat(androidView.pushChannel()).isEqualTo(MobilePushChannel.SSE);
+    assertThat(androidView.tokenPreview()).isEqualTo("sse-...cdef");
+
+    MobileDeviceView iosView = deviceService.registerCurrentUserDevice(
+        new RegisterDeviceRequest(
+            "iphone-16",
+            MobilePlatform.IOS,
+            MobilePushChannel.SSE,
+            "sse-stream-ios-123456",
+            "1.0.0",
+            "iOS 18",
+            "zh-CN"));
+    assertThat(iosView.pushChannel()).isEqualTo(MobilePushChannel.SSE);
+
+    final MobilePushOutboxRepository outboxRepository = mock(MobilePushOutboxRepository.class);
+    final MobilePushTransport relayTransport = mock(MobilePushTransport.class);
+    when(relayTransport.mode()).thenReturn(MobilePushMode.RELAY);
+    MobilePushProperties properties = new MobilePushProperties();
+    properties.setMode(MobilePushMode.RELAY);
+    final MobilePushOutboxService outboxService = new MobilePushOutboxService(
+        outboxRepository,
+        deviceRepository,
+        properties,
+        List.of(relayTransport));
+
+    MobilePushOutbox entry = new MobilePushOutbox();
+    entry.setId("push-sse-1");
+    entry.setUserId("user-sse");
+    entry.setSource("workflow");
+    entry.setPriority(NotificationPriority.HIGH);
+    entry.setSanitizedTitle("请假审批待办");
+    entry.setStatus(MobilePushOutboxStatus.PENDING);
+    entry.setNextAttemptAt(Instant.now().minusSeconds(1));
+
+    MobilePushDevice sseDevice = new MobilePushDevice();
+    sseDevice.setUserId("user-sse");
+    sseDevice.setPlatform(MobilePlatform.ANDROID);
+    sseDevice.setPushChannel(MobilePushChannel.SSE);
+    sseDevice.setPushToken("sse-stream-token-abcdef");
+    sseDevice.setActive(true);
+
+    when(outboxRepository.findDueBatch(any(), any())).thenReturn(List.of(entry));
+    when(deviceRepository.findActiveByUserId("user-sse")).thenReturn(List.of(sseDevice));
+
+    outboxService.dispatchDueBatch();
+
+    verify(relayTransport, never()).send(any());
+    assertThat(entry.getStatus()).isEqualTo(MobilePushOutboxStatus.SENT);
+  }
+
+  @Test
   void outboxSanitizesTitleAndRouteAndDeactivatesInvalidVendorTokens() {
     final MobilePushOutboxRepository outboxRepository = mock(MobilePushOutboxRepository.class);
     final MobilePushDeviceRepository deviceRepository = mock(MobilePushDeviceRepository.class);

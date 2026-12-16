@@ -1,5 +1,5 @@
-import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type Key} from 'react';
-import {Alert, App, Descriptions, Empty, Modal, Space, Spin, Splitter, Tabs, Tag, Tree, Typography} from 'antd';
+import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Key, type ReactNode} from 'react';
+import {Alert, App, Descriptions, Empty, Modal, Space, Spin, Splitter, Tabs, Tag, Tree, Typography, theme} from 'antd';
 import type {ColumnsType} from 'antd/es/table';
 import DataTable from '@simplepoint/components/DataTable';
 import TableActions from '@simplepoint/components/Table/Actions';
@@ -9,13 +9,15 @@ import {normalizePage, type RawPage} from '@simplepoint/shared/types/request';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 import {usePageRetention, usePageSelected} from '@simplepoint/shared/page/hooks';
-import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
-import {DeleteOutlined, EyeOutlined, PlusOutlined, ReloadOutlined} from '@simplepoint/shared/types/icon';
+import {CodeOutlined, CopyOutlined, DatabaseOutlined, DeleteOutlined, EyeOutlined, PlusOutlined, ReloadOutlined} from '@simplepoint/shared/types/icon';
+import {useNavigate} from 'react-router';
 import JdbcDataSourceSelect, {enabledSources, type JdbcSourceOption} from '../JdbcDataSource/select';
 import {findMetadataTreeNodeByKey, normalizeMetadataTreeNodes, renderMetadataTreeTitle, replaceMetadataTreeChildren,
   type MetadataNodeType, type MetadataPathSegment, type MetadataTreeNode} from '../metadataTree';
 import {constraintTypeTitle, metadataPayload, type DialogTarget, type FormKind, type MetadataDraft} from './forms';
 import type {MetadataFormHandle} from './MetadataForm';
+import {copyTextToClipboard, resolveErrorMessage, SQL_CONSOLE_ROUTE, stashSqlConsoleHandoff} from '../shared';
+import {buildTableSqlTemplate} from '../SqlConsole/sqlConsoleUtils';
 import api from '@/api';
 import './index.css';
 
@@ -27,7 +29,9 @@ type Permissions = Record<'view' | 'preview' | 'createNamespace' | 'createTable'
 type Column = {name: string; typeName: string; size?: number | null; scale?: number | null; nullable?: boolean | null;
   defaultValue?: string | null; autoIncrement?: boolean | null; remarks?: string | null};
 type Constraint = {name?: string; type: string; columns?: string[]; reference?: {tablePath?: MetadataPathSegment[]; columns?: string[]}; checkExpression?: string};
-type Structure = {columns: Column[]; constraints: Constraint[]; dialectName?: string; dialectCode?: string};
+type IndexItem = {name: string; unique?: boolean; type?: string; columns?: string[]};
+type Structure = {columns: Column[]; constraints: Constraint[]; indexes?: IndexItem[]; remarks?: string | null; dialectName?: string; dialectCode?: string};
+type DdlResponse = {dialectCode?: string; dialectName?: string; objectType?: string; ddl: string};
 type Preview = {columns: string[]; content: Record<string, unknown>[]; totalElements: number; pageNumber: number; pageSize: number};
 const noPath: MetadataPathSegment[] = [];
 const noNames: string[] = [];
@@ -41,6 +45,7 @@ export default function JdbcMetadata() {
 }
 function MetadataWorkbench() {
   const {t, ensure, locale} = useI18n();
+  const {token} = theme.useToken();
   const [chosen, setChosen] = useState<JdbcSourceOption>();
   const [locked, setLocked] = useState(false);
   const lock = useRef(false);
@@ -53,25 +58,46 @@ function MetadataWorkbench() {
   const source = chosen ?? initial.data;
   useEffect(() => {void ensure(base.i18nNamespaces);}, [ensure, locale]);
   const onLock = useCallback((value: boolean) => {lock.current = value; setLocked(value);}, []);
-  return <div className="dna-metadata-workbench">
-    <div className="sp-table-toolbar">
-      <div className="dna-metadata-source"><JdbcDataSourceSelect value={source?.code} disabled={locked || permissions.data?.view !== true}
-        placeholder={t('dna.metadata.page.placeholder.selectDataSource', 'Select a data source')}
-        onChange={(_code, row) => {if (!lock.current && validSource(row)) setChosen(row);}}/></div>
-    </div>
+  const handleSelectSource = useCallback((_code: string | undefined, row?: JdbcSourceOption) => {
+    if (!lock.current && validSource(row)) setChosen(row);
+  }, []);
+  const sourceSelector = (
+    <JdbcDataSourceSelect
+      className="dna-metadata-source-select"
+      value={source?.code}
+      disabled={locked || permissions.data?.view !== true}
+      placeholder={t('dna.metadata.page.placeholder.selectDataSource', 'Select a data source')}
+      onChange={handleSelectSource}
+    />
+  );
+  const workbenchStyle = {
+    '--meta-bg': token.colorBgContainer,
+    '--meta-panel': token.colorFillAlter,
+    '--meta-border': token.colorBorderSecondary,
+  } as CSSProperties;
+  return <div className="dna-metadata-workbench" style={workbenchStyle}>
     {(permissions.error || initial.error) && <Alert type="error" showIcon
-      title={resolveApiErrorMessage(permissions.error ?? initial.error, t('table.loadFail', '加载失败'))}
+      title={resolveErrorMessage(permissions.error ?? initial.error, t('table.loadFail', '加载失败'))}
       action={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'retry', sort: 0,
         text: t('table.retry', '重试'), onClick: () => void (permissions.error ? permissions.refetch() : initial.refetch())}]}/>}/>}
     {permissions.isLoading || initial.isLoading ? <Spin/> : permissions.data?.view && validSource(source)
-      ? <MetadataSession key={source!.id} source={source!} permissions={permissions.data} onLock={onLock}/>
-      : <Empty description={t('dna.metadata.page.empty.selectDataSource', 'Select a data source first.')}/>}
+      ? <MetadataSession key={source!.id} source={source!} permissions={permissions.data} onLock={onLock} sourceSelector={sourceSelector}/>
+      : <>
+          <div className="dna-metadata-toolbar">{sourceSelector}</div>
+          <Empty description={t('dna.metadata.page.empty.selectDataSource', 'Select a data source first.')}/>
+        </>}
   </div>;
 }
 
-function MetadataSession({source, permissions, onLock}: {source: JdbcSourceOption; permissions: Permissions; onLock: (value: boolean) => void}) {
+function MetadataSession({source, permissions, onLock, sourceSelector}: {
+  source: JdbcSourceOption;
+  permissions: Permissions;
+  onLock: (value: boolean) => void;
+  sourceSelector: ReactNode;
+}) {
   const {t} = useI18n();
   const {message} = App.useApp();
+  const navigate = useNavigate();
   const selectedPage = usePageSelected();
   const [revision, setRevision] = useState(0);
   const [tree, setTree] = useState<MetadataTreeNode[]>([]);
@@ -110,6 +136,8 @@ function MetadataSession({source, permissions, onLock}: {source: JdbcSourceOptio
   const tablePath = relation?.[relation.length - 1]?.type === 'TABLE' ? relation : undefined;
   const structure = useData(['dna-metadata-structure', endpoint, relation, revision], ({signal}) =>
     post<Structure>(endpoint + '/structure', {path: relation}, {signal}), {enabled: !!relation, retry: false});
+  const ddlQuery = useData(['dna-metadata-ddl', endpoint, relation, revision], ({signal}) =>
+    post<DdlResponse>(endpoint + '/ddl', {path: relation}, {signal}), {enabled: !!relation && tab === 'ddl', retry: false});
   const preview = useData(['dna-metadata-preview', endpoint, relation, previewPage, revision], ({signal}) =>
     post<Preview>(endpoint + '/preview?page=' + previewPage.number + '&size=' + previewPage.size,
       {path: relation}, {signal}), {enabled: !!relation && tab === 'preview' && permissions.preview, retry: false});
@@ -126,7 +154,6 @@ function MetadataSession({source, permissions, onLock}: {source: JdbcSourceOptio
       : kind === 'constraint' ? 'addConstraint' : kind];
   const open = (target: DialogTarget) => {
     if (mutation.current || dialog || !can(target.kind)) return;
-    // Capture the exact source/path before opening: later tree selection cannot retarget a DDL request.
     onLock(true); setSubmitError(undefined); setDialog(structuredClone(target));
   };
   const close = () => {if (!mutation.current) {setDialog(undefined); setSubmitError(undefined); onLock(false);}};
@@ -134,6 +161,18 @@ function MetadataSession({source, permissions, onLock}: {source: JdbcSourceOptio
     if (mutation.current || dialog) return;
     generation.current++; childRequests.current.forEach(request => request.abort()); childRequests.current.clear();
     setSelectedKeys([]); setNode(null); setTree([]); setChildError(undefined); setRevision(value => value + 1);
+  };
+  const openRelationInConsole = (customSql?: string) => {
+    if (!relation || !source.code) return;
+    const sqlText = customSql ?? buildTableSqlTemplate('SELECT', [source.code, ...relation.map(part => part.name)]);
+    const tableName = relation[relation.length - 1]?.name ?? 'query';
+    stashSqlConsoleHandoff({
+      catalogCode: source.code,
+      sql: sqlText,
+      title: `${tableName}.sql`,
+      autoRun: !customSql,
+    });
+    void navigate(SQL_CONSOLE_ROUTE);
   };
   const loadChildren = async (treeNode: MetadataTreeNode) => {
     if (treeNode.isLeaf || treeNode.loaded || mutation.current || dialog) return;
@@ -149,8 +188,7 @@ function MetadataSession({source, permissions, onLock}: {source: JdbcSourceOptio
       setTree(previous => replaceMetadataTreeChildren(previous, treeNode.key, children)); setChildError(undefined);
     } catch (error) {
       if (mounted.current && !abort.signal.aborted && current === generation.current) {
-        setChildError({node: treeNode, message: resolveApiErrorMessage(error, t('dna.metadata.page.error.loadChildren', 'Failed to load child nodes.'))});
-        // Reject so Ant Tree does not mark a failed node as loaded; retry remains meaningful.
+        setChildError({node: treeNode, message: resolveErrorMessage(error, t('dna.metadata.page.error.loadChildren', 'Failed to load child nodes.'))});
         throw error;
       }
     } finally {if (childRequests.current.get(key) === abort) childRequests.current.delete(key);}
@@ -166,14 +204,16 @@ function MetadataSession({source, permissions, onLock}: {source: JdbcSourceOptio
         ? t('table.editSuccess', '修改成功') : t('table.addSuccess', '新增成功'));
       generation.current++; childRequests.current.forEach(request => request.abort()); childRequests.current.clear();
       setDialog(undefined); setNode(null); setSelectedKeys([]); setTree([]); setRevision(value => value + 1); onLock(false);
-    } catch (error) {if (mounted.current) setSubmitError(resolveApiErrorMessage(error, t('error.operationFailed', '操作失败，请重试')));}
+    } catch (error) {if (mounted.current) setSubmitError(resolveErrorMessage(error, t('error.operationFailed', '操作失败，请重试')));}
     finally {mutation.current = false; if (mounted.current) setSubmitting(false);}
   };
   const action = (key: string, text: string, onClick: () => void, disabled = false, danger = false): TableButtonProps =>
     ({key, sort: 0, text, disabled: disabled || !!dialog || submitting || root.isFetching || !!root.error, danger,
-      icon: danger ? <DeleteOutlined/> : key === 'refresh' ? <ReloadOutlined/> : <PlusOutlined/>, onClick});
+      icon: danger ? <DeleteOutlined/> : key === 'refresh' ? <ReloadOutlined/> : key === 'openConsole' ? <CodeOutlined/> : <PlusOutlined/>, onClick});
   const buttons: TableButtonProps[] = [
     action('refresh', t('dna.metadata.page.button.refreshTree', 'Refresh Tree'), refresh),
+    action('openConsole', t('dna.metadata.page.button.queryInConsole', '在 SQL 控制台查询'),
+      () => openRelationInConsole(), !relation || !source.code),
     ...(permissions.createNamespace ? [action('createNamespace', t('dna.metadata.page.button.createNamespace', 'Create Namespace'),
       () => open({kind: 'namespace', path: namespacePath ?? noPath, data: {type: namespaceTypes[0], name: ''}}), !namespaceTypes.length)] : []),
     ...(permissions.createTable ? [action('createTable', t('dna.metadata.page.button.createTable', 'Create Table'),
@@ -225,6 +265,14 @@ function MetadataSession({source, permissions, onLock}: {source: JdbcSourceOptio
           !tablePath || !constraint.name, true)]}/>,
     }] : []),
   ];
+  const indexColumns: ColumnsType<IndexItem> = [
+    {key: 'name', dataIndex: 'name', title: t('dna.metadata.page.table.indexes.name', '索引名'), width: 220},
+    {key: 'unique', dataIndex: 'unique', title: t('dna.metadata.page.table.indexes.unique', '唯一'), width: 100, render: yesNo},
+    {key: 'type', dataIndex: 'type', title: t('dna.metadata.page.table.indexes.type', '类型'), width: 140,
+      render: value => value || '—'},
+    {key: 'columns', dataIndex: 'columns', title: t('dna.metadata.page.table.indexes.columns', '索引列'),
+      render: value => Array.isArray(value) ? value.join(', ') : '—'},
+  ];
   const titles: Record<FormKind, string> = {
     namespace: t('dna.metadata.page.modal.namespace.title', 'Create Namespace'),
     table: t('dna.metadata.page.modal.table.title', 'Create Table'), view: t('dna.metadata.page.modal.view.title', 'Create View'),
@@ -236,24 +284,37 @@ function MetadataSession({source, permissions, onLock}: {source: JdbcSourceOptio
   const retry = (run: () => void) => <TableActions selectedKeys={[]} selectedRows={[]} buttons={[{
     key: 'retry', sort: 0, text: t('table.retry', '重试'), disabled: submitting || !!dialog, onClick: run}]}/>;
   return <>
-    <div className="sp-table-toolbar"><TableActions selectedKeys={[]} selectedRows={[]} buttons={buttons}/></div>
+    <div className="dna-metadata-toolbar">
+      {sourceSelector}
+      <span className="dna-metadata-toolbar-divider" aria-hidden="true"/>
+      <div className="dna-metadata-toolbar-actions">
+        <TableActions selectedKeys={[]} selectedRows={[]} buttons={buttons}/>
+      </div>
+    </div>
     <Splitter className="dna-metadata-split">
-      <Splitter.Panel defaultSize="30%" min={180} max="60%">
-        <div className="dna-metadata-pane">
-          {root.error ? <Alert type="error" showIcon title={resolveApiErrorMessage(root.error, t('dna.metadata.page.error.loadTree', 'Failed to load metadata tree.'))}
-            action={retry(() => void root.refetch())}/> : root.isFetching && !tree.length ? <Spin/> : <Tree blockNode
-              treeData={tree} selectedKeys={selectedKeys} disabled={!!dialog || submitting}
-              loadData={loadChildren} titleRender={node => renderMetadataTreeTitle(node.type, node.rawTitle ?? '', label)}
-              onSelect={keys => {
-                if (mutation.current || dialog) return;
-                setSelectedKeys(keys); setNode(keys.length ? findMetadataTreeNodeByKey(tree, keys[0]) : null);
-                setPreviewPage(previous => ({...previous, number: 0}));
-              }}/>}
-          {childError && <Alert type="error" showIcon title={childError.message} action={retry(() => {
-            void loadChildren(childError.node).catch(() => undefined);
-          })}/>}
-          {!root.isFetching && !root.error && !tree.length && <Empty description={t('dna.metadata.page.empty.noObjects', 'No objects are available for this data source.')}/>}
-        </div>
+      <Splitter.Panel defaultSize="26%" min={220} max="50%">
+        <aside className="dna-metadata-explorer">
+          <div className="dna-metadata-toolwindow-title">
+            <span><DatabaseOutlined/> {source.name || source.code}</span>
+            {source.databaseProductName ? <Tag style={{marginInlineEnd: 0}}>{source.databaseProductName}</Tag> : null}
+          </div>
+          <div className="dna-metadata-tree">
+            {root.error ? <Alert type="error" showIcon title={resolveErrorMessage(root.error, t('dna.metadata.page.error.loadTree', 'Failed to load metadata tree.'))}
+              action={retry(() => void root.refetch())}/> : root.isFetching && !tree.length ? <Spin/> : <Tree blockNode
+                showLine={{showLeafIcon: false}}
+                treeData={tree} selectedKeys={selectedKeys} disabled={!!dialog || submitting}
+                loadData={loadChildren} titleRender={node => renderMetadataTreeTitle(node.type, node.rawTitle ?? '', label)}
+                onSelect={keys => {
+                  if (mutation.current || dialog) return;
+                  setSelectedKeys(keys); setNode(keys.length ? findMetadataTreeNodeByKey(tree, keys[0]) : null);
+                  setPreviewPage(previous => ({...previous, number: 0}));
+                }}/>}
+            {childError && <Alert type="error" showIcon title={childError.message} action={retry(() => {
+              void loadChildren(childError.node).catch(() => undefined);
+            })}/>}
+            {!root.isFetching && !root.error && !tree.length && <Empty description={t('dna.metadata.page.empty.noObjects', 'No objects are available for this data source.')}/>}
+          </div>
+        </aside>
       </Splitter.Panel>
       <Splitter.Panel min={320}>
         <div className="dna-metadata-pane">
@@ -265,14 +326,23 @@ function MetadataSession({source, permissions, onLock}: {source: JdbcSourceOptio
               <Descriptions.Item label={t('dna.metadata.page.detail.dataType', 'Data Type')}>{node.dataType ?? '—'}</Descriptions.Item>
               <Descriptions.Item label={t('dna.metadata.page.detail.nullable', 'Nullable')}>{yesNo(node.nullable)}</Descriptions.Item>
               <Descriptions.Item label={t('dna.metadata.page.detail.defaultValue', 'Default Value')}>{node.defaultValue ?? '—'}</Descriptions.Item>
-              <Descriptions.Item label={t('dna.metadata.page.detail.remarks', 'Remarks')}>{node.remarks ?? '—'}</Descriptions.Item>
+              <Descriptions.Item label={t('dna.metadata.page.detail.remarks', 'Remarks')}>{structure.data?.remarks || node.remarks || '—'}</Descriptions.Item>
             </Descriptions>
             {relation && <Tabs activeKey={tab} onChange={setTab} tabBarExtraContent={tab === 'preview' && permissions.preview
               ? <TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'refreshPreview', sort: 0, icon: <EyeOutlined/>,
                 text: t('dna.metadata.page.button.refreshPreview', 'Refresh Preview'), disabled: preview.isFetching || !!dialog,
-                onClick: () => void preview.refetch()}]}/> : undefined}
+                onClick: () => void preview.refetch()}]}/>
+              : tab === 'ddl' && ddlQuery.data?.ddl
+                ? <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
+                  {key: 'copyDdl', sort: 0, icon: <CopyOutlined/>, text: t('dna.metadata.page.button.copyDdl', '复制 DDL'),
+                    onClick: () => void copyTextToClipboard(ddlQuery.data!.ddl).then(ok => {
+                      if (ok) message.success(t('dna.metadata.page.success.copied', '已复制到剪贴板'));
+                    })},
+                  {key: 'openDdlInConsole', sort: 1, icon: <CodeOutlined/>, text: t('dna.metadata.page.button.openInConsole', '在控制台打开'),
+                    onClick: () => openRelationInConsole(ddlQuery.data!.ddl)},
+                ]}/> : undefined}
               items={[{key: 'structure', label: t('dna.metadata.page.tab.structure', 'Structure'), children: <>
-                {structure.error && <Alert type="error" showIcon title={resolveApiErrorMessage(structure.error, t('dna.metadata.page.error.loadStructure', 'Failed to load table structure.'))}
+                {structure.error && <Alert type="error" showIcon title={resolveErrorMessage(structure.error, t('dna.metadata.page.error.loadStructure', 'Failed to load table structure.'))}
                   action={retry(() => void structure.refetch())}/>}
                 <Typography.Paragraph>{t('dna.metadata.page.detail.dialect', 'Dialect') + ': '}
                   {structure.data?.dialectName ?? structure.data?.dialectCode ?? '—'}</Typography.Paragraph>
@@ -288,9 +358,23 @@ function MetadataSession({source, permissions, onLock}: {source: JdbcSourceOptio
                     query={{mode: 'local', scope: 'complete', contextKey: JSON.stringify([source.id, relation]), fields: {
                       name: {type: 'string'}, type: {type: 'string', enum: ['PRIMARY_KEY', 'FOREIGN_KEY', 'UNIQUE', 'CHECK']},
                       checkExpression: {type: 'string'}}}} pagination={false} size="small" scroll={{x: 1100}}/>
+                  <DataTable<IndexItem> storageKey="dna.metadata.indexes" rowKey={row => `${row.name}-${(row.columns ?? []).join(',')}`}
+                    columns={indexColumns} loading={structure.isFetching} dataSource={structure.error ? [] : structure.data?.indexes ?? []}
+                    toolbarExtra={<Typography.Text strong>{t('dna.metadata.page.section.indexes', '索引列表')}</Typography.Text>}
+                    query={{mode: 'local', scope: 'complete', contextKey: JSON.stringify([source.id, relation]), fields: {
+                      name: {type: 'string'}, unique: {type: 'boolean'}, type: {type: 'string'}}}}
+                    pagination={false} size="small" scroll={{x: 720}}/>
                 </Space>
+              </>}, {key: 'ddl', label: t('dna.metadata.page.tab.ddl', '建表 DDL'), children: <>
+                {ddlQuery.error && <Alert type="error" showIcon title={resolveErrorMessage(ddlQuery.error, t('dna.metadata.page.error.loadDdl', '读取建表 DDL 失败'))}
+                  action={retry(() => void ddlQuery.refetch())}/>}
+                {ddlQuery.isFetching ? <Spin/> : ddlQuery.data?.ddl ? (
+                  <pre style={{whiteSpace: 'pre-wrap', fontFamily: 'monospace', padding: 12, borderRadius: 6, border: '1px solid rgba(148,163,184,0.35)'}}>
+                    {ddlQuery.data.ddl}
+                  </pre>
+                ) : <Empty description={t('dna.metadata.page.empty.noDdl', '暂无 DDL 信息')}/>}
               </>}, ...(permissions.preview ? [{key: 'preview', label: t('dna.metadata.page.tab.preview', 'Data Preview'), children: <>
-                {preview.error && <Alert type="error" showIcon title={resolveApiErrorMessage(preview.error, t('dna.metadata.page.error.loadPreview', 'Failed to load data preview.'))}
+                {preview.error && <Alert type="error" showIcon title={resolveErrorMessage(preview.error, t('dna.metadata.page.error.loadPreview', 'Failed to load data preview.'))}
                   action={retry(() => void preview.refetch())}/>}
                 <DataTable<Record<string, unknown>> rowKey={(_row, index) => previewPage.number + '-' + index}
                   data-query-exception="external-database-preview"

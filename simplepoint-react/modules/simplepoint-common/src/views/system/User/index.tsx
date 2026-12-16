@@ -19,6 +19,7 @@ import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {useOwnedData} from '@simplepoint/shared/hooks/useOwnedData';
 import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
 import {usePageRetention} from '@simplepoint/shared/page/hooks';
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn';
 import {contextPath} from '@/services';
 import RoleConfig from './config/role';
 import PermissionAutomationLedgerDrawer from './PermissionAutomationLedgerDrawer';
@@ -92,7 +93,7 @@ function TenantMembersContent({scope}: {scope: string}) {
   const canConfigureRoles = canManage && capabilities.data?.configureRoles === true;
   const canViewLedger = capabilities.data?.viewPermissionLedger === true && !capabilities.error;
   const canEdit = readable('orgId') && ['orgId', 'enabled', 'userType'].some(writable)
-    && !!selectedMember && Object.prototype.hasOwnProperty.call(selectedMember, 'orgId') && selectedMember.orgId !== '***';
+    && !!selectedMember && hasOwn(selectedMember, 'orgId') && selectedMember.orgId !== '***';
   const blocked = !!editor || !!roleUser || !!removal || ledgerOpen || operation.busy || roleLocked;
   usePageRetention(!blocked, blocked);
   const canOpen = () => operation.current() && operation.isSelected() && !operation.isBusy()
@@ -247,7 +248,7 @@ function TenantMembersContent({scope}: {scope: string}) {
           onButtonEvents={{add: () => open('add'), edit: () => selectedMember && open('edit', selectedMember),
             configRole: () => {if (!selectedMember || !canConfigureRoles || !canOpen()) return;
               roleRef.current = selectedMember.userId; setRoleUser(selectedMember.userId); setNotice(undefined);},
-            remove: () => selectedMember && void remove(selectedMember),
+            remove: () => {if (selectedMember) remove(selectedMember);},
             permissionLedger: () => {if (!canViewLedger || !canOpen()) return; setLedgerOpen(true);}}} />}
         pagination={{
           current: page + 1,

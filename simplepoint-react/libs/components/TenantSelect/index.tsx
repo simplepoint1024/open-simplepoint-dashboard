@@ -19,7 +19,8 @@ export default function TenantSelect({directory = 'current', ...props}: TenantSe
   const source = useMemo<EntitySelectSource>(() => {
     const option = (row: Record<string, unknown>) => tenantOption(row,
       t('tenant.unnamed', '未命名工作空间'), t('tenant.platformSpace', '平台工作台'),
-      directory === 'current' ? t('tenant.mySpace', '我的空间') : undefined);
+      directory === 'current' ? t('tenant.mySpace', '我的空间') : undefined,
+      t('tenant.systemSpace', '系统工作台'));
     return {key: JSON.stringify(['tenant-select', directory, locale]), option,
       searchParams: directory === 'platform' ? entitySearchParams : (keyword, page, size) => ({keyword: keyword.trim(), page, size}),
       resolve: async (ids, signal) => {

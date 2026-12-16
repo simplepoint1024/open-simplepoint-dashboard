@@ -13,8 +13,10 @@ import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormDocument;
 import org.simplepoint.plugin.app.form.api.model.FormComponentDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormDynamicDefault;
+import org.simplepoint.plugin.app.form.api.model.FormFieldAccess;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldType;
+import org.simplepoint.plugin.app.form.api.model.FormRecordState;
 import org.simplepoint.plugin.app.form.api.model.FormSceneDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormSceneType;
 import org.simplepoint.plugin.app.form.api.model.FormStorageMode;
@@ -101,6 +103,89 @@ class FormDynamicDefaultsTest {
             FormDynamicDefault.CURRENT_USER);
     assertThatThrownBy(() -> validator.validate(documentWithField(bothDefaults, "field.text")))
         .isInstanceOf(ApplicationFormException.class);
+  }
+
+  @Test
+  void readOnlyDynamicDefaultAutoFillsAuthoritativelyAndBlocksClientSpoofing() {
+    FormFieldDefinition lockedApplicant =
+        new FormFieldDefinition(
+            "applicantId",
+            "applicant_id",
+            "申请人",
+            "申请人",
+            FormFieldType.STRING,
+            FormStorageMode.STORED,
+            true,
+            false,
+            64,
+            null,
+            null,
+            null,
+            List.of(),
+            null,
+            null,
+            new FormFieldAccess(true, FormFieldAccess.CreateMode.WRITE, FormFieldAccess.EditMode.READ),
+            null,
+            null,
+            null,
+            FormDynamicDefault.CURRENT_USER);
+    ApplicationFormDocument doc = documentWithField(lockedApplicant, "field.user");
+
+    // Publication succeeds for required read-only dynamic-default field.
+    FormDocumentValidator validator = new FormDocumentValidator(new DefaultFormComponentRegistry());
+    validator.validatePublication(doc);
+
+    // DNA write rule allows server create while keeping update states closed.
+    var rules = FormCalculationWriteProjection.compile(doc);
+    assertThat(rules).hasSize(1);
+    assertThat(rules.getFirst().create()).isTrue();
+    assertThat(rules.getFirst().updateStates()).isEmpty();
+
+    // Omitted client input is authoritatively filled and accepted on create.
+    var compiler = new FormRecordPayloadCompiler();
+    var fill =
+        FormDynamicDefaults.fillForCreate(doc, Map.of(), "actor-self", "dept-1", SHANGHAI, FIXED_CLOCK);
+    assertThat(fill.values()).containsEntry("applicantId", "actor-self");
+    assertThat(fill.serverFilled()).containsExactly("applicantId");
+    var compiled =
+        compiler.compile(
+            doc,
+            Map.of(),
+            fill.values(),
+            null,
+            FormRecordState.SUBMITTED,
+            FormRecordValueProviders.forRow(doc, null, null, null, fill.serverFilled()));
+    assertThat(compiled).containsEntry("applicant_id", "actor-self");
+
+    // Direct API spoofing with another user ID is rejected.
+    var spoofed =
+        FormDynamicDefaults.fillForCreate(
+            doc, Map.of("applicantId", "victim-user"), "actor-self", "dept-1", SHANGHAI, FIXED_CLOCK);
+    assertThat(spoofed.serverFilled()).isEmpty();
+    assertThatThrownBy(
+            () ->
+                compiler.compile(
+                    doc,
+                    Map.of(),
+                    spoofed.values(),
+                    null,
+                    FormRecordState.SUBMITTED,
+                    FormRecordValueProviders.forRow(doc, null, null, null, spoofed.serverFilled())))
+        .isInstanceOf(ApplicationFormException.class)
+        .hasMessageContaining("Field is not writable");
+
+    // Updates on existing records remain blocked even if serverFilled were passed.
+    assertThatThrownBy(
+            () ->
+                compiler.compile(
+                    doc,
+                    Map.of("applicantId", "actor-self"),
+                    Map.of("applicantId", "actor-other"),
+                    FormRecordState.DRAFT,
+                    FormRecordState.SUBMITTED,
+                    FormRecordValueProviders.forRow(doc, null, null, null, fill.serverFilled())))
+        .isInstanceOf(ApplicationFormException.class)
+        .hasMessageContaining("Field is not writable");
   }
 
   private static FormFieldDefinition dynamicField(

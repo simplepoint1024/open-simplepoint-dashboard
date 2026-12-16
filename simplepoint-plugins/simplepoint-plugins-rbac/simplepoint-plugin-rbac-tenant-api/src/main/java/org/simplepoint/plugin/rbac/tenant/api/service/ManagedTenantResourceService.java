@@ -41,6 +41,10 @@ public interface ManagedTenantResourceService {
   /** Disables a resource and its descendants while preserving grants for later recovery. */
   ManagedTenantResourceView deactivate(String tenantId, String managedKey);
 
+  /** Formally offlines a managed resource subtree, revoking ordinary role grants under generation fence. */
+  @org.simplepoint.remoting.RemoteOperation(idempotent = true)
+  ManagedTenantResourceView offlineGeneration(String tenantId, String managedKey, long generation);
+
   /** Resolves a resource after an uncertain remote response. */
   ManagedTenantResourceView get(String tenantId, String managedKey);
 }

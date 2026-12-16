@@ -80,10 +80,11 @@ public class SchedulerJobService {
     if (ctx == null || ctx.getUserId() == null || ctx.getUserId().isBlank()) {
       throw new SchedulerException(SchedulerErrorCode.ACCESS_DENIED, "请先登录后访问调度中心");
     }
-    if (ctx.getScopeType() == AuthorizationScopeType.PLATFORM) {
-      if (!AuthorizationScopeGuards.isPlatformAdministrator(ctx)
+    if (ctx.getScopeType() == AuthorizationScopeType.SYSTEM
+        || ctx.getScopeType() == AuthorizationScopeType.PLATFORM) {
+      if (!AuthorizationScopeGuards.isGlobalAdministrator(ctx)
           && (ctx.getResources() == null || !ctx.getResources().contains("scheduler.jobs.view"))) {
-        throw new SchedulerException(SchedulerErrorCode.ACCESS_DENIED, "缺少平台调度中心访问权限");
+        throw new SchedulerException(SchedulerErrorCode.ACCESS_DENIED, "缺少系统调度中心访问权限");
       }
       return new WorkspaceScope(SchedulerScope.PLATFORM, null, ctx.getUserId());
     }
@@ -95,7 +96,7 @@ public class SchedulerJobService {
       return new WorkspaceScope(SchedulerScope.TENANT, tenantId.trim(), ctx.getUserId());
     }
     throw new SchedulerException(
-        SchedulerErrorCode.ACCESS_DENIED, "调度中心仅支持平台工作台和组织租户工作空间");
+        SchedulerErrorCode.ACCESS_DENIED, "调度中心仅支持系统工作台和组织租户工作空间");
   }
 
   /** Lists scheduled jobs visible to the active workspace ordered by creation time descending. */

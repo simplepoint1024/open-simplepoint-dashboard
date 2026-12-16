@@ -18,7 +18,11 @@ import org.springframework.context.annotation.Configuration;
       @ModuleDependency(id = "i18n-http"),
       @ModuleDependency(id = "personal-http"),
       @ModuleDependency(id = "contacts-http"),
+      @ModuleDependency(id = "portal-http"),
       @ModuleDependency(id = "notification-http"),
+      @ModuleDependency(id = "mail-http"),
+      @ModuleDependency(id = "settings-http"),
+      @ModuleDependency(id = "mobile-release-http"),
       @ModuleDependency(id = "storage-http")
     },
     consumes = org.simplepoint.core.locale.I18nMessageService.class,

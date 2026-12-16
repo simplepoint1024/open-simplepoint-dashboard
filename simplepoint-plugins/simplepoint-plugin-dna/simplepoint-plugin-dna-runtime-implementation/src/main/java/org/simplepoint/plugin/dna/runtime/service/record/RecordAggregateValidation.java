@@ -89,10 +89,19 @@ final class RecordAggregateValidation {
         valid = values -> compare(values.get(rule.field()), values.get(rule.other()), RecordValueConditionOperator.GREATER_THAN);
       }
       case COMPARE -> {
-        requireNumeric(field);
-        requireNumeric(other);
         String op = rule.operator();
-        valid = values -> compareNumeric(values.get(rule.field()), values.get(rule.other()), op);
+        if (NUMERIC.contains(field.type()) && NUMERIC.contains(other.type())) {
+          valid = values -> compareNumeric(values.get(rule.field()), values.get(rule.other()), op);
+        } else if (TEMPORAL.contains(field.type()) && field.type() == other.type()) {
+          valid = values -> compareTemporal(values.get(rule.field()), values.get(rule.other()), op);
+        } else if ((field.type() == LogicalFieldType.UUID || field.type() == LogicalFieldType.STRING)
+            && field.type() == other.type()
+            && ("EQ".equals(op) || "NE".equals(op))) {
+          boolean uuid = field.type() == LogicalFieldType.UUID;
+          valid = values -> compareEquality(values.get(rule.field()), values.get(rule.other()), op, uuid);
+        } else {
+          throw invalid("Aggregate comparison requires compatible field types and operator", null);
+        }
       }
       case DETAIL_COUNT -> {
         requireScope(rule.detailId());
@@ -268,7 +277,36 @@ final class RecordAggregateValidation {
     if (leftNum == null || rightNum == null) {
       return false;
     }
-    int comparison = leftNum.compareTo(rightNum);
+    return compareOrder(leftNum.compareTo(rightNum), operator);
+  }
+
+  @SuppressWarnings("unchecked")
+  private static boolean compareTemporal(
+      final Object left, final Object right, final String operator) {
+    if (left == null || right == null) {
+      return true;
+    }
+    if (!(left instanceof Comparable<?>) || !left.getClass().equals(right.getClass())) {
+      return false;
+    }
+    return compareOrder(((Comparable<Object>) left).compareTo(right), operator);
+  }
+
+  private static boolean compareEquality(
+      final Object left, final Object right, final String operator, final boolean uuid) {
+    if (left == null || right == null) {
+      return true;
+    }
+    String a = uuid ? left.toString().toLowerCase() : left.toString();
+    String b = uuid ? right.toString().toLowerCase() : right.toString();
+    return switch (operator) {
+      case "EQ" -> a.equals(b);
+      case "NE" -> !a.equals(b);
+      default -> throw invalid("Unsupported equality comparison operator", null);
+    };
+  }
+
+  private static boolean compareOrder(final int comparison, final String operator) {
     return switch (operator) {
       case "LT" -> comparison < 0;
       case "LE" -> comparison <= 0;
@@ -276,7 +314,7 @@ final class RecordAggregateValidation {
       case "GE" -> comparison >= 0;
       case "EQ" -> comparison == 0;
       case "NE" -> comparison != 0;
-      default -> throw invalid("Unsupported numeric comparison operator", null);
+      default -> throw invalid("Unsupported comparison operator", null);
     };
   }
 

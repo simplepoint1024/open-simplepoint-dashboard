@@ -119,3 +119,12 @@ val standaloneJar = tasks.register<Jar>("standaloneJar") {
 tasks.named("assemble") {
     dependsOn(standaloneJar)
 }
+
+val standaloneDriverArtifact by configurations.creating {
+    isCanBeConsumed = true
+    isCanBeResolved = false
+}
+
+artifacts {
+    add(standaloneDriverArtifact.name, standaloneJar)
+}

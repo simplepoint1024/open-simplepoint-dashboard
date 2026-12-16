@@ -3,7 +3,7 @@ import type { Language, Messages } from '@/fetches/i18n';
 
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 小时
 const VERSION_KEY = 'sp.i18n.version';
-const APP_I18N_VERSION = '2';
+const APP_I18N_VERSION = '6';
 const LANGUAGES_KEY = 'sp.i18n.languages';
 const LANGUAGES_TS_KEY = 'sp.i18n.languagesAt';
 

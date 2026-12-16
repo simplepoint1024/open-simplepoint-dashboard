@@ -128,7 +128,7 @@ public class UsersServiceImpl extends BaseServiceImpl<UserRepository, User, Stri
 
 
   private String permissionTenant() {
-    if (currentTenantId() == null && AuthorizationScopeGuards.isPlatformAdministrator(getAuthorizationContext())) {
+    if (currentTenantId() == null && AuthorizationScopeGuards.isGlobalAdministrator(getAuthorizationContext())) {
       return null;
     }
     return resolveCurrentTenantScope();
@@ -430,8 +430,18 @@ public class UsersServiceImpl extends BaseServiceImpl<UserRepository, User, Stri
       user.setName(name);
     }
     user.setNickname(trimToNull(command.getNickname()));
-    user.setEmail(trimToNull(command.getEmail()));
-    user.setPhoneNumber(trimToNull(command.getPhoneNumber()));
+    String nextEmail = trimToNull(command.getEmail());
+    String previousEmail = trimToNull(user.getEmail());
+    user.setEmail(nextEmail);
+    if (nextEmail == null || previousEmail == null || !nextEmail.equalsIgnoreCase(previousEmail)) {
+      user.setEmailVerified(false);
+    }
+    String nextPhone = trimToNull(command.getPhoneNumber());
+    String previousPhone = trimToNull(user.getPhoneNumber());
+    user.setPhoneNumber(nextPhone);
+    if (nextPhone == null || previousPhone == null || !nextPhone.equals(previousPhone)) {
+      user.setPhoneNumberVerified(false);
+    }
     user.setPicture(normalizePicture(command.getPicture()));
     user.setAddress(trimToNull(command.getAddress()));
     user.setBirthdate(command.getBirthdate());
@@ -458,6 +468,46 @@ public class UsersServiceImpl extends BaseServiceImpl<UserRepository, User, Stri
     }
     return getRepository().findByIdForAuthorization(userId)
         .orElseThrow(() -> new IllegalArgumentException("用户不存在"));
+  }
+
+  @Override
+  @Transactional(rollbackFor = Exception.class)
+  public User markEmailVerified(String userId, String expectedEmail) {
+    if (userId == null || userId.isBlank()) {
+      throw new IllegalArgumentException("当前用户不能为空");
+    }
+    String normalizedExpected = trimToNull(expectedEmail);
+    if (normalizedExpected == null) {
+      throw new IllegalArgumentException("邮箱不能为空");
+    }
+    User user = getRepository().findByIdForAuthorization(userId)
+        .orElseThrow(() -> new IllegalArgumentException("用户不存在"));
+    String currentEmail = trimToNull(user.getEmail());
+    if (currentEmail == null || !currentEmail.equalsIgnoreCase(normalizedExpected)) {
+      throw new IllegalArgumentException("待验证邮箱与当前账号绑定邮箱不一致");
+    }
+    user.setEmailVerified(true);
+    return getRepository().updateById(user);
+  }
+
+  @Override
+  @Transactional(rollbackFor = Exception.class)
+  public User markPhoneVerified(String userId, String expectedPhone) {
+    if (userId == null || userId.isBlank()) {
+      throw new IllegalArgumentException("当前用户不能为空");
+    }
+    String normalizedExpected = trimToNull(expectedPhone);
+    if (normalizedExpected == null) {
+      throw new IllegalArgumentException("手机号不能为空");
+    }
+    User user = getRepository().findByIdForAuthorization(userId)
+        .orElseThrow(() -> new IllegalArgumentException("用户不存在"));
+    String currentPhone = trimToNull(user.getPhoneNumber());
+    if (currentPhone == null || !currentPhone.equals(normalizedExpected)) {
+      throw new IllegalArgumentException("待验证手机号与当前账号绑定手机号不一致");
+    }
+    user.setPhoneNumberVerified(true);
+    return getRepository().updateById(user);
   }
 
   private String normalizePicture(String picture) {

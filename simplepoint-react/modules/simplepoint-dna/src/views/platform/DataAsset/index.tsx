@@ -2,6 +2,7 @@ import api from '@/api';
 import SimpleTable from '@simplepoint/components/SimpleTable';
 import {get} from '@simplepoint/shared/api/methods';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import type {TableSchema} from '@simplepoint/shared/hooks/useSchema';
 import type {Page} from '@simplepoint/shared/types/request';
 import {Alert, App as AntApp, Tag} from 'antd';
 import {useCallback, useEffect, useMemo, useState} from 'react';
@@ -46,7 +47,7 @@ const App = () => {
     });
   }, [loadDataSources, message, t]);
 
-  const formSchemaTransform = useCallback((schema: any) => {
+  const formSchemaTransform = useCallback((schema: TableSchema) => {
     const nextSchema = structuredClone(schema ?? {});
     const properties = nextSchema?.properties ?? {};
     if (properties.catalogId) {

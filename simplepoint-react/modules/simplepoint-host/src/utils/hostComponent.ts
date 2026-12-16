@@ -1,3 +1,5 @@
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn';
+
 /** Host-owned pages are resolved locally; they must never enter remote prefetch. */
 const hostComponents = {
   'host/Home': 'home',
@@ -12,7 +14,7 @@ export function resolveHostComponent(spec?: string, path?: string): 'home' | 're
     if (path === '/tenant/resources') return 'resources';
     if (path === '/tenant/packages') return 'packages';
   }
-  return spec && Object.prototype.hasOwnProperty.call(hostComponents, spec)
+  return spec && hasOwn(hostComponents, spec)
     ? hostComponents[spec as keyof typeof hostComponents]
     : undefined;
 }

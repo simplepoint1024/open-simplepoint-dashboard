@@ -11,8 +11,9 @@ export async function smokeDnaWorkbench({clickMenu, clickReady, clickText, fill,
   await readyTree();
   assert.equal(await evaluate("!!document.querySelector('" + root + " .ant-card')"), false, 'host frame without invented Card wrapper');
   assert.ok(fixture.requests.filter(request => request.path.endsWith('data-sources')).every(request => Number(request.query.get('size')) <= 20));
-  await evaluate("document.querySelector('" + root + " .dna-metadata-source .ant-select').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))");
-  await fill(root + ' .dna-metadata-source .ant-select input', 'Source520');
+  const sourceSelect = root + ' .dna-metadata-source-select, ' + root + ' .dna-metadata-source .ant-select';
+  await evaluate("document.querySelector('" + sourceSelect + "').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))");
+  await fill(root + ' .dna-metadata-source-select input, ' + root + ' .dna-metadata-source .ant-select input', 'Source520');
   await poll(() => evaluate("!!document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option[title*=\"Source520\"]')"), 'source beyond first 500');
   await clickReady('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option[title*="Source520"]');
   await poll(() => fixture.requests.some(request => request.path.endsWith('source-id-520/children')), 'source code resolves to its real identifier');

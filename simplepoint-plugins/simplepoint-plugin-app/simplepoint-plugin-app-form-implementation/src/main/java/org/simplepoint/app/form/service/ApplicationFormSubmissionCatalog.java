@@ -94,7 +94,7 @@ public class ApplicationFormSubmissionCatalog {
     if (recordId != null) {
       recordAccess.requireReadable(form, recordId);
     }
-    boolean start = forms.capabilities(form).canStartProcess();
+    boolean start = forms.hasProcessStartAuthority(form);
     return ProjectionPages.query(
         entityManager,
         ApplicationFormSubmissionReadModel.class,
@@ -175,7 +175,7 @@ public class ApplicationFormSubmissionCatalog {
     actions.add(action("snapshot", "FileSearchOutlined", 0));
     actions.add(action("progress", "ApartmentOutlined", 1));
     actions.add(action("executionSteps", "BranchesOutlined", 2));
-    if (forms.capabilities(form).canStartProcess()) {
+    if (forms.hasProcessStartAuthority(form)) {
       actions.add(action("retry", "ReloadOutlined", 3));
       actions.add(action("resubmit", "SendOutlined", 4));
     }

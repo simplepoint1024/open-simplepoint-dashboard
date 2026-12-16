@@ -1,19 +1,21 @@
 import api from '@/api';
-import {InboxOutlined} from '@simplepoint/shared/types/icon';
+import {AppstoreOutlined, CloudDownloadOutlined, DeleteOutlined, InboxOutlined, PaperClipOutlined} from '@simplepoint/shared/types/icon';
 import type {TableButtonProps} from '@simplepoint/components/Table';
+import DataTable from '@simplepoint/components/DataTable';
 import SimpleTable from '@simplepoint/components/SimpleTable';
 import TableActions from '@simplepoint/components/Table/Actions';
 import SForm from '@simplepoint/components/SForm/Lazy';
 import type {SFormHandle} from '@simplepoint/components/SForm';
 import type {RJSFSchema} from '@rjsf/utils';
-import {useSchema} from '@simplepoint/shared/hooks/useSchema';
+import {useSchema, type TableSchema} from '@simplepoint/shared/hooks/useSchema';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 import {usePageRetention} from '@simplepoint/shared/page/hooks';
 import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
 import {request} from '@simplepoint/shared/api/client';
-import {post} from '@simplepoint/shared/api/methods';
+import {get, post} from '@simplepoint/shared/api/methods';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
-import {Alert, App as AntApp, Modal, Spin, Typography, Upload} from 'antd';
+import {Alert, App as AntApp, Drawer, Modal, Segmented, Space, Spin, Tag, Typography, Upload} from 'antd';
+import type {ColumnsType} from 'antd/es/table';
 import type {UploadFile} from 'antd/es/upload/interface';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {formatDateTime, resolveErrorMessage} from '../shared';
@@ -26,6 +28,22 @@ type JdbcDriverRow = {
   id?: string;
   code?: string;
   name?: string;
+  databaseType?: string;
+  mavenCoordinates?: string;
+  extraJarPaths?: string;
+};
+
+type JdbcDriverPreset = {
+  code: string;
+  name: string;
+  databaseType: string;
+  category: string;
+  driverClassName?: string;
+  jdbcUrlPattern?: string;
+  defaultPort?: number | null;
+  mavenCoordinates?: string | null;
+  downloadUrl?: string | null;
+  description?: string | null;
 };
 
 type JdbcDriverArtifactResult = {
@@ -50,6 +68,16 @@ type UploadFormValues = {
   description?: string;
 };
 
+const parseExtraJars = (raw?: string): string[] => {
+  if (!raw?.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+};
+
 const App = () => {
   const {t, ensure, locale} = useI18n();
   const {message} = AntApp.useApp();
@@ -65,7 +93,21 @@ const App = () => {
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [uploadMode, setUploadMode] = useState<'create' | 'replace'>('create');
   const [uploadTarget, setUploadTarget] = useState<JdbcDriverRow | null>(null);
+
+  // Built-in presets drawer
+  const [presetsOpen, setPresetsOpen] = useState(false);
+  const [presetsLoading, setPresetsLoading] = useState(false);
+  const [presets, setPresets] = useState<JdbcDriverPreset[]>([]);
+  const [presetCategory, setPresetCategory] = useState<string>('ALL');
+  const [creatingPresetCode, setCreatingPresetCode] = useState<string | null>(null);
+
+  // Extra dependencies drawer
+  const [depDriver, setDepDriver] = useState<JdbcDriverRow | null>(null);
+  const [depFiles, setDepFiles] = useState<UploadFile[]>([]);
+  const [depBusy, setDepBusy] = useState(false);
+
   const uploadPolicy = useSchema(baseConfig.baseUrl, {staleTime: 30_000, retry: false});
+  const canCreate = !uploadPolicy.error && Boolean(uploadPolicy.data?.buttons.some(button => button.key === 'add'));
   const canUpload = !uploadPolicy.error && Boolean(uploadPolicy.data?.buttons.some(button => button.key === 'upload'));
   const canDownload = !uploadPolicy.error && Boolean(uploadPolicy.data?.buttons.some(button => button.key === 'download'));
   const writable = useCallback((field: string) => {
@@ -73,8 +115,8 @@ const App = () => {
     return property && typeof property === 'object' && !property.readOnly ? property : undefined;
   }, [uploadPolicy.data?.schema]);
   const createFieldsAvailable = ['name', 'code', 'databaseType'].every(field => writable(field));
-  const locked = uploadModalOpen || operation.busy || !!artifact;
-  usePageRetention(!locked, uploadModalOpen || operation.busy);
+  const locked = uploadModalOpen || operation.busy || !!artifact || depBusy;
+  usePageRetention(!locked, uploadModalOpen || operation.busy || depBusy);
 
   useEffect(() => {
     void ensure(baseConfig.i18nNamespaces);
@@ -84,46 +126,162 @@ const App = () => {
     setTableKey((value) => value + 1);
   }, []);
 
-  const formSchemaTransform = useCallback((schema: any) => {
+  const openPresetsDrawer = useCallback(async () => {
+    setPresetsOpen(true);
+    if (presets.length > 0) return;
+    setPresetsLoading(true);
+    try {
+      const list = await get<JdbcDriverPreset[]>(`${baseConfig.baseUrl}/presets`);
+      setPresets(Array.isArray(list) ? list : []);
+    } catch (error) {
+      message.error(resolveErrorMessage(error, t('dna.drivers.page.error.loadPresets', '加载驱动模板失败')));
+    } finally {
+      setPresetsLoading(false);
+    }
+  }, [message, presets.length, t]);
+
+  const handleCreateFromPreset = useCallback(async (preset: JdbcDriverPreset) => {
+    if (!preset.mavenCoordinates && !preset.downloadUrl) {
+      setPresetsOpen(false);
+      setUploadMode('create');
+      setUploadTarget(null);
+      setUploadValues({
+        name: preset.name,
+        code: preset.code,
+        databaseType: preset.databaseType,
+        description: preset.description || undefined,
+        enabled: true,
+      });
+      setFiles([]);
+      setUploadModalOpen(true);
+      message.info(t('dna.drivers.page.preset.uploadHint', '该数据库驱动需上传官方 JAR 包，已自动预填驱动元数据'));
+      return;
+    }
+    setCreatingPresetCode(preset.code);
+    try {
+      await post(baseConfig.baseUrl, {
+        name: preset.name,
+        code: preset.code,
+        databaseType: preset.databaseType,
+        mavenCoordinates: preset.mavenCoordinates || undefined,
+        downloadUrl: preset.downloadUrl || undefined,
+        description: preset.description || undefined,
+        enabled: true,
+      });
+      message.success(t('dna.drivers.page.preset.createSuccess', '已根据模板创建并下载驱动'));
+      setPresetsOpen(false);
+      refreshTable();
+    } catch (error) {
+      message.error(resolveErrorMessage(error, t('dna.drivers.page.preset.createFailed', '从模板创建驱动失败')));
+    } finally {
+      setCreatingPresetCode(null);
+    }
+  }, [message, refreshTable, t]);
+
+  const handleUploadDependency = useCallback(async () => {
+    if (!depDriver?.id) return;
+    const file = depFiles[0]?.originFileObj as File | undefined;
+    if (!file) {
+      message.warning(t('dna.drivers.page.warning.selectDepJar', '请先选择要追加的依赖 JAR 或 ZIP'));
+      return;
+    }
+    setDepBusy(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const updated = await request<JdbcDriverRow>(`${baseConfig.baseUrl}/${encodeURIComponent(depDriver.id)}/dependencies`, {
+        method: 'POST',
+        body: formData,
+      });
+      setDepDriver(updated);
+      setDepFiles([]);
+      message.success(t('dna.drivers.page.success.uploadDep', '依赖 JAR 已添加'));
+      refreshTable();
+    } catch (error) {
+      message.error(resolveErrorMessage(error, t('dna.drivers.page.error.uploadDep', '依赖 JAR 上传失败')));
+    } finally {
+      setDepBusy(false);
+    }
+  }, [depDriver, depFiles, message, refreshTable, t]);
+
+  const handleRemoveDependency = useCallback(async (jarPath: string) => {
+    if (!depDriver?.id) return;
+    setDepBusy(true);
+    try {
+      const updated = await request<JdbcDriverRow>(
+        `${baseConfig.baseUrl}/${encodeURIComponent(depDriver.id)}/dependencies?path=${encodeURIComponent(jarPath)}`,
+        {method: 'DELETE'},
+      );
+      setDepDriver(updated);
+      message.success(t('dna.drivers.page.success.removeDep', '依赖 JAR 已移除'));
+      refreshTable();
+    } catch (error) {
+      message.error(resolveErrorMessage(error, t('dna.drivers.page.error.removeDep', '移除依赖 JAR 失败')));
+    } finally {
+      setDepBusy(false);
+    }
+  }, [depDriver, message, refreshTable, t]);
+
+  const formSchemaTransform = useCallback((schema: TableSchema) => {
     const nextSchema = structuredClone(schema ?? {});
     const properties = nextSchema?.properties ?? {};
     delete properties.version;
     delete properties.driverClassName;
     delete properties.jdbcUrlPattern;
     delete properties.localJarPath;
+    delete properties.extraJarPaths;
     delete properties.downloadedAt;
     delete properties.lastDownloadMessage;
     if (properties.downloadUrl) {
       properties.downloadUrl.description = t(
         'dna.drivers.page.downloadUrl.description',
-        '保存时会自动下载驱动 JAR；如需直接导入本地 JAR，请使用“上传驱动”按钮',
+        '支持 HTTP(S) JAR 链接或 maven://groupId:artifactId:version；也可使用下方 Maven 坐标自动拉取',
+      );
+    }
+    if (properties.mavenCoordinates) {
+      properties.mavenCoordinates.description = t(
+        'dna.drivers.page.mavenCoordinates.description',
+        '示例：org.postgresql:postgresql:42.7.4，填写后保存时将自动从 Maven 仓库下载驱动 JAR',
       );
     }
     return nextSchema;
   }, [t]);
 
-  const columnOverrides = {
+  const columnOverrides = useMemo(() => ({
     downloadUrl: {
-      width: 260,
+      width: 240,
       ellipsis: true,
     },
+    mavenCoordinates: {
+      width: 220,
+      ellipsis: true,
+      render: (value?: string) => value ? <Text code>{value}</Text> : '—',
+    },
+    extraJarPaths: {
+      title: t('dna.drivers.page.column.dependencies', '附加依赖'),
+      width: 110,
+      render: (value?: string) => {
+        const count = parseExtraJars(value).length;
+        return count > 0 ? <Tag color="blue">{count} JAR</Tag> : '—';
+      },
+    },
     driverClassName: {
-      width: 280,
+      width: 260,
       ellipsis: true,
     },
     jdbcUrlPattern: {
-      width: 260,
+      width: 240,
       ellipsis: true,
     },
     localJarPath: {
-      width: 280,
+      width: 240,
       ellipsis: true,
     },
     lastDownloadMessage: {
       width: 220,
       ellipsis: true,
     },
-  };
+  }), [t]);
 
   const artifactContent = artifact && (() => {
     const {result, label: fallbackDriverLabel} = artifact;
@@ -210,7 +368,7 @@ const App = () => {
     if (!canUpload || !uploadModalOpen || uploadingRef.current || uploadMode === 'create' && !createFieldsAvailable) return;
     const targetFile = files[0]?.originFileObj as File | undefined;
     if (!targetFile) {
-      message.warning(t('dna.drivers.page.warning.selectJar', '请先选择驱动 JAR 文件'));
+      message.warning(t('dna.drivers.page.warning.selectJar', '请先选择驱动 JAR 或 ZIP 包'));
       return;
     }
     const formData = new FormData();
@@ -258,6 +416,23 @@ const App = () => {
   }, [canUpload, createFieldsAvailable, files, message, refreshTable, t, uploadMode, uploadTarget, uploadModalOpen, writable,
     operation.begin, operation.current, operation.finish]);
 
+  const customButtons = useMemo<TableButtonProps[]>(() => [
+    ...(canCreate ? [{
+      key: 'fromPreset',
+      sort: 5,
+      icon: <AppstoreOutlined />,
+      text: t('dna.drivers.page.button.presets', '从内置模板创建'),
+    }] : []),
+    ...(canUpload ? [{
+      key: 'dependencies',
+      sort: 12,
+      argumentMinSize: 1,
+      argumentMaxSize: 1,
+      icon: <PaperClipOutlined />,
+      text: t('dna.drivers.page.button.dependencies', '依赖 JAR 管理'),
+    }] : []),
+  ], [canCreate, canUpload, t]);
+
   const customButtonEvents: Record<string, (selectedRowKeys: React.Key[], selectedRows: JdbcDriverRow[],
     props: TableButtonProps) => void> = {
     download: (selectedRowKeys, selectedRows) => {
@@ -265,6 +440,15 @@ const App = () => {
     },
     upload: (selectedRowKeys, selectedRows) => {
       openUploadModal(selectedRowKeys, selectedRows);
+    },
+    fromPreset: () => {
+      void openPresetsDrawer();
+    },
+    dependencies: (_keys, rows) => {
+      if (rows[0]?.id) {
+        setDepDriver(rows[0]);
+        setDepFiles([]);
+      }
     },
   };
 
@@ -285,6 +469,56 @@ const App = () => {
     })),
   }), [t, writable]);
 
+  const filteredPresets = useMemo(
+    () => presetCategory === 'ALL' ? presets : presets.filter(item => item.category === presetCategory),
+    [presetCategory, presets],
+  );
+
+  const presetColumns: ColumnsType<JdbcDriverPreset> = [
+    {title: t('dna.drivers.page.preset.name', '数据库'), dataIndex: 'name', key: 'name', width: 150},
+    {
+      title: t('dna.drivers.page.preset.category', '分类'),
+      dataIndex: 'category',
+      key: 'category',
+      width: 100,
+      render: (cat: string) => <Tag color={cat === 'DOMESTIC' ? 'volcano' : cat === 'OLAP' ? 'purple' : cat === 'EMBEDDED' ? 'cyan' : 'blue'}>{cat}</Tag>,
+    },
+    {
+      title: t('dna.drivers.page.preset.maven', 'Maven 坐标'),
+      dataIndex: 'mavenCoordinates',
+      key: 'mavenCoordinates',
+      width: 240,
+      render: (val?: string | null) => val
+        ? <Text code>{val}</Text>
+        : <Tag color="gold">{t('dna.drivers.page.preset.manualUpload', '需手工上传 JAR')}</Tag>,
+    },
+    {title: 'JDBC URL', dataIndex: 'jdbcUrlPattern', key: 'jdbcUrlPattern', width: 240, ellipsis: true},
+    {
+      title: t('dna.drivers.page.preset.action', '操作'),
+      key: 'action',
+      width: 140,
+      render: (_val, preset) => (
+        <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
+          {
+            key: 'createPreset',
+            sort: 0,
+            size: 'small',
+            type: 'primary',
+            icon: <CloudDownloadOutlined />,
+            loading: creatingPresetCode === preset.code,
+            disabled: Boolean(creatingPresetCode && creatingPresetCode !== preset.code),
+            text: preset.mavenCoordinates || preset.downloadUrl
+              ? t('dna.drivers.page.preset.createAndDownload', '创建并下载')
+              : t('dna.drivers.page.preset.prefillUpload', '预填并上传'),
+            onClick: () => void handleCreateFromPreset(preset),
+          },
+        ]} />
+      ),
+    },
+  ];
+
+  const extraJars = parseExtraJars(depDriver?.extraJarPaths);
+
   return (
     <>
       {writeError && !uploadModalOpen && <Alert showIcon type="error" title={writeError}/>}
@@ -294,7 +528,9 @@ const App = () => {
         {...baseConfig}
         formSchemaTransform={formSchemaTransform}
         columnOverrides={columnOverrides}
+        customButtons={customButtons}
         customButtonEvents={customButtonEvents}
+        errorMessageResolver={(err) => resolveErrorMessage(err, '') || undefined}
         isButtonDisabled={() => locked || !operation.selected}
         rowSelection={{isRowSelectable: () => !locked}}
       />
@@ -323,10 +559,10 @@ const App = () => {
             closable
             showIcon
             style={{marginBottom: 16}}
-            message={t('dna.drivers.page.modal.createAlert.title', '上传本地驱动 JAR')}
+            title={t('dna.drivers.page.modal.createAlert.title', '上传本地驱动 JAR 或 ZIP 多包集合')}
             description={t(
               'dna.drivers.page.modal.createAlert.description',
-              '上传后会自动识别驱动类、版本和 JDBC URL 规则。下载地址可选，用于后续远程重新下载驱动。',
+              '支持单个 .jar 或包含主驱动与依赖包的 .zip 压缩包。上传后自动识别驱动类、版本和 JDBC URL 规则。',
             )}
           />
         ) : (
@@ -335,10 +571,10 @@ const App = () => {
             closable
             showIcon
             style={{marginBottom: 16}}
-            message={t('dna.drivers.page.modal.replaceAlert.title', '替换已有驱动包')}
+            title={t('dna.drivers.page.modal.replaceAlert.title', '替换已有驱动包')}
             description={t(
               'dna.drivers.page.modal.replaceAlert.description',
-              '重新上传后会覆盖本地驱动文件，并自动刷新驱动类、版本和 JDBC URL 规则。',
+              '支持 .jar 或 .zip 驱动包。重新上传后会覆盖本地驱动文件，并自动刷新驱动类、版本和 JDBC URL 规则。',
             )}
           />
         )}
@@ -362,16 +598,16 @@ const App = () => {
               </Paragraph>
             </div>
           )}
-          <Text>{t('dna.drivers.page.form.jar.label', '驱动 JAR')}</Text>
+          <Text>{t('dna.drivers.page.form.jar.label', '驱动 JAR / ZIP 包')}</Text>
           {/* A local driver artifact uploads directly to DNA, not through OSS attachment widgets. */}
-            <Dragger disabled={uploading || !canUpload} fileList={files} onChange={event => {if (!uploadingRef.current && operation.isSelected()) setFiles(event.fileList);}}
-              beforeUpload={() => false} multiple={false} maxCount={1} name="file" accept=".jar">
-              <p className="ant-upload-drag-icon">
-                <InboxOutlined />
-              </p>
-              <p className="ant-upload-text">{t('dna.drivers.page.form.jar.dragText', '点击或拖拽驱动 JAR 到此处上传')}</p>
-              <p className="ant-upload-hint">{t('dna.drivers.page.form.jar.hint', '仅支持单个 JDBC 驱动 JAR 文件')}</p>
-            </Dragger>
+          <Dragger disabled={uploading || !canUpload} fileList={files} onChange={event => {if (!uploadingRef.current && operation.isSelected()) setFiles(event.fileList);}}
+            beforeUpload={() => false} multiple={false} maxCount={1} name="file" accept=".jar,.zip">
+            <p className="ant-upload-drag-icon">
+              <InboxOutlined />
+            </p>
+            <p className="ant-upload-text">{t('dna.drivers.page.form.jar.dragText', '点击或拖拽驱动 JAR / ZIP 到此处上传')}</p>
+            <p className="ant-upload-hint">{t('dna.drivers.page.form.jar.hint', '支持单个 JDBC 驱动 .jar 或多依赖 .zip 压缩包')}</p>
+          </Dragger>
         </Spin>
       </Modal>
       <Modal wrapClassName="dna-driver-artifact" open={!!artifact && operation.selected} destroyOnHidden={!artifact}
@@ -381,6 +617,116 @@ const App = () => {
         ]} onButtonEvents={{close: () => setArtifact(undefined)}}/>}>
         {artifactContent}
       </Modal>
+
+      <Drawer
+        title={t('dna.drivers.page.preset.drawerTitle', '内置数据库驱动模板目录')}
+        open={presetsOpen}
+        onClose={() => !creatingPresetCode && setPresetsOpen(false)}
+        width={960}
+        destroyOnHidden
+      >
+        <Space orientation="vertical" size={12} style={{display: 'flex'}}>
+          <Segmented
+            value={presetCategory}
+            onChange={v => setPresetCategory(String(v))}
+            options={[
+              {label: t('dna.drivers.page.preset.cat.ALL', '全部 (14)'), value: 'ALL'},
+              {label: t('dna.drivers.page.preset.cat.RELATIONAL', '关系型'), value: 'RELATIONAL'},
+              {label: t('dna.drivers.page.preset.cat.DOMESTIC', '国产信创'), value: 'DOMESTIC'},
+              {label: t('dna.drivers.page.preset.cat.OLAP', '分析型 OLAP'), value: 'OLAP'},
+              {label: t('dna.drivers.page.preset.cat.EMBEDDED', '嵌入式'), value: 'EMBEDDED'},
+            ]}
+          />
+          <DataTable<JdbcDriverPreset>
+            storageKey="dna.drivers.presets"
+            rowKey="code"
+            loading={presetsLoading}
+            dataSource={filteredPresets}
+            columns={presetColumns}
+            query={{mode: 'local', scope: 'complete', fields: {
+              name: {type: 'string'},
+              code: {type: 'string'},
+              category: {type: 'string'},
+              mavenCoordinates: {type: 'string'},
+            }}}
+            size="small"
+            scroll={{x: 880}}
+            pagination={false}
+          />
+        </Space>
+      </Drawer>
+
+      <Drawer
+        title={depDriver ? `${t('dna.drivers.page.dep.title', '驱动依赖 JAR 管理')} · ${depDriver.name || depDriver.code}` : ''}
+        open={Boolean(depDriver)}
+        onClose={() => !depBusy && setDepDriver(null)}
+        width={720}
+        destroyOnHidden
+      >
+        <Space orientation="vertical" size={16} style={{display: 'flex'}}>
+          <Alert
+            type="info"
+            showIcon
+            title={t('dna.drivers.page.dep.hintTitle', '多 JAR 依赖支持')}
+            description={t(
+              'dna.drivers.page.dep.hintDesc',
+              '针对 Oracle (orai18n/ucp)、Hive、Kerberos 等需要多个依赖 JAR 的驱动，可在此追加 .jar 或 .zip 依赖包，加载驱动时自动全部挂载到独立 ClassLoader。',
+            )}
+          />
+          <Dragger
+            disabled={depBusy}
+            fileList={depFiles}
+            onChange={e => setDepFiles(e.fileList)}
+            beforeUpload={() => false}
+            maxCount={1}
+            accept=".jar,.zip"
+          >
+            <p className="ant-upload-drag-icon"><InboxOutlined /></p>
+            <p className="ant-upload-text">{t('dna.drivers.page.dep.dragText', '选择附加依赖 .jar 或 .zip 文件')}</p>
+          </Dragger>
+          <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
+            {
+              key: 'uploadDep',
+              sort: 0,
+              type: 'primary',
+              loading: depBusy,
+              disabled: depFiles.length === 0,
+              text: t('dna.drivers.page.dep.upload', '上传附加依赖'),
+              onClick: () => void handleUploadDependency(),
+            },
+          ]} />
+          <DataTable<{path: string}>
+            storageKey="dna.drivers.extra-jars"
+            rowKey="path"
+            loading={depBusy}
+            dataSource={extraJars.map(path => ({path}))}
+            query={{mode: 'local', scope: 'complete', fields: {path: {type: 'string'}}}}
+            size="small"
+            pagination={false}
+            columns={[
+              {title: t('dna.drivers.page.dep.path', '依赖文件路径'), dataIndex: 'path', key: 'path', render: (p: string) => <Text code>{p}</Text>},
+              {
+                title: t('dna.drivers.page.preset.action', '操作'),
+                key: 'action',
+                width: 90,
+                render: (_v, row) => (
+                  <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
+                    {
+                      key: 'removeDep',
+                      sort: 0,
+                      size: 'small',
+                      danger: true,
+                      icon: <DeleteOutlined />,
+                      text: t('dna.drivers.page.dep.remove', '移除'),
+                      onClick: () => void handleRemoveDependency(row.path),
+                    },
+                  ]} />
+                ),
+              },
+            ]}
+          />
+        </Space>
+      </Drawer>
     </>
   );
 };

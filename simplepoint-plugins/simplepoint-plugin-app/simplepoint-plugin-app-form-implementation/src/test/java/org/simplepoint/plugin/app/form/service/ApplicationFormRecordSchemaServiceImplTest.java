@@ -41,6 +41,13 @@ class ApplicationFormRecordSchemaServiceImplTest {
     var buttons = (List<?>) service.schema("app-a", "page-a").get("buttons");
     assertThat(buttons)
         .extracting(button -> String.valueOf(((Map<?, ?>) button).get("key")))
+        .containsExactly("view", "print", "exportRecords");
+
+    when(resolver.capabilities(published))
+        .thenReturn(new ApplicationFormRuntimeCapabilities(false, false, false, false, true, true));
+    buttons = (List<?>) service.schema("app-a", "page-a").get("buttons");
+    assertThat(buttons)
+        .extracting(button -> String.valueOf(((Map<?, ?>) button).get("key")))
         .containsExactly("view", "print", "exportRecords", "history");
 
     when(resolver.capabilities(published))
@@ -49,6 +56,23 @@ class ApplicationFormRecordSchemaServiceImplTest {
     assertThat(buttons)
         .extracting(button -> String.valueOf(((Map<?, ?>) button).get("key")))
         .containsExactly("view", "print", "exportRecords", "history");
+
+    when(resolver.capabilities(published))
+        .thenReturn(new ApplicationFormRuntimeCapabilities(true, true, true, true, true, true));
+    buttons = (List<?>) service.schema("app-a", "page-a").get("buttons");
+    assertThat(buttons)
+        .extracting(button -> String.valueOf(((Map<?, ?>) button).get("key")))
+        .containsExactly(
+            "view", "print", "add", "exportRecords", "edit", "delete",
+            "startProcess", "history");
+
+    when(resolver.capabilities(published))
+        .thenReturn(new ApplicationFormRuntimeCapabilities(true, true, true, false, false, true));
+    buttons = (List<?>) service.schema("app-a", "page-a").get("buttons");
+    assertThat(buttons)
+        .extracting(button -> String.valueOf(((Map<?, ?>) button).get("key")))
+        .containsExactly(
+            "view", "print", "add", "exportRecords", "edit", "delete", "history");
   }
 
   @Test
@@ -66,10 +90,10 @@ class ApplicationFormRecordSchemaServiceImplTest {
     var capabilities = new ApplicationFormRuntimeCapabilities(false, false, false, false);
     assertThat((List<?>) service.schema(published, capabilities).get("buttons"))
         .extracting(button -> String.valueOf(((Map<?, ?>) button).get("key")))
-        .containsExactly("view", "print", "history");
+        .containsExactly("view", "print");
     assertThat((List<?>) service.schema(published, capabilities, true).get("buttons"))
         .extracting(button -> String.valueOf(((Map<?, ?>) button).get("key")))
-        .containsExactly("view", "print", "unlink", "history");
+        .containsExactly("view", "print", "unlink");
   }
 
   @Test
@@ -136,7 +160,7 @@ class ApplicationFormRecordSchemaServiceImplTest {
         .doesNotContainKeys("id", "version");
     assertThat((List<Map<String, Object>>) result.get("buttons"))
         .extracting(button -> button.get("key"))
-        .containsExactly("view", "print", "add", "exportRecords", "delete", "history");
+        .containsExactly("view", "print", "add", "exportRecords", "delete");
   }
 
   @Test

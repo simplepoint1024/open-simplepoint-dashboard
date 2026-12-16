@@ -98,7 +98,8 @@ export function validateDesignRelations(document: DesignDocument) {
     }
     const view = relation.referenceView;
     if (view && !relation.retiredByCollectionId) {
-      if (!identity(view.labelFieldId) || typeof view.allowDrillThrough !== 'boolean') throw new RelationEditError('definition');
+      if (!identity(view.labelFieldId) || typeof view.allowDrillThrough !== 'boolean'
+        || view.autoSelectSingle != null && typeof view.autoSelectSingle !== 'boolean') throw new RelationEditError('definition');
       for (const [values, limit] of [[view.searchFieldIds, 8], [view.displayFieldIds, 12]] as const)
         if (!Array.isArray(values) || values.length > limit || new Set(values).size !== values.length || !values.every(identity))
           throw new RelationEditError('definition');
@@ -140,7 +141,7 @@ export function cloneFieldRelations(relations: DesignDocument['relations'], fiel
     const sourceField = parts.length === 1 ? {fieldId: parts[0]} : {detailId: parts[0], fieldId: parts[1]};
     const cloned = {...structuredClone(relation), relationId: identity(), sourceField} as FormRelationDefinition;
     if (cloned.referenceView?.contextFilters) cloned.referenceView.contextFilters = cloned.referenceView.contextFilters.map(filter => {
-      if (filter.source === 'ORGANIZATION') return filter;
+      if (filter.source !== 'FORM' && filter.source !== 'ROW') return filter;
       const owner = filter.source === 'ROW' ? `${relation.sourceField!.detailId}.` : '';
       const mapped = fields.get(`${owner}${filter.sourceFieldId}`);
       return mapped ? {...filter, sourceFieldId: mapped.substring(mapped.lastIndexOf('.') + 1)} : filter;

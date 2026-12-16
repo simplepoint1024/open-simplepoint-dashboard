@@ -9,7 +9,7 @@ export type ServiceResourceRouteResult = {
 }
 
 export type AuthorizationContextInfo = {
-    scopeType?: 'PLATFORM' | 'TENANT' | 'PERSONAL' | string;
+    scopeType?: 'SYSTEM' | 'PLATFORM' | 'TENANT' | 'PERSONAL' | string;
     actorRole?: 'PLATFORM_ADMIN' | 'TENANT_ADMIN' | 'TENANT_OWNER' | 'TENANT_MEMBER' | 'PERSONAL_OWNER' | 'PERSONAL_MEMBER' | string;
     tenantId?: string;
     userId?: string;

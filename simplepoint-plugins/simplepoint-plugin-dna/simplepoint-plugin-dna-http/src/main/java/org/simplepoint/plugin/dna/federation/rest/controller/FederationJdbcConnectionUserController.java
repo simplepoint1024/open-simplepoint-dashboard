@@ -2,7 +2,10 @@ package org.simplepoint.plugin.dna.federation.rest.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,14 +16,23 @@ import org.simplepoint.dna.http.DnaHttpErrors;
 import org.simplepoint.plugin.dna.federation.api.constants.DnaFederationPaths;
 import org.simplepoint.plugin.dna.federation.api.entity.FederationJdbcConnectionUser;
 import org.simplepoint.plugin.dna.federation.api.pojo.dto.FederationJdbcUserDataSourceAssignDto;
+import org.simplepoint.plugin.dna.federation.api.service.FederationJdbcAccessTokenService;
 import org.simplepoint.plugin.dna.federation.api.service.FederationJdbcConnectionUserService;
 import org.simplepoint.plugin.dna.federation.api.vo.FederationJdbcUserDataSourceItemVo;
 import org.simplepoint.plugin.dna.federation.api.vo.FederationJdbcUserOptionVo;
+import org.simplepoint.plugin.dna.federation.service.support.FederationJdbcSocketServer;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -31,18 +43,32 @@ import org.springframework.web.bind.annotation.RestController;
 /** JDBC connection-user maintenance endpoints. */
 @RestController
 @RequestMapping({DnaFederationPaths.JDBC_USERS, DnaFederationPaths.PLATFORM_JDBC_USERS})
-@Tag(name = "JDBC连接用户管理", description = "用于维护 DNA JDBC 驱动可连接的系统用户")
+@Tag(name = "JDBC连接用户管理", description = "用于维护 DNA JDBC 驱动可连接的系统用户、访问令牌与驱动分发")
 public class FederationJdbcConnectionUserController
     extends BaseController<
         FederationJdbcConnectionUserService, FederationJdbcConnectionUser, String> {
 
-  /**
-   * Creates a JDBC connection-user controller.
-   *
-   * @param service service
-   */
+  private static final String DRIVER_CLASSPATH =
+      "META-INF/simplepoint/dna-jdbc-driver/simplepoint-dna-jdbc-driver-standalone.jar";
+
+  private final FederationJdbcAccessTokenService tokenService;
+
+  private final FederationJdbcSocketServer socketServer;
+
+  /** Backward-compatible 1-arg constructor for unit tests. */
   public FederationJdbcConnectionUserController(final FederationJdbcConnectionUserService service) {
+    this(service, null, null);
+  }
+
+  /** Creates a JDBC connection-user controller with token and driver distribution support. */
+  @Autowired
+  public FederationJdbcConnectionUserController(
+      final FederationJdbcConnectionUserService service,
+      @Autowired(required = false) final FederationJdbcAccessTokenService tokenService,
+      @Autowired(required = false) final FederationJdbcSocketServer socketServer) {
     super(service);
+    this.tokenService = tokenService;
+    this.socketServer = socketServer;
   }
 
   /**
@@ -266,6 +292,119 @@ public class FederationJdbcConnectionUserController
       service.removeByIds(idSet);
       return ok(idSet);
     } catch (IllegalArgumentException ex) {
+      return badRequest(ex.getMessage());
+    }
+  }
+
+  /** Returns DNA JDBC driver distribution metadata and live socket endpoint info. */
+  @GetMapping("/driver-info")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('dna.federation.jdbc-users.view')")
+  @Operation(summary = "查询 DNA JDBC 驱动信息", description = "返回驱动类名、连接地址模板、Socket 端口与下载可用性")
+  public Response<?> driverInfo(final HttpServletRequest request) {
+    Resource jarResource = new ClassPathResource(DRIVER_CLASSPATH);
+    long sizeBytes = 0L;
+    boolean available = jarResource.exists();
+    if (available) {
+      try {
+        sizeBytes = jarResource.contentLength();
+      } catch (IOException ignored) {
+        sizeBytes = 0L;
+      }
+    }
+    String host = request == null || request.getServerName() == null ? "localhost" : request.getServerName();
+    int port = socketServer == null ? 15432 : socketServer.getPort();
+    boolean ssl = socketServer != null && socketServer.isSslEnabled();
+    boolean enabled = socketServer == null || socketServer.isEnabled();
+    String version = getClass().getPackage().getImplementationVersion();
+    Map<String, Object> info = new LinkedHashMap<>();
+    info.put("driverClassName", "org.simplepoint.plugin.dna.jdbc.driver.DnaJdbcDriver");
+    info.put("artifactName", "simplepoint-dna-jdbc-driver-standalone.jar");
+    info.put("version", version == null ? "1.0.0" : version);
+    info.put("socketEnabled", enabled);
+    info.put("host", host);
+    info.put("port", port);
+    info.put("sslEnabled", ssl);
+    info.put("downloadAvailable", available);
+    info.put("jarSizeBytes", sizeBytes);
+    info.put(
+        "urlTemplate",
+        "jdbc:simplepoint:dna://" + host + ":" + port + "?catalogCode={catalogCode}" + (ssl ? "&ssl=true" : ""));
+    info.put(
+        "tokenUrlTemplate",
+        "jdbc:simplepoint:dna://"
+            + host
+            + ":"
+            + port
+            + "?catalogCode={catalogCode}&token={accessToken}"
+            + (ssl ? "&ssl=true" : ""));
+    return ok(info);
+  }
+
+  /** Downloads the standalone DNA JDBC driver JAR for DataGrip, DBeaver, BI tools, and Java apps. */
+  @GetMapping("/driver-download")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('dna.federation.jdbc-users.view')")
+  @Operation(summary = "下载 DNA JDBC 驱动包", description = "下载独立运行的 DNA JDBC Standalone JAR")
+  public ResponseEntity<Resource> driverDownload() {
+    Resource jarResource = new ClassPathResource(DRIVER_CLASSPATH);
+    if (!jarResource.exists()) {
+      return ResponseEntity.notFound().build();
+    }
+    return ResponseEntity.ok()
+        .header(
+            HttpHeaders.CONTENT_DISPOSITION,
+            "attachment; filename=\"simplepoint-dna-jdbc-driver-standalone.jar\"")
+        .contentType(MediaType.parseMediaType("application/java-archive"))
+        .body(jarResource);
+  }
+
+  /** Lists active personal JDBC access tokens. */
+  @GetMapping("/tokens")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('dna.federation.jdbc-users.view')")
+  @Operation(summary = "查询 JDBC 访问令牌列表", description = "查看已签发的 DNA JDBC 个人访问令牌（不含明文）")
+  public Response<?> listTokens(
+      @RequestParam(name = "userId", required = false) final String userId) {
+    if (tokenService == null) {
+      return ok(List.of());
+    }
+    try {
+      return ok(tokenService.listTokens(userId));
+    } catch (IllegalArgumentException | IllegalStateException ex) {
+      return badRequest(ex.getMessage());
+    }
+  }
+
+  /** Creates a new personal JDBC access token (raw token is returned once). */
+  @PostMapping("/tokens")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('dna.federation.jdbc-users.create') or"
+          + " hasAuthority('dna.federation.jdbc-users.edit')")
+  @Operation(summary = "创建 JDBC 访问令牌", description = "签发用于 BI/IDE/程序连接的 DNA JDBC 令牌，明文仅展示一次")
+  public Response<?> createToken(
+      @RequestBody final FederationJdbcAccessTokenService.CreateTokenRequest request) {
+    if (tokenService == null) {
+      return badRequest("令牌服务未启用");
+    }
+    try {
+      return ok(tokenService.createToken(request));
+    } catch (IllegalArgumentException | IllegalStateException ex) {
+      return badRequest(ex.getMessage());
+    }
+  }
+
+  /** Revokes an existing personal JDBC access token. */
+  @DeleteMapping("/tokens/{id}")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('dna.federation.jdbc-users.delete') or"
+          + " hasAuthority('dna.federation.jdbc-users.edit')")
+  @Operation(summary = "吊销 JDBC 访问令牌", description = "立即禁用并吊销指定的 DNA JDBC 访问令牌")
+  public Response<?> revokeToken(@PathVariable("id") final String id) {
+    if (tokenService == null) {
+      return badRequest("令牌服务未启用");
+    }
+    try {
+      tokenService.revokeToken(id);
+      return ok(Map.of("id", id, "revoked", true));
+    } catch (IllegalArgumentException | IllegalStateException ex) {
       return badRequest(ex.getMessage());
     }
   }

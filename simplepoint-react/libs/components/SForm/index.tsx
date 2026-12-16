@@ -9,7 +9,7 @@ import validator from "@rjsf/validator-ajv8";
 import {RJSFValidationError, SubmitButtonProps} from "@rjsf/utils";
 import {forwardRef, lazy, memo, Suspense, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentType} from "react";
 import type {FieldProps, WidgetProps} from "@rjsf/utils";
-import type {BaseInputTemplateProps, FieldTemplateProps} from '@rjsf/utils';
+import type {BaseInputTemplateProps, FieldTemplateProps, FormValidation, RegistryWidgetsType, UiSchema} from '@rjsf/utils';
 import {useI18n} from "@simplepoint/shared/hooks/useI18n";
 import {RegionalDateWidget, RegionalDateTimeWidget} from './widgets/RegionalTemporalWidgets';
 import {isNumericSchema, numericInputSchema, numericFormValue} from './numericValue';
@@ -63,14 +63,19 @@ const ScheduleRule = lazyWidget(() => import('../FormComponents/ScheduleRule/Wid
 const Location = lazyWidget(() => import('../FormComponents/Location/Widget'));
 const Phone = lazyWidget(() => import('./widgets/PhoneInputWidget'));
 
-type SFormProps = Omit<FormProps, "validator">& {
+type SFormProps = Omit<FormProps, "validator"> & {
   i18nNamespaces?: string[];
   hideSubmit?: boolean;
   submitLoading?: boolean;
   submitDisabled?: boolean;
+  /** Legacy alias for customValidate supported for backward compatibility. */
+  validate?: FormProps['customValidate'];
   /** Synchronous intent guard before engine validation; return false to refuse this attempt. */
   onBeforeSubmit?: () => boolean | void;
 };
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Dispatches platform validation; false means the form is not ready, not a validation failure. */
 export type SFormHandle = {submit: () => boolean};
@@ -135,9 +140,9 @@ const SForm = forwardRef<SFormHandle, SFormProps>(function SForm(props, ref) {
   const {t, locale, ensure} = useI18n();
   const lastFailures = useRef<RJSFValidationError[]>([]);
   const lastTranslator = useRef(t);
-  const {schema: sourceSchema, uiSchema: sourceUiSchema, validate, customValidate, transformErrors: customTransformErrors, hideSubmit, submitLoading, submitDisabled, onBeforeSubmit, ...rest} = props as any;
+  const {schema: sourceSchema, uiSchema: sourceUiSchema, validate, customValidate, transformErrors: customTransformErrors, hideSubmit, submitLoading, submitDisabled, onBeforeSubmit, i18nNamespaces, ...rest} = props;
   const {schema, uiSchema} = useMemo(() => displayOnlyProjection(localizeSchemaTitles(sourceSchema, locale), sourceUiSchema), [sourceSchema, sourceUiSchema, locale]);
-  useEffect(() => {void ensure(['common', ...(props.i18nNamespaces ?? [])]);}, [ensure, locale, props.i18nNamespaces]);
+  useEffect(() => {void ensure(['common', ...(i18nNamespaces ?? [])]);}, [ensure, locale, i18nNamespaces]);
   useEffect(() => {
     const changed = lastTranslator.current !== t;
     lastTranslator.current = t;
@@ -164,9 +169,10 @@ const SForm = forwardRef<SFormHandle, SFormProps>(function SForm(props, ref) {
   const autoUiSchema = useMemo(() => schemaUi(schema), [schema]);
 
   // 若未显式设置 icon 的 widget，则默认启用 IconPicker
-  const withIconPicker = useMemo(() => {
-    const result: any = {...autoUiSchema};
-    const iconExists = !!(schema && typeof schema === 'object' && (((schema as any).properties?.icon) || (schema as any).icon));
+  const withIconPicker = useMemo<UiSchema>(() => {
+    const result: UiSchema = {...autoUiSchema};
+    const schemaProperties = isRecord(schema.properties) ? schema.properties : undefined;
+    const iconExists = !!(schemaProperties?.icon || (schema as Record<string, unknown>).icon);
     if (iconExists) {
       if (!uiSchema?.icon && !result.icon) {
         result.icon = {'ui:widget': 'IconPicker'};
@@ -175,22 +181,24 @@ const SForm = forwardRef<SFormHandle, SFormProps>(function SForm(props, ref) {
     return result;
   }, [schema, autoUiSchema, uiSchema]);
 
-  const mergedUiSchema = useMemo(() => mergeUiSchema(withIconPicker, uiSchema), [withIconPicker, uiSchema]);
+  const mergedUiSchema = useMemo<UiSchema>(() => mergeUiSchema(withIconPicker, uiSchema), [withIconPicker, uiSchema]);
 
   // 需要进行 JSON 校验的字段集合（通过 x-ui.format === 'json' 标记）
   const jsonKeys = useMemo(() => {
     const keys: string[] = [];
-    if (schema && typeof schema === 'object') {
-      const props = (schema as any).properties || {};
-      Object.keys(props).forEach((k) => {
-        const fmt = props[k]?.['x-ui']?.format;
-        if (fmt === 'json' && !props[k].readOnly && (!props[k]['x-field-access'] || props[k]['x-field-access'] === 'EDITABLE')) keys.push(k);
-      });
+    if (isRecord(schema.properties)) {
+      for (const [k, prop] of Object.entries(schema.properties)) {
+        if (!isRecord(prop)) continue;
+        const xui = isRecord(prop['x-ui']) ? prop['x-ui'] : undefined;
+        const fmt = xui?.format;
+        const access = prop['x-field-access'];
+        if (fmt === 'json' && !prop.readOnly && (!access || access === 'EDITABLE')) keys.push(k);
+      }
     }
     return keys;
   }, [schema]);
 
-  const mergedValidate = (formData: any, errors: any, validationUiSchema?: any) => {
+  const mergedValidate = (formData: unknown, errors: FormValidation<unknown>, validationUiSchema?: UiSchema) => {
     validateBusinessPatterns(schema, formData, errors, t('form.validation.pattern', '填写内容不符合格式要求'));
     validateDecimalFields(schema, formData, errors, (issue, rule) => issue === 'scale'
       ? t('form.decimal.scale', '最多支持 {scale} 位小数', {scale: rule.scale})
@@ -200,24 +208,29 @@ const SForm = forwardRef<SFormHandle, SFormProps>(function SForm(props, ref) {
           {comparison: rule.exclusiveMaximum ? t('form.decimal.less', '小于') : t('form.decimal.atMost', '小于等于'), maximum: rule.maximum})
           : t('form.decimal.invalid', '请填写有效的十进制数值'));
     // 内部 JSON 字段校验
+    const formRecord = isRecord(formData) ? formData : undefined;
+    const schemaProperties = isRecord(schema.properties) ? schema.properties : undefined;
+    const errorRecord = errors as unknown as Record<string, {addError?: (message: string) => void} | undefined>;
     jsonKeys.forEach((k) => {
-      const v = formData?.[k];
-      const issue = jsonFieldIssue(v, Boolean((schema.properties?.[k] as any)?.['x-json-value']), schema.required?.includes(k) ?? false);
-      if (issue) errors[k]?.addError?.(issue === 'required' ? t('form.required', '这是必填项') : t('form.jsonInvalid', 'JSON格式不正确'));
+      const v = formRecord?.[k];
+      const fieldSchema = schemaProperties?.[k];
+      const isJsonValue = isRecord(fieldSchema) && Boolean(fieldSchema['x-json-value']);
+      const issue = jsonFieldIssue(v, isJsonValue, Array.isArray(schema.required) && schema.required.includes(k));
+      if (issue) errorRecord[k]?.addError?.(issue === 'required' ? t('form.required', '这是必填项') : t('form.jsonInvalid', 'JSON格式不正确'));
     });
     // 外部自定义校验
     const validated = typeof validate === 'function' ? validate(formData, errors, validationUiSchema) ?? errors : errors;
     return typeof customValidate === 'function' ? customValidate(formData, validated, validationUiSchema) ?? validated : validated;
   };
 
-  const transformErrors = (errors: RJSFValidationError[], errorUiSchema?: any) => {
+  const transformErrors = (errors: RJSFValidationError[], errorUiSchema?: UiSchema) => {
     const localized = localizeValidationErrors(errors, t, schema);
     return typeof customTransformErrors === 'function' ? customTransformErrors(localized, errorUiSchema) : localized;
   };
   const resolvedTemplates = useMemo(() => hideSubmit
     ? {...formTemplates, ButtonTemplates: {SubmitButton: () => null}}
     : formTemplates, [hideSubmit]);
-  const resolvedWidgets = useMemo(() => ({...defaultWidgets, ...props.widgets}), [props.widgets]);
+  const resolvedWidgets = useMemo<RegistryWidgetsType>(() => ({...defaultWidgets, ...props.widgets}), [props.widgets]);
   const mergedTemplates = useMemo(() => ({...resolvedTemplates, ...props.templates,
     ButtonTemplates: {...props.templates?.ButtonTemplates, ...resolvedTemplates.ButtonTemplates},
   }), [props.templates, resolvedTemplates]);
@@ -240,7 +253,7 @@ const SForm = forwardRef<SFormHandle, SFormProps>(function SForm(props, ref) {
       transformErrors={transformErrors}
       templates={mergedTemplates}
       fields={{...rest.fields, DisplayValue, LocalizedText: LocalizedTextField}}
-      widgets={resolvedWidgets as any}
+      widgets={resolvedWidgets}
     />
   );
   // RJSF does not forward DOM capture handlers. This transparent event boundary

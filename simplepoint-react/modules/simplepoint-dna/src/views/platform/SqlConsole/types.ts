@@ -1,5 +1,10 @@
 import type {SqlTemplateStructure} from './sqlConsoleUtils';
 import type {MetadataPathSegment} from '../metadataTree';
+import type {SqlDiagnosticError} from '../shared';
+
+export type SqlExecutionMode = 'FEDERATION' | 'NATIVE';
+
+export type ExportFormat = 'CSV' | 'JSON' | 'SQL' | 'XLSX';
 
 export type JdbcDataSourceOption = {
   id: string;
@@ -8,6 +13,8 @@ export type JdbcDataSourceOption = {
   enabled?: boolean;
   driverName?: string;
   databaseProductName?: string;
+  environment?: string;
+  readOnly?: boolean;
 };
 
 export type SqlExplainResult = {
@@ -63,20 +70,50 @@ export type SqlConsolePayload = {
   defaultSchema?: string;
   maxRows?: number;
   parameters?: unknown[];
+  executionMode?: SqlExecutionMode;
+  executionId?: string;
+  namedParameters?: Record<string, unknown>;
 };
 
 export type BuildSqlConsolePayloadOptions = {
   allowGlobalFlush?: boolean;
   catalogCode?: string;
   executionSql?: string;
+  executionMode?: SqlExecutionMode;
   ignoreParameters?: boolean;
   parameters?: unknown[];
+  namedParameters?: Record<string, unknown>;
+  skipDangerCheck?: boolean;
+};
+
+export type MetadataIndexDefinition = {
+  name: string;
+  unique?: boolean;
+  type?: string;
+  columns?: string[];
 };
 
 export type MetadataTableStructure = SqlTemplateStructure & {
   tablePath?: MetadataPathSegment[];
   dialectCode?: string;
   dialectName?: string;
+  indexes?: MetadataIndexDefinition[];
+  remarks?: string | null;
+};
+
+export type MetadataDdlResult = {
+  dialectCode?: string;
+  dialectName?: string;
+  objectType?: string;
+  ddl: string;
+};
+
+export type MetadataSearchHit = {
+  type: string;
+  name: string;
+  parentPath?: string;
+  path: MetadataPathSegment[];
+  remarks?: string | null;
 };
 
 export type MetadataTableTarget = {
@@ -100,7 +137,63 @@ export type StatementExecutionRecord = {
   durationMs?: number;
   summary?: string;
   error?: string;
+  diagnostic?: SqlDiagnosticError | null;
   result?: SqlExecuteResult;
 };
 
-export type ResultTabKey = 'analysis' | 'pushedSql' | 'plan' | 'result';
+export type ActiveSqlExecution = {
+  executionId: string;
+  catalogCode?: string;
+  executionMode?: SqlExecutionMode | string;
+  sqlPreview?: string;
+  ownerUserId?: string;
+  startedAt?: string;
+  elapsedMs?: number;
+  cancelled?: boolean;
+};
+
+export type SqlHistoryItem = {
+  id: string;
+  catalogCode?: string;
+  status?: string;
+  queryText?: string;
+  resultRows?: number;
+  executionTimeMs?: number;
+  errorMessage?: string;
+  executedAt?: string;
+};
+
+export type QueryTemplateRecord = {
+  id: string;
+  code?: string;
+  name?: string;
+  catalogId?: string;
+  catalogCode?: string;
+  catalogName?: string;
+  sql?: string;
+  description?: string;
+  isPublic?: boolean;
+  enabled?: boolean;
+  tags?: string;
+};
+
+export type SqlWorksheetTab = {
+  id: string;
+  title: string;
+  sql: string;
+  catalogCode?: string;
+  defaultSchema: string;
+  executionMode: SqlExecutionMode;
+  maxRows: number | null;
+  parametersText: string;
+};
+
+export type PinnedResultSnapshot = {
+  id: string;
+  title: string;
+  pinnedAt: string;
+  sqlPreview: string;
+  result: SqlQueryResult;
+};
+
+export type ResultTabKey = 'analysis' | 'chart' | 'pinned' | 'plan' | 'pushedSql' | 'result';

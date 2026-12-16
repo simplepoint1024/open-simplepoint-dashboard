@@ -2,16 +2,20 @@ import api from '@/api';
 import {App as AntApp} from 'antd';
 import {useCallback, useRef, useState} from 'react';
 import type {RefObject} from 'react';
+import {request} from '@simplepoint/shared/api/client';
 import {post} from '@simplepoint/shared/api/methods';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {assertConsoleResponse, sqlStatements} from './sqlConsoleUtils';
-import {resolveErrorMessage} from '../shared';
+import {detectDangerousSql, type DangerousSqlCheck} from './sqlConsoleParameters';
+import {resolveErrorMessage, resolveSqlDiagnosticError, type SqlDiagnosticError} from '../shared';
 import type {SqlEditorRef} from './SqlEditor';
 import type {
   BuildSqlConsolePayloadOptions,
+  ExportFormat,
   ResultTabKey,
   SqlConsolePayload,
   SqlExecuteResult,
+  SqlExecutionMode,
   SqlExplainResult,
   SqlQueryResult,
   SqlUpdateResult,
@@ -19,6 +23,13 @@ import type {
 } from './types';
 
 const sqlConsoleConfig = api['platform.dna-federation-sql-console'];
+
+const generateExecutionId = () => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `exec-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+};
 
 const toExplainSnapshot = (result: SqlExplainResult | SqlQueryResult): SqlExplainResult => ({
   catalogCode: result.catalogCode,
@@ -48,8 +59,11 @@ type UseSqlExecutionOptions = {
   continueOnError: boolean;
   defaultSchema: string;
   editorRef: RefObject<SqlEditorRef | null>;
+  executionMode: SqlExecutionMode;
   maxRows: number | null;
+  namedParameters?: Record<string, unknown>;
   onInvalidateMetadata: () => void;
+  onRequestDangerConfirm?: (sql: string, check: DangerousSqlCheck, onConfirm: () => void) => void;
   parametersText: string;
   sql: string;
 };
@@ -62,15 +76,24 @@ export const useSqlExecution = ({
   continueOnError,
   defaultSchema,
   editorRef,
+  executionMode,
   maxRows,
+  namedParameters,
   onInvalidateMetadata,
+  onRequestDangerConfirm,
   parametersText,
   sql,
 }: UseSqlExecutionOptions) => {
   const {t} = useI18n();
   const {message} = AntApp.useApp();
   const busyRef = useRef(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const activeExecutionIdRef = useRef<string | null>(null);
+  const cancelRequestedRef = useRef(false);
+
   const [loadingMode, setLoadingMode] = useState<'explain' | 'query' | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [activeExecutionId, setActiveExecutionId] = useState<string | null>(null);
   const [activeTabKey, setActiveTabKey] = useState<ResultTabKey>('result');
   const [explainResult, setExplainResult] = useState<SqlExplainResult | null>(null);
   const [queryResult, setQueryResult] = useState<SqlQueryResult | null>(null);
@@ -80,7 +103,8 @@ export const useSqlExecution = ({
   const [statementExecutions, setStatementExecutions] = useState<StatementExecutionRecord[]>([]);
   const [selectedStatementKey, setSelectedStatementKey] = useState<number | null>(null);
   const [statementProgress, setStatementProgress] = useState<{current: number; total: number} | null>(null);
-  const [executionError, setExecutionError] = useState<string | null>(null);
+  const [executionError, setExecutionError] = useState<SqlDiagnosticError | null>(null);
+  const [lastExecutedSql, setLastExecutedSql] = useState<string>('');
   const [resultRevision, setResultRevision] = useState(0);
 
   const buildPayload = useCallback((options?: BuildSqlConsolePayloadOptions): SqlConsolePayload | null => {
@@ -96,7 +120,10 @@ export const useSqlExecution = ({
       return null;
     }
 
-    const payload: SqlConsolePayload = {sql: normalizedSql};
+    const payload: SqlConsolePayload = {
+      sql: normalizedSql,
+      executionMode: options?.executionMode ?? executionMode,
+    };
     if (effectiveCatalogCode) payload.catalogCode = effectiveCatalogCode;
     if (globalFlush) return payload;
 
@@ -117,12 +144,16 @@ export const useSqlExecution = ({
       parameters = parsed;
     }
 
+    const effectiveNamed = options?.namedParameters ?? namedParameters;
     const normalizedDefaultSchema = defaultSchema.trim();
     if (normalizedDefaultSchema) payload.defaultSchema = normalizedDefaultSchema;
     if (maxRows && maxRows > 0) payload.maxRows = maxRows;
-    if (parameters) payload.parameters = parameters;
+    if (parameters && parameters.length > 0) payload.parameters = parameters;
+    if (effectiveNamed && Object.keys(effectiveNamed).length > 0) {
+      payload.namedParameters = effectiveNamed;
+    }
     return payload;
-  }, [catalogCode, defaultSchema, maxRows, message, parametersText, sql, t]);
+  }, [catalogCode, defaultSchema, executionMode, maxRows, message, namedParameters, parametersText, sql, t]);
 
   const clearExecutionDetail = useCallback(() => {
     setExecutionError(null);
@@ -132,6 +163,10 @@ export const useSqlExecution = ({
     setExecuteType(null);
     setExecuteMessage(null);
     setResultRevision(value => value + 1);
+  }, []);
+
+  const dismissError = useCallback(() => {
+    setExecutionError(null);
   }, []);
 
   const applyExecuteResult = useCallback((result: SqlExecuteResult) => {
@@ -166,7 +201,11 @@ export const useSqlExecution = ({
       return;
     }
     clearExecutionDetail();
-    setExecutionError(record.error ?? null);
+    if (record.diagnostic) {
+      setExecutionError(record.diagnostic);
+    } else if (record.error) {
+      setExecutionError({summary: record.error, diagnostic: null});
+    }
     setActiveTabKey('result');
   }, [applyExecuteResult, clearExecutionDetail]);
 
@@ -202,6 +241,23 @@ export const useSqlExecution = ({
     return result.message ?? '-';
   }, [t]);
 
+  const cancelExecution = useCallback(async () => {
+    const execId = activeExecutionIdRef.current;
+    cancelRequestedRef.current = true;
+    setCancelling(true);
+    try {
+      if (execId) {
+        await post(`${sqlConsoleConfig.baseUrl}/cancel/${encodeURIComponent(execId)}`, {}).catch(() => undefined);
+      }
+      abortControllerRef.current?.abort();
+      message.info(t('dna.federation.sqlConsole.page.info.cancelled', '已发送取消指令，正在终止查询'));
+    } finally {
+      if (aliveRef.current) {
+        setCancelling(false);
+      }
+    }
+  }, [aliveRef, message, t]);
+
   const submit = useCallback(async (mode: 'explain' | 'query', options?: BuildSqlConsolePayloadOptions) => {
     if (busyRef.current || !(mode === 'explain' ? canExplain : canExecute)) return;
     const requestedSql = options?.executionSql ?? editorRef.current?.getExecutionSql() ?? '';
@@ -213,6 +269,18 @@ export const useSqlExecution = ({
     if (mode === 'explain' && statements.length > 1) {
       message.warning(t('dna.federation.sqlConsole.page.warning.explainSingle', '执行计划一次只能分析一条 SQL'));
       return;
+    }
+
+    if (mode === 'query' && !options?.skipDangerCheck && onRequestDangerConfirm) {
+      for (const stmt of statements) {
+        const danger = detectDangerousSql(stmt);
+        if (danger.dangerous) {
+          onRequestDangerConfirm(stmt, danger, () => {
+            void submit(mode, {...options, executionSql: requestedSql, skipDangerCheck: true});
+          });
+          return;
+        }
+      }
     }
 
     const isBatch = mode === 'query' && statements.length > 1;
@@ -227,15 +295,19 @@ export const useSqlExecution = ({
     if (!firstPayload) return;
 
     busyRef.current = true;
+    cancelRequestedRef.current = false;
     setLoadingMode(mode);
     clearExecutionDetail();
     if (!isBatch) {
       setStatementExecutions([]);
       setSelectedStatementKey(null);
     }
+
     try {
       if (mode === 'explain') {
-        const result = await post<SqlExplainResult>(`${sqlConsoleConfig.baseUrl}/explain`, firstPayload);
+        const abort = new AbortController();
+        abortControllerRef.current = abort;
+        const result = await post<SqlExplainResult>(`${sqlConsoleConfig.baseUrl}/explain`, firstPayload, {signal: abort.signal});
         if (!aliveRef.current) return;
         assertConsoleResponse(result, t('dna.federation.sqlConsole.page.error.explain', '执行计划生成失败'));
         setExplainResult(result);
@@ -244,7 +316,17 @@ export const useSqlExecution = ({
       }
 
       if (!isBatch) {
-        const result = await post<SqlExecuteResult>(`${sqlConsoleConfig.baseUrl}/execute`, firstPayload);
+        const execId = generateExecutionId();
+        const abort = new AbortController();
+        abortControllerRef.current = abort;
+        activeExecutionIdRef.current = execId;
+        setActiveExecutionId(execId);
+        setLastExecutedSql(firstPayload.sql);
+        const result = await post<SqlExecuteResult>(
+          `${sqlConsoleConfig.baseUrl}/execute`,
+          {...firstPayload, executionId: execId},
+          {signal: abort.signal},
+        );
         if (!aliveRef.current) return;
         assertConsoleResponse(result, t('dna.federation.sqlConsole.page.error.query', 'SQL 执行失败'));
         applyExecuteResult(result);
@@ -262,12 +344,22 @@ export const useSqlExecution = ({
       setActiveTabKey('result');
 
       for (let index = 0; index < records.length; index += 1) {
+        if (cancelRequestedRef.current) {
+          records = records.map((record, recordIndex) => recordIndex >= index ? {...record, status: 'SKIPPED'} : record);
+          setStatementExecutions(records);
+          break;
+        }
         setStatementProgress({current: index + 1, total: records.length});
         records = records.map((record, recordIndex) => recordIndex === index
           ? {...record, status: 'RUNNING'}
           : record);
         setStatementExecutions(records);
         const startedAt = Date.now();
+        const execId = generateExecutionId();
+        const abort = new AbortController();
+        abortControllerRef.current = abort;
+        activeExecutionIdRef.current = execId;
+        setActiveExecutionId(execId);
         try {
           const payload = index === 0 ? firstPayload : buildPayload({
             ...options,
@@ -277,7 +369,12 @@ export const useSqlExecution = ({
             parameters: parameterSets?.[index],
           });
           if (!payload) throw new Error(t('dna.federation.sqlConsole.page.error.query', 'SQL 执行失败'));
-          const result = await post<SqlExecuteResult>(`${sqlConsoleConfig.baseUrl}/execute`, payload);
+          setLastExecutedSql(payload.sql);
+          const result = await post<SqlExecuteResult>(
+            `${sqlConsoleConfig.baseUrl}/execute`,
+            {...payload, executionId: execId},
+            {signal: abort.signal},
+          );
           if (!aliveRef.current) return;
           assertConsoleResponse(result, t('dna.federation.sqlConsole.page.error.query', 'SQL 执行失败'));
           if (!(result.type === 'QUERY' && result.queryResult)
@@ -298,16 +395,23 @@ export const useSqlExecution = ({
             result,
           } : record);
         } catch (error) {
-          const detail = resolveErrorMessage(error, t('dna.federation.sqlConsole.page.error.query', 'SQL 执行失败'));
+          const diagnosticError = cancelRequestedRef.current
+            ? {
+              summary: t('dna.federation.sqlConsole.page.info.cancelled', 'SQL 执行已被用户手动取消'),
+              code: 'SQL_CANCELLED',
+              diagnostic: {stage: 'CANCELLED', detail: t('dna.federation.sqlConsole.page.info.cancelled', 'SQL 执行已被用户手动取消')},
+            }
+            : resolveSqlDiagnosticError(error, t('dna.federation.sqlConsole.page.error.query', 'SQL 执行失败'));
           records = records.map((record, recordIndex) => recordIndex === index ? {
             ...record,
             status: 'FAILED',
             durationMs: Date.now() - startedAt,
-            summary: detail,
-            error: detail,
-          } : !continueOnError && recordIndex > index ? {...record, status: 'SKIPPED'} : record);
+            summary: diagnosticError.summary,
+            error: diagnosticError.summary,
+            diagnostic: diagnosticError,
+          } : (!continueOnError || cancelRequestedRef.current) && recordIndex > index ? {...record, status: 'SKIPPED'} : record);
           setStatementExecutions(records);
-          if (!continueOnError) break;
+          if (!continueOnError || cancelRequestedRef.current) break;
         }
         setStatementExecutions(records);
       }
@@ -328,30 +432,72 @@ export const useSqlExecution = ({
       else message.success(completion);
     } catch (error) {
       if (!aliveRef.current) return;
-      setExecutionError(resolveErrorMessage(
-        error,
-        mode === 'explain'
-          ? t('dna.federation.sqlConsole.page.error.explain', '执行计划生成失败')
-          : t('dna.federation.sqlConsole.page.error.query', 'SQL 执行失败'),
-      ));
+      if (cancelRequestedRef.current) {
+        setExecutionError({
+          summary: t('dna.federation.sqlConsole.page.info.cancelledDetail', 'SQL 执行已被用户手动取消'),
+          code: 'SQL_CANCELLED',
+          diagnostic: {
+            stage: 'CANCELLED',
+            detail: t('dna.federation.sqlConsole.page.info.cancelledDetail', 'SQL 执行已被用户手动取消'),
+          },
+        });
+      } else {
+        setExecutionError(resolveSqlDiagnosticError(
+          error,
+          mode === 'explain'
+            ? t('dna.federation.sqlConsole.page.error.explain', '执行计划生成失败')
+            : t('dna.federation.sqlConsole.page.error.query', 'SQL 执行失败'),
+        ));
+      }
     } finally {
       busyRef.current = false;
+      abortControllerRef.current = null;
+      activeExecutionIdRef.current = null;
       if (aliveRef.current) {
+        setActiveExecutionId(null);
         setLoadingMode(null);
         setStatementProgress(null);
+        setCancelling(false);
       }
     }
   }, [aliveRef, applyExecuteResult, buildPayload, canExecute, canExplain, clearExecutionDetail,
-    continueOnError, editorRef, message, onInvalidateMetadata, resolveStatementParameters,
-    selectStatementExecution, summarizeExecution, t]);
+    continueOnError, editorRef, message, onInvalidateMetadata, onRequestDangerConfirm,
+    resolveStatementParameters, selectStatementExecution, summarizeExecution, t]);
+
+  const exportFromServer = useCallback(async (format: ExportFormat, targetSql?: string, tableName?: string): Promise<Blob | null> => {
+    const effectiveSql = (targetSql || lastExecutedSql || editorRef.current?.getExecutionSql() || sql).trim();
+    const payload = buildPayload({executionSql: effectiveSql});
+    if (!payload) return null;
+    try {
+      return await request<Blob>(`${sqlConsoleConfig.baseUrl}/export`, {
+        method: 'POST',
+        json: {
+          ...payload,
+          format,
+          tableName: tableName || undefined,
+        },
+        responseType: 'blob',
+      });
+    } catch (error) {
+      message.error(resolveErrorMessage(error, t('dna.federation.sqlConsole.page.error.export', '查询结果导出失败')));
+      return null;
+    }
+  }, [buildPayload, editorRef, lastExecutedSql, message, sql, t]);
 
   return {
+    activeExecutionId,
     activeTabKey,
     busyRef,
+    cancelExecution,
+    cancelling,
+    clearExecutionDetail,
+    dismissError,
     executeMessage,
     executeType,
     executionError,
     explainResult,
+    exportFromServer,
+    lastExecutedSql,
     loadingMode,
     queryResult,
     resultRevision,

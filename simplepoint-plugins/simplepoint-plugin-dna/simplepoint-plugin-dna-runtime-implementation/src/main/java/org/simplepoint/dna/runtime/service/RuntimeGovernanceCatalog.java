@@ -436,9 +436,10 @@ public class RuntimeGovernanceCatalog {
   private static void requireGovernanceScope() {
     AuthorizationContext context = AuthorizationContextHolder.getContext();
     if (context == null
-        || context.getScopeType() != AuthorizationScopeType.PLATFORM
+        || context.getScopeType() != AuthorizationScopeType.SYSTEM
+            && context.getScopeType() != AuthorizationScopeType.PLATFORM
             && context.getScopeType() != AuthorizationScopeType.TENANT) {
-      throw new AccessDeniedException("请切换到平台或组织工作空间");
+      throw new AccessDeniedException("请切换到系统、平台或组织工作空间");
     }
   }
 

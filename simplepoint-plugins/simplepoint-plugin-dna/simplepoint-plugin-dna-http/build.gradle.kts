@@ -6,6 +6,7 @@ dependencies {
     api(project(":simplepoint-plugins:simplepoint-plugin-dna:simplepoint-plugin-dna-federation-implementation"))
     api(project(":simplepoint-plugins:simplepoint-plugin-dna:simplepoint-plugin-dna-runtime-api"))
     api(project(":simplepoint-plugins:simplepoint-plugin-dna:simplepoint-plugin-dna-runtime-implementation"))
+    implementation(project(":simplepoint-data:simplepoint-data-calcite:simplepoint-data-calcite-core"))
     implementation(project(":simplepoint-platform:simplepoint-platform-http-servlet"))
     implementation(project(":simplepoint-plugins:simplepoint-plugins-rbac:simplepoint-plugin-rbac-router-api"))
     implementation(project(":simplepoint-plugins:simplepoint-plugins-i18n:simplepoint-plugin-i18n-api"))
@@ -26,4 +27,37 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-web")
     testImplementation("org.springframework.security:spring-security-config")
     testImplementation(project(":simplepoint-security:simplepoint-security-oauth2-resource"))
+}
+
+val dnaJdbcDriverBundle by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+dependencies {
+    dnaJdbcDriverBundle(
+        project(
+            path = ":simplepoint-plugins:simplepoint-plugin-dna:simplepoint-plugin-dna-jdbc-driver",
+            configuration = "standaloneDriverArtifact"
+        )
+    )
+}
+
+tasks.named<Copy>("processResources") {
+    from(dnaJdbcDriverBundle) {
+        into("META-INF/simplepoint/dna-jdbc-driver")
+        rename { "simplepoint-dna-jdbc-driver-standalone.jar" }
+    }
+}
+
+tasks.named<org.gradle.testing.jacoco.tasks.JacocoReport>("jacocoTestReport") {
+    classDirectories.setFrom(
+        files(
+            classDirectories.files.map { dir ->
+                fileTree(dir) {
+                    exclude("META-INF/simplepoint/dna-jdbc-driver/**")
+                }
+            }
+        )
+    )
 }

@@ -1,9 +1,11 @@
 package org.simplepoint.plugin.dna.core.api.service;
 
+import java.util.List;
 import java.util.Optional;
 import org.simplepoint.api.base.BaseService;
 import org.simplepoint.plugin.dna.core.api.entity.JdbcDriverDefinition;
 import org.simplepoint.plugin.dna.core.api.vo.JdbcDriverDownloadResult;
+import org.simplepoint.plugin.dna.core.api.vo.JdbcDriverPreset;
 import org.simplepoint.plugin.dna.core.api.vo.JdbcDriverUploadRequest;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -53,4 +55,25 @@ public interface JdbcDriverDefinitionService extends BaseService<JdbcDriverDefin
    * @return updated driver definition
    */
   JdbcDriverDefinition upload(String id, MultipartFile file);
+
+  /**
+   * Returns the built-in curated catalog of popular JDBC driver presets.
+   */
+  default List<JdbcDriverPreset> presets() {
+    return List.of();
+  }
+
+  /**
+   * Uploads an extra dependency JAR (or ZIP bundle of JARs) for a multi-JAR JDBC driver.
+   */
+  default JdbcDriverDefinition uploadDependency(final String id, final MultipartFile file) {
+    throw new UnsupportedOperationException("当前服务不支持附加依赖驱动包");
+  }
+
+  /**
+   * Removes an extra dependency JAR path from a multi-JAR JDBC driver.
+   */
+  default JdbcDriverDefinition removeDependency(final String id, final String jarPath) {
+    throw new UnsupportedOperationException("当前服务不支持移除依赖驱动包");
+  }
 }

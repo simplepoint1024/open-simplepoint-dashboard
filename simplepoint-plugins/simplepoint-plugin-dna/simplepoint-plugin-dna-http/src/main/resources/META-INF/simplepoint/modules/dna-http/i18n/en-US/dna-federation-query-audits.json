@@ -23,5 +23,11 @@
   "dna.federation.queryAudits.description.errorMessage": "Error summary recorded when execution fails",
   "dna.federation.queryAudits.page.status.SUCCESS": "Success",
   "dna.federation.queryAudits.page.status.FAILED": "Failed",
-  "dna.federation.queryAudits.page.status.REJECTED": "Rejected"
+  "dna.federation.queryAudits.page.status.REJECTED": "Rejected",
+  "dna.federation.queryAudits.page.button.copySql": "Copy SQL",
+  "dna.federation.queryAudits.page.button.inspect": "Inspect Details",
+  "dna.federation.queryAudits.page.button.replay": "Replay in SQL Console",
+  "dna.federation.queryAudits.page.drawer.title": "SQL Audit Details",
+  "dna.federation.queryAudits.page.success.copied": "Copied to clipboard",
+  "dna.federation.queryAudits.title.policyCode": "Query Policy"
 }

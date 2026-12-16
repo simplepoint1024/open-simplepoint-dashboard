@@ -56,7 +56,7 @@ function NotificationListSession({items, loading, error, onRetry, active = true}
         {key: 'close', sort: 0, text: t('home.close', '关闭'), onClick: () => setSelected(null)},
         ...(target ? [{key: 'target', sort: 1, type: 'primary' as const, text: t('home.notifications.openLink', '查看关联内容'), onClick: () => {
           if (target.external) window.open(target.url, '_blank', 'noopener,noreferrer');
-          else navigate(target.url);
+          else void navigate(target.url);
           setSelected(null); setOpen(false);
         }}] : []),
       ]}/> }>

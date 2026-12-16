@@ -2,7 +2,7 @@ import {formatDateTime} from '@simplepoint/shared/format/temporal';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {App, Avatar, Descriptions, Divider, Empty, Input, Skeleton, Space, Tag, Typography} from 'antd';
 import type {WidgetProps} from '@rjsf/utils';
-import {ApartmentOutlined, IdcardOutlined, LockOutlined, LinkOutlined,
+import {ApartmentOutlined, IdcardOutlined, LockOutlined, LinkOutlined, MailOutlined,
   SafetyCertificateOutlined, UserOutlined} from '@simplepoint/shared/types/icon';
 import {useQueryClient} from '@tanstack/react-query';
 import SForm from '@simplepoint/components/SForm/Lazy';
@@ -15,9 +15,10 @@ import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
 import {userDisplayName, userFullName} from '@simplepoint/shared/utils/userIdentity';
 import {usePageRetention} from '@simplepoint/shared/page/hooks';
 import {useI18n} from '@/layouts/i18n/useI18n';
-import {type CurrentProfile, useCurrentProfile, useUserInfo} from '@/fetches/user';
+import {type CurrentProfile, type UserInfo, useCurrentProfile, useUserInfo} from '@/fetches/user';
 import {ProfileAccessSection, ProfileOrganizationSection} from './ProfileSections';
 import {ProfileSessionsSection} from './ProfileSessionsSection';
+import {EmailVerifyModal} from './EmailVerifyModal';
 import {passwordSchema, profileDraft, profilePayload, profileSchema, type PasswordDraft, type ProfileDraft} from './forms';
 import './index.css';
 
@@ -51,6 +52,7 @@ export const Profile: React.FC = () => {
   const busyRef = useRef<typeof busy>(null), dirtyRef = useRef(false), alive = useRef(true);
   const detailForm = useRef<SFormHandle>(null), pwdForm = useRef<SFormHandle>(null);
   const [securityLinks, setSecurityLinks] = useState<{twoFactor: string; externalIdentities: string} | null>(null);
+  const [emailVerifyOpen, setEmailVerifyOpen] = useState(false);
   usePageRetention(false, detailDirty || Object.values(password).some(Boolean) || !!busy);
   useEffect(() => {alive.current = true; return () => {alive.current = false;};}, []);
   useEffect(() => {void ensure(['profile', 'resources']);}, [ensure, locale]);
@@ -66,8 +68,15 @@ export const Profile: React.FC = () => {
   }, [section]);
   const syncProfile = useCallback((updated: CurrentProfile) => {
     queryClient.setQueryData(['current-profile'], updated);
-    queryClient.setQueryData(['userinfo'], (current: any) => ({...(current || {}), ...updated,
-      phone: updated.phoneNumber ?? current?.phone}));
+    queryClient.setQueryData<UserInfo>(['userinfo'], (current) => ({
+      ...(current || {}),
+      ...updated,
+      phone: updated.phoneNumber ?? current?.phone,
+      emailVerified: updated.emailVerified ?? current?.emailVerified,
+      email_verified: updated.emailVerified ?? current?.email_verified,
+      phoneNumberVerified: updated.phoneNumberVerified ?? current?.phoneNumberVerified,
+      phone_number_verified: updated.phoneNumberVerified ?? current?.phone_number_verified,
+    }));
     window.dispatchEvent(new CustomEvent('sp-user-profile-updated', {detail: updated}));
   }, [queryClient]);
   useEffect(() => {
@@ -77,7 +86,10 @@ export const Profile: React.FC = () => {
     return () => {window.removeEventListener('focus', handleFocus); document.removeEventListener('visibilitychange', handleVisibility);};
   }, [refetch, refetchUserInfo]);
   const roles = useMemo(() => Array.isArray(userInfo?.roles)
-    ? userInfo.roles.map((role: any) => typeof role === 'string' ? role : role?.name).filter(Boolean) as string[] : [], [userInfo]);
+    ? userInfo.roles
+        .map((role) => (typeof role === 'string' ? role : role?.name))
+        .filter((role): role is string => typeof role === 'string' && role.length > 0)
+    : [], [userInfo]);
   const detailsSchema = useMemo(() => profileSchema(t, draft ?? {}, languages), [t, draft?.gender, draft?.locale, draft?.zoneinfo, languages]);
   const pwdSchema = useMemo(() => passwordSchema(t), [t]);
   const displayName = userDisplayName(data) || t('user.defaultName', '用户');
@@ -115,7 +127,28 @@ export const Profile: React.FC = () => {
     ]} identity={<>
       <div className="profile-nav-identity">
         <Avatar size={72} src={data?.picture || undefined} icon={!data?.picture ? <UserOutlined/> : undefined}/>
-        <div className="profile-nav-info"><strong>{displayName}</strong><small>{data?.email || t('profile.noEmail', '未绑定邮箱')}</small>
+        <div className="profile-nav-info"><strong>{displayName}</strong>
+          <Space size={6} wrap align="center">
+            <small>{data?.email || t('profile.noEmail', '未绑定邮箱')}</small>
+            {data?.email && (
+              <Tag color={data.emailVerified === true ? 'success' : 'warning'} style={{margin: 0}}>
+                {data.emailVerified === true
+                  ? t('profile.emailVerification.verified', '已验证')
+                  : t('profile.emailVerification.unverified', '未验证')}
+              </Tag>
+            )}
+            {data?.email && data.emailVerified !== true && actions([{
+              key: 'verifyEmailSidebar',
+              sort: 0,
+              type: 'link',
+              size: 'small',
+              icon: 'MailOutlined',
+              style: {paddingInline: 4, height: 'auto'},
+              text: t('profile.emailVerification.verifyAction', '验证邮箱'),
+              disabled: !!busy,
+              onClick: () => setEmailVerifyOpen(true),
+            }])}
+          </Space>
           <div className="profile-nav-avatar-actions"><OssImageUpload value={data?.picture} onChange={saveAvatar}
             disabled={!!busy || !data} directory="avatars/users" sourceServiceName="rbac-avatar" shape="circle" maxSizeMb={5}
             replaceLabel={t('profile.avatarChange', '更换头像')}/></div>
@@ -132,7 +165,29 @@ export const Profile: React.FC = () => {
             <Descriptions column={{xs: 1, sm: 2}} size="middle" className="profile-descriptions">
               <Descriptions.Item label={t('field.nickname', '昵称')}>{data.nickname || '-'}</Descriptions.Item>
               <Descriptions.Item label={t('field.fullName', '姓名')}>{userFullName(data) || '-'}</Descriptions.Item>
-              <Descriptions.Item label={t('field.email', '邮箱')}>{data.email || '-'}</Descriptions.Item>
+              <Descriptions.Item label={t('field.email', '邮箱')}>
+                {data.email ? (
+                  <Space size={8} wrap align="center">
+                    <span>{data.email}</span>
+                    <Tag color={data.emailVerified === true ? 'success' : 'warning'} style={{margin: 0}}>
+                      {data.emailVerified === true
+                        ? t('profile.emailVerification.verified', '已验证')
+                        : t('profile.emailVerification.unverified', '未验证')}
+                    </Tag>
+                    {data.emailVerified !== true && actions([{
+                      key: 'verifyEmail',
+                      sort: 0,
+                      type: 'link',
+                      size: 'small',
+                      icon: 'MailOutlined',
+                      style: {paddingInline: 4, height: 'auto'},
+                      text: t('profile.emailVerification.verifyAction', '验证邮箱'),
+                      disabled: !!busy,
+                      onClick: () => setEmailVerifyOpen(true),
+                    }])}
+                  </Space>
+                ) : '-'}
+              </Descriptions.Item>
               <Descriptions.Item label={t('field.phone', '手机号')}>{data.phoneNumber || '-'}</Descriptions.Item>
               <Descriptions.Item label={t('field.profile', '个人简介')} span={2}>{data.profile || '-'}</Descriptions.Item>
               <Descriptions.Item label={t('field.joinedAt', '加入时间')}>{formatDate(data.createdAt)}</Descriptions.Item>
@@ -155,6 +210,27 @@ export const Profile: React.FC = () => {
       {section === 'organization' && <ProfileOrganizationSection/>}
       {section === 'security' && <section className="profile-content-section" aria-label={t('profile.nav.security', '账户安全')}>
         <div className="profile-content-group"><h3 className="profile-group-title">{t('profile.security.methods', '登录与验证方式')}</h3>
+          <div className="profile-security-row"><div className={`profile-security-icon ${data?.emailVerified === true ? 'enabled' : ''}`}><MailOutlined/></div>
+            <div className="profile-security-copy"><Space size={8} wrap><Typography.Title level={5}>{t('field.email', '邮箱')}</Typography.Title>
+              {data?.email && (
+                <Tag color={data.emailVerified === true ? 'success' : 'warning'}>
+                  {data.emailVerified === true
+                    ? t('profile.emailVerification.verified', '已验证')
+                    : t('profile.emailVerification.unverified', '未验证')}
+                </Tag>
+              )}
+            </Space><Typography.Paragraph>{data?.email || t('profile.noEmail', '未绑定邮箱')}</Typography.Paragraph></div>
+            {data?.email && data.emailVerified !== true && actions([{
+              key: 'verifyEmailSecurity',
+              sort: 0,
+              type: 'link',
+              icon: 'RightOutlined',
+              iconPosition: 'end',
+              disabled: !!busy,
+              onClick: () => setEmailVerifyOpen(true),
+              text: t('profile.emailVerification.verifyAction', '验证邮箱'),
+            }])}
+          </div><Divider className="profile-security-divider"/>
           <div className="profile-security-row"><div className={`profile-security-icon ${data?.twoFactorEnabled ? 'enabled' : ''}`}><SafetyCertificateOutlined/></div>
             <div className="profile-security-copy"><Space size={8} wrap><Typography.Title level={5}>{t('field.twoFactorEnabled', '两步认证')}</Typography.Title>
               <Tag color={data?.twoFactorEnabled ? 'success' : 'default'}>{data?.twoFactorEnabled ? t('profile.twoFactor.enabled', '已开启') : t('profile.twoFactor.disabled', '未开启')}</Tag>
@@ -182,5 +258,11 @@ export const Profile: React.FC = () => {
             loading: busy === 'password', disabled: !!busy, onClick: () => {if (!busyRef.current) pwdForm.current?.submit();}}])}
         </div>
       </section>}
+      <EmailVerifyModal
+        open={emailVerifyOpen}
+        email={data?.email}
+        onClose={() => setEmailVerifyOpen(false)}
+        onVerified={syncProfile}
+      />
   </SettingsLayout>;
 };

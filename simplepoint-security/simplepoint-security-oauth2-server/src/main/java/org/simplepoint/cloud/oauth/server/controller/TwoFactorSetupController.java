@@ -3,6 +3,7 @@ package org.simplepoint.cloud.oauth.server.controller;
 import lombok.RequiredArgsConstructor;
 import org.simplepoint.plugin.rbac.authentication.mfa.TwoFactorSetupService;
 import org.simplepoint.security.entity.User;
+import org.simplepoint.security.token.QrCodeSvgGenerator;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -59,6 +60,7 @@ public class TwoFactorSetupController {
     addNavigationUrls(model, gateway);
     model.addAttribute("secret", result.secret());
     model.addAttribute("otpauthUrl", result.otpauthUrl());
+    model.addAttribute("qrCodeSvg", QrCodeSvgGenerator.generateSvg(result.otpauthUrl(), 200));
     return "two-factor-setup";
   }
 
@@ -81,6 +83,7 @@ public class TwoFactorSetupController {
       var result = twoFactorSetupService.enable(user);
       model.addAttribute("secret", result.secret());
       model.addAttribute("otpauthUrl", result.otpauthUrl());
+      model.addAttribute("qrCodeSvg", QrCodeSvgGenerator.generateSvg(result.otpauthUrl(), 200));
       return "two-factor-setup";
     }
 
@@ -95,6 +98,7 @@ public class TwoFactorSetupController {
       }
       model.addAttribute("secret", result.secret());
       model.addAttribute("otpauthUrl", result.otpauthUrl());
+      model.addAttribute("qrCodeSvg", QrCodeSvgGenerator.generateSvg(result.otpauthUrl(), 200));
       return "two-factor-setup";
     }
 

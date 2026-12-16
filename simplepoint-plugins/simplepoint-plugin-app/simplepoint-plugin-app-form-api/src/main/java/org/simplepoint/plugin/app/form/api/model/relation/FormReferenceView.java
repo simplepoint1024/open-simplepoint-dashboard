@@ -12,7 +12,26 @@ public record FormReferenceView(
     List<String> displayFieldIds,
     @JsonInclude(JsonInclude.Include.NON_NULL) FormCondition candidateFilter,
     boolean allowDrillThrough,
-    @JsonInclude(JsonInclude.Include.NON_EMPTY) List<FormReferenceContextFilter> contextFilters) {
+    @JsonInclude(JsonInclude.Include.NON_EMPTY) List<FormReferenceContextFilter> contextFilters,
+    @JsonInclude(JsonInclude.Include.NON_NULL) Boolean autoSelectSingle) {
+  /** Preserves existing immutable views with no auto-selection metadata. */
+  public FormReferenceView(
+      String labelFieldId,
+      List<String> searchFieldIds,
+      List<String> displayFieldIds,
+      FormCondition candidateFilter,
+      boolean allowDrillThrough,
+      List<FormReferenceContextFilter> contextFilters) {
+    this(
+        labelFieldId,
+        searchFieldIds,
+        displayFieldIds,
+        candidateFilter,
+        allowDrillThrough,
+        contextFilters,
+        null);
+  }
+
   /** Preserves existing immutable views with no context-dependent candidate filters. */
   public FormReferenceView(
       String labelFieldId,
@@ -26,7 +45,8 @@ public record FormReferenceView(
         displayFieldIds,
         candidateFilter,
         allowDrillThrough,
-        List.of());
+        List.of(),
+        null);
   }
 
   /** Validates presentation identities and independent static/context predicate budgets. */

@@ -19,4 +19,6 @@ public class DnaProperties {
   private String dialectStoragePath = "data/dna/dialects";
 
   private Boolean autoDownloadDriver = true;
+
+  private String mavenRepositoryUrl = "https://repo1.maven.org/maven2";
 }

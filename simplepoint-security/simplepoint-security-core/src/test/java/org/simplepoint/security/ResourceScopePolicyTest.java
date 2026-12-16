@@ -17,12 +17,16 @@ class ResourceScopePolicyTest {
   }
 
   @Test
-  void systemResourcesRequirePlatformAdministratorContext() {
-    AuthorizationContext administrator = context(AuthorizationScopeType.PLATFORM, true);
+  void systemResourcesRequireDedicatedSystemScopeContext() {
+    AuthorizationContext systemAdmin = context(AuthorizationScopeType.SYSTEM, true);
+    AuthorizationContext systemOperator = context(AuthorizationScopeType.SYSTEM, false);
+    AuthorizationContext platformAdmin = context(AuthorizationScopeType.PLATFORM, true);
     AuthorizationContext platformUser = context(AuthorizationScopeType.PLATFORM, false);
     AuthorizationContext tenantAdministrator = context(AuthorizationScopeType.TENANT, true);
 
-    assertThat(ResourceScopePolicy.isAccessible(Set.of(ResourceScopeType.SYSTEM), administrator)).isTrue();
+    assertThat(ResourceScopePolicy.isAccessible(Set.of(ResourceScopeType.SYSTEM), systemAdmin)).isTrue();
+    assertThat(ResourceScopePolicy.isAccessible(Set.of(ResourceScopeType.SYSTEM), systemOperator)).isTrue();
+    assertThat(ResourceScopePolicy.isAccessible(Set.of(ResourceScopeType.SYSTEM), platformAdmin)).isFalse();
     assertThat(ResourceScopePolicy.isAccessible(Set.of(ResourceScopeType.SYSTEM), platformUser)).isFalse();
     assertThat(ResourceScopePolicy.isAccessible(Set.of(ResourceScopeType.SYSTEM), tenantAdministrator)).isFalse();
   }

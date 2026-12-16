@@ -13,27 +13,32 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.simplepoint.plugin.notification.api.entity.SystemNotification;
+import org.simplepoint.plugin.notification.api.model.NotificationAudienceType;
+import org.simplepoint.plugin.notification.api.model.NotificationChangeType;
 import org.simplepoint.plugin.notification.api.model.NotificationPriority;
 import org.simplepoint.plugin.notification.api.repository.SystemNotificationRepository;
 import org.simplepoint.plugin.notification.api.service.NotificationManagementService;
 import org.simplepoint.plugin.notification.api.vo.NotificationDeliveryCommand;
+import org.simplepoint.plugin.notification.api.vo.NotificationModels.NotificationChangedEvent;
 import org.simplepoint.plugin.personal.api.PersonalInboxGateway;
 import org.simplepoint.plugin.personal.api.PersonalModels.Delivery;
 import org.simplepoint.plugin.personal.api.PersonalModels.DeliveryTarget;
 import org.simplepoint.plugin.personal.api.PersonalModels.MessageView;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 
 class NotificationDeliveryServiceImplTest {
   private final SystemNotificationRepository repository = mock(SystemNotificationRepository.class);
   private final NotificationManagementService management =
       mock(NotificationManagementService.class);
   private final PersonalInboxGateway inbox = mock(PersonalInboxGateway.class);
+  private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
 
   @SuppressWarnings("unchecked")
   private final ObjectProvider<PersonalInboxGateway> provider = mock(ObjectProvider.class);
 
   private final NotificationDeliveryServiceImpl service =
-      new NotificationDeliveryServiceImpl(repository, management, provider);
+      new NotificationDeliveryServiceImpl(repository, management, provider, null, eventPublisher);
 
   @Test
   void tenantDeliveryUsesOnlyPersonalMessagesAndStableBoundedKeys() {
@@ -52,6 +57,12 @@ class NotificationDeliveryServiceImplTest {
     assertThat(deliveries.getValue().sourceKey()).hasSize(77).startsWith("notification:");
     assertThat(deliveries.getValue().priority()).isEqualTo(2);
     assertThat(deliveries.getValue().linkPath()).isEqualTo("/my/todos?task=task");
+    var eventCaptor = ArgumentCaptor.forClass(NotificationChangedEvent.class);
+    verify(eventPublisher, org.mockito.Mockito.times(2)).publishEvent(eventCaptor.capture());
+    assertThat(eventCaptor.getValue().type()).isEqualTo(NotificationChangeType.PUBLISHED);
+    assertThat(eventCaptor.getValue().audienceType()).isEqualTo(NotificationAudienceType.USER);
+    assertThat(eventCaptor.getValue().audienceId()).isEqualTo("user");
+    assertThat(eventCaptor.getValue().notificationId()).isEqualTo("message");
     verifyNoInteractions(repository, management);
   }
 

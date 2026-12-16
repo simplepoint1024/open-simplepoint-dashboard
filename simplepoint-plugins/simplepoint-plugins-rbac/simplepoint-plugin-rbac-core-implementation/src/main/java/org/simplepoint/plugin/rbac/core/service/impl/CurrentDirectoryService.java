@@ -58,6 +58,9 @@ public class CurrentDirectoryService {
     Authentication actor = actor();
     page(pageable);
     String search = keyword(keyword);
+    boolean system =
+        system(actor)
+            && (search.isEmpty() || "系统工作台".contains(search) || "system".contains(search));
     boolean platform =
         platform(actor)
             && (search.isEmpty() || "平台工作台".contains(search) || "platform".contains(search));
@@ -72,14 +75,24 @@ public class CurrentDirectoryService {
                     + " org.simplepoint.plugin.rbac.tenant.api.entity.TenantType.PERSONAL)"
                 : "")
             + ")";
-    long count =
+    final long count =
         em.createQuery("select count(t) from Tenant t where " + where, Long.class)
             .setParameter("actor", actor.getName())
             .setParameter("pattern", pattern(search))
             .getSingleResult();
+    List<TenantOption> virtuals = new ArrayList<>();
+    if (system) {
+      virtuals.add(systemOption());
+    }
+    if (platform) {
+      virtuals.add(platformOption());
+    }
+    int virtualCount = virtuals.size();
     List<TenantOption> rows = new ArrayList<>();
-    if (platform && pageable.getOffset() == 0) {
-      rows.add(platformOption());
+    long offset = pageable.getOffset();
+    if (offset < virtualCount) {
+      int end = Math.min(virtualCount, (int) offset + pageable.getPageSize());
+      rows.addAll(virtuals.subList((int) offset, end));
     }
     int remaining = pageable.getPageSize() - rows.size();
     if (remaining > 0) {
@@ -87,11 +100,11 @@ public class CurrentDirectoryService {
           em.createQuery(tenantProjection() + " where " + where + TENANT_ORDER, TenantOption.class)
               .setParameter("actor", actor.getName())
               .setParameter("pattern", pattern(search))
-              .setFirstResult((int) Math.max(0, pageable.getOffset() - (platform ? 1 : 0)))
+              .setFirstResult((int) Math.max(0, offset - virtualCount))
               .setMaxResults(remaining)
               .getResultList());
     }
-    return new PageImpl<>(rows, pageable, count + (platform ? 1 : 0));
+    return new PageImpl<>(rows, pageable, count + virtualCount);
   }
 
   /** Exact hydration applies the same membership rules as browsing. */
@@ -102,6 +115,9 @@ public class CurrentDirectoryService {
       return List.of();
     }
     List<TenantOption> rows = new ArrayList<>();
+    if (ids.remove(TenantContextIds.SYSTEM) && system(actor)) {
+      rows.add(systemOption());
+    }
     if (ids.remove(TenantContextIds.PLATFORM) && platform(actor)) {
       rows.add(platformOption());
     }
@@ -162,6 +178,12 @@ public class CurrentDirectoryService {
   }
 
   private String tenant(Authentication actor, String id) {
+    if (TenantContextIds.SYSTEM.equals(id)) {
+      if (!system(actor)) {
+        throw new AccessDeniedException("System workspace unavailable");
+      }
+      return null;
+    }
     if (TenantContextIds.PLATFORM.equals(id)) {
       if (!platform(actor)) {
         throw new AccessDeniedException("Platform workspace unavailable");
@@ -194,10 +216,20 @@ public class CurrentDirectoryService {
     return actor;
   }
 
+  private static boolean system(Authentication actor) {
+    return actor.getAuthorities().stream()
+        .anyMatch(
+            item -> Set.of("ROLE_Administrator", "system.access").contains(item.getAuthority()));
+  }
+
   private static boolean platform(Authentication actor) {
     return actor.getAuthorities().stream()
         .anyMatch(
             item -> Set.of("ROLE_Administrator", "platform.access").contains(item.getAuthority()));
+  }
+
+  private static TenantOption systemOption() {
+    return new TenantOption(TenantContextIds.SYSTEM, "系统工作台", "SYSTEM", null);
   }
 
   private static TenantOption platformOption() {

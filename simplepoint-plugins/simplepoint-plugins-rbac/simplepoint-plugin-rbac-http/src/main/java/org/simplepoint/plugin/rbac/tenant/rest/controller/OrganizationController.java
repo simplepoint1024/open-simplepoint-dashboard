@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.Map;
 import java.util.Set;
+import org.simplepoint.core.ResourcePolicyContext;
 import org.simplepoint.core.base.controller.BaseController;
 import org.simplepoint.core.http.Response;
 import org.simplepoint.core.utils.StringUtil;
@@ -101,7 +102,7 @@ public class OrganizationController
 
   /** Loads organizations for the shared lazy organization selector. */
   @GetMapping("/options")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('organizations.view')")
+  @PreAuthorize("isAuthenticated()")
   @Operation(summary = "查询组织选择项", description = "按层级或关键词分页查询轻量组织选择项，不执行全量统计")
   public Response<Map<String, Object>> options(
       @RequestParam(value = "keyword", required = false) String keyword,
@@ -110,18 +111,55 @@ public class OrganizationController
       @RequestParam(value = "excludeId", required = false) String excludeId,
       @RequestParam(value = "flat", defaultValue = "false") boolean flat,
       Pageable pageable) {
-    OrganizationOptionPage page =
-        service.options(keyword, parentId, ids, excludeId, flat, pageable);
-    return ok(
-        Map.of(
-            "content",
-            page.content().stream().map(OrganizationOptionVo::project).toList(),
-            "number",
-            page.number(),
-            "size",
-            page.size(),
-            "hasNext",
-            page.hasNext()));
+    requireOrganizationOptionsAccess();
+    String previousPolicy = ResourcePolicyContext.get();
+    ResourcePolicyContext.set("organizations.view");
+    try {
+      OrganizationOptionPage page =
+          service.options(keyword, parentId, ids, excludeId, flat, pageable);
+      return ok(
+          Map.of(
+              "content",
+              page.content().stream().map(OrganizationOptionVo::project).toList(),
+              "number",
+              page.number(),
+              "size",
+              page.size(),
+              "hasNext",
+              page.hasNext()));
+    } finally {
+      ResourcePolicyContext.set(previousPolicy);
+    }
+  }
+
+  private static void requireOrganizationOptionsAccess() {
+    var context = org.simplepoint.core.AuthorizationContextHolder.getContext();
+    if (context == null) {
+      throw new org.springframework.security.access.AccessDeniedException("缺少组织选择权限");
+    }
+    if (Boolean.TRUE.equals(context.getIsAdministrator())) {
+      return;
+    }
+    var resources = context.getResources();
+    if (resources != null) {
+      for (String resource : resources) {
+        if (resource == null) {
+          continue;
+        }
+        if ("organizations.view".equals(resource)
+            || "users.view".equals(resource)
+            || "workflow.instances.start".equals(resource)
+            || "workflow.tasks.complete".equals(resource)
+            || "app.workbench.view".equals(resource)
+            || "app.applications.view".equals(resource)
+            || "app.forms.edit".equals(resource)
+            || "app.forms.publish".equals(resource)
+            || resource.startsWith("app.runtime.page.")) {
+          return;
+        }
+      }
+    }
+    throw new org.springframework.security.access.AccessDeniedException("缺少组织选择权限");
   }
 
   /**

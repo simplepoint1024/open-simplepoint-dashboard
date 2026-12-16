@@ -27,7 +27,9 @@ export default function ContextFilters({document, source, metadata, value, disab
     GREATER_THAN: t('app.relation.greater', '大于'), GREATER_THAN_OR_EQUAL: t('app.relation.greaterEqual', '大于或等于'),
     LESS_THAN: t('app.relation.less', '小于'), LESS_THAN_OR_EQUAL: t('app.relation.lessEqual', '小于或等于'),
   };
-  const sourceOptions = [choose, {const: 'ORGANIZATION', title: t('app.relation.currentOrganization', '当前组织')},
+  const sourceOptions = [choose,
+    {const: 'ORGANIZATION', title: t('app.relation.currentOrganization', '当前组织')},
+    {const: 'CURRENT_USER', title: t('app.relation.currentUser', '当前登录用户')},
     ...fields.map(input => ({const: `${input.source}:${input.field.fieldId}`, title: `${input.source === 'FORM'
       ? t('app.relation.mainField', '主表字段') : t('app.relation.rowField', '当前明细行')} · ${resolveLocalizedText(
       input.field.labelLocalization, locale, undefined, 'TENANT', input.field.label).text}`}))];
@@ -50,15 +52,18 @@ export default function ContextFilters({document, source, metadata, value, disab
           value: {targetFieldId: '', operator: 'EQUALS', source: 'FORM', sourceFieldId: ''}}, ...value]);}}}/>}
         columns={[
           {key: 'source', title: labels.source, width: 260, render: (_: unknown, row: ContextFilterDraft) => control(row, 'source',
-            row.value.source === 'ORGANIZATION' ? 'ORGANIZATION' : row.value.sourceFieldId ? `${row.value.source}:${row.value.sourceFieldId}` : '',
+            row.value.source === 'ORGANIZATION' || row.value.source === 'CURRENT_USER' ? row.value.source
+              : row.value.sourceFieldId ? `${row.value.source}:${row.value.sourceFieldId}` : '',
             sourceOptions, selected => {
               const input = fields.find(input => `${input.source}:${input.field.fieldId}` === selected);
-              update(row, selected === 'ORGANIZATION' ? {targetFieldId: '', operator: 'EQUALS', source: 'ORGANIZATION'}
+              update(row, selected === 'ORGANIZATION' || selected === 'CURRENT_USER'
+                ? {targetFieldId: '', operator: 'EQUALS', source: selected}
                 : {targetFieldId: '', operator: 'EQUALS', source: input?.source ?? 'FORM', sourceFieldId: input?.field.fieldId ?? ''});
             })},
           {key: 'target', title: labels.target, width: 220, render: (_: unknown, row: ContextFilterDraft) => {
             const filter = row.value, input = fields.find(input => input.source === filter.source && input.field.fieldId === filter.sourceFieldId);
-            const options = metadata?.fields.filter(field => field.type !== 'JSON' && (filter.source === 'ORGANIZATION'
+            const serverContext = filter.source === 'ORGANIZATION' || filter.source === 'CURRENT_USER';
+            const options = metadata?.fields.filter(field => field.type !== 'JSON' && (serverContext
               ? ['STRING', 'TEXT', 'UUID'].includes(field.type) : input && contextTypesMatch(input.field.type, field.type))) ?? [];
             return control(row, 'target', filter.targetFieldId, [choose, ...options.map(field => ({const: field.fieldId,
               title: resolveLocalizedText(field.labelLocalization, locale, undefined, 'TENANT', field.label).text}))],

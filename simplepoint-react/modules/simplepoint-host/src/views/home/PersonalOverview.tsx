@@ -46,7 +46,7 @@ export function PersonalOverview({availablePaths}: {availablePaths: ReadonlySet<
     {cards.map(card => <section className="sp-home-panel" key={card.key} aria-label={card.title}>
       <div className="sp-home-section-heading"><h2>{card.title} {!card.unavailable && !card.query.isError && card.count !== undefined && <Badge className={card.count === 0 ? 'sp-home-count-empty' : undefined} count={card.count} showZero />}</h2>
         <TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'all', sort: 0, type: 'link', size: 'small',
-          text: t('home.viewAll', '查看全部'), onClick: () => navigate(`/my/${card.key}`)}]}/></div>
+          text: t('home.viewAll', '查看全部'), onClick: () => {void navigate(`/my/${card.key}`);}}]}/></div>
       {card.unavailable ? <Alert type="info" showIcon title={card.unavailable}/> : card.query.isError ?
         <Alert type="error" showIcon title={t('personal.overviewError', '个人工作摘要加载失败')}
           action={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'retry', sort: 0,
@@ -54,7 +54,7 @@ export function PersonalOverview({availablePaths}: {availablePaths: ReadonlySet<
       <Spin spinning={card.query.isLoading} delay={200}>
         {!card.query.isLoading && !card.rows?.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('personal.nothingPending', '暂无待处理内容')} />}
         <ul className="sp-home-personal-list">{card.rows?.map(row => <li key={row.id}><a href={`#${row.path}`}
-          onClick={event => {if (!event.ctrlKey && !event.metaKey && !event.shiftKey && event.button === 0) {event.preventDefault(); navigate(row.path);}}}>{row.title}</a>
+          onClick={event => {if (!event.ctrlKey && !event.metaKey && !event.shiftKey && event.button === 0) {event.preventDefault(); void navigate(row.path);}}}>{row.title}</a>
           {'dueAt' in row && typeof row.dueAt === 'string' && <time dateTime={row.dueAt} className="sp-home-task-due">
             {t('workflow.inbox.dueAt', '截止时间')} {formatDateTime(row.dueAt, locale)}
           </time>}</li>)}</ul>

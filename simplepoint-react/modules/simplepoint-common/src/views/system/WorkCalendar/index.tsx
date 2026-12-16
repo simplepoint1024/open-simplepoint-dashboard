@@ -8,7 +8,7 @@ import {scopedQueryKey} from '@simplepoint/shared/api/queryScope';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
-import {useSchema} from '@simplepoint/shared/hooks/useSchema';
+import {useSchema, type TableSchema} from '@simplepoint/shared/hooks/useSchema';
 import {useQueryClient} from '@tanstack/react-query';
 import {App, Space, Tag} from 'antd';
 import {useCallback, useEffect, useMemo, useRef, useState, type Key} from 'react';
@@ -37,7 +37,7 @@ type WorkCalendarRow = {
 const WorkCalendarSession = () => {
   const operation = useOperationScope();
   const queryScope = useQueryScope();
-  const inTenantScope = Boolean(queryScope[0] && queryScope[0] !== '__platform__');
+  const inTenantScope = Boolean(queryScope[0] && queryScope[0] !== '__platform__' && queryScope[0] !== '__system__');
   const queryClient = useQueryClient();
   const {message} = App.useApp();
   const [selectedCalendar, setSelectedCalendar] = useState<WorkCalendarRow>();
@@ -157,7 +157,7 @@ const WorkCalendarSession = () => {
   );
 
   const formSchemaTransform = useCallback(
-    (schema: any) => workCalendarFormSchema(schema, weekdayLabels),
+    (schema: TableSchema) => workCalendarFormSchema(schema, weekdayLabels),
     [weekdayLabels],
   );
 
@@ -211,11 +211,11 @@ const WorkCalendarSession = () => {
   const isButtonDisabled = useCallback(
     (button: {key?: string}, _keys: Key[], rows: WorkCalendarRow[]) => {
       if (
-        Boolean(selectedCalendar) ||
+        selectedCalendar ||
         childLocked ||
         copying ||
         !operation.selected ||
-        Boolean(permissions.error) ||
+        permissions.error ||
         !permissions.data
       ) {
         return true;

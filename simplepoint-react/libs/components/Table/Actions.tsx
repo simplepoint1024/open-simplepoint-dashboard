@@ -1,5 +1,5 @@
 import {Button, Dropdown, Space, Tooltip} from 'antd';
-import type {Key, ReactElement} from 'react';
+import type {Key, MouseEvent, ReactElement} from 'react';
 import {createIcon} from '@simplepoint/shared/types/icon';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {createContext, useContext, useEffect, useState} from 'react';
@@ -68,7 +68,7 @@ export default function TableActions<T>({buttons, selectedKeys, selectedRows, on
       domEvent.stopPropagation();
       setMenuOpen(false);
       if (!menu.disabled && !action.disabled) {
-        if (action.button.onClick) action.button.onClick(domEvent as any);
+        if (action.button.onClick) action.button.onClick(domEvent as unknown as MouseEvent<HTMLElement>);
         else action.invoke();
       }
     },

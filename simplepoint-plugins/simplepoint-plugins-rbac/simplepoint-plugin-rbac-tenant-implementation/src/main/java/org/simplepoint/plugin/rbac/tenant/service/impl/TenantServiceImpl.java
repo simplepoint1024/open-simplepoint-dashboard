@@ -136,8 +136,12 @@ public class TenantServiceImpl extends BaseServiceImpl<TenantRepository, Tenant,
   @Override
   public Set<NamedTenantVo> getCurrentUserTenants() {
     Authentication authentication = getRequiredAuthentication();
-    Tenant personalTenant = ensurePersonalTenantExists(authentication.getName());
+    final Tenant personalTenant = ensurePersonalTenantExists(authentication.getName());
     Set<NamedTenantVo> tenants = new LinkedHashSet<>();
+    if (hasSystemAccess(authentication)) {
+      tenants.add(
+          new NamedTenantVo(TenantContextIds.SYSTEM, "系统工作台", TenantContextType.SYSTEM));
+    }
     if (hasPlatformAccess(authentication)) {
       tenants.add(
           new NamedTenantVo(TenantContextIds.PLATFORM, "平台工作台", TenantContextType.PLATFORM));
@@ -226,8 +230,13 @@ public class TenantServiceImpl extends BaseServiceImpl<TenantRepository, Tenant,
     if (authorizationVersion == null) {
       authorizationVersion = 0L;
     }
+    String requestedTrimmed = trimToNull(tenantId);
+    String contextBucket =
+        TenantContextIds.SYSTEM.equals(requestedTrimmed)
+            ? TenantContextIds.SYSTEM
+            : resolvedTenantId != null ? resolvedTenantId : "";
     return sha256(
-        (resolvedTenantId != null ? resolvedTenantId : "")
+        contextBucket
             + ":"
             + authentication.getName()
             + ":"
@@ -236,9 +245,16 @@ public class TenantServiceImpl extends BaseServiceImpl<TenantRepository, Tenant,
   }
 
   private String resolveRequestedTenantId(String tenantId, Authentication authentication) {
-    if (TenantContextIds.PLATFORM.equals(trimToNull(tenantId))) {
+    String trimmed = trimToNull(tenantId);
+    if (TenantContextIds.SYSTEM.equals(trimmed)) {
+      if (!hasSystemAccess(authentication)) {
+        throw new AccessDeniedException("仅系统管理员或授权系统运维人员可以进入系统工作台");
+      }
+      return null;
+    }
+    if (TenantContextIds.PLATFORM.equals(trimmed)) {
       if (!hasPlatformAccess(authentication)) {
-        throw new AccessDeniedException("仅系统管理员可以进入平台工作台");
+        throw new AccessDeniedException("仅平台管理员或授权平台人员可以进入平台工作台");
       }
       return null;
     }
@@ -723,7 +739,9 @@ public class TenantServiceImpl extends BaseServiceImpl<TenantRepository, Tenant,
 
   private String requireActiveTenantId() {
     String tenantId = trimToNull(currentTenantId());
-    if (tenantId == null || TenantContextIds.PLATFORM.equals(tenantId)) {
+    if (tenantId == null
+        || TenantContextIds.SYSTEM.equals(tenantId)
+        || TenantContextIds.PLATFORM.equals(tenantId)) {
       throw new AccessDeniedException("请先切换到具体租户后再访问租户资料");
     }
     return tenantId;
@@ -812,6 +830,12 @@ public class TenantServiceImpl extends BaseServiceImpl<TenantRepository, Tenant,
   private static boolean isServiceRouterCaller(Authentication authentication) {
     return org.simplepoint.core.security.ServiceClientIdentity.authenticatedClientId(authentication)
         .isPresent();
+  }
+
+  private static boolean hasSystemAccess(Authentication authentication) {
+    return isAdministrator(authentication)
+        || authentication.getAuthorities().stream()
+            .anyMatch(authority -> "system.access".equals(authority.getAuthority()));
   }
 
   private static boolean hasPlatformAccess(Authentication authentication) {

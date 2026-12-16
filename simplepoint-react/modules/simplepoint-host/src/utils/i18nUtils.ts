@@ -40,5 +40,5 @@ export const normalizeLocale = (code?: string): string => {
   return region ? `${lang}-${region}` : (lang === 'zh' ? 'zh-CN' : lang === 'ja' ? 'ja-JP' : lang === 'en' ? 'en-US' : `${lang}-US`);
 };
 
-export const interpolate = (tpl: string, params?: Record<string, any>) =>
-  params ? tpl.replace(/{(\w+)}/g, (_: any, k: string) => (params[k] !== undefined ? String(params[k]) : `{${k}}`)) : tpl;
+export const interpolate = (tpl: string, params?: Record<string, unknown>) =>
+  params ? tpl.replace(/{(\w+)}/g, (_: string, k: string) => (params[k] !== undefined ? String(params[k]) : `{${k}}`)) : tpl;

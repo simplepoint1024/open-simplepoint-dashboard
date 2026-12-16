@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.simplepoint.core.http.Response;
@@ -22,16 +23,22 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Federation SQL console endpoints. */
 @RestController
 @RequestMapping({DnaFederationPaths.SQL_CONSOLE, DnaFederationPaths.PLATFORM_SQL_CONSOLE})
-@Tag(name = "联邦 SQL 控制台", description = "用于执行和分析联邦 SQL（支持 SELECT / DML / DDL / FLUSH CACHE）")
+@Tag(name = "联邦 SQL 控制台", description = "用于执行和分析联邦/原生 SQL（支持 SELECT / DML / DDL / FLUSH CACHE / 取消 / 导出）")
 public class FederationSqlConsoleController {
+
+  private static final MediaType XLSX_MEDIA_TYPE =
+      MediaType.parseMediaType(
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 
   private final FederationSqlConsoleService service;
 
@@ -59,7 +66,11 @@ public class FederationSqlConsoleController {
     return Response.okay(
         Map.of(
             "canExecute", permitted(authentication, "dna.federation.sql-console.execute"),
-            "canExplain", permitted(authentication, "dna.federation.sql-console.explain")));
+            "canExplain", permitted(authentication, "dna.federation.sql-console.explain"),
+            "canManageTemplates",
+                permitted(authentication, "dna.federation.query-templates.create"),
+            "canViewTemplates", permitted(authentication, "dna.federation.query-templates.view"),
+            "canManageViews", permitted(authentication, "dna.federation.views.create")));
   }
 
   private boolean permitted(final Authentication authentication, final String authority) {
@@ -73,36 +84,36 @@ public class FederationSqlConsoleController {
   }
 
   /**
-   * Explains a federation SQL query.
+   * Explains a federation or native SQL query.
    *
    * @param request SQL console request
    * @return explain response
    */
   @PostMapping("/explain")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('dna.federation.sql-console.explain')")
-  @Operation(summary = "查看执行计划", description = "生成联邦只读 SQL 的 Calcite 执行计划和下推摘要")
+  @Operation(summary = "查看执行计划", description = "生成联邦或原生只读 SQL 的执行计划和下推摘要")
   public Response<?> explain(@RequestBody final FederationQueryModels.SqlConsoleRequest request) {
     try {
       return Response.okay(service.explain(request));
     } catch (IllegalArgumentException | IllegalStateException ex) {
-      return badRequest(ex.getMessage());
+      return DnaHttpErrors.sqlError(ex);
     }
   }
 
   /**
-   * Executes a read-only federation SQL query.
+   * Executes a read-only federation or native SQL query.
    *
    * @param request SQL console request
    * @return query response
    */
   @PostMapping("/query")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('dna.federation.sql-console.execute')")
-  @Operation(summary = "执行只读 SQL", description = "执行联邦只读 SQL 并返回结果、执行计划和下推摘要")
+  @Operation(summary = "执行只读 SQL", description = "执行联邦或原生只读 SQL 并返回结果、执行计划和下推摘要")
   public Response<?> query(@RequestBody final FederationQueryModels.SqlConsoleRequest request) {
     try {
       return Response.okay(service.execute(request));
     } catch (IllegalArgumentException | IllegalStateException ex) {
-      return badRequest(ex.getMessage());
+      return DnaHttpErrors.sqlError(ex);
     }
   }
 
@@ -118,25 +129,59 @@ public class FederationSqlConsoleController {
   @Operation(
       summary = "智能执行 SQL",
       description =
-          "自动识别 SQL 类型并执行: SELECT → Calcite 联邦查询, 标准 DML → Calcite JDBC 下推, 其他 DML/DDL → 物理库执行,"
+          "自动识别 SQL 类型并执行: SELECT → 联邦/原生查询, DML → Calcite/物理库下推, DDL → 物理库执行,"
               + " FLUSH CACHE → 清理缓存")
   public Response<?> execute(@RequestBody final FederationQueryModels.SqlConsoleRequest request) {
     try {
       return Response.okay(service.smartExecute(request));
     } catch (IllegalArgumentException | IllegalStateException ex) {
-      return badRequest(ex.getMessage());
+      return DnaHttpErrors.sqlError(ex);
     }
   }
 
+  /** Cancels an active SQL execution by its executionId. */
+  @PostMapping({"/cancel/{executionId}", "/active-queries/{executionId}/kill"})
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('dna.federation.sql-console.execute')")
+  @Operation(summary = "取消正在执行的 SQL", description = "根据 executionId 终止正在运行的数据库查询")
+  public Response<?> cancel(@PathVariable("executionId") final String executionId) {
+    try {
+      boolean cancelled = service.cancel(executionId);
+      return Response.okay(Map.of("executionId", executionId, "cancelled", cancelled));
+    } catch (IllegalArgumentException | IllegalStateException ex) {
+      return DnaHttpErrors.badRequest(ex.getMessage());
+    }
+  }
+
+  /** Lists currently active SQL executions visible to the caller. */
+  @GetMapping("/active-queries")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAnyAuthority('dna.federation.sql-console.view', "
+          + "'dna.federation.sql-console.execute')")
+  @Operation(summary = "查询活跃执行任务", description = "返回当前用户（或管理员视角下的全部）运行中的 SQL 任务")
+  public Response<?> activeQueries() {
+    return Response.okay(service.listActiveQueries());
+  }
+
+  /** Returns the caller's recent SQL console execution history. */
+  @GetMapping("/history")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAnyAuthority('dna.federation.sql-console.view', "
+          + "'dna.federation.sql-console.execute')")
+  @Operation(summary = "查询个人最近 SQL 执行历史", description = "返回当前用户最近的 SQL 控制台执行记录")
+  public Response<?> history(
+      @RequestParam(value = "limit", defaultValue = "50") final int limit) {
+    return Response.okay(service.recentHistory(limit));
+  }
+
   /**
-   * Exports query results in the requested format.
+   * Exports query results in the requested format (CSV / JSON / SQL / XLSX).
    *
-   * @param request export request with SQL console request fields and format (CSV/JSON)
+   * @param request export request with SQL console request fields and format
    * @return byte array download
    */
   @PostMapping("/export")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('dna.federation.sql-console.execute')")
-  @Operation(summary = "导出查询结果", description = "执行查询并以 CSV 或 JSON 格式导出结果")
+  @Operation(summary = "导出查询结果", description = "执行查询并以 CSV / JSON / SQL / XLSX 格式导出结果")
   public ResponseEntity<byte[]> export(@RequestBody final ExportRequest request) {
     try {
       FederationQueryModels.SqlQueryResult result =
@@ -146,10 +191,15 @@ public class FederationSqlConsoleController {
                   request.sql(),
                   request.defaultSchema(),
                   request.parameters(),
-                  request.maxRows()));
-      String format = request.format() == null ? "CSV" : request.format().toUpperCase();
+                  request.maxRows(),
+                  request.executionMode(),
+                  null,
+                  request.namedParameters()));
+      String format = request.format() == null ? "CSV" : request.format().trim().toUpperCase();
       return switch (format) {
         case "JSON" -> buildJsonExport(result);
+        case "SQL" -> buildSqlInsertExport(result, request.tableName());
+        case "XLSX" -> buildXlsxExport(result);
         default -> buildCsvExport(result);
       };
     } catch (IllegalArgumentException | IllegalStateException ex) {
@@ -211,6 +261,68 @@ public class FederationSqlConsoleController {
         .body(baos.toByteArray());
   }
 
+  private ResponseEntity<byte[]> buildSqlInsertExport(
+      final FederationQueryModels.SqlQueryResult result, final String requestedTable)
+      throws IOException {
+    String table = trimToNull(requestedTable);
+    String targetTable = table == null ? "export_table" : table;
+    List<FederationQueryModels.SqlColumn> columns = result.columns();
+    StringBuilder colClause = new StringBuilder();
+    for (int i = 0; i < columns.size(); i++) {
+      if (i > 0) {
+        colClause.append(", ");
+      }
+      colClause.append('"').append(exportColumnName(columns, i).replace("\"", "\"\"")).append('"');
+    }
+    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    try (Writer writer = new OutputStreamWriter(baos, StandardCharsets.UTF_8)) {
+      for (List<Object> row : result.rows()) {
+        writer.write("INSERT INTO ");
+        writer.write(targetTable);
+        writer.write(" (");
+        writer.write(colClause.toString());
+        writer.write(") VALUES (");
+        for (int i = 0; i < columns.size(); i++) {
+          if (i > 0) {
+            writer.write(", ");
+          }
+          Object value = i < row.size() ? row.get(i) : null;
+          writer.write(toSqlLiteral(value));
+        }
+        writer.write(");\n");
+      }
+      writer.flush();
+    }
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=export.sql")
+        .contentType(MediaType.parseMediaType("text/sql; charset=UTF-8"))
+        .body(baos.toByteArray());
+  }
+
+  private ResponseEntity<byte[]> buildXlsxExport(final FederationQueryModels.SqlQueryResult result)
+      throws IOException {
+    List<FederationQueryModels.SqlColumn> columns = result.columns();
+    List<String> headers = new ArrayList<>(columns.size());
+    for (int i = 0; i < columns.size(); i++) {
+      headers.add(exportColumnName(columns, i));
+    }
+    byte[] bytes = SimpleXlsxWriter.write(headers, result.rows());
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=export.xlsx")
+        .contentType(XLSX_MEDIA_TYPE)
+        .body(bytes);
+  }
+
+  private static String toSqlLiteral(final Object value) {
+    if (value == null) {
+      return "NULL";
+    }
+    if (value instanceof Number || value instanceof Boolean) {
+      return String.valueOf(value);
+    }
+    return "'" + String.valueOf(value).replace("'", "''") + "'";
+  }
+
   private static String exportColumnName(
       final List<FederationQueryModels.SqlColumn> columns, final int index) {
     if (columns == null || index < 0 || index >= columns.size()) {
@@ -236,13 +348,6 @@ public class FederationSqlConsoleController {
 
   /**
    * Export request body.
-   *
-   * @param catalogCode datasource catalog code
-   * @param sql SQL to export
-   * @param defaultSchema optional default schema for unqualified identifiers
-   * @param parameters optional bind parameters for server-side prepared execution
-   * @param maxRows optional per-export row limit
-   * @param format export format (CSV/JSON)
    */
   public record ExportRequest(
       String catalogCode,
@@ -250,10 +355,21 @@ public class FederationSqlConsoleController {
       String defaultSchema,
       List<Object> parameters,
       Integer maxRows,
-      String format) {}
+      String format,
+      FederationQueryModels.SqlExecutionMode executionMode,
+      Map<String, Object> namedParameters,
+      String tableName) {
 
-  private static Response<Map<String, String>> badRequest(final String message) {
-    return DnaHttpErrors.badRequest(message);
+    /** Backward-compatible 6-arg constructor. */
+    public ExportRequest(
+        final String catalogCode,
+        final String sql,
+        final String defaultSchema,
+        final List<Object> parameters,
+        final Integer maxRows,
+        final String format) {
+      this(catalogCode, sql, defaultSchema, parameters, maxRows, format, null, null, null);
+    }
   }
 
   private static ResponseEntity<byte[]> badRequestBytes(final String message) {

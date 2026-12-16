@@ -111,6 +111,24 @@ public interface UserManagementService extends BaseService<User, String>, UserDe
   User updateCurrentPicture(String userId, String picture);
 
   /**
+   * Marks the authenticated user's current email address as verified after a server-validated OTP.
+   *
+   * @param userId authenticated user ID
+   * @param expectedEmail email address that was verified
+   * @return updated user
+   */
+  User markEmailVerified(String userId, String expectedEmail);
+
+  /**
+   * Marks the authenticated user's current phone number as verified after a server-validated OTP.
+   *
+   * @param userId authenticated user ID
+   * @param expectedPhone phone number that was verified
+   * @return updated user
+   */
+  User markPhoneVerified(String userId, String expectedPhone);
+
+  /**
    * Loads a user by their phone number or email address.
    *
    * @param phoneOrEmail the phone number or email address of the user to load

@@ -31,6 +31,7 @@ import org.simplepoint.plugin.oidc.api.service.AccountSessionService;
 import org.simplepoint.plugin.oidc.api.service.ExternalIdentityAccountService;
 import org.simplepoint.plugin.oidc.api.service.ExternalIdentityProviderService;
 import org.simplepoint.security.token.ExternalIdentityLinkTicketStore;
+import org.simplepoint.security.token.QrLoginTicketStore;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.authentication.TestingAuthenticationToken;
@@ -225,5 +226,101 @@ class AccountSecurityControllerTest {
 
     controller.unlinkExternalIdentity("github", auth);
     assertEquals(List.of("u-1|github"), unlinked);
+
+    QrLoginTicketStore qrStore =
+        new QrLoginTicketStore() {
+          @Override
+          public Optional<QrLoginTicketRecord> markScanned(
+              String ticket, String userId, String displayName) {
+            if ("expired".equals(ticket)) {
+              return Optional.empty();
+            }
+            return Optional.of(
+                new QrLoginTicketRecord(
+                    ticket,
+                    "poll",
+                    null,
+                    Status.SCANNED,
+                    "10.0.0.1",
+                    "Chrome",
+                    "Chrome on Linux",
+                    false,
+                    userId,
+                    null,
+                    displayName,
+                    Instant.now(),
+                    Instant.now().plusSeconds(120)));
+          }
+
+          @Override
+          public Optional<QrLoginTicketRecord> confirm(
+              String ticket, String userId, String displayName) {
+            return Optional.of(
+                new QrLoginTicketRecord(
+                    ticket,
+                    "poll",
+                    "exch",
+                    Status.CONFIRMED,
+                    "10.0.0.1",
+                    "Chrome",
+                    "Chrome on Linux",
+                    false,
+                    userId,
+                    userId,
+                    displayName,
+                    Instant.now(),
+                    Instant.now().plusSeconds(120)));
+          }
+
+          @Override
+          public Optional<QrLoginTicketRecord> reject(String ticket, String userId) {
+            return Optional.of(
+                new QrLoginTicketRecord(
+                    ticket,
+                    "poll",
+                    null,
+                    Status.REJECTED,
+                    "10.0.0.1",
+                    "Chrome",
+                    "Chrome on Linux",
+                    false,
+                    userId,
+                    null,
+                    null,
+                    Instant.now(),
+                    Instant.now().plusSeconds(120)));
+          }
+        };
+    ObjectProvider<QrLoginTicketStore> qrProvider =
+        new ObjectProvider<>() {
+          @Override
+          public QrLoginTicketStore getObject() throws BeansException {
+            return qrStore;
+          }
+
+          @Override
+          public QrLoginTicketStore getObject(Object... args) throws BeansException {
+            return qrStore;
+          }
+
+          @Override
+          public QrLoginTicketStore getIfAvailable() throws BeansException {
+            return qrStore;
+          }
+
+          @Override
+          public QrLoginTicketStore getIfUnique() throws BeansException {
+            return qrStore;
+          }
+        };
+    var qrController =
+        new AccountSecurityController(
+            sessionService, externalAccountService, providerService, ticketProvider, qrProvider);
+    var scanResp = qrController.scanQrLogin("t-1", auth);
+    assertEquals("SCANNED", scanResp.getBody().status());
+    assertEquals("Chrome on Linux", scanResp.getBody().deviceSummary());
+    assertThrows(NoSuchElementException.class, () -> qrController.scanQrLogin("expired", auth));
+    assertEquals("CONFIRMED", qrController.confirmQrLogin("t-1", auth).getBody().status());
+    assertEquals("REJECTED", qrController.rejectQrLogin("t-1", auth).getBody().status());
   }
 }

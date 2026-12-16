@@ -70,6 +70,31 @@ public class JdbcMetadataManagementServiceImpl implements JdbcMetadataManagement
 
   /** {@inheritDoc} */
   @Override
+  public List<String> schemas(final String dataSourceId) {
+    return browserService.schemas(dataSourceId);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public JdbcMetadataModels.TableDdl ddl(
+      final String dataSourceId,
+      final JdbcMetadataRequests.PathRequest request
+  ) {
+    return browserService.ddl(dataSourceId, request);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public List<JdbcMetadataModels.MetadataSearchHit> searchObjects(
+      final String dataSourceId,
+      final String keyword,
+      final int limit
+  ) {
+    return browserService.searchObjects(dataSourceId, keyword, limit);
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public void createNamespace(
       final String dataSourceId,
       final JdbcMetadataRequests.NamespaceCreateRequest request

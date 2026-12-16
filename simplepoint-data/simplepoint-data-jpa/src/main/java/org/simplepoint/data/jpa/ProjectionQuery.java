@@ -120,10 +120,7 @@ public final class ProjectionQuery {
         && (policy.page().isBlank()
             || policy.page().equals(org.simplepoint.core.ResourcePolicyContext.get()))) {
       var condition =
-          scope.condition(
-              policy == null ? "createOrgDeptId" : policy.department(),
-              policy == null ? "createdBy" : policy.owner(),
-              context);
+          scope.condition(policy.department(), policy.owner(), context);
       var compiled = DataScopePredicates.compile(condition, expressions, cb);
       if (compiled != null) {
         permission = compiled;

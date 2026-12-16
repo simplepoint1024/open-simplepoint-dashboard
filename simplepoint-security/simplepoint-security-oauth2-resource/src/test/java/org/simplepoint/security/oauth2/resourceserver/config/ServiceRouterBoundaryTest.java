@@ -61,6 +61,8 @@ class ServiceRouterBoundaryTest {
         .isEqualTo(401);
     assertThat(invoke("oauth2", "", null, "SCOPE_service-router.invoke", "client_credentials", true))
         .isEqualTo(204);
+    assertThat(invoke("oauth2", "", null, "SCOPE_openid", "client_credentials", true))
+        .isEqualTo(403);
     assertThat(invoke("oauth2", "", null, "SCOPE_service-router.invoke", "authorization_code", true))
         .isEqualTo(403);
   }
@@ -94,9 +96,13 @@ class ServiceRouterBoundaryTest {
         request.addHeader("X-SimplePoint-Service-Router-Token", supplied);
       }
       if (bearer) {
+        String scope =
+            authority != null && authority.startsWith("SCOPE_")
+                ? authority.substring("SCOPE_".length())
+                : "service-router.invoke";
         var jwt = org.springframework.security.oauth2.jwt.Jwt.withTokenValue("verified-service")
             .header("alg", "PS256").subject("service").claim("client_id", "service")
-            .claim("grant_type", grant).claim("scope", "service-router.invoke")
+            .claim("grant_type", grant).claim("scope", scope)
             .claim("aud", List.of("simplepoint-api")).build();
         when(context.getBean(JwtDecoder.class).decode("verified-service")).thenReturn(jwt);
         request.addHeader("Authorization", "Bearer verified-service");

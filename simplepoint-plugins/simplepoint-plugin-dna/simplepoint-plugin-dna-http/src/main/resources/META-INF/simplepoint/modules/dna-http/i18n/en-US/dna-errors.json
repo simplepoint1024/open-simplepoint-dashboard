@@ -22,5 +22,12 @@
   "dna.error.socket.missingAction": "DNA JDBC socket request is missing the action field",
   "dna.error.socket.notAuthenticated": "DNA JDBC socket connection is not authenticated; send CONNECT first",
   "dna.error.socket.concurrencyLimit": "Server query concurrency limit reached; please retry later",
-  "dna.error.invalidRequest": "Invalid DNA request parameters. Check your input and try again."
+  "dna.error.invalidRequest": "Invalid DNA request parameters. Check your input and try again.",
+  "dna.sql.error.parse": "SQL syntax parse error",
+  "dna.sql.error.validate": "SQL semantic or object validation failed",
+  "dna.sql.error.policy": "SQL rejected by query policy",
+  "dna.sql.error.connection": "Data source connection error",
+  "dna.sql.error.timeout": "SQL execution timed out",
+  "dna.sql.error.cancelled": "SQL execution was cancelled",
+  "dna.sql.error.execution": "SQL execution failed"
 }

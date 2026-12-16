@@ -22,9 +22,10 @@ public record FormReferenceContextFilter(
             .contains(operator)) {
       throw new IllegalArgumentException("Invalid reference context predicate");
     }
-    if (source == Source.ORGANIZATION) {
+    if (source == Source.ORGANIZATION || source == Source.CURRENT_USER) {
       if (sourceFieldId != null) {
-        throw new IllegalArgumentException("Organization comes from the trusted request context");
+        throw new IllegalArgumentException(
+            "Organization and current user come from the trusted request context");
       }
     } else {
       sourceFieldId = FormRelationIdentity.require(sourceFieldId);
@@ -35,6 +36,7 @@ public record FormReferenceContextFilter(
   public enum Source {
     FORM,
     ROW,
-    ORGANIZATION
+    ORGANIZATION,
+    CURRENT_USER
   }
 }

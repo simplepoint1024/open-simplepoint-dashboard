@@ -16,7 +16,7 @@ import UserConfig from './config/user';
 import type {TableButtonProps} from '@simplepoint/components/Table';
 
 const baseConfig = api['platform.tenants'];
-type TenantRow = {id: string; name?: string; ownerId?: string};
+type TenantRow = {id: string; name?: string; ownerId?: string; ownerPicture?: string};
 type Configuration = {kind: 'package' | 'user'; row: TenantRow};
 const readable = (value: unknown): value is string => typeof value === 'string' && !!value.trim() && !/^\*+$/.test(value.trim());
 
@@ -68,7 +68,7 @@ function TenantSession() {
   const columnOverrides = useMemo(() => ({
     logo: {order: -100, width: 76, align: 'center' as const, sorter: false,
       render: (value?: string) => <Avatar shape="square" size={34} src={value} icon={!value ? <ApartmentOutlined/> : undefined}/>},
-    ownerName: {width: 180, render: (value: string | undefined, row: any) => <Space size={8}>
+    ownerName: {width: 180, render: (value: string | undefined, row: TenantRow) => <Space size={8}>
       <Avatar size={28} src={row?.ownerPicture} icon={!row?.ownerPicture ? <UserOutlined/> : undefined}/>
       <span>{value || row?.ownerId || '-'}</span>
     </Space>},

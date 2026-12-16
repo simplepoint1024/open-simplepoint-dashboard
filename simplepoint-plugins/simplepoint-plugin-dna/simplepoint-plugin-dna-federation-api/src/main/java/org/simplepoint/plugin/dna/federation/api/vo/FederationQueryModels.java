@@ -1,8 +1,10 @@
 package org.simplepoint.plugin.dna.federation.api.vo;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Request and response models used by the federation SQL console.
@@ -13,42 +15,106 @@ public final class FederationQueryModels {
   }
 
   /**
+   * Execution routing mode for SQL console queries.
+   */
+  public enum SqlExecutionMode {
+    /** Execute through Apache Calcite federation engine (supports cross-source JOIN and views). */
+    FEDERATION,
+    /** Execute directly against a single physical datasource using its native SQL dialect. */
+    NATIVE
+  }
+
+  /**
    * SQL console request payload.
    *
    * @param catalogCode target federation catalog code
-   * @param sql         SQL text
+   * @param sql SQL text
    * @param defaultSchema optional default schema for unqualified identifiers
-   * @param parameters optional bind parameters for server-side prepared execution
+   * @param parameters optional positional bind parameters for server-side prepared execution
+   * @param maxRows optional per-request max-row limit (capped by query policy)
+   * @param executionMode optional execution mode ({@link SqlExecutionMode#FEDERATION} by default)
+   * @param executionId optional client-supplied execution ID for cancellation tracking
+   * @param namedParameters optional named bind parameters ({@code :name} or {@code ${name}})
    */
   public record SqlConsoleRequest(
       String catalogCode,
       String sql,
       String defaultSchema,
       List<Object> parameters,
-      Integer maxRows
+      Integer maxRows,
+      SqlExecutionMode executionMode,
+      String executionId,
+      Map<String, Object> namedParameters
   ) {
 
     /**
      * Sql Console Request.
      */
     public SqlConsoleRequest(final String catalogCode, final String sql) {
-      this(catalogCode, sql, null, null, null);
+      this(catalogCode, sql, null, null, null, null, null, null);
     }
 
     /**
      * Sql Console Request.
      */
     public SqlConsoleRequest(final String catalogCode, final String sql, final String defaultSchema) {
-      this(catalogCode, sql, defaultSchema, null, null);
+      this(catalogCode, sql, defaultSchema, null, null, null, null, null);
     }
 
     /**
      * Sql Console Request.
      */
     public SqlConsoleRequest(final String catalogCode, final String sql, final String defaultSchema, final List<Object> parameters) {
-      this(catalogCode, sql, defaultSchema, parameters, null);
+      this(catalogCode, sql, defaultSchema, parameters, null, null, null, null);
+    }
+
+    /**
+     * Sql Console Request with row limit.
+     */
+    public SqlConsoleRequest(
+        final String catalogCode,
+        final String sql,
+        final String defaultSchema,
+        final List<Object> parameters,
+        final Integer maxRows
+    ) {
+      this(catalogCode, sql, defaultSchema, parameters, maxRows, null, null, null);
+    }
+
+    /** Returns the resolved execution mode, defaulting to {@link SqlExecutionMode#FEDERATION}. */
+    public SqlExecutionMode resolvedMode() {
+      return executionMode == null ? SqlExecutionMode.FEDERATION : executionMode;
     }
   }
+
+  /**
+   * Snapshot of an in-flight SQL console or JDBC query.
+   */
+  public record ActiveSqlExecution(
+      String executionId,
+      String catalogCode,
+      String executionMode,
+      String sqlPreview,
+      String executedBy,
+      Instant startedAt,
+      long elapsedMs,
+      boolean cancelled
+  ) {}
+
+  /**
+   * Compact personal query-history entry shown in the SQL console drawer.
+   */
+  public record SqlHistoryItem(
+      String id,
+      String catalogCode,
+      String status,
+      Long executionTimeMs,
+      Long resultRows,
+      Instant executedAt,
+      String queryText,
+      String pushdownSummary,
+      String errorMessage
+  ) {}
 
   /**
    * Result-set column metadata.

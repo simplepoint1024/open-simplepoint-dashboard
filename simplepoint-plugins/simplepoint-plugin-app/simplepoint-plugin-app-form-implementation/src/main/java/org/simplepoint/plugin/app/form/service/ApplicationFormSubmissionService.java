@@ -2,11 +2,13 @@ package org.simplepoint.plugin.app.form.service;
 
 import java.util.List;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeIdentity;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormSubmissionView;
 import org.simplepoint.plugin.app.form.api.model.SubmitApplicationFormCommand;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /** APP owns durable business submissions; DNA owns transactions and Workflow owns process facts. */
@@ -20,6 +22,8 @@ public class ApplicationFormSubmissionService {
   private final FormSubmissionProcessor processor;
   private final FormSubmissionCodec codec;
   private final FormRequestContext actors;
+  private final @Nullable FormReferenceAutoSelect referenceAutoSelect;
+  private final @Nullable FormAutomatedReferenceMappingResolver automatedMappings;
 
   /** Creates the coordinator with explicit persistence, policy and service dependencies. */
   public ApplicationFormSubmissionService(
@@ -31,6 +35,47 @@ public class ApplicationFormSubmissionService {
       FormSubmissionProcessor processor,
       FormSubmissionCodec codec,
       FormRequestContext actors) {
+    this(resolver, records, contexts, workflow, journal, processor, codec, actors, null, null);
+  }
+
+  /** Creates the coordinator with optional unique-reference create auto-fill. */
+  public ApplicationFormSubmissionService(
+      PublishedApplicationFormResolver resolver,
+      ApplicationFormRecordServiceImpl records,
+      DnaInvocationContextFactory contexts,
+      FormWorkflowGateway workflow,
+      FormSubmissionJournal journal,
+      FormSubmissionProcessor processor,
+      FormSubmissionCodec codec,
+      FormRequestContext actors,
+      @Nullable FormReferenceAutoSelect referenceAutoSelect) {
+    this(
+        resolver,
+        records,
+        contexts,
+        workflow,
+        journal,
+        processor,
+        codec,
+        actors,
+        referenceAutoSelect,
+        null);
+  }
+
+  /** Creates the coordinator with optional unique-reference auto-fill and mapping observation. */
+  @Autowired
+  public ApplicationFormSubmissionService(
+      PublishedApplicationFormResolver resolver,
+      ApplicationFormRecordServiceImpl records,
+      DnaInvocationContextFactory contexts,
+      FormWorkflowGateway workflow,
+      FormSubmissionJournal journal,
+      FormSubmissionProcessor processor,
+      FormSubmissionCodec codec,
+      FormRequestContext actors,
+      @Autowired(required = false) @Nullable FormReferenceAutoSelect referenceAutoSelect,
+      @Autowired(required = false) @Nullable
+          FormAutomatedReferenceMappingResolver automatedMappings) {
     this.resolver = resolver;
     this.records = records;
     this.contexts = contexts;
@@ -39,6 +84,8 @@ public class ApplicationFormSubmissionService {
     this.processor = processor;
     this.codec = codec;
     this.actors = actors;
+    this.referenceAutoSelect = referenceAutoSelect;
+    this.automatedMappings = automatedMappings;
   }
 
   /** Validates and persists one intent before starting recoverable data and process operations. */
@@ -83,7 +130,8 @@ public class ApplicationFormSubmissionService {
       ApplicationFormRuntimeIdentity.requireCurrent(
           command.runtime(), form.formId(), form.formVersion());
       var authority = contexts.forWrite(form);
-      final var effectiveCommand = withDynamicDefaults(form, command, authority);
+      final var autoFilled = withAutoFill(form, command, authority);
+      final var effectiveCommand = autoFilled.command();
       var workflowAuthority = FormSubmissionAuthorization.workflowContext();
       var runtime =
           workflow.startForm(
@@ -92,9 +140,8 @@ public class ApplicationFormSubmissionService {
               effectiveCommand.definitionVersion());
       FormSubmissionMapping.requireBinding(form, runtime, authority);
       var prospective =
-          relatedScope == null
-              ? records.previewSubmission(form, effectiveCommand)
-              : records.previewSubmission(form, effectiveCommand, relatedScope);
+          records.previewSubmission(
+              form, effectiveCommand, relatedScope, autoFilled.serverFilled());
       var variables =
           FormSubmissionMapping.variables(
               form, runtime, prospective, effectiveCommand.variables());
@@ -229,35 +276,51 @@ public class ApplicationFormSubmissionService {
     return result;
   }
 
-  private static SubmitApplicationFormCommand withDynamicDefaults(
+  private record AutoFilledSubmission(
+      SubmitApplicationFormCommand command, Set<String> serverFilled) {}
+
+  private AutoFilledSubmission withAutoFill(
       final PublishedApplicationFormResolver.PublishedApplicationForm form,
       final SubmitApplicationFormCommand command,
       final org.simplepoint.plugin.dna.runtime.api.context.DnaInvocationContext authority) {
     if (command.recordId() != null) {
-      return command;
+      return new AutoFilledSubmission(command, Set.of());
     }
     var filled =
-        FormDynamicDefaults.fillMissingForCreate(
+        FormDynamicDefaults.fillForCreate(
             form.document(),
             command.values(),
             authority == null ? null : authority.actorId(),
             authority == null ? null : authority.organizationId());
-    if (filled == command.values()) {
-      return command;
+    if (referenceAutoSelect != null) {
+      filled = referenceAutoSelect.resolveForCreate(form, command.values(), filled, authority, false);
     }
-    return new SubmitApplicationFormCommand(
-        command.runtime(),
-        command.idempotencyKey(),
-        command.recordId(),
-        command.expectedVersion(),
-        command.definitionId(),
-        command.definitionVersion(),
-        command.previousSubmissionId(),
-        command.title(),
-        filled,
-        command.variables(),
-        command.ccUserIds(),
-        command.referenceMappings());
+    var values = filled.values();
+    var referenceMappings = command.referenceMappings();
+    if (automatedMappings != null && !filled.serverFilled().isEmpty()) {
+      var supplemented =
+          automatedMappings.supplementForAutoFilled(
+              form, values, filled.serverFilled(), referenceMappings);
+      values = supplemented.values();
+      referenceMappings = supplemented.referenceMappings();
+    }
+    SubmitApplicationFormCommand effective =
+        values == command.values() && referenceMappings == command.referenceMappings()
+            ? command
+            : new SubmitApplicationFormCommand(
+                command.runtime(),
+                command.idempotencyKey(),
+                command.recordId(),
+                command.expectedVersion(),
+                command.definitionId(),
+                command.definitionVersion(),
+                command.previousSubmissionId(),
+                command.title(),
+                values,
+                command.variables(),
+                command.ccUserIds(),
+                referenceMappings);
+    return new AutoFilledSubmission(effective, filled.serverFilled());
   }
 
   private static ApplicationFormException invalid(String message) {

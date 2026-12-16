@@ -1,4 +1,6 @@
 import {localizedTextSchema, localizedDraft, changedLocalizedDraft} from '@simplepoint/shared/i18n/localizedSchema';
+import type {LocalizedText} from '@simplepoint/shared/i18n/localizedText';
+import type {RJSFSchema} from '@rjsf/utils';
 import {normalizedValidation, textField, validationProperties} from './fieldValidation';
 import {Tabs} from 'antd';
 import {calculationPropertyTab, dependencyPropertyTab, designerPropertyEditors, type DesignerPropertyRegistry} from './extensions';
@@ -11,8 +13,9 @@ import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {createIcon} from '@simplepoint/shared/types/icon';
 import {componentIcon, designerFormContext} from './presentation';
 import type {ComponentDescriptor, DesignDocument} from './contracts.ts';
-import type {FormFieldWritePolicy} from '../FormRuntime/contracts.ts';
+import type {FormDynamicDefault, FormFieldWritePolicy} from '../FormRuntime/contracts.ts';
 import {changeNode, locate} from './model.ts';
+import {dynamicDefaultsForType, persistentField} from './dataModel.ts';
 import {businessReferenceField} from './relations/model';
 
 export default function Properties({document, componentId, components, disabled, onChange, writePolicies, propertyRegistry = designerPropertyEditors}: {
@@ -30,7 +33,7 @@ export default function Properties({document, componentId, components, disabled,
   const extensionTabs = propertyRegistry.get(`${node.componentType}@${node.componentVersion}`);
   const tabs = [...(field?.calculation ? [calculationPropertyTab] : []), ...(field ? [dependencyPropertyTab] : []), ...extensionTabs];
   const editField = (mode: 'stored' | 'calculated') => {if (!disabled) setEditing({componentId, mode});};
-  const properties: Record<string, any> = {
+  const properties: Record<string, RJSFSchema> = {
     labelLocalization: {...localizedTextSchema(t('app.designer.label', '标题')), type: ['object', 'null'], default: null},
     columnSpan: {type: 'integer', title: t('app.designer.columnSpan', '宽度（共 24 格）'), minimum: 1, maximum: 24},
     description: {type: 'string', title: t('app.designer.description', '说明'), maxLength: 500},
@@ -72,6 +75,27 @@ export default function Properties({document, componentId, components, disabled,
         ].filter(option => writePolicies.includes(option.const as FormFieldWritePolicy))};
       data.writePolicy = field.writePolicy ?? 'EDITABLE';
     }
+    const dynamicOptions = !field.serialNumber && !field.calculation && !businessReferenceField(document, field)
+      && !field.choices.length && field.storageMode === 'STORED'
+      ? dynamicDefaultsForType(field.type) : [];
+    if (dynamicOptions.length) {
+      const dynamicLabels: Record<string, string> = {
+        CURRENT_USER: t('app.designer.dynamicCurrentUser', '当前登录用户'),
+        CURRENT_DEPT: t('app.designer.dynamicCurrentDept', '当前所属部门'),
+        TODAY: t('app.designer.dynamicToday', '当前日期'),
+        NOW: t('app.designer.dynamicNow', '当前日期时间'),
+      };
+      properties.dynamicDefault = {type: 'string', title: t('app.designer.dynamicDefault', '动态自动填充'),
+        description: t('app.designer.dynamicDefaultHint', '新建记录时自动填充当前用户、部门或日期时间；搭配“服务端只读”可防篡改锁定。'),
+        oneOf: [{const: 'NONE', title: t('app.designer.defaultNone', '不设置')},
+          ...dynamicOptions.map(item => ({const: item, title: dynamicLabels[item] ?? item}))]};
+      data.dynamicDefault = field.dynamicDefault ?? 'NONE';
+    }
+    if (!field.serialNumber && !field.calculation && persistentField(field)) {
+      properties.serverReadOnly = {type: 'boolean', title: t('app.designer.serverReadOnly', '服务端只读（禁止手工修改）'),
+        description: t('app.designer.serverReadOnlyHint', '开启后用户不可修改该字段，且服务端拒绝接口伪造。配合动态上下文默认值或关联“唯一候选自动选中”时，新增记录由系统自动填入。')};
+      data.serverReadOnly = field.access?.readOnly === true;
+    }
     if (!field.serialNumber && textField(field.type)) {
       properties.validation = validationProperties(t, field.length ?? undefined);
       data.validation = field.validation ?? {};
@@ -104,7 +128,7 @@ export default function Properties({document, componentId, components, disabled,
   if (!extensionTabs.length && descriptor && Object.keys(descriptor.propertySchema).length) {
     properties.properties = {type: 'object', title: t('app.designer.extensionProperties', '组件属性'),
       required: Object.values(descriptor.propertySchema).filter(property => property.required).map(property => property.name),
-      properties: Object.fromEntries(Object.entries(descriptor.propertySchema).map(([key, property]) => [key, {
+      properties: Object.fromEntries(Object.entries(descriptor.propertySchema).map(([key, property]): [string, RJSFSchema] => [key, {
         type: 'object', title: key, required: ['kind'], properties: {
           kind: {type: 'string', enum: property.acceptedKinds}, value: {type: ['string', 'null']},
         },
@@ -125,12 +149,12 @@ export default function Properties({document, componentId, components, disabled,
         }
         onChange(changeNode(document, componentId, (next, nextField, nextScene) => {
           const values = formData as typeof data;
-          const localization = changedLocalizedDraft(node.label ?? '', node.labelLocalization, values.labelLocalization as any, locale);
+          const localization = changedLocalizedDraft(node.label ?? '', node.labelLocalization, (values.labelLocalization as LocalizedText | null | undefined) ?? undefined, locale);
           if (localization && !localization.defaultValue.trim() && Object.values(localization.translations).every(value => !value.trim())) {
             delete next.labelLocalization; next.label = null;
           } else if (localization) {next.labelLocalization = localization; next.label = localization.defaultValue;}
           if (nextField) {
-            const fieldLocalization = changedLocalizedDraft(nextField.label, nextField.labelLocalization, values.fieldLabelLocalization as any, locale);
+            const fieldLocalization = changedLocalizedDraft(nextField.label, nextField.labelLocalization, (values.fieldLabelLocalization as LocalizedText | null | undefined) ?? undefined, locale);
             if (fieldLocalization) {nextField.labelLocalization = fieldLocalization; nextField.label = fieldLocalization.defaultValue;}
           }
           next.columnSpan = Number(values.columnSpan ?? 24);
@@ -142,6 +166,23 @@ export default function Properties({document, componentId, components, disabled,
             if (properties.writePolicy) {
               if (values.writePolicy === 'EDITABLE') delete nextField.writePolicy;
               else nextField.writePolicy = values.writePolicy as FormFieldWritePolicy;
+            }
+            if (properties.dynamicDefault) {
+              if (!values.dynamicDefault || values.dynamicDefault === 'NONE') {
+                delete nextField.dynamicDefault;
+              } else {
+                nextField.dynamicDefault = values.dynamicDefault as FormDynamicDefault;
+                nextField.defaultValue = null;
+              }
+            }
+            if (properties.serverReadOnly) {
+              if (values.serverReadOnly) {
+                nextField.access = {readOnly: true, create: nextField.access?.create ?? 'WRITE', edit: nextField.access?.edit ?? 'WRITE'};
+              } else if (nextField.access) {
+                const hasOther = nextField.access.create === 'HIDDEN' || nextField.access.edit === 'READ' || nextField.access.edit === 'HIDDEN';
+                if (hasOther) nextField.access = {...nextField.access, readOnly: false};
+                else delete nextField.access;
+              }
             }
             if (textField(nextField.type)) {
               const validation = normalizedValidation(values.validation as typeof nextField.validation);

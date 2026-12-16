@@ -17,7 +17,10 @@ import java.util.Optional;
 import org.simplepoint.cloud.oauth.server.expansion.oidc.AbstractOidcUserInfoAuthentication;
 import org.simplepoint.core.oidc.OidcScopes;
 import org.simplepoint.plugin.rbac.core.api.service.UserManagementService;
+import org.simplepoint.plugin.settings.api.model.SystemSettingModels.AuthSecurityPolicyView;
+import org.simplepoint.plugin.settings.api.service.SystemSettingContract;
 import org.simplepoint.security.entity.User;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -33,6 +36,8 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 public class OpenidOidcUserInfoAuthentication extends AbstractOidcUserInfoAuthentication {
 
 
+  private final ObjectProvider<SystemSettingContract> systemSettingContractProvider;
+
   /**
    * Constructs a default implementation of OIDC user info authentication.
    * Calls the superclass constructor to initialize the user service dependency.
@@ -46,7 +51,21 @@ public class OpenidOidcUserInfoAuthentication extends AbstractOidcUserInfoAuthen
   public OpenidOidcUserInfoAuthentication(
       final UserManagementService usersService
   ) {
+    this(usersService, null);
+  }
+
+  /**
+   * Constructs OIDC user info authentication with optional system settings policy lookup.
+   *
+   * @param usersService user management service
+   * @param systemSettingContractProvider optional system settings contract provider
+   */
+  public OpenidOidcUserInfoAuthentication(
+      final UserManagementService usersService,
+      final ObjectProvider<SystemSettingContract> systemSettingContractProvider
+  ) {
     super(usersService);
+    this.systemSettingContractProvider = systemSettingContractProvider;
   }
 
 
@@ -109,7 +128,14 @@ public class OpenidOidcUserInfoAuthentication extends AbstractOidcUserInfoAuthen
       claims.put("middle_name", user.getMiddleName());
       claims.put("nickname", user.getNickname());
       claims.put("preferred_username", user.getUsername());
-      claims.put("twoFactorEnabled", Boolean.TRUE.equals(user.getTwoFactorEnabled()));
+      if (user.getPicture() != null && !user.getPicture().isBlank()) {
+        claims.put("picture", user.getPicture());
+      }
+      boolean twoFactorEnabled = Boolean.TRUE.equals(user.getTwoFactorEnabled());
+      boolean twoFactorEnforced = isTwoFactorEnforced();
+      claims.put("twoFactorEnabled", twoFactorEnabled);
+      claims.put("twoFactorEnforced", twoFactorEnforced);
+      claims.put("twoFactorSetupRequired", twoFactorEnforced && !twoFactorEnabled);
     }
 
     if (authorities.contains(OidcScopes.getScopeAuthority(OidcScopes.EMAIL))) {
@@ -124,6 +150,20 @@ public class OpenidOidcUserInfoAuthentication extends AbstractOidcUserInfoAuthen
     if (authorities.contains(OidcScopes.getScopeAuthority(OidcScopes.PHONE))) {
       claims.put("phone_number", user.getPhoneNumber());
       claims.put("phone_number_verified", user.getPhoneNumberVerified());
+    }
+  }
+
+  private boolean isTwoFactorEnforced() {
+    SystemSettingContract contract =
+        systemSettingContractProvider == null ? null : systemSettingContractProvider.getIfAvailable();
+    if (contract == null) {
+      return false;
+    }
+    try {
+      AuthSecurityPolicyView policy = contract.getAuthSecurityPolicy();
+      return policy != null && policy.enforceTwoFactor();
+    } catch (RuntimeException ex) {
+      return false;
     }
   }
 }

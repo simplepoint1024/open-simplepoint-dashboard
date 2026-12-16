@@ -1,3 +1,4 @@
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn.ts';
 import type {MappingDraft} from './referenceMapping/model.ts';
 import type {ApplicationFormDocument} from './contracts.ts';
 import type {RuntimeFormModel, RuntimeFormAction} from './model.ts';
@@ -6,14 +7,14 @@ export type FormValues = Record<string, unknown>;
 export type SceneDraft = {sceneId: string; initial: FormValues; values: FormValues; mappings: MappingDraft; initialMappings: MappingDraft};
 
 export function sceneValues(values: FormValues, fieldIds: readonly string[]): FormValues {
-  return Object.fromEntries(fieldIds.filter(id => Object.prototype.hasOwnProperty.call(values, id)).map(id => [id, values[id]]));
+  return Object.fromEntries(fieldIds.filter(id => hasOwn(values, id)).map(id => [id, values[id]]));
 }
 
 /** A scene edits only its own enabled fields; other scene values survive every change. */
 export function mergeSceneValues(values: FormValues, next: FormValues, model: Pick<RuntimeFormModel, 'editableFieldIds'>): FormValues {
   const merged = {...values};
   model.editableFieldIds.forEach(id => {
-    if (Object.prototype.hasOwnProperty.call(next, id) || Object.prototype.hasOwnProperty.call(values, id)) merged[id] = next[id];
+    if (hasOwn(next, id) || hasOwn(values, id)) merged[id] = next[id];
   });
   return merged;
 }
@@ -36,5 +37,5 @@ export function sameFormValues(left: unknown, right: unknown): boolean {
   const leftEntries = Object.entries(left).filter(([, value]) => value !== undefined);
   const rightEntries = Object.entries(right).filter(([, value]) => value !== undefined);
   return leftEntries.length === rightEntries.length && leftEntries.every(([key, value]) =>
-    Object.prototype.hasOwnProperty.call(right, key) && sameFormValues(value, (right as FormValues)[key]));
+    hasOwn(right, key) && sameFormValues(value, (right as FormValues)[key]));
 }

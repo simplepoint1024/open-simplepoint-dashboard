@@ -27,7 +27,11 @@ public class MobilePushDeviceServiceImpl implements MobilePushDeviceService {
           MobilePushChannel.XIAOMI,
           MobilePushChannel.OPPO,
           MobilePushChannel.VIVO,
-          MobilePushChannel.HONOR);
+          MobilePushChannel.HONOR,
+          MobilePushChannel.SSE);
+
+  private static final Set<MobilePushChannel> IOS_CHANNELS =
+      Set.of(MobilePushChannel.APNS, MobilePushChannel.SSE);
 
   private final MobilePushDeviceRepository deviceRepository;
 
@@ -118,8 +122,8 @@ public class MobilePushDeviceServiceImpl implements MobilePushDeviceService {
       final MobilePlatform platform,
       final MobilePushChannel channel
   ) {
-    if (platform == MobilePlatform.IOS && channel != MobilePushChannel.APNS) {
-      throw new IllegalArgumentException("iOS 设备仅支持 APNS 推送通道");
+    if (platform == MobilePlatform.IOS && !IOS_CHANNELS.contains(channel)) {
+      throw new IllegalArgumentException("iOS 设备仅支持 APNS 或 SSE 推送通道");
     }
     if (platform == MobilePlatform.ANDROID && !ANDROID_CHANNELS.contains(channel)) {
       throw new IllegalArgumentException("Android 设备不支持所选推送通道");

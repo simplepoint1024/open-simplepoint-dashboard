@@ -15,7 +15,7 @@ export interface DictionaryItemConfigProps {
 
 const App = ({dictionaryCode, onInteractionLockChange}: DictionaryItemConfigProps) => {
   const loadPage = useCallback(async ({page, size, filters, sort, signal}: SimpleTablePageRequest) => (
-    normalizePage(await get<RawPage<any>>(baseConfig.baseUrl, {
+    normalizePage(await get<RawPage<Record<string, unknown>>>(baseConfig.baseUrl, {
       ...filters, parentDictionaryCode: dictionaryCode, page, size, ...(sort ? {sort} : {}),
     }, {signal}))
   ), [dictionaryCode]);

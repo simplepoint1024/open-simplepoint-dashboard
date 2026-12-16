@@ -15,10 +15,10 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     this.state = { hasError: false };
   }
   static getDerivedStateFromError() { return { hasError: true }; }
-  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+  override componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('[ErrorBoundary] Component crashed:', error, errorInfo);
   }
-  render() {
+  override render() {
     if (this.state.hasError) return typeof this.props.fallback === 'function'
       ? this.props.fallback(() => this.setState({hasError: false}))
       : this.props.fallback ?? null;

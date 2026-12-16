@@ -4,6 +4,7 @@ import DataTable from '../DataTable';
 import TableActions from '../Table/Actions';
 import ResourceDrawer from '../ResourceDrawer';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn.ts';
 import {canonicalLocale, editLocalizedText, inheritLocalizedText, localizedTextValid, resolveLocalizedText,
   type LocalizedText as Value, type LocalizedSource} from '@simplepoint/shared/i18n/localizedText';
 import './style.css';
@@ -85,7 +86,7 @@ export default function LocalizedText({value, onChange, locale, title, id, scope
           {key: 'actions', title: t('table.actions', '操作'), width: 130, render: (_, row) =>
             <TableActions appearance="row" selectedKeys={[row.code]} selectedRows={[row]} buttons={immutable ? [] : [{key: 'inherit', sort: 0,
               icon: 'UndoOutlined', text: inherited[row.code] ? t('form.localized.restore', '恢复继承') : t('form.localized.useDefault', '使用默认名称'),
-              disabled: !Object.prototype.hasOwnProperty.call(value.translations, row.code),
+              disabled: !hasOwn(value.translations, row.code),
               onClick: () => onChange(inheritLocalizedText(value, row.code, inherited[row.code]))}]}/>},
         ]}/>
       {!immutable && !localizedTextValid(value, maxLength, maxLanguages) && <Alert type="error" showIcon

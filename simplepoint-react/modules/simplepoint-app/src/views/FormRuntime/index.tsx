@@ -82,10 +82,12 @@ function RuntimeWorkspace({descriptor, available, onReadAccessDenied}: {
     {changed && <Alert type="warning" showIcon title={t('app.runtime.versionChanged', '表单已更新，请加载新版本后继续')}
       action={<TableActions selectedKeys={[]} selectedRows={[]}
         buttons={[{key: 'reload', sort: 0, icon: 'ReloadOutlined', disabled: locked, text: t('app.runtime.reload', '加载新版本')}]}
-        onButtonEvents={{reload: () => modal.confirm({
-          title: t('app.runtime.discardForReload', '加载新版本将丢弃当前未保存内容，是否继续？'),
-          onOk: () => setPinned(descriptor),
-        })}}/>}/>}
+        onButtonEvents={{reload: () => {
+          modal.confirm({
+            title: t('app.runtime.discardForReload', '加载新版本将丢弃当前未保存内容，是否继续？'),
+            onOk: () => setPinned(descriptor),
+          });
+        }}}/>}/>}
     <div style={{flex: 1, minHeight: 0}}>
       <PageSection selected={available}>
         <RecordTable key={runtimeDescriptorKey(current)} descriptor={current} available={!changed}

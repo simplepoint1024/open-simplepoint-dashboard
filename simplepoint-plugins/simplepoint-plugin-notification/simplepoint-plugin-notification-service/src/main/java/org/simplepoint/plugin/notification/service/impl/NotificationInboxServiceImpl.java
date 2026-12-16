@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Set;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
@@ -77,11 +78,28 @@ public class NotificationInboxServiceImpl implements NotificationInboxService {
   @Override
   @Transactional(readOnly = true)
   public Page<InboxItem> inbox(final Pageable pageable) {
+    return inbox(pageable, false);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  @Transactional(readOnly = true)
+  public Page<InboxItem> inbox(final Pageable pageable, final boolean unreadOnly) {
     return inboxRepository.findVisible(
         currentAudience(),
         Instant.now(),
+        unreadOnly,
         bounded(pageable)
     );
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  @Transactional(readOnly = true)
+  public InboxItem item(final String notificationId) {
+    String id = requireValue(notificationId, "通知 ID 不能为空");
+    return inboxRepository.findVisibleById(id, currentAudience(), Instant.now())
+        .orElseThrow(() -> new NoSuchElementException("通知不存在或当前用户不可见"));
   }
 
   /** {@inheritDoc} */

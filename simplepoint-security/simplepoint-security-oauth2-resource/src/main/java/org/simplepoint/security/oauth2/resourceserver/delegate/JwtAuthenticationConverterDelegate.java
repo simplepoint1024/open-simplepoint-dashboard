@@ -66,6 +66,6 @@ public class JwtAuthenticationConverterDelegate implements Converter<Jwt, Abstra
 
   @Override
   public <U> Converter<Jwt, U> andThen(Converter<? super AbstractAuthenticationToken, ? extends U> after) {
-    return this.delegate.andThen(after);
+    return Converter.super.andThen(after);
   }
 }

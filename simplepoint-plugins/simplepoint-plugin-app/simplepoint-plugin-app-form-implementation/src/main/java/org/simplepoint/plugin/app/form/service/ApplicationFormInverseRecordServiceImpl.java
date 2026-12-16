@@ -45,7 +45,8 @@ public class ApplicationFormInverseRecordServiceImpl
   public Map<String, Object> schema(
       String applicationId, String pageId, FormInverseViewIdentity view) {
     var resolved = resolve(applicationId, pageId, view);
-    return schemas.schema(resolved.source(), capabilities(resolved), canUnlink(resolved));
+    var allowed = forms.capabilities(resolved.source());
+    return schemas.schema(resolved.source(), capabilities(resolved, allowed), canUnlink(resolved, allowed));
   }
 
   @Override
@@ -62,6 +63,7 @@ public class ApplicationFormInverseRecordServiceImpl
   public org.simplepoint.plugin.app.form.api.model.relation.FormInverseRuntimeView describe(
       String applicationId, String pageId, FormInverseViewIdentity view) {
     var resolved = resolve(applicationId, pageId, view);
+    var allowed = forms.capabilities(resolved.source());
     var source = runtime.describe(resolved.source(), null);
     var descriptor =
         new org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeView(
@@ -73,33 +75,35 @@ public class ApplicationFormInverseRecordServiceImpl
             source.formVersion(),
             source.sceneId(),
             source.resourceCode(),
-            capabilities(resolved),
+            capabilities(resolved, allowed),
             source.document(),
             source.writePolicyVersion());
     return new org.simplepoint.plugin.app.form.api.model.relation.FormInverseRuntimeView(
         descriptor,
         resolved.sourceField().fieldId(),
         resolved.relation().sourceField().detailId(),
-        canUnlink(resolved));
+        canUnlink(resolved, allowed));
   }
 
-  private boolean canUnlink(ResolvedView resolved) {
+  private boolean canUnlink(ResolvedView resolved, ApplicationFormRuntimeCapabilities allowed) {
     return resolved.view().allowUnlink()
-        && forms.capabilities(resolved.source()).canEdit()
+        && allowed.canEdit()
         && !resolved.sourceField().storageRequired()
         && views.writable(
             resolved, org.simplepoint.plugin.app.form.api.model.FormRecordState.DRAFT);
   }
 
-  private ApplicationFormRuntimeCapabilities capabilities(ResolvedView resolved) {
-    var allowed = forms.capabilities(resolved.source());
+  private ApplicationFormRuntimeCapabilities capabilities(
+      ResolvedView resolved, ApplicationFormRuntimeCapabilities allowed) {
     var configured = resolved.view();
     // The entry confirms saved data through the same scoped immutable submission capture.
     return new ApplicationFormRuntimeCapabilities(
         configured.allowCreate() && allowed.canCreate() && views.writable(resolved, null),
         configured.allowEdit() && allowed.canEdit(),
         configured.allowDelete() && allowed.canDelete(),
-        configured.allowEdit() && allowed.canEdit() && allowed.canStartProcess());
+        configured.allowEdit() && allowed.canEdit() && allowed.canStartProcess(),
+        allowed.workflowBound(),
+        allowed.canViewProcessHistory());
   }
 
   @Override

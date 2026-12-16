@@ -1,3 +1,4 @@
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn.ts';
 import {parseColumnFilter} from './filters.ts';
 
 export type Scalar = string | number | boolean;
@@ -18,11 +19,12 @@ export function readDocument(text?: string): QueryNode | undefined {
 }
 export function encodeDocument(where: QueryNode): string { return JSON.stringify({version: 1, where}); }
 
-export function summarizeNode(node: QueryNode, fields: Record<string, any>, label: (op: string) => string): string {
+export function summarizeNode(node: QueryNode, fields: Record<string, {title?: unknown} | undefined>, label: (op: string) => string): string {
   if (node.children) return node.op === 'not' ? `NOT (${summarizeNode(node.children[0], fields, label)})`
     : `(${node.children.map(n => summarizeNode(n, fields, label)).join(node.op === 'or' ? ' OR ' : ' AND ')})`;
   const value = Array.isArray(node.value) ? node.value.map(v => JSON.stringify(v)).join(', ') : JSON.stringify(node.value);
-  return `${fields[node.field ?? '']?.title ?? node.field} ${label(node.op)}${value === undefined ? '' : ` ${value}`}`;
+  const title = fields[node.field ?? '']?.title;
+  return `${typeof title === 'string' && title ? title : node.field} ${label(node.op)}${value === undefined ? '' : ` ${value}`}`;
 }
 
 /** Validate persisted/untrusted views against the *current* server capability contract. */
@@ -67,7 +69,7 @@ export type SavedView = {name: string; filters: Record<string, string>; sort?: s
 /** Keep business fields named page/size/sort out of the pagination parameter namespace. */
 export function transportFilters(filters: Record<string, string>): Record<string, string> {
   const result = {...filters};
-  const reserved = ['page', 'size', 'sort'].filter(field => Object.prototype.hasOwnProperty.call(result, field));
+  const reserved = ['page', 'size', 'sort'].filter(field => hasOwn(result, field));
   if (!reserved.length) return result;
   const conditions = reserved.map(field => {
     const node = filterNode(field, result[field]);

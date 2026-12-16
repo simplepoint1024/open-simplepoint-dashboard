@@ -49,4 +49,27 @@ public interface JdbcMetadataBrowserService {
       JdbcMetadataRequests.PathRequest request,
       Pageable pageable
   );
+
+  /**
+   * Lists visible schemas/namespaces for the datasource (used by SQL console schema pickers).
+   */
+  default List<String> schemas(final String dataSourceId) {
+    return List.of();
+  }
+
+  /**
+   * Generates a CREATE TABLE / CREATE VIEW DDL representation (plus index DDLs) for a relation.
+   */
+  default JdbcMetadataModels.TableDdl ddl(
+      final String dataSourceId, final JdbcMetadataRequests.PathRequest request) {
+    throw new UnsupportedOperationException("当前服务实现不支持生成 DDL");
+  }
+
+  /**
+   * Searches tables and views across the datasource matching {@code keyword}.
+   */
+  default List<JdbcMetadataModels.MetadataSearchHit> searchObjects(
+      final String dataSourceId, final String keyword, final int limit) {
+    return List.of();
+  }
 }

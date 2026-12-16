@@ -6,6 +6,7 @@ import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
 import {get, post} from '@simplepoint/shared/api/methods';
 import {scopedQueryKey} from '@simplepoint/shared/api/queryScope';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import type {TableSchema} from '@simplepoint/shared/hooks/useSchema';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 import {normalizePage, type RawPage} from '@simplepoint/shared/types/request';
 import {useQueryClient} from '@tanstack/react-query';
@@ -79,7 +80,7 @@ const WorkCalendarDaysConfig = ({
   );
 
   const formSchemaTransform = useCallback(
-    (schema: any) =>
+    (schema: TableSchema) =>
       workCalendarDayFormSchema(schema, {
         holiday: t('workCalendars.dayType.HOLIDAY', '法定放假'),
         workday: t('workCalendars.dayType.WORKDAY', '调休补班'),

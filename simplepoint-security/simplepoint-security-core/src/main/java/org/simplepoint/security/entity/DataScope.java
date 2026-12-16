@@ -67,6 +67,16 @@ import org.simplepoint.core.constants.PublicButtonKeys;
         argumentMaxSize = 10,
         danger = true,
         authority = "data-scope.delete"
+    ),
+    @ButtonDeclaration(
+        title = "i18n:data-scopes.preview.title",
+        key = "effective",
+        color = "blue",
+        icon = Icons.SAFETY_OUTLINED,
+        sort = 3,
+        argumentMinSize = 0,
+        argumentMaxSize = -1,
+        authority = "data-scope.effective"
     )
 })
 @Schema(title = "数据范围", description = "定义行级数据访问范围策略")
@@ -74,6 +84,7 @@ import org.simplepoint.core.constants.PublicButtonKeys;
     @org.simplepoint.core.query.QueryField("id"),
     @org.simplepoint.core.query.QueryField("name"),
     @org.simplepoint.core.query.QueryField("type"),
+    @org.simplepoint.core.query.QueryField("resourceCode"),
     @org.simplepoint.core.query.QueryField("description"),
     @org.simplepoint.core.query.QueryField("createdAt"),
     @org.simplepoint.core.query.QueryField("updatedAt")

@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.simplepoint.api.locale.LocalizedText;
 
 /** Platform-standard cross-application analytics and executive cockpit contracts. */
 public final class ApplicationAnalytics {
@@ -13,6 +14,9 @@ public final class ApplicationAnalytics {
   public static final int MAX_DISPLAY_FIELDS = 10;
   public static final int MAX_ALERT_LIMIT = 20;
   public static final int MAX_BREAKDOWN_LIMIT = 30;
+  public static final int MAX_TREND_LIMIT = 60;
+  public static final int MAX_FILTER_DEPTH = 6;
+  public static final int MAX_FILTER_NODES = 50;
 
   private ApplicationAnalytics() {}
 
@@ -20,7 +24,47 @@ public final class ApplicationAnalytics {
   public enum WidgetKind {
     KPI,
     BREAKDOWN,
-    ALERT_LIST
+    TREND,
+    GAUGE,
+    ALERT_LIST,
+    SECTION
+  }
+
+  /** Supported chart / visual styles per widget kind. */
+  public enum ChartType {
+    NUMBER,
+    SPARKLINE,
+    PROGRESS,
+    BAR,
+    HORIZONTAL_BAR,
+    PIE,
+    DONUT,
+    FUNNEL,
+    RADAR,
+    TREEMAP,
+    LINE,
+    AREA,
+    GAUGE,
+    RING
+  }
+
+  /** Time bucketing granularities for trend and sparkline aggregations. */
+  public enum TimeGranularity {
+    DAY,
+    WEEK,
+    MONTH,
+    QUARTER,
+    YEAR
+  }
+
+  /** Optional runtime quick date-range presets applied to temporal widgets. */
+  public enum DateRangePreset {
+    ALL,
+    LAST_7_DAYS,
+    LAST_30_DAYS,
+    THIS_MONTH,
+    THIS_QUARTER,
+    THIS_YEAR
   }
 
   /** Supported numeric/record aggregations. */
@@ -41,13 +85,22 @@ public final class ApplicationAnalytics {
     DANGER
   }
 
+  /** Optional request body when evaluating a dashboard with quick runtime filters. */
+  public record EvaluateDashboardRequest(
+      @JsonInclude(JsonInclude.Include.NON_NULL) DateRangePreset dateRange) {
+    /** Defaults absent dateRange to ALL. */
+    public EvaluateDashboardRequest {
+      dateRange = dateRange == null ? DateRangePreset.ALL : dateRange;
+    }
+  }
+
   /** One widget specification stored inside a tenant analytics dashboard. */
   public record WidgetSpec(
       String widgetId,
       String title,
       WidgetKind kind,
-      String applicationId,
-      String pageId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String applicationId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String pageId,
       @JsonInclude(JsonInclude.Include.NON_NULL) Aggregation aggregation,
       @JsonInclude(JsonInclude.Include.NON_NULL) String metricFieldId,
       @JsonInclude(JsonInclude.Include.NON_NULL) String groupByFieldId,
@@ -58,7 +111,55 @@ public final class ApplicationAnalytics {
       @JsonInclude(JsonInclude.Include.NON_NULL) Integer limit,
       @JsonInclude(JsonInclude.Include.NON_NULL) String unit,
       @JsonInclude(JsonInclude.Include.NON_NULL) Tone tone,
-      @JsonInclude(JsonInclude.Include.NON_NULL) Integer span) {
+      @JsonInclude(JsonInclude.Include.NON_NULL) Integer span,
+      @JsonInclude(JsonInclude.Include.NON_NULL) ChartType chartType,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String timeFieldId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) TimeGranularity timeGranularity,
+      @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal targetValue,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String subtitle) {
+
+    /** Legacy 16-argument constructor preserving source compatibility for existing callers. */
+    public WidgetSpec(
+        String widgetId,
+        String title,
+        WidgetKind kind,
+        String applicationId,
+        String pageId,
+        Aggregation aggregation,
+        String metricFieldId,
+        String groupByFieldId,
+        List<String> displayFieldIds,
+        ApplicationFormRecordFilter filter,
+        String sortFieldId,
+        ApplicationFormRecordSort.Direction sortDirection,
+        Integer limit,
+        String unit,
+        Tone tone,
+        Integer span) {
+      this(
+          widgetId,
+          title,
+          kind,
+          applicationId,
+          pageId,
+          aggregation,
+          metricFieldId,
+          groupByFieldId,
+          displayFieldIds,
+          filter,
+          sortFieldId,
+          sortDirection,
+          limit,
+          unit,
+          tone,
+          span,
+          null,
+          null,
+          null,
+          null,
+          null);
+    }
+
     /** Validates and normalizes widget metadata. */
     public WidgetSpec {
       if (widgetId == null || !widgetId.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")) {
@@ -69,11 +170,11 @@ public final class ApplicationAnalytics {
       }
       title = title.trim();
       Objects.requireNonNull(kind, "kind");
-      if (applicationId == null || applicationId.isBlank() || applicationId.length() > 36) {
-        throw new IllegalArgumentException("applicationId is required");
-      }
-      if (pageId == null || pageId.isBlank() || pageId.length() > 36) {
-        throw new IllegalArgumentException("pageId is required");
+      applicationId = normalize(applicationId);
+      pageId = normalize(pageId);
+      subtitle = normalize(subtitle);
+      if (subtitle != null && subtitle.codePointCount(0, subtitle.length()) > 240) {
+        throw new IllegalArgumentException("Widget subtitle must be at most 240 characters");
       }
       displayFieldIds = displayFieldIds == null ? List.of() : List.copyOf(displayFieldIds);
       if (displayFieldIds.size() > MAX_DISPLAY_FIELDS) {
@@ -84,6 +185,7 @@ public final class ApplicationAnalytics {
       groupByFieldId = normalize(groupByFieldId);
       sortFieldId = normalize(sortFieldId);
       sortDirection = sortDirection == null ? ApplicationFormRecordSort.Direction.DESC : sortDirection;
+      timeFieldId = normalize(timeFieldId);
       unit = normalize(unit);
       if (unit != null && unit.codePointCount(0, unit.length()) > 24) {
         throw new IllegalArgumentException("Unit must be at most 24 characters");
@@ -91,28 +193,81 @@ public final class ApplicationAnalytics {
       tone = tone == null ? Tone.DEFAULT : tone;
       int defaultSpan =
           switch (kind) {
-            case KPI -> 6;
-            case BREAKDOWN -> 12;
-            case ALERT_LIST -> 24;
+            case KPI, GAUGE -> 6;
+            case BREAKDOWN, TREND -> 12;
+            case ALERT_LIST, SECTION -> 24;
           };
       span = span == null ? defaultSpan : span;
       if (span < 4 || span > 24) {
         throw new IllegalArgumentException("Widget span must be between 4 and 24");
       }
-      if (kind == WidgetKind.KPI || kind == WidgetKind.BREAKDOWN) {
-        if (aggregation != Aggregation.COUNT && metricFieldId == null) {
-          throw new IllegalArgumentException(
-              "metricFieldId is required for " + aggregation + " aggregation");
+      if (targetValue != null && targetValue.signum() <= 0) {
+        throw new IllegalArgumentException("targetValue must be greater than zero");
+      }
+      if (filter != null) {
+        validateFilterBounds(filter, 1, new int[] {0});
+      }
+
+      if (kind == WidgetKind.SECTION) {
+        applicationId = null;
+        pageId = null;
+        metricFieldId = null;
+        groupByFieldId = null;
+        displayFieldIds = List.of();
+        filter = null;
+        sortFieldId = null;
+        timeFieldId = null;
+        timeGranularity = null;
+        targetValue = null;
+        chartType = null;
+        limit = null;
+      } else {
+        if (applicationId == null || applicationId.length() > 36) {
+          throw new IllegalArgumentException("applicationId is required");
         }
-      }
-      if (kind == WidgetKind.BREAKDOWN && groupByFieldId == null) {
-        throw new IllegalArgumentException("groupByFieldId is required for BREAKDOWN widget");
-      }
-      int maxLimit = kind == WidgetKind.ALERT_LIST ? MAX_ALERT_LIMIT : MAX_BREAKDOWN_LIMIT;
-      int defaultLimit = kind == WidgetKind.ALERT_LIST ? 10 : 12;
-      limit = limit == null ? defaultLimit : limit;
-      if (limit < 1 || limit > maxLimit) {
-        throw new IllegalArgumentException("Widget limit must be between 1 and " + maxLimit);
+        if (pageId == null || pageId.length() > 36) {
+          throw new IllegalArgumentException("pageId is required");
+        }
+        chartType = resolveAndValidateChartType(kind, chartType);
+        if (kind == WidgetKind.KPI
+            || kind == WidgetKind.BREAKDOWN
+            || kind == WidgetKind.TREND
+            || kind == WidgetKind.GAUGE) {
+          if (aggregation != Aggregation.COUNT && metricFieldId == null) {
+            throw new IllegalArgumentException(
+                "metricFieldId is required for " + aggregation + " aggregation");
+          }
+        }
+        if (kind == WidgetKind.BREAKDOWN && groupByFieldId == null) {
+          throw new IllegalArgumentException("groupByFieldId is required for BREAKDOWN widget");
+        }
+        if (kind == WidgetKind.TREND) {
+          if (timeFieldId == null) {
+            throw new IllegalArgumentException("timeFieldId is required for TREND widget");
+          }
+          timeGranularity = timeGranularity == null ? TimeGranularity.MONTH : timeGranularity;
+        } else if (kind == WidgetKind.KPI && chartType == ChartType.SPARKLINE) {
+          if (timeFieldId == null) {
+            throw new IllegalArgumentException(
+                "timeFieldId is required for KPI SPARKLINE widget");
+          }
+          timeGranularity = timeGranularity == null ? TimeGranularity.DAY : timeGranularity;
+        }
+        if (kind == WidgetKind.GAUGE && targetValue == null) {
+          throw new IllegalArgumentException("targetValue is required for GAUGE widget");
+        }
+        int maxLimit =
+            switch (kind) {
+              case ALERT_LIST -> MAX_ALERT_LIMIT;
+              case BREAKDOWN -> MAX_BREAKDOWN_LIMIT;
+              case TREND, KPI, GAUGE -> MAX_TREND_LIMIT;
+              case SECTION -> 1;
+            };
+        int defaultLimit = kind == WidgetKind.ALERT_LIST ? 10 : 12;
+        limit = limit == null ? defaultLimit : limit;
+        if (limit < 1 || limit > maxLimit) {
+          throw new IllegalArgumentException("Widget limit must be between 1 and " + maxLimit);
+        }
       }
     }
   }
@@ -158,6 +313,13 @@ public final class ApplicationAnalytics {
     }
   }
 
+  /** Lifecycle status of an analytics dashboard managed resource. */
+  public enum DashboardStatus {
+    DRAFT,
+    PUBLISHED,
+    ARCHIVED
+  }
+
   /** Persisted tenant dashboard metadata and definition. */
   public record DashboardView(
       String id,
@@ -168,7 +330,125 @@ public final class ApplicationAnalytics {
       DashboardDefinition definition,
       long version,
       Instant createdAt,
-      Instant updatedAt) {}
+      Instant updatedAt,
+      DashboardStatus status,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String resourceId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String resourceCode,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String managedKey,
+      long lifecycleGeneration,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String navDirectoryId) {
+    /** Backward-compatible 9-argument constructor for existing callers and tests. */
+    public DashboardView(
+        String id,
+        String code,
+        String name,
+        String description,
+        int sortOrder,
+        DashboardDefinition definition,
+        long version,
+        Instant createdAt,
+        Instant updatedAt) {
+      this(
+          id,
+          code,
+          name,
+          description,
+          sortOrder,
+          definition,
+          version,
+          createdAt,
+          updatedAt,
+          DashboardStatus.PUBLISHED,
+          null,
+          null,
+          null,
+          0L,
+          null);
+    }
+  }
+
+  /** Fine-grained server-derived capabilities for the analytics cockpit console. */
+  public record AnalyticsCapabilitiesView(
+      boolean canView,
+      boolean canManage,
+      boolean canCreate,
+      boolean canEdit,
+      boolean canDelete,
+      boolean canPublish,
+      boolean canNavigate) {}
+
+  /** Custom directory entry for analytics navigation sync. */
+  public record AnalyticsNavDirectoryCommand(
+      @JsonInclude(JsonInclude.Include.NON_NULL) String id,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String parentId,
+      String name,
+      @JsonInclude(JsonInclude.Include.NON_NULL) LocalizedText nameLocalization,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String icon,
+      @JsonInclude(JsonInclude.Include.NON_NULL) Integer sortOrder) {}
+
+  /** Placement of one published dashboard inside a custom directory (null = root). */
+  public record AnalyticsNavPlacementCommand(
+      String dashboardId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String directoryId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) Integer sortOrder) {}
+
+  /** Command to update root presentation, custom directories, and dashboard placements. */
+  public record SaveAnalyticsNavigationCommand(
+      String rootName,
+      @JsonInclude(JsonInclude.Include.NON_NULL) LocalizedText rootNameLocalization,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String rootIcon,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String tenantParentCode,
+      List<AnalyticsNavDirectoryCommand> directories,
+      List<AnalyticsNavPlacementCommand> placements) {
+    /** Copies directory and placement lists defensively. */
+    public SaveAnalyticsNavigationCommand {
+      directories = directories == null ? List.of() : List.copyOf(directories);
+      placements = placements == null ? List.of() : List.copyOf(placements);
+    }
+  }
+
+  /** Persisted analytics custom navigation directory view. */
+  public record AnalyticsNavDirectoryView(
+      String id,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String parentId,
+      String code,
+      String name,
+      @JsonInclude(JsonInclude.Include.NON_NULL) LocalizedText nameLocalization,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String icon,
+      int sortOrder) {}
+
+  /** Placement summary for one published dashboard. */
+  public record AnalyticsNavPlacementView(
+      String dashboardId,
+      String code,
+      String name,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String resourceCode,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String directoryId,
+      int sortOrder) {}
+
+  /** Complete custom navigation tree configuration for analytics dashboards. */
+  public record AnalyticsNavigationView(
+      String rootName,
+      @JsonInclude(JsonInclude.Include.NON_NULL) LocalizedText rootNameLocalization,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String rootIcon,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String tenantParentCode,
+      long navigationRevision,
+      List<AnalyticsNavDirectoryView> directories,
+      List<AnalyticsNavPlacementView> placements) {
+    /** Copies directory and placement lists defensively. */
+    public AnalyticsNavigationView {
+      directories = directories == null ? List.of() : List.copyOf(directories);
+      placements = placements == null ? List.of() : List.copyOf(placements);
+    }
+  }
+
+  /** Candidate parent directory in tenant navigation where analytics root can be mounted. */
+  public record AnalyticsParentDirectoryOptionView(
+      String id,
+      String code,
+      String name,
+      @JsonInclude(JsonInclude.Include.NON_NULL) LocalizedText nameLocalization,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String icon) {}
 
   /** One aggregated breakdown group bucket. */
   public record BreakdownBucket(
@@ -186,8 +466,8 @@ public final class ApplicationAnalytics {
       String widgetId,
       String title,
       WidgetKind kind,
-      String applicationId,
-      String pageId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String applicationId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String pageId,
       @JsonInclude(JsonInclude.Include.NON_NULL) String applicationName,
       @JsonInclude(JsonInclude.Include.NON_NULL) String pageName,
       @JsonInclude(JsonInclude.Include.NON_NULL) Aggregation aggregation,
@@ -201,7 +481,11 @@ public final class ApplicationAnalytics {
       @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal value,
       List<BreakdownBucket> buckets,
       List<ColumnMeta> columns,
-      List<Map<String, Object>> rows) {
+      List<Map<String, Object>> rows,
+      @JsonInclude(JsonInclude.Include.NON_NULL) ChartType chartType,
+      @JsonInclude(JsonInclude.Include.NON_NULL) TimeGranularity timeGranularity,
+      @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal targetValue,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String subtitle) {
     /** Keeps result collections immutable. */
     public WidgetResult {
       buckets = buckets == null ? List.of() : List.copyOf(buckets);
@@ -230,7 +514,11 @@ public final class ApplicationAnalytics {
           null,
           List.of(),
           List.of(),
-          List.of());
+          List.of(),
+          spec.chartType(),
+          spec.timeGranularity(),
+          spec.targetValue(),
+          spec.subtitle());
     }
   }
 
@@ -255,6 +543,7 @@ public final class ApplicationAnalytics {
       FormFieldType type,
       boolean numeric,
       boolean groupable,
+      boolean temporal,
       @JsonInclude(JsonInclude.Include.NON_EMPTY) List<FormChoiceOption> choices) {
     /** Keeps choice options immutable. */
     public AnalyticsFieldOption {
@@ -274,6 +563,63 @@ public final class ApplicationAnalytics {
     /** Keeps field metadata immutable. */
     public AnalyticsTargetPage {
       fields = fields == null ? List.of() : List.copyOf(fields);
+    }
+  }
+
+  private static ChartType resolveAndValidateChartType(WidgetKind kind, ChartType chartType) {
+    return switch (kind) {
+      case KPI -> {
+        ChartType resolved = chartType == null ? ChartType.NUMBER : chartType;
+        if (resolved != ChartType.NUMBER && resolved != ChartType.SPARKLINE) {
+          throw new IllegalArgumentException("Unsupported chartType for KPI: " + resolved);
+        }
+        yield resolved;
+      }
+      case BREAKDOWN -> {
+        ChartType resolved = chartType == null ? ChartType.PROGRESS : chartType;
+        if (resolved != ChartType.PROGRESS
+            && resolved != ChartType.BAR
+            && resolved != ChartType.HORIZONTAL_BAR
+            && resolved != ChartType.PIE
+            && resolved != ChartType.DONUT
+            && resolved != ChartType.FUNNEL
+            && resolved != ChartType.RADAR
+            && resolved != ChartType.TREEMAP) {
+          throw new IllegalArgumentException("Unsupported chartType for BREAKDOWN: " + resolved);
+        }
+        yield resolved;
+      }
+      case TREND -> {
+        ChartType resolved = chartType == null ? ChartType.LINE : chartType;
+        if (resolved != ChartType.LINE && resolved != ChartType.AREA && resolved != ChartType.BAR) {
+          throw new IllegalArgumentException("Unsupported chartType for TREND: " + resolved);
+        }
+        yield resolved;
+      }
+      case GAUGE -> {
+        ChartType resolved = chartType == null ? ChartType.GAUGE : chartType;
+        if (resolved != ChartType.GAUGE && resolved != ChartType.RING) {
+          throw new IllegalArgumentException("Unsupported chartType for GAUGE: " + resolved);
+        }
+        yield resolved;
+      }
+      case ALERT_LIST, SECTION -> null;
+    };
+  }
+
+  private static void validateFilterBounds(
+      ApplicationFormRecordFilter filter, int depth, int[] count) {
+    if (depth > MAX_FILTER_DEPTH) {
+      throw new IllegalArgumentException(
+          "Filter nesting depth cannot exceed " + MAX_FILTER_DEPTH);
+    }
+    count[0]++;
+    if (count[0] > MAX_FILTER_NODES) {
+      throw new IllegalArgumentException(
+          "Filter node count cannot exceed " + MAX_FILTER_NODES);
+    }
+    for (ApplicationFormRecordFilter child : filter.children()) {
+      validateFilterBounds(child, depth + 1, count);
     }
   }
 

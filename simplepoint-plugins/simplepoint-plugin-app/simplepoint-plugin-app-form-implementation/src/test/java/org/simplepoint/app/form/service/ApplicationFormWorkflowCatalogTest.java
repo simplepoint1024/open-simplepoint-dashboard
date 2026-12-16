@@ -107,10 +107,7 @@ class ApplicationFormWorkflowCatalogTest {
     statements.clear();
     var resolver =
         mock(org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.class);
-    when(resolver.capabilities(null))
-        .thenReturn(
-            new org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeCapabilities(
-                false, false, false, true));
+    when(resolver.hasProcessStartAuthority(null)).thenReturn(true);
     var submissions =
         new ApplicationFormSubmissionCatalog(
             session,
@@ -158,10 +155,7 @@ class ApplicationFormWorkflowCatalogTest {
             org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver
                 .PublishedApplicationForm.class);
     when(resolver.resolve("app-visible", "page-visible")).thenReturn(form);
-    when(resolver.capabilities(form))
-        .thenReturn(
-            new org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeCapabilities(
-                false, false, false, true));
+    when(resolver.hasProcessStartAuthority(form)).thenReturn(true);
     var records = mock(org.simplepoint.plugin.app.form.service.FormRecordAccessCheck.class);
     var submissions =
         new ApplicationFormSubmissionCatalog(session, resolver, new FormRequestContext(), records);
@@ -237,10 +231,7 @@ class ApplicationFormWorkflowCatalogTest {
     session.clear();
     var resolver =
         mock(org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.class);
-    when(resolver.capabilities(null))
-        .thenReturn(
-            new org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeCapabilities(
-                false, false, false, true));
+    when(resolver.hasProcessStartAuthority(null)).thenReturn(true);
     var history =
         new ApplicationFormSubmissionCatalog(
             session,

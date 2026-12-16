@@ -23,23 +23,17 @@ export type ButtonEventProps<T> = {
   openEdit: (open: boolean, edit: boolean) => void;
 }
 
-// @ts-ignore
-function add<T>(props: ButtonEventProps<T>, refresh: () => Promise<void>) {
+function add<T>(props: ButtonEventProps<T>, _refresh: () => Promise<void>) {
   props.openEdit(true, false); // Open the edit drawer for adding a new item
 }
 
-// @ts-ignore
-function edit<T>(props: ButtonEventProps<T>, refresh: () => Promise<void>) {
+function edit<T>(props: ButtonEventProps<T>, _refresh: () => Promise<void>) {
   props.openEdit(true, true);
 }
 
 function del<T>(props: ButtonEventProps<T>, refresh: () => Promise<void>) {
-  // @ts-ignore
-  deleted<T>(props.api, props.selectedRowKeys as string[]).then(result => {
-    refresh().then();
-  })
+  void deleted<T>(props.api, props.selectedRowKeys.map(String)).then(() => refresh());
 }
 
-// @ts-ignore
-function api<T>(props: ButtonEventProps<T>, refresh: () => Promise<void>) {
+function api<T>(_props: ButtonEventProps<T>, _refresh: () => Promise<void>) {
 }

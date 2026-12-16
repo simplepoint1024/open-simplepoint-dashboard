@@ -66,8 +66,10 @@ public class ResourceServiceImpl extends BaseServiceImpl<ResourceRepository, Res
     this.tenantResourceCatalog = tenantResourceCatalog;
   }
 
-  private volatile ServiceResourceRouteResult adminRoutesCache;
-  private volatile long adminRoutesCacheExpiry;
+  private record CachedRoutes(ServiceResourceRouteResult result, long expiry) {}
+
+  private final java.util.concurrent.ConcurrentMap<AuthorizationScopeType, CachedRoutes>
+      adminRoutesCache = new java.util.concurrent.ConcurrentHashMap<>();
 
   private final jakarta.persistence.EntityManager permissionEntityManager;
   private final ResourceCatalogWriteBoundary catalogWrites;
@@ -152,7 +154,7 @@ public class ResourceServiceImpl extends BaseServiceImpl<ResourceRepository, Res
     normalize(entity);
     validateScopeBoundary(entity);
     S saved = super.create(entity);
-    adminRoutesCache = null;
+    adminRoutesCache.clear();
     saveAncestors(saved, false);
     return saved;
   }
@@ -168,7 +170,7 @@ public class ResourceServiceImpl extends BaseServiceImpl<ResourceRepository, Res
         findById(entity.getId()).orElseThrow(() -> new IllegalArgumentException("资源不存在"));
     String oldCode = current.getCode();
     Resource updated = (Resource) super.modifyById(entity);
-    adminRoutesCache = null;
+    adminRoutesCache.clear();
     saveAncestors(updated, true);
     if (!Objects.equals(oldCode, updated.getCode())) {
       catalogEffects.renamePlatformCode(oldCode, updated.getCode());
@@ -189,7 +191,7 @@ public class ResourceServiceImpl extends BaseServiceImpl<ResourceRepository, Res
       return;
     }
     catalogWrites.enter();
-    adminRoutesCache = null;
+    adminRoutesCache.clear();
     Set<String> deleteIds = new HashSet<>(ids);
     deleteIds.addAll(resourceAncestorRepository.findChildIdsByAncestorIds(ids));
     Set<String> deletedCodes =
@@ -229,7 +231,7 @@ public class ResourceServiceImpl extends BaseServiceImpl<ResourceRepository, Res
         ResourceRegistrationPlan.prepare(
             owner, declarations, getRepository().loadAll(), this::normalize);
     log.info("Resource sync started for owner: {}", owner);
-    adminRoutesCache = null;
+    adminRoutesCache.clear();
     Map<String, Resource> savedByCode = new HashMap<>();
     var parentChanges =
         new java.util.LinkedHashMap<
@@ -345,14 +347,16 @@ public class ResourceServiceImpl extends BaseServiceImpl<ResourceRepository, Res
       }
       return tenantRoutes(context, activeTenantId);
     }
-    if (context.getScopeType() != AuthorizationScopeType.PLATFORM || hasText(activeTenantId)) {
+    if ((context.getScopeType() != AuthorizationScopeType.SYSTEM
+            && context.getScopeType() != AuthorizationScopeType.PLATFORM)
+        || hasText(activeTenantId)) {
       throw new org.springframework.security.access.AccessDeniedException("工作空间范围不一致");
     }
-    if (AuthorizationScopeGuards.isPlatformAdministrator(context)) {
+    if (AuthorizationScopeGuards.isGlobalAdministrator(context)) {
       boolean cacheable = resourceLabelsAreCacheable();
-      ServiceResourceRouteResult cached = adminRoutesCache;
-      if (cacheable && cached != null && System.currentTimeMillis() < adminRoutesCacheExpiry) {
-        return withScopeContext(cached, context);
+      CachedRoutes cached = adminRoutesCache.get(context.getScopeType());
+      if (cacheable && cached != null && System.currentTimeMillis() < cached.expiry()) {
+        return withScopeContext(cached.result(), context);
       }
       Set<ServiceResourceRouteResult.ServiceEntry> services = new HashSet<>();
       ServiceResourceRouteResult result =
@@ -364,8 +368,8 @@ public class ResourceServiceImpl extends BaseServiceImpl<ResourceRepository, Res
                   true,
                   loadRemoteEntriesByServiceName()));
       if (cacheable) {
-        adminRoutesCache = result;
-        adminRoutesCacheExpiry = System.currentTimeMillis() + 30_000;
+        adminRoutesCache.put(
+            context.getScopeType(), new CachedRoutes(result, System.currentTimeMillis() + 30_000));
       }
       return withScopeContext(result, context);
     }

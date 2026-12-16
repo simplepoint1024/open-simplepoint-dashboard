@@ -1,4 +1,5 @@
 import type {RJSFSchema} from '@rjsf/utils';
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn.ts';
 import type {DesignDocument, DesignField} from './contracts.ts';
 import {fieldSchema} from '../FormRuntime/fieldSchema.ts';
 import {fieldDependencies, fieldKey} from './fieldAnalysis.ts';
@@ -20,7 +21,7 @@ export function sampleObjectSchema(fields: DesignField[]): RJSFSchema {
 }
 export function calculationTrialInputs(document: DesignDocument, samples: CalculationSamples) {
   const inputs = (fields: DesignField[], values: Record<string, unknown> = {}) => Object.fromEntries(sampleInputFields(fields)
-    .filter(field => Object.prototype.hasOwnProperty.call(values, field.fieldId)).map(field => [field.fieldId, values[field.fieldId]]));
+    .filter(field => hasOwn(values, field.fieldId)).map(field => [field.fieldId, values[field.fieldId]]));
   return {values: inputs(document.fields, samples.values), details: Object.fromEntries((document.details ?? []).map(detail => {
     const rows = samples.details?.[detail.detailId] ?? [];
     if (rows.length > 40) throw new Error('Sample row limit exceeded');

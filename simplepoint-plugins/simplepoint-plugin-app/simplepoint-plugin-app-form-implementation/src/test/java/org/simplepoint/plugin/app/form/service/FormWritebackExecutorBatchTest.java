@@ -299,18 +299,18 @@ class FormWritebackExecutorBatchTest {
   }
 
   private Env setup() {
-    var submissions = mock(FormSubmissionJournal.class);
-    var executions = mock(FormApprovalExecutionJournal.class);
-    var plans = mock(FormExecutionPlanJournal.class);
-    var history = mock(FormSubmissionHistory.class);
-    var forms = mock(PublishedApplicationFormResolver.class);
-    var relations = mock(FormRelationTargetResolver.class);
-    var contexts = mock(DnaInvocationContextFactory.class);
-    var records = mock(ApplicationFormRecordServiceImpl.class);
-    var authorization = mock(AuthorizationContextService.class);
+    final var submissions = mock(FormSubmissionJournal.class);
+    final var executions = mock(FormApprovalExecutionJournal.class);
+    final var plans = mock(FormExecutionPlanJournal.class);
+    final var history = mock(FormSubmissionHistory.class);
+    final var forms = mock(PublishedApplicationFormResolver.class);
+    final var relations = mock(FormRelationTargetResolver.class);
+    final var contexts = mock(DnaInvocationContextFactory.class);
+    final var records = mock(ApplicationFormRecordServiceImpl.class);
+    final var authorization = mock(AuthorizationContextService.class);
 
     var targetForm = inventoryForm();
-    var sourceForm = stockInForm(targetForm);
+    final var sourceForm = stockInForm(targetForm);
 
     var authContext = new AuthorizationContext();
     authContext.setUserId(ACTOR);

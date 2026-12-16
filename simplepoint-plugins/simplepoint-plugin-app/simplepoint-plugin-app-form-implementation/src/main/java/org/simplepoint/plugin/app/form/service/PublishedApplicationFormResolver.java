@@ -3,6 +3,7 @@ package org.simplepoint.plugin.app.form.service;
 import jakarta.persistence.EntityManager;
 import java.util.Collection;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
@@ -12,7 +13,9 @@ import org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeCapabilit
 import org.simplepoint.plugin.app.form.api.model.ApplicationPageBindingTarget;
 import org.simplepoint.plugin.app.form.api.service.ApplicationPageAccessPort;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormEntity;
+import org.simplepoint.plugin.app.form.entity.ApplicationFormSubmissionEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormVersionEntity;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +27,7 @@ public class PublishedApplicationFormResolver {
   private final FormRequestContext requestContext;
   private final ApplicationPageAccessPort pageAccess;
   private final FormDocumentCodec codec;
+  private final @Nullable FormWorkflowGateway workflow;
 
   /** Creates the resolver over APP catalog and immutable form storage. */
   public PublishedApplicationFormResolver(
@@ -31,10 +35,22 @@ public class PublishedApplicationFormResolver {
       final FormRequestContext requestContext,
       final ApplicationPageAccessPort pageAccess,
       final FormDocumentCodec codec) {
+    this(entityManager, requestContext, pageAccess, codec, null);
+  }
+
+  /** Creates the resolver with workflow binding discovery for runtime capability gating. */
+  @Autowired
+  public PublishedApplicationFormResolver(
+      final EntityManager entityManager,
+      final FormRequestContext requestContext,
+      final ApplicationPageAccessPort pageAccess,
+      final FormDocumentCodec codec,
+      @Autowired(required = false) @Nullable final FormWorkflowGateway workflow) {
     this.entityManager = entityManager;
     this.requestContext = requestContext;
     this.pageAccess = pageAccess;
     this.codec = codec;
+    this.workflow = workflow;
   }
 
   /** Resolves an active page after checking its dynamic page resource. */
@@ -200,17 +216,51 @@ public class PublishedApplicationFormResolver {
     requireResource(form.resourceCode() + "." + action);
   }
 
-  /** Resolves effective standard child actions for the current user. */
+  /** Pure RBAC check for starting/retrying/resubmitting workflow submissions on this page. */
+  public boolean hasProcessStartAuthority(final PublishedApplicationForm form) {
+    return hasResource(form.resourceCode() + ".process.start")
+        && hasResource("workflow.instances.start")
+        && (hasResource("workflow.instances.started.view")
+            || hasResource("workflow.instances.view")
+            || hasResource("workflow.tasks.view"));
+  }
+
+  /** Resolves effective standard child actions and active workflow binding state for the current user. */
   public ApplicationFormRuntimeCapabilities capabilities(final PublishedApplicationForm form) {
+    boolean processStartAuthority = hasProcessStartAuthority(form);
+    boolean workflowBound =
+        workflow == null
+            ? processStartAuthority
+            : !workflow.activeFormBindings(form.formId(), form.formVersion()).isEmpty();
+    boolean canViewProcessHistory =
+        workflowBound || (workflow != null && hasPageSubmissions(form));
     return new ApplicationFormRuntimeCapabilities(
         hasResource(form.resourceCode() + ".records.create"),
         hasResource(form.resourceCode() + ".records.edit"),
         hasResource(form.resourceCode() + ".records.delete"),
-        hasResource(form.resourceCode() + ".process.start")
-            && hasResource("workflow.instances.start")
-            && (hasResource("workflow.instances.started.view")
-                || hasResource("workflow.instances.view")
-                || hasResource("workflow.tasks.view")));
+        processStartAuthority && workflowBound,
+        workflowBound,
+        canViewProcessHistory);
+  }
+
+  private boolean hasPageSubmissions(final PublishedApplicationForm form) {
+    if (entityManager == null
+        || entityManager.getMetamodel().getEntities().stream()
+            .noneMatch(entity -> entity.getJavaType() == ApplicationFormSubmissionEntity.class)) {
+      return false;
+    }
+    return !entityManager
+        .createQuery(
+            "select submission.id from ApplicationFormSubmissionEntity submission "
+                + "where submission.tenantId = :tenant and submission.applicationId = :app "
+                + "and submission.pageId = :page",
+            String.class)
+        .setParameter("tenant", form.tenantId())
+        .setParameter("app", form.applicationId())
+        .setParameter("page", form.pageId())
+        .setMaxResults(1)
+        .getResultList()
+        .isEmpty();
   }
 
   private static void requireDnaBinding(

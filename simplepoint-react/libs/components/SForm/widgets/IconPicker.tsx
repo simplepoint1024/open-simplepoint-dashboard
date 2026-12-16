@@ -26,7 +26,7 @@ const IconPicker: React.FC<WidgetProps> = ({id, value, disabled, readonly, autof
 
   const opts = useMemo(() => {
     const names = allIconNames ?? outlinedIconNames;
-    const list = (options?.enumOptions as any[]) || names.map((name) => ({ value: name, label: name }));
+    const list = options?.enumOptions ?? names.map((name) => ({ value: name, label: name }));
     return list.map((o) => ({
       value: o.value,
       label: (
@@ -49,7 +49,7 @@ const IconPicker: React.FC<WidgetProps> = ({id, value, disabled, readonly, autof
       allowClear
       loading={loadingIcons}
       placeholder={placeholder || t('icon.placeholder.select', '选择图标')}
-      value={value as any}
+      value={typeof value === 'string' ? value : undefined}
       disabled={disabled || readonly}
       autoFocus={autofocus}
       onOpenChange={(open) => {
@@ -58,7 +58,7 @@ const IconPicker: React.FC<WidgetProps> = ({id, value, disabled, readonly, autof
       onChange={(v) => onChange(v)}
       optionFilterProp="value"
       options={opts}
-      status={status as any}
+      status={status}
       style={{ width: '100%' }}
     />
   );

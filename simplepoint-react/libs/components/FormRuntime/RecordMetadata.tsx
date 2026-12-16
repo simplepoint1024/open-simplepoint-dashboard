@@ -1,4 +1,5 @@
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn.ts';
 import SForm from '../SForm/Lazy';
 
 const fields = [
@@ -9,7 +10,7 @@ const fields = [
 /** Only server-projected metadata is displayed; it never joins the editable form's values. */
 export default function RecordMetadata({values, labels}: {values?: Record<string, unknown>; labels?: Record<string, unknown>}) {
   const {t} = useI18n();
-  const visible = fields.filter(([field]) => Object.prototype.hasOwnProperty.call(values ?? {}, field));
+  const visible = fields.filter(([field]) => hasOwn(values ?? {}, field));
   if (!visible.length) return null;
   return <SForm hideSubmit disabled formData={values} schema={{type: 'object', additionalProperties: false,
     properties: Object.fromEntries(visible.map(([field, label]) => [field, {

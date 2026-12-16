@@ -104,20 +104,26 @@ public class RedisJsonCacheService implements CacheService {
 
   @Override
   public <T extends Serializable> Map<String, T> multipleGetAsMap(Collection<String> keys, Class<T> type) {
-    List<String> jsons = this.operations.multiGet(keys);
+    if (keys == null || keys.isEmpty()) {
+      return Map.of();
+    }
+    List<String> keyList = List.copyOf(keys);
+    List<String> jsons = this.operations.multiGet(keyList);
     if (jsons == null) {
       return Map.of();
     }
-    jsons.removeIf(Objects::isNull);
     Map<String, T> results = new HashMap<>(jsons.size());
-    int index = 0;
-    for (String json : jsons) {
-      try {
-        results.put(((List<String>) keys).get(index), objectMapper.readValue(json, type));
-      } catch (JsonProcessingException e) {
-        throw new SerializationException("Failed to deserialize value for keys: " + keys, e);
+    int count = Math.min(keyList.size(), jsons.size());
+    for (int index = 0; index < count; index++) {
+      String json = jsons.get(index);
+      if (json == null) {
+        continue;
       }
-      index++;
+      try {
+        results.put(keyList.get(index), objectMapper.readValue(json, type));
+      } catch (JsonProcessingException e) {
+        throw new SerializationException("Failed to deserialize value for keys: " + keyList, e);
+      }
     }
     return results;
   }

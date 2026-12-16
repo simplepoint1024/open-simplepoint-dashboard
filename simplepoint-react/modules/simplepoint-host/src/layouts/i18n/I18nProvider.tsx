@@ -1,7 +1,7 @@
 // context/I18nProvider.tsx
 import React, {createContext, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {fetchLanguages, fetchMessages, Language, Messages} from '@/fetches/i18n';
-import {createTranslator, normalizeNamespaces} from '@simplepoint/shared/i18n/translator';
+import {createTranslator, normalizeNamespaces, type TranslateFn} from '@simplepoint/shared/i18n/translator';
 import {isRTL, normalizeLocale} from '@/utils/i18nUtils';
 import {
     cacheKey,
@@ -23,7 +23,7 @@ export type I18nContextValue = {
     setLocale: (code: string) => void;
     languages: Language[];
     messages: Messages;
-    t: (key: string, fallbackOrParams?: string | Record<string, any>, maybeParams?: Record<string, any>) => string;
+    t: TranslateFn;
     loading: boolean;
     refresh: () => Promise<void>;
     ready: boolean;
@@ -234,6 +234,7 @@ export const I18nProvider: React.FC<{ children?: React.ReactNode }> = ({children
                     try {
                         fn();
                     } catch {
+                        // Individual i18n waiter errors must not block remaining listeners.
                     }
                 });
                 return;
@@ -285,6 +286,7 @@ export const I18nProvider: React.FC<{ children?: React.ReactNode }> = ({children
                         try {
                             fn();
                         } catch {
+                            // Individual i18n waiter errors must not block remaining listeners.
                         }
                     });
                 });

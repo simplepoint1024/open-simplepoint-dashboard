@@ -58,6 +58,30 @@ val optionalHttpAdapters = mapOf(
         ":simplepoint-plugins:simplepoint-plugin-app:simplepoint-plugin-app-http",
     ":simplepoint-plugins:simplepoint-plugin-personal:simplepoint-plugin-personal-module" to
         ":simplepoint-plugins:simplepoint-plugin-personal:simplepoint-plugin-personal-rest",
+    ":simplepoint-plugins:simplepoint-plugin-attendance:simplepoint-plugin-attendance-module" to
+        ":simplepoint-plugins:simplepoint-plugin-attendance:simplepoint-plugin-attendance-rest",
+    ":simplepoint-plugins:simplepoint-plugin-attendance:simplepoint-plugin-attendance-implementation" to
+        ":simplepoint-plugins:simplepoint-plugin-attendance:simplepoint-plugin-attendance-rest",
+    ":simplepoint-plugins:simplepoint-plugin-contacts:simplepoint-plugin-contacts-module" to
+        ":simplepoint-plugins:simplepoint-plugin-contacts:simplepoint-plugin-contacts-rest",
+    ":simplepoint-plugins:simplepoint-plugin-contacts:simplepoint-plugin-contacts-implementation" to
+        ":simplepoint-plugins:simplepoint-plugin-contacts:simplepoint-plugin-contacts-rest",
+    ":simplepoint-plugins:simplepoint-plugin-portal:simplepoint-plugin-portal-module" to
+        ":simplepoint-plugins:simplepoint-plugin-portal:simplepoint-plugin-portal-rest",
+    ":simplepoint-plugins:simplepoint-plugin-portal:simplepoint-plugin-portal-implementation" to
+        ":simplepoint-plugins:simplepoint-plugin-portal:simplepoint-plugin-portal-rest",
+    ":simplepoint-plugins:simplepoint-plugin-mail:simplepoint-plugin-mail-module" to
+        ":simplepoint-plugins:simplepoint-plugin-mail:simplepoint-plugin-mail-rest",
+    ":simplepoint-plugins:simplepoint-plugin-mail:simplepoint-plugin-mail-implementation" to
+        ":simplepoint-plugins:simplepoint-plugin-mail:simplepoint-plugin-mail-rest",
+    ":simplepoint-plugins:simplepoint-plugin-settings:simplepoint-plugin-settings-module" to
+        ":simplepoint-plugins:simplepoint-plugin-settings:simplepoint-plugin-settings-rest",
+    ":simplepoint-plugins:simplepoint-plugin-settings:simplepoint-plugin-settings-implementation" to
+        ":simplepoint-plugins:simplepoint-plugin-settings:simplepoint-plugin-settings-rest",
+    ":simplepoint-plugins:simplepoint-plugin-mobile-release:simplepoint-plugin-mobile-release-module" to
+        ":simplepoint-plugins:simplepoint-plugin-mobile-release:simplepoint-plugin-mobile-release-rest",
+    ":simplepoint-plugins:simplepoint-plugin-mobile-release:simplepoint-plugin-mobile-release-implementation" to
+        ":simplepoint-plugins:simplepoint-plugin-mobile-release:simplepoint-plugin-mobile-release-rest",
     ":simplepoint-plugins:simplepoint-plugin-notification:simplepoint-plugin-notification-module" to
         ":simplepoint-plugins:simplepoint-plugin-notification:simplepoint-plugin-notification-rest",
     ":simplepoint-plugins:simplepoint-plugins-rbac:simplepoint-plugin-rbac-module" to
@@ -167,6 +191,11 @@ val verifyModuleBoundaries = tasks.register("verifyModuleBoundaries") {
                 || it.moduleVersion.id.name.endsWith("-implementation")
         }) {
             "MCP Gateway must not load domain implementations or database drivers"
+        }
+        val hostService = project(":simplepoint-services:simplepoint-service-host")
+            .configurations.getByName("runtimeClasspath").resolvedConfiguration.resolvedArtifacts
+        check(hostService.none { it.moduleVersion.id.group in forbiddenGroups }) {
+            "Host gateway must not load relational database drivers"
         }
         logger.lifecycle("Service module boundaries verified")
     }

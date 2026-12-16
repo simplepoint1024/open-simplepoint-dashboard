@@ -345,7 +345,7 @@ public class PlatformMcpServiceImpl implements PlatformMcpService {
   private static boolean isAuthorized(
       final AuthorizationContext ctx, final PlatformMcpTool tool) {
     if (Boolean.TRUE.equals(ctx.getIsAdministrator())
-        || AuthorizationScopeGuards.isPlatformAdministrator(ctx)) {
+        || AuthorizationScopeGuards.isGlobalAdministrator(ctx)) {
       return true;
     }
     List<String> required = tool.requiredAuthorities();

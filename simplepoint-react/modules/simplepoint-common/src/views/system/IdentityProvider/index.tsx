@@ -6,7 +6,7 @@ import type {TableButtonProps} from '@simplepoint/components/Table';
 import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
 import {post, put} from '@simplepoint/shared/api/methods';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
-import {useSchema} from '@simplepoint/shared/hooks/useSchema';
+import {useSchema, type TableSchema} from '@simplepoint/shared/hooks/useSchema';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
 import {useOwnedReads} from '@simplepoint/shared/hooks/useOwnedReads';
@@ -79,7 +79,7 @@ const IdentityProviderSession = () => {
     } catch (error) {if (operation.current(request.signal)) throw error; return undefined;}
     finally {operation.finish(request);}
   }, [reads.isBusy, granted, operation.begin, operation.current, operation.isSelected, operation.finish, permissions.data?.schema, message, t]);
-  const formSchemaTransform = useCallback((schema: any, record: IdentityProviderRow | null) => providerEditorSchema(schema, record,
+  const formSchemaTransform = useCallback((schema: TableSchema, record: IdentityProviderRow | null) => providerEditorSchema(schema, record,
     t('external-idp.page.form.secret.edit', '留空表示保持当前加密密钥不变')), [t]);
   const columnOverrides = useMemo(() => {
     const booleanTag = (value: unknown) => <Tag color={value === true ? 'green' : 'default'}>

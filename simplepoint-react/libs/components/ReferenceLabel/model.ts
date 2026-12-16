@@ -1,5 +1,7 @@
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn.ts';
+
 export type ReferenceProjection = {id: string; label: string | null};
-const owns = (value: object, key: PropertyKey) => Object.prototype.hasOwnProperty.call(value, key);
+const owns = hasOwn;
 
 /** A label is useful only for the exact visible, unmasked identity in the same response. */
 export function projectedReference(value: unknown, projection: unknown): ReferenceProjection | undefined {

@@ -18,7 +18,11 @@ import java.util.List;
 import java.util.Map;
 import org.simplepoint.cloud.oauth.server.configuration.MobileDiscoveryProperties;
 import org.simplepoint.platform.composition.ModulePlan;
+import org.simplepoint.plugin.mobile.release.api.model.MobileReleaseModels.MobileLatestReleasesView;
+import org.simplepoint.plugin.mobile.release.api.model.MobileReleaseModels.MobileReleaseView;
+import org.simplepoint.plugin.mobile.release.api.service.MobileReleaseContract;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
@@ -43,15 +47,29 @@ public class MobileDiscoveryController {
 
   private final ObjectProvider<ModulePlan> modulePlanProvider;
 
+  private final ObjectProvider<MobileReleaseContract> mobileReleaseContractProvider;
+
   /** Creates the servlet mobile discovery controller. */
   public MobileDiscoveryController(
       final ObjectProvider<MobileDiscoveryProperties> propertiesProvider,
       final ObjectProvider<AuthorizationServerSettings> authorizationServerSettingsProvider,
       final ObjectProvider<ModulePlan> modulePlanProvider
   ) {
+    this(propertiesProvider, authorizationServerSettingsProvider, modulePlanProvider, null);
+  }
+
+  /** Creates the servlet mobile discovery controller with optional dynamic mobile release lookup. */
+  @Autowired
+  public MobileDiscoveryController(
+      final ObjectProvider<MobileDiscoveryProperties> propertiesProvider,
+      final ObjectProvider<AuthorizationServerSettings> authorizationServerSettingsProvider,
+      final ObjectProvider<ModulePlan> modulePlanProvider,
+      final ObjectProvider<MobileReleaseContract> mobileReleaseContractProvider
+  ) {
     this.propertiesProvider = propertiesProvider;
     this.authorizationServerSettingsProvider = authorizationServerSettingsProvider;
     this.modulePlanProvider = modulePlanProvider;
+    this.mobileReleaseContractProvider = mobileReleaseContractProvider;
   }
 
   /** Returns the public mobile bootstrap contract for this host. */
@@ -96,8 +114,12 @@ public class MobileDiscoveryController {
     endpoints.put("mobileDevices", "/common/notifications/devices");
     endpoints.put("attendance", "/common/attendance");
     endpoints.put("contacts", "/common/contacts");
+    endpoints.put("portal", "/common/portal");
     endpoints.put("accountSessions", "/common/oidc/account/sessions");
     endpoints.put("externalIdentities", "/common/oidc/account/external-identities");
+    endpoints.put("qrLogin", "/common/oidc/account/qr-login");
+    endpoints.put("mobileReleaseCheck", "/common/mobile-releases/check");
+    endpoints.put("authPolicy", "/common/system/settings/auth-policy");
     endpoints.put("workflowPending", "/workflow/tasks/pending");
     endpoints.put("workflowCompleted", "/workflow/tasks/completed");
     endpoints.put("analytics", "/app/analytics");
@@ -107,6 +129,7 @@ public class MobileDiscoveryController {
     boolean hasNotifications = plan == null || hasModule(plan, "notification-http");
     boolean hasAttendance = plan == null || hasModule(plan, "attendance-http");
     boolean hasContacts = plan == null || hasModule(plan, "contacts-http");
+    boolean hasPortal = plan == null || hasModule(plan, "portal-http");
     MobileDiscoveryProperties.Capabilities capProps = properties.getCapabilities();
     Map<String, Object> capabilities = new LinkedHashMap<>();
     capabilities.put("bearerApi", true);
@@ -117,7 +140,9 @@ public class MobileDiscoveryController {
     capabilities.put("mobilePush", hasNotifications && capProps.isMobilePush());
     capabilities.put("attendance", hasAttendance && capProps.isAttendance());
     capabilities.put("contacts", hasContacts && capProps.isContacts());
+    capabilities.put("portal", hasPortal && capProps.isPortal());
     capabilities.put("accountSecurity", true);
+    capabilities.put("qrLogin", true);
 
     String serverId = StringUtils.hasText(properties.getServerId())
         ? properties.getServerId()
@@ -132,25 +157,80 @@ public class MobileDiscoveryController {
     payload.put("endpoints", endpoints);
     payload.put("capabilities", capabilities);
     payload.put("minSupportedAppVersion", properties.getMinSupportedAppVersion());
-    MobileDiscoveryProperties.Release releaseProps = properties.getRelease();
-    if (StringUtils.hasText(releaseProps.getLatestVersion())) {
-      Map<String, Object> appRelease = new LinkedHashMap<>();
-      appRelease.put("latestVersion", releaseProps.getLatestVersion());
-      appRelease.put("forceUpdate", releaseProps.isForceUpdate());
-      if (StringUtils.hasText(releaseProps.getReleaseNotes())) {
-        appRelease.put("releaseNotes", releaseProps.getReleaseNotes());
+    Map<String, Object> dynamicRelease = resolveDynamicAppRelease();
+    if (dynamicRelease != null) {
+      payload.put("appRelease", dynamicRelease);
+    } else {
+      MobileDiscoveryProperties.Release releaseProps = properties.getRelease();
+      if (StringUtils.hasText(releaseProps.getLatestVersion())) {
+        Map<String, Object> appRelease = new LinkedHashMap<>();
+        appRelease.put("latestVersion", releaseProps.getLatestVersion());
+        appRelease.put("forceUpdate", releaseProps.isForceUpdate());
+        if (StringUtils.hasText(releaseProps.getReleaseNotes())) {
+          appRelease.put("releaseNotes", releaseProps.getReleaseNotes());
+        }
+        if (StringUtils.hasText(releaseProps.getAndroidDownloadUrl())) {
+          appRelease.put("androidDownloadUrl", releaseProps.getAndroidDownloadUrl());
+        }
+        if (StringUtils.hasText(releaseProps.getIosDownloadUrl())) {
+          appRelease.put("iosDownloadUrl", releaseProps.getIosDownloadUrl());
+        }
+        payload.put("appRelease", appRelease);
       }
-      if (StringUtils.hasText(releaseProps.getAndroidDownloadUrl())) {
-        appRelease.put("androidDownloadUrl", releaseProps.getAndroidDownloadUrl());
-      }
-      if (StringUtils.hasText(releaseProps.getIosDownloadUrl())) {
-        appRelease.put("iosDownloadUrl", releaseProps.getIosDownloadUrl());
-      }
-      payload.put("appRelease", appRelease);
     }
     return ResponseEntity.ok()
         .cacheControl(CacheControl.noStore())
         .body(payload);
+  }
+
+  private Map<String, Object> resolveDynamicAppRelease() {
+    MobileReleaseContract contract =
+        mobileReleaseContractProvider == null ? null : mobileReleaseContractProvider.getIfAvailable();
+    if (contract == null) {
+      return null;
+    }
+    MobileLatestReleasesView latest;
+    try {
+      latest = contract.getLatestPublishedReleases();
+    } catch (RuntimeException ex) {
+      return null;
+    }
+    if (latest == null || (latest.android() == null && latest.ios() == null)) {
+      return null;
+    }
+    MobileReleaseView primary = latest.android() != null ? latest.android() : latest.ios();
+    Map<String, Object> appRelease = new LinkedHashMap<>();
+    appRelease.put("latestVersion", primary.versionName());
+    if (primary.buildNumber() != null) {
+      appRelease.put("latestBuildNumber", primary.buildNumber());
+    }
+    appRelease.put("forceUpdate", primary.forceUpdate());
+    if (StringUtils.hasText(primary.releaseNotes())) {
+      appRelease.put("releaseNotes", primary.releaseNotes());
+    }
+    if (latest.android() != null) {
+      MobileReleaseView android = latest.android();
+      appRelease.put("androidVersionName", android.versionName());
+      if (android.buildNumber() != null) {
+        appRelease.put("androidBuildNumber", android.buildNumber());
+      }
+      if (StringUtils.hasText(android.downloadUrl())) {
+        appRelease.put("androidDownloadUrl", android.downloadUrl());
+      }
+      appRelease.put("androidForceUpdate", android.forceUpdate());
+    }
+    if (latest.ios() != null) {
+      MobileReleaseView ios = latest.ios();
+      appRelease.put("iosVersionName", ios.versionName());
+      if (ios.buildNumber() != null) {
+        appRelease.put("iosBuildNumber", ios.buildNumber());
+      }
+      if (StringUtils.hasText(ios.downloadUrl())) {
+        appRelease.put("iosDownloadUrl", ios.downloadUrl());
+      }
+      appRelease.put("iosForceUpdate", ios.forceUpdate());
+    }
+    return appRelease;
   }
 
   private String resolveIssuer(

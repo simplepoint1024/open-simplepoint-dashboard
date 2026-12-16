@@ -49,7 +49,8 @@ public class AiScopeAccessPolicy {
    */
   public ScopeAssignment currentManagementScope() {
     AuthorizationContext context = requireContext();
-    if (AuthorizationScopeGuards.isPlatformAdministrator(context)
+    if (AuthorizationScopeGuards.isGlobalAdministrator(context)
+        || context.getScopeType() == AuthorizationScopeType.SYSTEM
         || context.getScopeType() == AuthorizationScopeType.PLATFORM) {
       return new ScopeAssignment(AiResourceScope.SYSTEM, null);
     }

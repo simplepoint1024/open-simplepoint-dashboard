@@ -18,6 +18,7 @@ import {useOwnedData} from '@simplepoint/shared/hooks/useOwnedData';
 import {usePageSelected} from '@simplepoint/shared/page/hooks';
 import {resolveLocalizedText} from '@simplepoint/shared/i18n/localizedText';
 import {formatDateTime} from '@simplepoint/shared/format/temporal';
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn.ts';
 import {applicationsUrl, type ApplicationPage} from '../model';
 import ExecutionCondition, {compileExecutionCondition} from './ExecutionCondition';
 import {choice, formWorkflowsSource, type RuleField, type RuleFieldCatalog} from './executionRuleModel';
@@ -174,7 +175,7 @@ function GrantEditor({row, page, url, definitionsUrl, onChanged, operation, runt
           for (const [detailId, item] of Object.entries(value.inputDetails ?? {})) {
             const detailFields = inputMap(item.fields);
             if (!item.alias && !Object.keys(detailFields).length) continue;
-            if (!item.alias || !Object.keys(detailFields).length || Object.prototype.hasOwnProperty.call(fields, item.alias)
+            if (!item.alias || !Object.keys(detailFields).length || hasOwn(fields, item.alias)
               || details.has(item.alias)) throw new Error();
             details.set(item.alias, {detailId, fields: detailFields});
           }

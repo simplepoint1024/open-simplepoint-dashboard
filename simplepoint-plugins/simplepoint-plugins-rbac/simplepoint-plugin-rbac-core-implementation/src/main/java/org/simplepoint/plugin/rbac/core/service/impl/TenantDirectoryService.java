@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class TenantDirectoryService {
 
+  private static final String PUBLISHED_APP_PAGE_PREFIX = "app.runtime.page.";
   private static final Set<String> USER_ACCESS = Set.of(
       "users.view", "users.config.role", "organizations.view",
       "workflow.definitions.view", "workflow.definitions.edit", "workflow.instances.start", "workflow.tasks.complete",
@@ -167,8 +168,7 @@ public class TenantDirectoryService {
         || id == null || id.isBlank() || context.getUserId() == null) {
       throw new AccessDeniedException("请选择组织工作空间");
     }
-    if (!Boolean.TRUE.equals(context.getIsAdministrator())
-        && (context.getResources() == null || access.stream().noneMatch(context.getResources()::contains))) {
+    if (!hasDirectoryAccess(context, access)) {
       throw new AccessDeniedException("缺少人员或角色选择权限");
     }
     Tenant tenant = entityManager.find(Tenant.class, id);
@@ -186,6 +186,26 @@ public class TenantDirectoryService {
       }
     }
     return tenant;
+  }
+
+  private static boolean hasDirectoryAccess(
+      final AuthorizationContext context, final Set<String> access) {
+    if (Boolean.TRUE.equals(context.getIsAdministrator())) {
+      return true;
+    }
+    Collection<String> resources = context.getResources();
+    if (resources == null || resources.isEmpty()) {
+      return false;
+    }
+    for (String resource : resources) {
+      if (resource == null) {
+        continue;
+      }
+      if (access.contains(resource) || resource.startsWith(PUBLISHED_APP_PAGE_PREFIX)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static void requirePage(final Pageable pageable) {

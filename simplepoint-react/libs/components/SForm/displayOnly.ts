@@ -1,46 +1,69 @@
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn.ts';
+
+type SchemaObject = Record<string, unknown>;
+type UiSchemaObject = Record<string, unknown>;
+
+const isRecord = (value: unknown): value is SchemaObject =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 /** Explicit display-only values are server-owned; they are never editable input to validate. */
-export function displayOnlyProjection(source: any, sourceUi: any = {}): {schema: any; uiSchema: any} {
-  if (!source || typeof source !== 'object') return {schema: source, uiSchema: sourceUi};
+export function displayOnlyProjection<
+  TSchema extends SchemaObject = SchemaObject,
+  TUiSchema extends UiSchemaObject = UiSchemaObject,
+>(source: TSchema, sourceUi: TUiSchema = {} as TUiSchema): {schema: TSchema; uiSchema: TUiSchema} {
+  if (!isRecord(source)) return {schema: source, uiSchema: sourceUi};
+  const safeSourceUi: UiSchemaObject = isRecord(sourceUi) ? sourceUi : {};
   if (source['x-display-only'] === true) {
-    if (source['x-localized']?.version === 1 && source['x-field-access'] !== 'MASKED') return {
-      schema: {...source, readOnly: true}, uiSchema: {...sourceUi, 'ui:field': 'LocalizedText', 'ui:readonly': true},
+    const localized = isRecord(source['x-localized']) ? source['x-localized'] : undefined;
+    if (localized?.version === 1 && source['x-field-access'] !== 'MASKED') return {
+      schema: {...source, readOnly: true} as TSchema,
+      uiSchema: {...safeSourceUi, 'ui:field': 'LocalizedText', 'ui:readonly': true} as unknown as TUiSchema,
     };
     // Server-owned string widgets retain their display contract (download or pending allocation).
     // This is a trusted widget registration, not an executable renderer from form metadata.
-    if (sourceUi?.['ui:widget'] === 'FormAttachments' || sourceUi?.['ui:widget'] === 'SerialNumber') {
-      return {schema: {type: ['string', 'null'], title: source.title, readOnly: true},
-        uiSchema: {...sourceUi, 'ui:readonly': true}};
+    if (safeSourceUi['ui:widget'] === 'FormAttachments' || safeSourceUi['ui:widget'] === 'SerialNumber') {
+      return {schema: {type: ['string', 'null'], title: source.title, readOnly: true} as unknown as TSchema,
+        uiSchema: {...safeSourceUi, 'ui:readonly': true} as unknown as TUiSchema};
     }
+    const format = typeof source.format === 'string' ? source.format : '';
     return {schema: {
       type: ['string', 'number', 'boolean', 'object', 'array', 'null'],
       title: source.title, description: source.description, readOnly: true,
       'x-display-only': true,
       ...(source['x-field-access'] !== 'MASKED' && source['x-form-reference'] ? {'x-form-reference': source['x-form-reference']} : {}),
-      ...(Object.prototype.hasOwnProperty.call(source, 'x-reference-label') ? {'x-reference-label': source['x-reference-label']} : {}),
+      ...(source['x-field-access'] !== 'MASKED' && source['x-display-identity'] ? {'x-display-identity': source['x-display-identity']} : {}),
+      ...(hasOwn(source, 'x-reference-label') ? {'x-reference-label': source['x-reference-label']} : {}),
       ...(source['x-display-selection'] ? {'x-display-selection': source['x-display-selection']} : {}),
-      ...(['date', 'date-time', 'time'].includes(source.format) ? {'x-display-format': source.format}
+      ...(['date', 'date-time', 'time'].includes(format) ? {'x-display-format': format}
         : source['x-display-format'] === 'phone' ? {'x-display-format': 'phone'} : {}),
-      'x-display-choices': source.oneOf ?? source.enum?.map((value: unknown) => ({const: value, title: String(value)})),
-      ...(Object.prototype.hasOwnProperty.call(source, 'default') ? {default: source.default} : {}),
-    }, uiSchema: {...sourceUi, 'ui:field': 'DisplayValue', 'ui:readonly': true}};
+      'x-display-choices': source.oneOf ?? (Array.isArray(source.enum) ? source.enum.map((value: unknown) => ({const: value, title: String(value)})) : undefined),
+      ...(hasOwn(source, 'default') ? {default: source.default} : {}),
+    } as unknown as TSchema, uiSchema: {...safeSourceUi, 'ui:field': 'DisplayValue', 'ui:readonly': true} as unknown as TUiSchema};
   }
-  const schema = {...source}, uiSchema = {...sourceUi};
-  if (source.properties) {
-    schema.properties = Object.fromEntries(Object.entries(source.properties).map(([name, property]) => {
-      const child = displayOnlyProjection(property, sourceUi?.[name]);
+  const schema: SchemaObject = {...source};
+  const uiSchema: UiSchemaObject = {...safeSourceUi};
+  if (isRecord(source.properties)) {
+    const sourceProperties = source.properties;
+    schema.properties = Object.fromEntries(Object.entries(sourceProperties).map(([name, property]) => {
+      const childUi = isRecord(safeSourceUi[name]) ? safeSourceUi[name] : {};
+      const child = isRecord(property) ? displayOnlyProjection(property, childUi) : {schema: property, uiSchema: childUi};
       // An empty projection must not shadow widgets derived from the field's x-ui contract.
       if (Object.keys(child.uiSchema ?? {}).length) uiSchema[name] = child.uiSchema;
       return [name, child.schema];
     }));
-    if (Array.isArray(source.required)) schema.required = source.required.filter((name: string) =>
-      source.properties[name]?.['x-display-only'] !== true);
+    if (Array.isArray(source.required)) schema.required = source.required.filter((name): name is string => {
+      if (typeof name !== 'string') return false;
+      const prop = sourceProperties[name];
+      return !(isRecord(prop) && prop['x-display-only'] === true);
+    });
   }
-  if (source.items && !Array.isArray(source.items)) {
-    const item = displayOnlyProjection(source.items, sourceUi?.items);
+  if (isRecord(source.items)) {
+    const itemUi = isRecord(safeSourceUi.items) ? safeSourceUi.items : {};
+    const item = displayOnlyProjection(source.items, itemUi);
     schema.items = item.schema;
     if (Object.keys(item.uiSchema ?? {}).length) uiSchema.items = item.uiSchema;
   }
-  return {schema, uiSchema};
+  return {schema: schema as TSchema, uiSchema: uiSchema as TUiSchema};
 }
 
 export function displayValue(value: unknown, choices?: {const?: unknown; title?: string}[]): string {

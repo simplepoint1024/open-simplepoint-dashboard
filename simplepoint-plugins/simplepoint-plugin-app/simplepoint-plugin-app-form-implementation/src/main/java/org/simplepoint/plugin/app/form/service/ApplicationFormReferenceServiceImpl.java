@@ -129,6 +129,7 @@ public class ApplicationFormReferenceServiceImpl implements ApplicationFormRefer
             read.fields(),
             context,
             authorization == null ? null : authorization.getAttribute("X-Org-Dept-Id"),
+            authorization == null ? null : authorization.getUserId(),
             (scope, field) -> {
               String model = read.source().physicalModelId();
               if (scope

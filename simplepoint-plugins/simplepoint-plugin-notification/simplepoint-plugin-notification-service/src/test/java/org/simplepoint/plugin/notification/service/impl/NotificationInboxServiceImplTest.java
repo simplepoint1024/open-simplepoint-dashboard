@@ -117,4 +117,30 @@ class NotificationInboxServiceImplTest {
         .hasMessageContaining("不可见");
     verify(receiptRepository, never()).save(any());
   }
+
+  @Test
+  void inboxForwardsUnreadFilterAndItemReturnsVisibleDetail() {
+    var detail = new org.simplepoint.plugin.notification.api.vo.NotificationModels.InboxItem(
+        "notification-9",
+        "系统维护通知",
+        "今晚 22:00 维护",
+        org.simplepoint.plugin.notification.api.model.NotificationCategory.MAINTENANCE,
+        org.simplepoint.plugin.notification.api.model.NotificationPriority.HIGH,
+        null,
+        java.time.Instant.now(),
+        null,
+        false,
+        null);
+    when(inboxRepository.findVisible(any(), any(), org.mockito.ArgumentMatchers.eq(true), any()))
+        .thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(detail)));
+    when(inboxRepository.findVisibleById(
+        org.mockito.ArgumentMatchers.eq("notification-9"), any(), any()))
+        .thenReturn(Optional.of(detail));
+
+    var page = service.inbox(org.springframework.data.domain.PageRequest.of(0, 20), true);
+    assertThat(page.getContent()).hasSize(1);
+    assertThat(service.item("notification-9").title()).isEqualTo("系统维护通知");
+    assertThatThrownBy(() -> service.item("missing-id"))
+        .isInstanceOf(java.util.NoSuchElementException.class);
+  }
 }

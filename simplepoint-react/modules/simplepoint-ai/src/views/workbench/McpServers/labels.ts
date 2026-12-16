@@ -29,7 +29,6 @@ export const mcpOauthResultNotice = (
         key: 'ai.mcp.oauth.error.expired',
         fallback: 'OAuth 授权请求已失效，请重新发起授权',
       };
-    case 'AI_MCP_OAUTH_AUTHORIZATION_FAILED':
     default:
       return {
         type: 'error',

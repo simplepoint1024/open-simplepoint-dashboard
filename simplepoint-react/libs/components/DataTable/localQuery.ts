@@ -1,5 +1,6 @@
 import {filterNode, operatorLabels, validateView, type QueryContract, type QueryNode} from '../Table/query.ts';
 import {exactDecimal as decimal, compareDecimals as decimalCompare} from '@simplepoint/shared/utils/decimal.ts';
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn.ts';
 
 export type LocalField = {
   type: 'string' | 'number' | 'integer' | 'boolean' | 'date' | 'date-time' | 'local-date-time';
@@ -11,7 +12,15 @@ export type LocalField = {
 };
 export type LocalFields = Record<string, LocalField>;
 export type TableQueryState = {filters: Record<string, string>; sort?: string | string[]};
-export type QuerySchema = {properties: Record<string, any>; 'x-query': QueryContract};
+export type QuerySchemaProperty = {
+  title?: string;
+  type?: string | string[];
+  format?: string;
+  enum?: unknown[];
+  oneOf?: Array<{const?: unknown; title?: string}>;
+  [key: string]: unknown;
+};
+export type QuerySchema = {properties: Record<string, QuerySchemaProperty>; 'x-query': QueryContract};
 
 const javaTypes = {string: 'String', number: 'BigDecimal', integer: 'BigInteger', boolean: 'Boolean',
   date: 'LocalDate', 'date-time': 'Instant', 'local-date-time': 'LocalDateTime'};
@@ -77,10 +86,10 @@ function compare(a: Value, b: Value): number {
 }
 
 function fieldValue(row: unknown, alias: string, field: LocalField): Value | null {
-  let value: any = row;
+  let value: unknown = row;
   for (const key of field.path ?? [alias]) {
-    if (value == null || !Object.prototype.hasOwnProperty.call(value, key)) return null;
-    value = value[key];
+    if (value == null || typeof value !== 'object' || !hasOwn(value, key)) return null;
+    value = (value as Record<PropertyKey, unknown>)[key];
   }
   try {return typed(value, field);} catch {return null;}
 }

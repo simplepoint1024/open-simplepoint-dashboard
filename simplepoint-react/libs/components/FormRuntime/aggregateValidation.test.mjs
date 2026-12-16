@@ -19,3 +19,16 @@ test('temporal ordering compares instants across offsets',()=>{
  assert.deepEqual(aggregateIssues(doc,{start:'2026-10-16T09:00:00+08:00',end:'2026-10-16T02:00:00Z'}),[]);
  assert.equal(aggregateIssues(doc,{start:'2026-10-16T09:00:00+08:00',end:'2026-10-16T00:00:00Z'}).length,1);
 });
+test('COMPARE supports temporal ordering and identity inequality with null skipping',()=>{
+ const doc={fields:[
+   {fieldId:'startDate',type:'DATE'},{fieldId:'endDate',type:'DATE'},
+   {fieldId:'fromWh',type:'UUID'},{fieldId:'toWh',type:'UUID'},
+ ],constraints:[
+   {kind:'COMPARE',fieldId:'endDate',otherFieldId:'startDate',operator:'GE',message:'结束日期不能早于开始日期'},
+   {kind:'COMPARE',fieldId:'toWh',otherFieldId:'fromWh',operator:'NE',message:'调入仓库不能与调出仓库相同'},
+ ]};
+ assert.deepEqual(aggregateIssues(doc,{startDate:'2026-12-20',endDate:'2026-12-20',fromWh:'11111111-1111-1111-1111-111111111111',toWh:'22222222-2222-2222-2222-222222222222'}),[]);
+ assert.deepEqual(aggregateIssues(doc,{startDate:'2026-12-20',fromWh:'11111111-1111-1111-1111-111111111111',toWh:'22222222-2222-2222-2222-222222222222'}),[]);
+ assert.equal(aggregateIssues(doc,{startDate:'2026-12-20',endDate:'2026-12-19',fromWh:'11111111-1111-1111-1111-111111111111',toWh:'22222222-2222-2222-2222-222222222222'})[0].message,'结束日期不能早于开始日期');
+ assert.equal(aggregateIssues(doc,{startDate:'2026-12-20',endDate:'2026-12-20',fromWh:'11111111-1111-1111-1111-111111111111',toWh:'11111111-1111-1111-1111-111111111111'})[0].message,'调入仓库不能与调出仓库相同');
+});

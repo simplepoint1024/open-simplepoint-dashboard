@@ -3,6 +3,7 @@ package org.simplepoint.plugin.notification.rest.controller;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -103,6 +104,27 @@ class NotificationControllerPathVariableTest {
     inboxMvc.perform(put("/notifications/{id}/read", "notification-4")).andExpect(status().isOk());
 
     verify(inboxService).markRead("notification-4");
+  }
+
+  @Test
+  void inboxItemAndUnreadFilterBindCorrectly() throws Exception {
+    when(inboxService.item("notification-5"))
+        .thenReturn(
+            new org.simplepoint.plugin.notification.api.vo.NotificationModels.InboxItem(
+                "notification-5",
+                "审批提醒",
+                "详情内容",
+                org.simplepoint.plugin.notification.api.model.NotificationCategory.SYSTEM,
+                org.simplepoint.plugin.notification.api.model.NotificationPriority.HIGH,
+                "/my/todos?task=t-1",
+                java.time.Instant.parse("2026-12-15T08:00:00Z"),
+                null,
+                false,
+                null));
+
+    inboxMvc.perform(get("/notifications/inbox/{id}", "notification-5"))
+        .andExpect(status().isOk());
+    verify(inboxService).item("notification-5");
   }
 
   private static SystemNotification notification(final String id) {

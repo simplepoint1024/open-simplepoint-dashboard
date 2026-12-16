@@ -1,11 +1,12 @@
 import {CodeOutlined, DatabaseOutlined, ReloadOutlined} from '@simplepoint/shared/types/icon';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import TableActions from '@simplepoint/components/Table/Actions';
-import {Alert, Button, Empty, Input, Spin, Tree, Typography} from 'antd';
+import {Alert, Button, Empty, Input, Spin, Tag, Tree, Typography} from 'antd';
 import {useMemo} from 'react';
 import type {Key, RefObject} from 'react';
 import {filterLoadedTree} from './sqlConsoleUtils';
 import type {MetadataTreeNode} from '../metadataTree';
+import type {MetadataSearchHit} from './types';
 
 type SqlMetadataExplorerProps = {
   error: string | null;
@@ -20,10 +21,14 @@ type SqlMetadataExplorerProps = {
   onRetry: () => void;
   onSearchChange: (value: string) => void;
   onSelect: (keys: Key[], info: {node: object}) => void;
+  onSelectSearchHit?: (hit: MetadataSearchHit) => void;
+  onServerSearch?: (keyword: string) => void;
   renderNodeTitle: (node: MetadataTreeNode) => React.ReactNode;
   retrying: boolean;
   revision: number;
   search: string;
+  searchHits?: MetadataSearchHit[];
+  searchLoading?: boolean;
   selectedKeys: Key[];
   selectedPath: string | null;
   treeContainerRef: RefObject<HTMLDivElement | null>;
@@ -43,10 +48,14 @@ export const SqlMetadataExplorer = ({
   onRetry,
   onSearchChange,
   onSelect,
+  onSelectSearchHit,
+  onServerSearch,
   renderNodeTitle,
   retrying,
   revision,
   search,
+  searchHits = [],
+  searchLoading = false,
   selectedKeys,
   selectedPath,
   treeContainerRef,
@@ -86,13 +95,42 @@ export const SqlMetadataExplorer = ({
       </div>
       <Input.Search
         allowClear
+        loading={searchLoading}
         value={search}
         onChange={event => onSearchChange(event.target.value)}
-        placeholder={t('dna.federation.sqlConsole.page.search', '搜索已加载对象')}
+        onSearch={value => onServerSearch?.(value)}
+        placeholder={t('dna.federation.sqlConsole.page.searchRemote', '过滤或按回车全库搜索表/视图')}
       />
       <Typography.Text type="secondary" className="dna-sql-tree-hint">
-        <CodeOutlined /> {t('dna.federation.sqlConsole.page.treeHint', '双击表查看数据，右键生成增删改查 SQL')}
+        <CodeOutlined /> {t('dna.federation.sqlConsole.page.treeHint', '双击表查看数据，右键生成增删改查或查看 DDL')}
       </Typography.Text>
+      {normalizedSearch && searchHits.length > 0 ? (
+        <div className="dna-sql-search-hits">
+          <div className="dna-sql-search-hits-title">
+            {t('dna.federation.sqlConsole.page.searchHitsTitle', '全库匹配对象 ({count})').replace('{count}', String(searchHits.length))}
+          </div>
+          {searchHits.map((hit, idx) => (
+            <div
+              key={`${hit.parentPath || ''}:${hit.name}:${idx}`}
+              className="dna-sql-search-hit-item"
+              role="option"
+              tabIndex={0}
+              onClick={() => onSelectSearchHit?.(hit)}
+              onKeyDown={event => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  onSelectSearchHit?.(hit);
+                }
+              }}
+            >
+              <Tag color={hit.type === 'VIEW' ? 'purple' : 'blue'}>{hit.type}</Tag>
+              <Typography.Text ellipsis={{tooltip: hit.parentPath ? `${hit.parentPath}.${hit.name}` : hit.name}}>
+                {hit.parentPath ? `${hit.parentPath}.${hit.name}` : hit.name}
+              </Typography.Text>
+            </div>
+          ))}
+        </div>
+      ) : null}
       {error && (
         <Alert
           type="error"

@@ -175,6 +175,17 @@ public class FormRecordInvariantService {
         FormRecordState current,
         FormRecordState target,
         org.simplepoint.plugin.app.form.api.model.relation.FormReferenceMappingIntent mappings) {
+      validate(compiler, existing, requested, current, target, mappings, Set.of());
+    }
+
+    void validate(
+        FormRecordPayloadCompiler compiler,
+        Map<String, Object> existing,
+        Map<String, Object> requested,
+        FormRecordState current,
+        FormRecordState target,
+        org.simplepoint.plugin.app.form.api.model.relation.FormReferenceMappingIntent mappings,
+        Set<String> serverFilled) {
       for (var document : documents) {
         Set<String> persistent =
             document.fields().stream()
@@ -194,7 +205,7 @@ public class FormRecordInvariantService {
             changes,
             current,
             target,
-            FormRecordValueProviders.forRow(document, null, null, mappings));
+            FormRecordValueProviders.forRow(document, null, null, mappings, serverFilled));
       }
     }
   }

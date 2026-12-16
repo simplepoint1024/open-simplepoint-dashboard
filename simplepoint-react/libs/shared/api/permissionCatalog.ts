@@ -1,4 +1,5 @@
 import type {QueryClient} from '@tanstack/react-query';
+import {hasOwn} from '../utils/hasOwn.ts';
 import {getQueryScopeSnapshot, scopedQueryKey, type QueryScope} from './queryScope.ts';
 
 export interface PermissionField {type: string; title: string; operators: string[]; values: string[]; readOnly?: boolean}
@@ -11,6 +12,6 @@ export function permissionCatalogSeed(client: QueryClient, scope: QueryScope, re
   if (!resourceCode || JSON.stringify(scope) !== getQueryScopeSnapshot()) return {};
   const state = client.getQueryState<PermissionCatalog>(scopedQueryKey(scope, permissionCatalogKey));
   if (state?.status !== 'success' || !state.dataUpdatedAt || !state.data
-    || !Object.prototype.hasOwnProperty.call(state.data, resourceCode)) return {};
+    || !hasOwn(state.data, resourceCode)) return {};
   return {initialData: {[resourceCode]: state.data[resourceCode]}, initialDataUpdatedAt: state.dataUpdatedAt};
 }

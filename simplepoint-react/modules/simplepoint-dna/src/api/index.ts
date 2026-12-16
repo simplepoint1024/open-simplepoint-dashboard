@@ -38,7 +38,7 @@ export default {
   },
   'platform.dna-federation-jdbc-users': {
     baseUrl: `${contextPath}/platform/dna/federation/jdbc-users`,
-    i18nNamespaces: ['dna-federation-jdbc-users'],
+    i18nNamespaces: ['dna-federation-jdbc-users', 'dna-data-sources'],
     name: 'dna-federation-jdbc-users'
   },
   'platform.dna-federation-query-policies': {

@@ -261,8 +261,8 @@
     {
       "file": "modules/simplepoint-host/src/layouts/navigation-bar/top-bar.tsx",
       "component": "html:button",
-      "fingerprint": "b8cb1bfeb56a637102f8321b3744bdc9fc474e89ea7b4a58b67520c3e41ca87c",
-      "reviewedAtLine": 134,
+      "fingerprint": "f7be27b107040cbed4b06540a1b78f3966122503acefd9b07db863e0a8f64044",
+      "reviewedAtLine": 141,
       "category": "navigation-control",
       "reason": "Workspace navigation trigger opens the shared authorized TenantSelect directory panel, preserving search, paging, keyboard access and unsaved-work navigation guards; it is not a business CRUD action.",
       "evidence": [
@@ -273,8 +273,8 @@
     {
       "file": "modules/simplepoint-host/src/layouts/navigation-bar/top-bar.tsx",
       "component": "html:button",
-      "fingerprint": "3ea331533febea6880c49efab7d57740b863b8564bb796749f6cc4fbf8e8eceb",
-      "reviewedAtLine": 253,
+      "fingerprint": "a3cf6da91057a225d54bf048a12b7ee657c959fc15c5abef4d7300468b9e917b",
+      "reviewedAtLine": 260,
       "category": "navigation-control",
       "reason": "This global shell trigger opens tenant/role/language navigation or changes local theme/size/fullscreen, shortcuts or a project link. It is not a resource form; destructive cache cleanup uses a guarded platform action.",
       "evidence": [

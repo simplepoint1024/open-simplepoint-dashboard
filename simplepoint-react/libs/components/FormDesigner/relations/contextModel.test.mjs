@@ -65,3 +65,14 @@ test('inverse views preserve independent owning relations and reject ambiguous v
     assert.throws(() => validateDesignRelations({...doc,presentation:{listFieldOrder:[],inverseViews}}));
   validateDesignRelations({...doc,presentation:{...doc.presentation,labelWidth:180}});
 });
+
+test('CURRENT_USER server context and autoSelectSingle roundtrip while keeping legacy views clean', () => {
+  const userFilter = {targetFieldId: 'organization', source: 'CURRENT_USER', operator: 'EQUALS'};
+  const withUser = {...relation, referenceView: {...relation.referenceView, contextFilters: [userFilter], autoSelectSingle: true}};
+  const draft = relationDraft(withUser);
+  assert.equal(draft.autoSelectSingle, true);
+  assert.deepEqual(compileRelationDraft(draft, withUser.sourceField, metadata, document), withUser);
+  assert.equal(validContextFilters(document, withUser.sourceField, [{...userFilter, sourceFieldId: 'forged'}], metadata), false);
+  const withoutAuto = compileRelationDraft({...draft, autoSelectSingle: false}, withUser.sourceField, metadata, document);
+  assert(!('autoSelectSingle' in withoutAuto.referenceView));
+});

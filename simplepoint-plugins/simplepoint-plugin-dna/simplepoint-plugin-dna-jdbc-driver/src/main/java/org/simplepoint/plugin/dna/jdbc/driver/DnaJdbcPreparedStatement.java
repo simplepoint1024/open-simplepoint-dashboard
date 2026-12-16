@@ -192,19 +192,34 @@ final class DnaJdbcPreparedStatement extends DnaJdbcStatement implements Prepare
 
   @Override
   public void setObject(final int parameterIndex, final Object x) throws SQLException {
-    parameters.put(parameterIndex, x);
+    parameters.put(parameterIndex, normalizeParameterValue(x));
   }
 
   @Override
   public void setObject(final int parameterIndex, final Object x, final int targetSqlType) throws SQLException {
-    parameters.put(parameterIndex, x);
+    parameters.put(parameterIndex, normalizeParameterValue(x));
   }
 
   @Override
   public void setObject(
       final int parameterIndex, final Object x, final int targetSqlType, final int scaleOrLength
   ) throws SQLException {
-    parameters.put(parameterIndex, x);
+    parameters.put(parameterIndex, normalizeParameterValue(x));
+  }
+
+  private static Object normalizeParameterValue(final Object x) {
+    if (x == null) {
+      return null;
+    }
+    if (x instanceof java.time.LocalDate
+        || x instanceof java.time.LocalTime
+        || x instanceof java.time.LocalDateTime
+        || x instanceof java.time.OffsetDateTime
+        || x instanceof java.time.Instant
+        || x instanceof java.util.UUID) {
+      return x.toString();
+    }
+    return x;
   }
 
   // ------------------------------------------------------------------
@@ -218,7 +233,8 @@ final class DnaJdbcPreparedStatement extends DnaJdbcStatement implements Prepare
 
   @Override
   public ParameterMetaData getParameterMetaData() throws SQLException {
-    throw unsupported("getParameterMetaData");
+    ensureOpen();
+    return new DnaJdbcParameterMetaData(sqlTemplate);
   }
 
   // ------------------------------------------------------------------
@@ -235,6 +251,12 @@ final class DnaJdbcPreparedStatement extends DnaJdbcStatement implements Prepare
   @Override
   public int[] executeBatch() throws SQLException {
     ensureOpen();
+    if (!connection.allowWrite()) {
+      batchParameterSets.clear();
+      throw new SQLFeatureNotSupportedException(
+          "DNA JDBC write statements are disabled; use the DNA Runtime Record API"
+      );
+    }
     if (batchParameterSets.isEmpty()) {
       return new int[0];
     }

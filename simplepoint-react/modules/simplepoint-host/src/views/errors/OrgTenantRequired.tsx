@@ -15,7 +15,7 @@ export const OrgTenantRequired: React.FC = () => {
         subTitle={t('error.orgTenantRequired.subtitle', '此功能需要在组织租户下使用，个人工作区暂不支持访问该功能。')}
         extra={
           <TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'home', sort: 0, type: 'primary',
-            text: t('error.backHome', '返回首页'), onClick: () => navigate('/dashboard')}]}/>
+            text: t('error.backHome', '返回首页'), onClick: () => {void navigate('/dashboard');}}]}/>
         }
       />
     </div>

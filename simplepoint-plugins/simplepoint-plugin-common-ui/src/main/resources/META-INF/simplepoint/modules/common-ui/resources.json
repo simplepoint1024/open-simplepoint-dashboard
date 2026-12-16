@@ -18,9 +18,88 @@
       "grantable": true,
       "disabled": false,
       "scopeTypes": [
+        "SYSTEM",
         "PLATFORM",
         "TENANT",
         "PERSONAL"
+      ],
+      "children": [
+        {
+          "code": "portal.runtime.view",
+          "name": "访问门户视图",
+          "label": "访问门户视图",
+          "title": "portal.perm.runtimeView",
+          "type": "ACTION",
+          "icon": "EyeOutlined",
+          "sort": 1,
+          "publicAccess": true,
+          "requireOrgTenant": false,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "SYSTEM",
+            "PLATFORM",
+            "TENANT",
+            "PERSONAL"
+          ]
+        },
+        {
+          "code": "portal.runtime.switch",
+          "name": "切换门户",
+          "label": "切换门户",
+          "title": "portal.perm.runtimeSwitch",
+          "type": "ACTION",
+          "icon": "SwapOutlined",
+          "sort": 2,
+          "publicAccess": false,
+          "requireOrgTenant": false,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "SYSTEM",
+            "PLATFORM",
+            "TENANT",
+            "PERSONAL"
+          ]
+        },
+        {
+          "code": "portal.runtime.customize",
+          "name": "个性化微调门户",
+          "label": "个性化微调门户",
+          "title": "portal.perm.runtimeCustomize",
+          "type": "ACTION",
+          "icon": "SlidersOutlined",
+          "sort": 3,
+          "publicAccess": false,
+          "requireOrgTenant": false,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "SYSTEM",
+            "PLATFORM",
+            "TENANT",
+            "PERSONAL"
+          ]
+        },
+        {
+          "code": "portal.runtime.reset",
+          "name": "重置门户布局",
+          "label": "重置门户布局",
+          "title": "portal.perm.runtimeReset",
+          "type": "ACTION",
+          "icon": "UndoOutlined",
+          "sort": 4,
+          "publicAccess": false,
+          "requireOrgTenant": false,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "SYSTEM",
+            "PLATFORM",
+            "TENANT",
+            "PERSONAL"
+          ]
+        }
       ]
     },
     {
@@ -138,6 +217,7 @@
       "grantable": false,
       "disabled": false,
       "scopeTypes": [
+        "SYSTEM",
         "PLATFORM",
         "TENANT",
         "PERSONAL"
@@ -476,6 +556,7 @@
           "grantable": false,
           "disabled": false,
           "scopeTypes": [
+            "SYSTEM",
             "PLATFORM",
             "TENANT",
             "PERSONAL"
@@ -505,6 +586,7 @@
               "grantable": false,
               "disabled": false,
               "scopeTypes": [
+                "SYSTEM",
                 "PLATFORM",
                 "TENANT",
                 "PERSONAL"
@@ -523,6 +605,7 @@
               "grantable": false,
               "disabled": false,
               "scopeTypes": [
+                "SYSTEM",
                 "PLATFORM",
                 "TENANT",
                 "PERSONAL"
@@ -541,6 +624,7 @@
               "grantable": false,
               "disabled": false,
               "scopeTypes": [
+                "SYSTEM",
                 "PLATFORM",
                 "TENANT",
                 "PERSONAL"
@@ -559,6 +643,7 @@
               "grantable": false,
               "disabled": false,
               "scopeTypes": [
+                "SYSTEM",
                 "PLATFORM",
                 "TENANT",
                 "PERSONAL"
@@ -577,6 +662,7 @@
               "grantable": false,
               "disabled": false,
               "scopeTypes": [
+                "SYSTEM",
                 "PLATFORM",
                 "TENANT",
                 "PERSONAL"
@@ -595,6 +681,7 @@
               "grantable": false,
               "disabled": false,
               "scopeTypes": [
+                "SYSTEM",
                 "PLATFORM",
                 "TENANT",
                 "PERSONAL"
@@ -614,6 +701,7 @@
               "disabled": false,
               "requireOrgTenant": false,
               "scopeTypes": [
+                "SYSTEM",
                 "PLATFORM",
                 "TENANT",
                 "PERSONAL"
@@ -633,6 +721,7 @@
               "disabled": false,
               "requireOrgTenant": false,
               "scopeTypes": [
+                "SYSTEM",
                 "PLATFORM",
                 "TENANT",
                 "PERSONAL"
@@ -731,7 +820,10 @@
               "grantable": true,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "disabled": false
+              "disabled": false,
+              "scopeTypes": [
+                "PLATFORM"
+              ]
             },
             {
               "code": "applications.edit",
@@ -744,7 +836,10 @@
               "grantable": true,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "disabled": false
+              "disabled": false,
+              "scopeTypes": [
+                "PLATFORM"
+              ]
             },
             {
               "code": "applications.delete",
@@ -757,7 +852,10 @@
               "grantable": true,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "disabled": false
+              "disabled": false,
+              "scopeTypes": [
+                "PLATFORM"
+              ]
             },
             {
               "code": "applications.config.resource",
@@ -770,8 +868,14 @@
               "grantable": true,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "disabled": false
+              "disabled": false,
+              "scopeTypes": [
+                "PLATFORM"
+              ]
             }
+          ],
+          "scopeTypes": [
+            "PLATFORM"
           ]
         },
         {
@@ -802,7 +906,10 @@
               "grantable": true,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "disabled": false
+              "disabled": false,
+              "scopeTypes": [
+                "PLATFORM"
+              ]
             },
             {
               "code": "packages.edit",
@@ -815,7 +922,10 @@
               "grantable": true,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "disabled": false
+              "disabled": false,
+              "scopeTypes": [
+                "PLATFORM"
+              ]
             },
             {
               "code": "packages.delete",
@@ -828,7 +938,10 @@
               "grantable": true,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "disabled": false
+              "disabled": false,
+              "scopeTypes": [
+                "PLATFORM"
+              ]
             },
             {
               "code": "packages.config.application",
@@ -841,8 +954,14 @@
               "grantable": true,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "disabled": false
+              "disabled": false,
+              "scopeTypes": [
+                "PLATFORM"
+              ]
             }
+          ],
+          "scopeTypes": [
+            "PLATFORM"
           ]
         },
         {
@@ -873,7 +992,10 @@
               "grantable": true,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "disabled": false
+              "disabled": false,
+              "scopeTypes": [
+                "PLATFORM"
+              ]
             },
             {
               "code": "tenants.edit",
@@ -886,7 +1008,10 @@
               "grantable": true,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "disabled": false
+              "disabled": false,
+              "scopeTypes": [
+                "PLATFORM"
+              ]
             },
             {
               "code": "tenants.delete",
@@ -899,7 +1024,10 @@
               "grantable": true,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "disabled": false
+              "disabled": false,
+              "scopeTypes": [
+                "PLATFORM"
+              ]
             },
             {
               "code": "tenants.config.package",
@@ -912,8 +1040,14 @@
               "grantable": true,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "disabled": false
+              "disabled": false,
+              "scopeTypes": [
+                "PLATFORM"
+              ]
             }
+          ],
+          "scopeTypes": [
+            "PLATFORM"
           ]
         },
         {
@@ -1132,6 +1266,44 @@
           "disabled": false,
           "requireOrgTenant": false,
           "children": [
+            {
+              "code": "system.accounts.view",
+              "name": "系统身份管理",
+              "label": "系统身份管理",
+              "title": "menu.system.accounts",
+              "type": "PAGE",
+              "path": "/system/accounts",
+              "component": "common/system/SystemAccounts",
+              "icon": "SafetyCertificateOutlined",
+              "routeKind": "item",
+              "description": "分配与回收系统工作台运维/安全审计角色",
+              "sort": 0,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM"
+              ],
+              "children": [
+                {
+                  "code": "system.identity.manage",
+                  "name": "分配系统角色",
+                  "label": "分配系统角色",
+                  "title": "system-accounts.assign",
+                  "type": "ACTION",
+                  "icon": "SafetyOutlined",
+                  "sort": 10,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "grantable": true,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "SYSTEM"
+                  ]
+                }
+              ]
+            },
             {
               "code": "platform.accounts.view",
               "name": "平台账号管理",
@@ -1493,6 +1665,19 @@
                   "type": "ACTION",
                   "description": "允许删除数据权限策略",
                   "sort": 103,
+                  "grantable": true,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "disabled": false
+                },
+                {
+                  "code": "data-scope.effective",
+                  "name": "Data Scope Effective Preview",
+                  "label": "Data Scope Effective Preview",
+                  "alias": "i18n:data-scopes.preview.title",
+                  "type": "ACTION",
+                  "description": "允许查看当前生效的数据与字段权限预览",
+                  "sort": 104,
                   "grantable": true,
                   "publicAccess": false,
                   "requireOrgTenant": false,
@@ -2221,6 +2406,26 @@
           "sharedDirectory": true,
           "children": [
             {
+              "code": "system.audit.view",
+              "name": "系统身份审计",
+              "label": "系统身份审计",
+              "title": "menu.system.accountAudit",
+              "type": "PAGE",
+              "path": "/system/account-audit",
+              "component": "common/system/SystemAccountAudit",
+              "icon": "FileProtectOutlined",
+              "routeKind": "item",
+              "description": "查看系统角色授权与回收的不可篡改审计日志",
+              "sort": 0,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM"
+              ]
+            },
+            {
               "code": "platform.audit.view",
               "name": "平台账号审计",
               "label": "平台账号审计",
@@ -2323,6 +2528,227 @@
               "scopeTypes": [
                 "TENANT",
                 "PERSONAL"
+              ]
+            },
+            {
+              "code": "portal.manage",
+              "name": "门户配置",
+              "label": "门户配置",
+              "title": "menu.portal.manage",
+              "type": "PAGE",
+              "path": "/portal/manage",
+              "component": "common/portal/PortalManage",
+              "icon": "LayoutOutlined",
+              "routeKind": "item",
+              "description": "企业多门户设计、角色与部门分发、优先级与驾驶舱嵌入配置",
+              "sort": 2,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM",
+                "PLATFORM",
+                "TENANT"
+              ],
+              "children": [
+                {
+                  "code": "portal.manage.view",
+                  "name": "查看门户配置",
+                  "label": "查看门户配置",
+                  "title": "portal.perm.view",
+                  "type": "ACTION",
+                  "icon": "EyeOutlined",
+                  "sort": 1,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "grantable": true,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "SYSTEM",
+                    "PLATFORM",
+                    "TENANT"
+                  ]
+                },
+                {
+                  "code": "portal.manage.create",
+                  "name": "新建门户",
+                  "label": "新建门户",
+                  "title": "portal.perm.create",
+                  "type": "ACTION",
+                  "icon": "PlusOutlined",
+                  "sort": 2,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "grantable": true,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "SYSTEM",
+                    "PLATFORM",
+                    "TENANT"
+                  ]
+                },
+                {
+                  "code": "portal.manage.edit",
+                  "name": "编辑与编排门户",
+                  "label": "编辑与编排门户",
+                  "title": "portal.perm.edit",
+                  "type": "ACTION",
+                  "icon": "EditOutlined",
+                  "sort": 3,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "grantable": true,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "SYSTEM",
+                    "PLATFORM",
+                    "TENANT"
+                  ]
+                },
+                {
+                  "code": "portal.manage.publish",
+                  "name": "发布门户",
+                  "label": "发布门户",
+                  "title": "portal.perm.publish",
+                  "type": "ACTION",
+                  "icon": "RocketOutlined",
+                  "sort": 4,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "grantable": true,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "SYSTEM",
+                    "PLATFORM",
+                    "TENANT"
+                  ]
+                },
+                {
+                  "code": "portal.manage.archive",
+                  "name": "归档下线门户",
+                  "label": "归档下线门户",
+                  "title": "portal.perm.archive",
+                  "type": "ACTION",
+                  "icon": "StopOutlined",
+                  "sort": 5,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "grantable": true,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "SYSTEM",
+                    "PLATFORM",
+                    "TENANT"
+                  ]
+                },
+                {
+                  "code": "portal.manage.delete",
+                  "name": "删除门户",
+                  "label": "删除门户",
+                  "title": "portal.perm.delete",
+                  "type": "ACTION",
+                  "icon": "DeleteOutlined",
+                  "sort": 6,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "grantable": true,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "SYSTEM",
+                    "PLATFORM",
+                    "TENANT"
+                  ]
+                },
+                {
+                  "code": "portal.manage.duplicate",
+                  "name": "复制门户",
+                  "label": "复制门户",
+                  "title": "portal.perm.duplicate",
+                  "type": "ACTION",
+                  "icon": "CopyOutlined",
+                  "sort": 7,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "grantable": true,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "SYSTEM",
+                    "PLATFORM",
+                    "TENANT"
+                  ]
+                },
+                {
+                  "code": "portal.manage.preview",
+                  "name": "视角模拟预览",
+                  "label": "视角模拟预览",
+                  "title": "portal.perm.preview",
+                  "type": "ACTION",
+                  "icon": "MonitorOutlined",
+                  "sort": 8,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "grantable": true,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "SYSTEM",
+                    "PLATFORM",
+                    "TENANT"
+                  ]
+                },
+                {
+                  "code": "portal.manage.revisions",
+                  "name": "版本历史与回滚",
+                  "label": "版本历史与回滚",
+                  "title": "portal.perm.revisions",
+                  "type": "ACTION",
+                  "icon": "HistoryOutlined",
+                  "sort": 9,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "grantable": true,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "SYSTEM",
+                    "PLATFORM",
+                    "TENANT"
+                  ]
+                },
+                {
+                  "code": "portal.manage.navigation",
+                  "name": "配置门户目录菜单",
+                  "label": "配置门户目录菜单",
+                  "title": "portal.perm.navigation",
+                  "type": "ACTION",
+                  "icon": "MenuOutlined",
+                  "sort": 10,
+                  "publicAccess": false,
+                  "requireOrgTenant": true,
+                  "grantable": true,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "TENANT"
+                  ]
+                }
+              ]
+            },
+            {
+              "code": "portal.runtime.host",
+              "name": "门户运行页宿主",
+              "label": "门户运行页宿主",
+              "title": "portal.runtime.host",
+              "type": "PAGE",
+              "path": "/portal/runtime-host",
+              "component": "common/portal/PortalView",
+              "routeKind": "hidden",
+              "description": "portal.runtime.host",
+              "sort": 9991,
+              "publicAccess": false,
+              "requireOrgTenant": true,
+              "grantable": false,
+              "disabled": false,
+              "scopeTypes": [
+                "TENANT"
               ]
             },
             {
@@ -2474,6 +2900,78 @@
                   "disabled": false
                 }
               ]
+            },
+            {
+              "code": "system.settings.view",
+              "name": "系统设置",
+              "label": "系统设置",
+              "title": "menu.system.settings",
+              "type": "PAGE",
+              "path": "/system/settings",
+              "component": "common/system/SystemSettings",
+              "icon": "ControlOutlined",
+              "routeKind": "item",
+              "description": "menu.system.settings",
+              "sort": 48,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": false,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM"
+              ],
+              "children": [
+                {
+                  "code": "system.settings.manage",
+                  "name": "维护系统参数",
+                  "label": "维护系统参数",
+                  "title": "systemSettings.perm.manage",
+                  "type": "ACTION",
+                  "icon": "EditOutlined",
+                  "description": "允许创建、编辑、重置和删除系统设置项",
+                  "sort": 101,
+                  "grantable": false,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "disabled": false
+                }
+              ]
+            },
+            {
+              "code": "mobile.releases.view",
+              "name": "移动端发版",
+              "label": "移动端发版",
+              "title": "menu.system.mobileReleases",
+              "type": "PAGE",
+              "path": "/system/mobile-releases",
+              "component": "common/system/MobileReleases",
+              "icon": "MobileOutlined",
+              "routeKind": "item",
+              "description": "menu.system.mobileReleases",
+              "sort": 49,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": false,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM"
+              ],
+              "children": [
+                {
+                  "code": "mobile.releases.manage",
+                  "name": "维护移动应用版本",
+                  "label": "维护移动应用版本",
+                  "title": "mobileReleases.perm.manage",
+                  "type": "ACTION",
+                  "icon": "CloudUploadOutlined",
+                  "description": "允许上传、发布、下线和删除 Android/iOS 移动端版本",
+                  "sort": 101,
+                  "grantable": false,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "disabled": false
+                }
+              ]
             }
           ]
         },
@@ -2581,6 +3079,175 @@
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
+                }
+              ]
+            },
+            {
+              "code": "mail.accounts.view",
+              "name": "邮箱配置",
+              "label": "邮箱配置",
+              "title": "menu.system.mailAccounts",
+              "type": "PAGE",
+              "path": "/system/mail/accounts",
+              "component": "common/system/MailAccounts",
+              "icon": "MailOutlined",
+              "routeKind": "item",
+              "description": "menu.system.mailAccounts",
+              "sort": 55,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": false,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM"
+              ],
+              "children": [
+                {
+                  "code": "mail.accounts.manage",
+                  "name": "维护发信账号",
+                  "label": "维护发信账号",
+                  "title": "mail.perm.accountsManage",
+                  "type": "ACTION",
+                  "icon": "EditOutlined",
+                  "description": "允许维护系统 SMTP 发信账号及唯一默认账号",
+                  "sort": 101,
+                  "grantable": false,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "disabled": false
+                },
+                {
+                  "code": "mail.accounts.test",
+                  "name": "测试发信账号",
+                  "label": "测试发信账号",
+                  "title": "mail.perm.accountsTest",
+                  "type": "ACTION",
+                  "icon": "ApiOutlined",
+                  "description": "允许测试 SMTP 发信账号连通性并发送测试邮件",
+                  "sort": 102,
+                  "grantable": false,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "disabled": false
+                }
+              ]
+            },
+            {
+              "code": "mail.management.view",
+              "name": "邮件管理",
+              "label": "邮件管理",
+              "title": "menu.system.mailManagement",
+              "type": "PAGE",
+              "path": "/system/mail/management",
+              "component": "common/system/MailManagement",
+              "icon": "SendOutlined",
+              "routeKind": "item",
+              "description": "menu.system.mailManagement",
+              "sort": 56,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM",
+                "PLATFORM",
+                "TENANT"
+              ],
+              "children": [
+                {
+                  "code": "mail.manage",
+                  "name": "邮件全量管理",
+                  "label": "邮件全量管理",
+                  "title": "mail.perm.manage",
+                  "type": "ACTION",
+                  "icon": "SettingOutlined",
+                  "description": "允许在当前作用域管理邮件发送、记录和模板",
+                  "sort": 101,
+                  "grantable": true,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "SYSTEM",
+                    "PLATFORM",
+                    "TENANT"
+                  ]
+                },
+                {
+                  "code": "mail.messages.view",
+                  "name": "查看发送记录",
+                  "label": "查看发送记录",
+                  "title": "mail.perm.messagesView",
+                  "type": "ACTION",
+                  "icon": "EyeOutlined",
+                  "description": "允许查看当前作用域邮件发送记录和内容预览",
+                  "sort": 102,
+                  "grantable": true,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "SYSTEM",
+                    "PLATFORM",
+                    "TENANT"
+                  ]
+                },
+                {
+                  "code": "mail.messages.send",
+                  "name": "发送与重发邮件",
+                  "label": "发送与重发邮件",
+                  "title": "mail.perm.messagesSend",
+                  "type": "ACTION",
+                  "icon": "SendOutlined",
+                  "description": "允许手动撰稿发送、预览及重发邮件",
+                  "sort": 103,
+                  "grantable": true,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "SYSTEM",
+                    "PLATFORM",
+                    "TENANT"
+                  ]
+                },
+                {
+                  "code": "mail.templates.view",
+                  "name": "查看邮件模板",
+                  "label": "查看邮件模板",
+                  "title": "mail.perm.templatesView",
+                  "type": "ACTION",
+                  "icon": "FileTextOutlined",
+                  "description": "允许查看和预览当前作用域可见的邮件模板",
+                  "sort": 104,
+                  "grantable": true,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "SYSTEM",
+                    "PLATFORM",
+                    "TENANT"
+                  ]
+                },
+                {
+                  "code": "mail.templates.manage",
+                  "name": "维护邮件模板",
+                  "label": "维护邮件模板",
+                  "title": "mail.perm.templatesManage",
+                  "type": "ACTION",
+                  "icon": "EditOutlined",
+                  "description": "允许创建、编辑和删除当前作用域的邮件模板",
+                  "sort": 105,
+                  "grantable": true,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "SYSTEM",
+                    "PLATFORM",
+                    "TENANT"
+                  ]
                 }
               ]
             },

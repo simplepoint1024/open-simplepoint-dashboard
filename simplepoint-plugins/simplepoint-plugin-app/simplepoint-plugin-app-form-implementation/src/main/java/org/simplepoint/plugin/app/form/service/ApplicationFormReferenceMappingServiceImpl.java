@@ -9,6 +9,7 @@ import org.jspecify.annotations.Nullable;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeIdentity;
+import org.simplepoint.plugin.app.form.api.model.FormFieldAccess;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormRecordReferenceLabel;
 import org.simplepoint.plugin.app.form.api.model.FormRecordState;
@@ -18,7 +19,9 @@ import org.simplepoint.plugin.app.form.api.model.relation.FormReferenceMapping;
 import org.simplepoint.plugin.app.form.api.model.relation.FormReferenceMappingObservation;
 import org.simplepoint.plugin.app.form.api.model.relation.FormReferenceMappingQuery;
 import org.simplepoint.plugin.app.form.api.model.relation.FormReferenceMappingView;
+import org.simplepoint.plugin.app.form.api.model.relation.FormRelationDefinition;
 import org.simplepoint.plugin.app.form.api.service.ApplicationFormReferenceMappingService;
+import org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.PublishedApplicationForm;
 import org.simplepoint.plugin.dna.runtime.api.error.DnaRuntimeException;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordReferenceMappingQuery;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordSchemaReference;
@@ -36,6 +39,7 @@ public class ApplicationFormReferenceMappingServiceImpl
   private final DnaOwnedRecordService dna;
   private final FormReferenceMappingAuthority mappingAuthority;
   private final @Nullable FormRecordIdentityLabels identityLabels;
+  private final @Nullable FormReferenceAutoSelect referenceAutoSelect;
 
   /** Reuses the published form, record authorization and trusted DNA read boundaries. */
   public ApplicationFormReferenceMappingServiceImpl(
@@ -43,22 +47,34 @@ public class ApplicationFormReferenceMappingServiceImpl
       ApplicationFormRecordServiceImpl records,
       DnaOwnedRecordService dna,
       FormReferenceMappingAuthority mappingAuthority) {
-    this(forms, records, dna, mappingAuthority, null);
+    this(forms, records, dna, mappingAuthority, null, null);
   }
 
   /** Attaches response-only identity labels after DNA mapping observation succeeds. */
+  public ApplicationFormReferenceMappingServiceImpl(
+      PublishedApplicationFormResolver forms,
+      ApplicationFormRecordServiceImpl records,
+      DnaOwnedRecordService dna,
+      FormReferenceMappingAuthority mappingAuthority,
+      @Nullable FormRecordIdentityLabels identityLabels) {
+    this(forms, records, dna, mappingAuthority, identityLabels, null);
+  }
+
+  /** Supports read-only create auto-select mapping observation with server uniqueness checks. */
   @Autowired
   public ApplicationFormReferenceMappingServiceImpl(
       PublishedApplicationFormResolver forms,
       ApplicationFormRecordServiceImpl records,
       DnaOwnedRecordService dna,
       FormReferenceMappingAuthority mappingAuthority,
-      @Autowired(required = false) @Nullable FormRecordIdentityLabels identityLabels) {
+      @Autowired(required = false) @Nullable FormRecordIdentityLabels identityLabels,
+      @Autowired(required = false) @Nullable FormReferenceAutoSelect referenceAutoSelect) {
     this.forms = forms;
     this.records = records;
     this.dna = dna;
     this.mappingAuthority = mappingAuthority;
     this.identityLabels = identityLabels;
+    this.referenceAutoSelect = referenceAutoSelect;
   }
 
   @Override
@@ -122,7 +138,7 @@ public class ApplicationFormReferenceMappingServiceImpl
                 .findFirst()
                 .orElseThrow(() -> invalid("The reference detail is unavailable"))
                 .fields();
-    requireWritable(fields, relation.sourceField().fieldId(), state);
+    requireSourceWritable(form, relation, fields, detailId, state, query.targetRecordId());
     var snapshots = new java.util.HashSet<String>();
     var suggestions = new java.util.HashSet<String>();
     var requiredSuggestions = new java.util.HashSet<String>();
@@ -199,6 +215,43 @@ public class ApplicationFormReferenceMappingServiceImpl
           "Reference mapping observation is invalid",
           failure);
     }
+  }
+
+  private void requireSourceWritable(
+      PublishedApplicationForm form,
+      FormRelationDefinition relation,
+      List<FormFieldDefinition> fields,
+      String detailId,
+      FormRecordState state,
+      String targetRecordId) {
+    String sourceFieldId = relation.sourceField().fieldId();
+    var field =
+        fields.stream()
+            .filter(candidate -> candidate.fieldId().equals(sourceFieldId))
+            .findFirst()
+            .orElseThrow(() -> invalid("The mapped field is unavailable"));
+    if (field.allowsWrite(state)) {
+      return;
+    }
+    boolean hiddenOnCreate =
+        field.access() != null && field.access().create() == FormFieldAccess.CreateMode.HIDDEN;
+    if (state == null
+        && !hiddenOnCreate
+        && targetRecordId != null
+        && FormReferenceAutoSelect.isAutoSelectSingleField(
+            form.document(), detailId, sourceFieldId)) {
+      if (FormReferenceAutoSelect.hasServerContextOnly(relation) && referenceAutoSelect != null) {
+        String resolved = referenceAutoSelect.resolveUniqueCandidateForCreate(form, relation);
+        if (!java.util.Objects.equals(targetRecordId, resolved)) {
+          throw new ApplicationFormException(
+              ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED,
+              "The mapped field is not writable");
+        }
+      }
+      return;
+    }
+    throw new ApplicationFormException(
+        ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED, "The mapped field is not writable");
   }
 
   private static void requireWritable(

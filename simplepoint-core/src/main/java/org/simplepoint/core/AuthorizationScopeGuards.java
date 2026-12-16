@@ -4,7 +4,7 @@ import java.util.Objects;
 import org.springframework.security.access.AccessDeniedException;
 
 /**
- * Guard helpers for platform, tenant, and personal authorization scopes.
+ * Guard helpers for system, platform, tenant, and personal authorization scopes.
  */
 public final class AuthorizationScopeGuards {
 
@@ -20,22 +20,38 @@ public final class AuthorizationScopeGuards {
 
   /**
    * Checks whether the context holds an effective resource authority matching
-   * {@link AuthorizationContext#asAuthorities()} semantics: platform administrators bypass
-   * individual grants only in platform scope, whereas tenant and personal scopes always enforce
-   * the effective resources resolved for that workspace.
+   * {@link AuthorizationContext#asAuthorities()} semantics: super administrators bypass individual
+   * grants only inside global (SYSTEM / PLATFORM) scopes, whereas tenant and personal scopes always
+   * enforce the effective resources resolved for that workspace.
    */
   public static boolean hasEffectiveAuthority(AuthorizationContext context, String authority) {
     return context != null
-        && (isPlatformAdministrator(context) || context.hasResource(authority));
+        && (isGlobalAdministrator(context) || context.hasResource(authority));
   }
 
   /**
-   * Is Platform Administrator.
+   * Is System Administrator (super administrator acting in SYSTEM scope).
+   */
+  public static boolean isSystemAdministrator(AuthorizationContext context) {
+    return context != null
+        && Boolean.TRUE.equals(context.getIsAdministrator())
+        && context.getScopeType() == AuthorizationScopeType.SYSTEM;
+  }
+
+  /**
+   * Is Platform Administrator (super administrator acting in PLATFORM scope or legacy null scope).
    */
   public static boolean isPlatformAdministrator(AuthorizationContext context) {
     return context != null
         && Boolean.TRUE.equals(context.getIsAdministrator())
         && (context.getScopeType() == null || context.getScopeType() == AuthorizationScopeType.PLATFORM);
+  }
+
+  /**
+   * Is Global Administrator (super administrator acting in either SYSTEM or PLATFORM scope).
+   */
+  public static boolean isGlobalAdministrator(AuthorizationContext context) {
+    return isSystemAdministrator(context) || isPlatformAdministrator(context);
   }
 
   /**
@@ -58,6 +74,15 @@ public final class AuthorizationScopeGuards {
       return true;
     }
     return tenantOwnerId != null && Objects.equals(tenantOwnerId, context.getUserId());
+  }
+
+  /**
+   * Require System Administrator.
+   */
+  public static void requireSystemAdministrator(AuthorizationContext context) {
+    if (!isSystemAdministrator(context)) {
+      throw new AccessDeniedException("仅系统管理员可以执行该操作");
+    }
   }
 
   /**

@@ -5,38 +5,72 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.WeekFields;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
+import org.simplepoint.api.locale.LocalizedText;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.AuthorizationScopeGuards;
+import org.simplepoint.core.ResourceDataScope;
+import org.simplepoint.core.permission.PermissionModelDescriptor;
+import org.simplepoint.core.permission.PermissionPageDescriptor;
 import org.simplepoint.plugin.app.form.api.ApplicationWorkbenchResources;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics;
 import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.Aggregation;
+import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.AnalyticsCapabilitiesView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.AnalyticsFieldOption;
+import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.AnalyticsNavDirectoryCommand;
+import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.AnalyticsNavDirectoryView;
+import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.AnalyticsNavPlacementCommand;
+import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.AnalyticsNavPlacementView;
+import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.AnalyticsNavigationView;
+import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.AnalyticsParentDirectoryOptionView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.AnalyticsTargetPage;
 import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.BreakdownBucket;
+import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.ChartType;
 import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.ColumnMeta;
 import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.DashboardDefinition;
 import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.DashboardEvaluationView;
+import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.DashboardStatus;
 import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.DashboardView;
+import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.DateRangePreset;
+import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.SaveAnalyticsNavigationCommand;
 import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.SaveDashboardCommand;
+import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.TimeGranularity;
+import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.Tone;
 import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.WidgetKind;
 import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.WidgetResult;
 import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.WidgetSpec;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormPageBindingStatus;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordFilter;
+import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordFilterOperator;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordPageQuery;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordPageView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordSort;
@@ -50,9 +84,19 @@ import org.simplepoint.plugin.app.form.api.model.FormStorageMode;
 import org.simplepoint.plugin.app.form.api.service.ApplicationAnalyticsService;
 import org.simplepoint.plugin.app.form.api.service.ApplicationFormReferenceService;
 import org.simplepoint.plugin.app.form.entity.ApplicationAnalyticsDashboardEntity;
+import org.simplepoint.plugin.app.form.entity.ApplicationAnalyticsNavDirectoryEntity;
+import org.simplepoint.plugin.app.form.entity.ApplicationAnalyticsNavStateEntity;
 import org.simplepoint.plugin.app.form.entity.WorkspaceApplicationPage;
 import org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.PublishedApplicationForm;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordPermissionModel;
+import org.simplepoint.plugin.dna.runtime.api.record.RecordSystemField;
+import org.simplepoint.plugin.dna.runtime.api.schema.LogicalFieldType;
+import org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand;
+import org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationDirectoryPage;
+import org.simplepoint.plugin.rbac.tenant.api.model.ManagedTenantResourceCommand;
+import org.simplepoint.plugin.rbac.tenant.api.model.ManagedTenantResourceView;
+import org.simplepoint.plugin.rbac.tenant.api.service.ManagedTenantResourceService;
+import org.simplepoint.security.entity.ResourceType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -69,8 +113,31 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
   static final int PAGE_BATCH_SIZE = 500;
   static final int MAX_SCAN_ROWS = 5_000;
   private static final int MAX_TARGETS = 200;
+  private static final int MAX_NAV_DIRECTORIES = 50;
+  private static final int MAX_NAV_DEPTH = 4;
+  static final String ANALYTICS_NAV_ROOT_KEY = "analytics:root";
+  static final String ANALYTICS_NAV_ROOT_CODE = "app.analytics.nav.root";
+  static final String ANALYTICS_DASHBOARD_MODEL_KEY = "analytics.dashboard";
+  private static final List<String> EQUALITY_OPS =
+      List.of("equals", "not:equals", "in", "not:in", "is:null", "is:not:null");
+  private static final List<String> COMPARABLE_OPS =
+      List.of(
+          "equals",
+          "not:equals",
+          "in",
+          "not:in",
+          "is:null",
+          "is:not:null",
+          "between",
+          "not:between",
+          "than:greater",
+          "than:less",
+          "than:equal:greater",
+          "than:equal:less");
   private static final Set<FormFieldType> NUMERIC_TYPES =
       Set.of(FormFieldType.INT32, FormFieldType.INT64, FormFieldType.DECIMAL);
+  private static final Set<FormFieldType> TEMPORAL_TYPES =
+      Set.of(FormFieldType.DATE, FormFieldType.DATETIME);
   private static final Set<FormFieldType> GROUPABLE_TYPES =
       Set.of(
           FormFieldType.STRING,
@@ -79,6 +146,7 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
           FormFieldType.DATE,
           FormFieldType.INT32,
           FormFieldType.INT64);
+  private static final DateTimeFormatter MONTH_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM");
   private static final String TARGETS_FROM =
       """
       from WorkspaceApplicationPage p
@@ -106,6 +174,7 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
   private final Clock clock;
   private final @Nullable ApplicationFormReferenceService referenceService;
   private final @Nullable TransactionTemplate readTx;
+  private final @Nullable ManagedTenantResourceService managedResources;
 
   /** Creates the tenant analytics dashboard service (unit-test compatible). */
   public ApplicationAnalyticsServiceImpl(
@@ -116,7 +185,7 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
       DnaInvocationContextFactory contexts,
       ObjectMapper objectMapper,
       Clock clock) {
-    this(em, context, resolver, queries, contexts, objectMapper, clock, null, null);
+    this(em, context, resolver, queries, contexts, objectMapper, clock, null, null, null);
   }
 
   /** Creates the tenant analytics dashboard service with live reference-label hydration. */
@@ -130,7 +199,8 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
       ObjectMapper objectMapper,
       Clock clock,
       @Autowired(required = false) @Nullable ApplicationFormReferenceService referenceService,
-      @Autowired(required = false) @Nullable PlatformTransactionManager transactionManager) {
+      @Autowired(required = false) @Nullable PlatformTransactionManager transactionManager,
+      @Autowired(required = false) @Nullable ManagedTenantResourceService managedResources) {
     this.em = em;
     this.context = context;
     this.resolver = resolver;
@@ -139,6 +209,7 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
     this.objectMapper = objectMapper;
     this.clock = clock;
     this.referenceService = referenceService;
+    this.managedResources = managedResources;
     if (transactionManager == null) {
       this.readTx = null;
     } else {
@@ -149,9 +220,45 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
   }
 
   @Override
+  public AnalyticsCapabilitiesView capabilities() {
+    var authorization = AuthorizationContextHolder.getContext();
+    boolean admin = AuthorizationScopeGuards.isPlatformAdministrator(authorization);
+    Set<String> resources =
+        authorization == null || authorization.getResources() == null
+            ? Set.of()
+            : Set.copyOf(authorization.getResources());
+    boolean manageAll = admin || resources.contains(ApplicationWorkbenchResources.ANALYTICS_MANAGE);
+    boolean canCreate = manageAll || resources.contains(ApplicationWorkbenchResources.ANALYTICS_CREATE);
+    boolean canEdit = manageAll || resources.contains(ApplicationWorkbenchResources.ANALYTICS_EDIT);
+    boolean canDelete = manageAll || resources.contains(ApplicationWorkbenchResources.ANALYTICS_DELETE);
+    boolean canPublish =
+        manageAll || resources.contains(ApplicationWorkbenchResources.ANALYTICS_PUBLISH);
+    boolean canNavigate =
+        manageAll || resources.contains(ApplicationWorkbenchResources.ANALYTICS_NAVIGATION);
+    boolean canView =
+        manageAll
+            || canCreate
+            || canEdit
+            || canDelete
+            || canPublish
+            || canNavigate
+            || resources.contains(ApplicationWorkbenchResources.ANALYTICS_VIEW);
+    return new AnalyticsCapabilitiesView(
+        canView, manageAll, canCreate, canEdit, canDelete, canPublish, canNavigate);
+  }
+
+  @Override
   @Transactional(readOnly = true)
   public List<DashboardView> listDashboards() {
     String tenantId = context.requireActor().tenantId();
+    AnalyticsCapabilitiesView caps = capabilities();
+    boolean manager =
+        caps.canManage()
+            || caps.canCreate()
+            || caps.canEdit()
+            || caps.canPublish()
+            || caps.canDelete();
+    Set<String> grantedResources = currentResources();
     return em.createQuery(
             "from ApplicationAnalyticsDashboardEntity d where d.tenantId = :tenant "
                 + "order by d.sortOrder asc, d.updatedAt desc, d.id asc",
@@ -159,8 +266,18 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
         .setParameter("tenant", tenantId)
         .getResultList()
         .stream()
+        .filter(entity -> canAccessDashboard(entity, manager, grantedResources))
         .map(this::toView)
         .toList();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public DashboardView getDashboard(String dashboardId) {
+    String tenantId = context.requireActor().tenantId();
+    var entity = requireDashboard(tenantId, dashboardId);
+    requireDashboardReadAccess(entity);
+    return toView(entity);
   }
 
   @Override
@@ -179,6 +296,7 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
     entity.setName(command.name());
     entity.setDescription(command.description());
     entity.setSortOrder(command.sortOrder());
+    entity.setStatus(DashboardStatus.DRAFT.name());
     entity.setDefinitionJson(writeDefinition(command.definition()));
     entity.setCreatedBy(actor.actorId());
     entity.setUpdatedBy(actor.actorId());
@@ -205,6 +323,55 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
     entity.setDefinitionJson(writeDefinition(command.definition()));
     entity.setUpdatedBy(actor.actorId());
     entity.setUpdatedAt(clock.instant());
+    if (managedResources != null
+        && entity.getManagedKey() != null
+        && DashboardStatus.PUBLISHED.name().equals(entity.getStatus())) {
+      prepareManagedDashboardResource(entity);
+    }
+    em.flush();
+    return toView(entity);
+  }
+
+  @Override
+  @Transactional
+  public DashboardView publishDashboard(String dashboardId) {
+    var actor = context.requireActor();
+    var entity = requireDashboard(actor.tenantId(), dashboardId);
+    final Instant now = clock.instant();
+    long nextGen = entity.getLifecycleGeneration() + 1L;
+    if (managedResources != null) {
+      ManagedTenantResourceView prepared = prepareManagedDashboardResource(entity);
+      ManagedTenantResourceView activated =
+          managedResources.activateWithPermissions(
+              actor.tenantId(),
+              prepared.managedKey(),
+              nextGen,
+              buildDashboardPermissionDescriptor());
+      entity.setResourceId(activated.id());
+      entity.setResourceCode(activated.resourceCode());
+      entity.setManagedKey(activated.managedKey());
+    }
+    entity.setStatus(DashboardStatus.PUBLISHED.name());
+    entity.setLifecycleGeneration(nextGen);
+    entity.setUpdatedBy(actor.actorId());
+    entity.setUpdatedAt(now);
+    em.flush();
+    return toView(entity);
+  }
+
+  @Override
+  @Transactional
+  public DashboardView archiveDashboard(String dashboardId) {
+    var actor = context.requireActor();
+    var entity = requireDashboard(actor.tenantId(), dashboardId);
+    final Instant now = clock.instant();
+    if (managedResources != null && entity.getManagedKey() != null) {
+      managedResources.offlineGeneration(
+          actor.tenantId(), entity.getManagedKey(), entity.getLifecycleGeneration());
+    }
+    entity.setStatus(DashboardStatus.ARCHIVED.name());
+    entity.setUpdatedBy(actor.actorId());
+    entity.setUpdatedAt(now);
     em.flush();
     return toView(entity);
   }
@@ -214,8 +381,234 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
   public void deleteDashboard(String dashboardId) {
     var actor = context.requireActor();
     var entity = requireDashboard(actor.tenantId(), dashboardId);
+    if (managedResources != null && entity.getManagedKey() != null) {
+      managedResources.offlineGeneration(
+          actor.tenantId(), entity.getManagedKey(), entity.getLifecycleGeneration());
+    }
     em.remove(entity);
     em.flush();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public AnalyticsNavigationView getNavigation() {
+    String tenantId = context.requireActor().tenantId();
+    return buildNavigationView(tenantId);
+  }
+
+  @Override
+  @Transactional
+  public AnalyticsNavigationView saveNavigation(SaveAnalyticsNavigationCommand command) {
+    if (command == null) {
+      throw invalid("Navigation configuration payload is required");
+    }
+    var actor = context.requireActor();
+    String tenantId = actor.tenantId();
+    final Instant now = clock.instant();
+    String rootName =
+        command.rootName() == null || command.rootName().isBlank()
+            ? "经营分析驾驶舱"
+            : command.rootName().trim();
+    if (rootName.codePointCount(0, rootName.length()) > 100) {
+      throw invalid("Root navigation name must not exceed 100 characters");
+    }
+    final String rootIcon =
+        command.rootIcon() == null || command.rootIcon().isBlank()
+            ? "DashboardOutlined"
+            : command.rootIcon().trim();
+    final String tenantParentCode =
+        command.tenantParentCode() == null || command.tenantParentCode().isBlank()
+            ? null
+            : command.tenantParentCode().trim();
+
+    if (command.directories().size() > MAX_NAV_DIRECTORIES) {
+      throw invalid("At most " + MAX_NAV_DIRECTORIES + " custom analytics directories are allowed");
+    }
+    Map<String, ApplicationAnalyticsNavDirectoryEntity> existingDirs = new LinkedHashMap<>();
+    for (ApplicationAnalyticsNavDirectoryEntity dir : findNavDirectories(tenantId)) {
+      existingDirs.put(dir.getId(), dir);
+    }
+
+    Map<String, ApplicationAnalyticsNavDirectoryEntity> nextDirsById = new LinkedHashMap<>();
+    Set<String> seenCodes = new HashSet<>();
+    int dirIdx = 0;
+    for (AnalyticsNavDirectoryCommand dirCmd : command.directories()) {
+      if (dirCmd == null || dirCmd.name() == null || dirCmd.name().isBlank()) {
+        throw invalid("Directory name is required");
+      }
+      String dirName = dirCmd.name().trim();
+      if (dirName.codePointCount(0, dirName.length()) > 100) {
+        throw invalid("Directory name must not exceed 100 characters");
+      }
+      String id =
+          dirCmd.id() != null && !dirCmd.id().isBlank()
+              ? dirCmd.id().trim()
+              : UUID.randomUUID().toString();
+      ApplicationAnalyticsNavDirectoryEntity existing = existingDirs.get(id);
+      String code = existing != null ? existing.getCode() : "dir_" + stableSuffix(id);
+      if (!seenCodes.add(code)) {
+        throw invalid("Duplicate analytics navigation directory identifier");
+      }
+      ApplicationAnalyticsNavDirectoryEntity entity = new ApplicationAnalyticsNavDirectoryEntity();
+      entity.setId(id);
+      entity.setTenantId(tenantId);
+      entity.setParentId(
+          dirCmd.parentId() == null || dirCmd.parentId().isBlank()
+              ? null
+              : dirCmd.parentId().trim());
+      entity.setCode(code);
+      entity.setName(dirName);
+      entity.setNameLocalizationJson(writeLocalized(dirCmd.nameLocalization()));
+      entity.setIcon(
+          dirCmd.icon() == null || dirCmd.icon().isBlank() ? "FolderOutlined" : dirCmd.icon().trim());
+      entity.setSortOrder(dirCmd.sortOrder() == null ? dirIdx * 10 : dirCmd.sortOrder());
+      entity.setManagedKey("analytics:dir:" + id);
+      entity.setCreatedAt(existing != null ? existing.getCreatedAt() : now);
+      entity.setUpdatedAt(now);
+      nextDirsById.put(id, entity);
+      dirIdx++;
+    }
+    validateNavDirectoryTree(nextDirsById);
+
+    List<ApplicationAnalyticsDashboardEntity> tenantDashboards =
+        em.createQuery(
+                "from ApplicationAnalyticsDashboardEntity d where d.tenantId = :tenant "
+                    + "order by d.sortOrder asc, d.updatedAt desc, d.id asc",
+                ApplicationAnalyticsDashboardEntity.class)
+            .setParameter("tenant", tenantId)
+            .getResultList();
+    Map<String, ApplicationAnalyticsDashboardEntity> dashboardsById = new LinkedHashMap<>();
+    for (ApplicationAnalyticsDashboardEntity d : tenantDashboards) {
+      dashboardsById.put(d.getId(), d);
+    }
+    Map<String, Integer> placementSortById = new HashMap<>();
+    for (AnalyticsNavPlacementCommand placement : command.placements()) {
+      if (placement == null || placement.dashboardId() == null) {
+        continue;
+      }
+      ApplicationAnalyticsDashboardEntity dashboard =
+          dashboardsById.get(placement.dashboardId().trim());
+      if (dashboard == null) {
+        continue;
+      }
+      String targetDirId =
+          placement.directoryId() == null || placement.directoryId().isBlank()
+              ? null
+              : placement.directoryId().trim();
+      if (targetDirId != null && !nextDirsById.containsKey(targetDirId)) {
+        throw invalid("Target analytics directory does not exist: " + targetDirId);
+      }
+      dashboard.setNavDirectoryId(targetDirId);
+      if (placement.sortOrder() != null) {
+        dashboard.setSortOrder(placement.sortOrder());
+        placementSortById.put(dashboard.getId(), placement.sortOrder());
+      }
+      dashboard.setUpdatedBy(actor.actorId());
+      dashboard.setUpdatedAt(now);
+    }
+    for (ApplicationAnalyticsDashboardEntity d : tenantDashboards) {
+      if (d.getNavDirectoryId() != null && !nextDirsById.containsKey(d.getNavDirectoryId())) {
+        d.setNavDirectoryId(null);
+        d.setUpdatedBy(actor.actorId());
+        d.setUpdatedAt(now);
+      }
+    }
+
+    em.createQuery("delete from ApplicationAnalyticsNavDirectoryEntity d where d.tenantId = :tenant")
+        .setParameter("tenant", tenantId)
+        .executeUpdate();
+    existingDirs.values().forEach(em::detach);
+    for (ApplicationAnalyticsNavDirectoryEntity dir : nextDirsById.values()) {
+      em.persist(dir);
+    }
+
+    ApplicationAnalyticsNavStateEntity state = em.find(ApplicationAnalyticsNavStateEntity.class, tenantId);
+    if (state == null) {
+      state = new ApplicationAnalyticsNavStateEntity();
+      state.setTenantId(tenantId);
+      state.setNavigationRevision(0L);
+    }
+    long nextRevision = state.getNavigationRevision() + 1L;
+    state.setRootName(rootName);
+    state.setRootNameLocalizationJson(writeLocalized(command.rootNameLocalization()));
+    state.setRootIcon(rootIcon);
+    state.setTenantParentCode(tenantParentCode);
+    state.setNavigationRevision(nextRevision);
+    state.setUpdatedAt(now);
+    state.setUpdatedBy(actor.actorId());
+
+    if (managedResources != null) {
+      List<ManagedNavigationCommand.Directory> navDirs = new ArrayList<>();
+      navDirs.add(
+          new ManagedNavigationCommand.Directory(
+              ANALYTICS_NAV_ROOT_KEY,
+              ANALYTICS_NAV_ROOT_CODE,
+              null,
+              rootName,
+              command.rootNameLocalization(),
+              rootIcon,
+              85));
+      for (ApplicationAnalyticsNavDirectoryEntity dir : topologicalOrder(nextDirsById)) {
+        String parentKey =
+            dir.getParentId() == null
+                ? ANALYTICS_NAV_ROOT_KEY
+                : nextDirsById.get(dir.getParentId()).getManagedKey();
+        navDirs.add(
+            new ManagedNavigationCommand.Directory(
+                dir.getManagedKey(),
+                "app.analytics.nav.dir." + stableSuffix(dir.getId()),
+                parentKey,
+                dir.getName(),
+                readLocalized(dir.getNameLocalizationJson()),
+                dir.getIcon(),
+                dir.getSortOrder()));
+      }
+      List<ManagedNavigationCommand.Page> navPages = new ArrayList<>();
+      for (ApplicationAnalyticsDashboardEntity dashboard : tenantDashboards) {
+        if (dashboard.getManagedKey() == null) {
+          continue;
+        }
+        String parentKey =
+            dashboard.getNavDirectoryId() == null
+                ? ANALYTICS_NAV_ROOT_KEY
+                : nextDirsById.get(dashboard.getNavDirectoryId()).getManagedKey();
+        int sortOrder = placementSortById.getOrDefault(dashboard.getId(), dashboard.getSortOrder());
+        navPages.add(
+            new ManagedNavigationCommand.Page(
+                dashboard.getManagedKey(),
+                parentKey,
+                dashboard.getName(),
+                null,
+                sortOrder));
+      }
+      ManagedNavigationCommand navCmd =
+          new ManagedNavigationCommand(
+              tenantId, ANALYTICS_NAV_ROOT_KEY, nextRevision, tenantParentCode, navDirs, navPages);
+      long applied = managedResources.applyNavigation(navCmd);
+      state.setNavigationRevision(applied);
+    }
+
+    em.merge(state);
+    em.flush();
+    return buildNavigationView(tenantId);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<AnalyticsParentDirectoryOptionView> searchParentDirectories(String keyword) {
+    String tenantId = context.requireActor().tenantId();
+    if (managedResources == null) {
+      return List.of();
+    }
+    String q = keyword == null || keyword.isBlank() ? null : keyword.trim();
+    ManagedNavigationDirectoryPage page =
+        managedResources.navigationDirectories(tenantId, ANALYTICS_NAV_ROOT_KEY, q, 0, 50);
+    return page.content().stream()
+        .map(
+            d ->
+                new AnalyticsParentDirectoryOptionView(
+                    d.id(), d.code(), d.name(), d.nameLocalization(), null))
+        .toList();
   }
 
   /**
@@ -224,12 +617,15 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
    * transaction rollback-only and remote DNA reads never retain a DB connection.
    */
   @Override
-  public DashboardEvaluationView evaluateDashboard(String dashboardId) {
+  public DashboardEvaluationView evaluateDashboard(
+      String dashboardId, DateRangePreset dateRange) {
     var actor = context.requireActor();
+    DateRangePreset preset = dateRange == null ? DateRangePreset.ALL : dateRange;
     DashboardSnapshot snapshot =
         readOnly(
             () -> {
               var entity = requireDashboard(actor.tenantId(), dashboardId);
+              requireDashboardReadAccess(entity);
               DashboardDefinition definition = readDefinition(entity.getDefinitionJson());
               Map<String, String> appNames = loadApplicationNames(actor.tenantId(), definition);
               return new DashboardSnapshot(
@@ -237,12 +633,16 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
                   entity.getCode(),
                   entity.getName(),
                   entity.getDescription(),
+                  entity.getResourceCode(),
                   definition,
                   appNames);
             });
+    ResourceDataScope dashboardScope = resolveDashboardDataScope(snapshot.resourceCode());
     List<WidgetResult> results = new ArrayList<>(snapshot.definition().widgets().size());
     for (WidgetSpec spec : snapshot.definition().widgets()) {
-      results.add(evaluateWidget(spec, snapshot.appNames().get(spec.applicationId())));
+      String appName =
+          spec.applicationId() == null ? null : snapshot.appNames().get(spec.applicationId());
+      results.add(evaluateWidget(spec, appName, preset, dashboardScope));
     }
     return new DashboardEvaluationView(
         snapshot.id(),
@@ -254,6 +654,38 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
   }
 
   @Override
+  public WidgetResult previewWidget(WidgetSpec spec) {
+    if (spec == null) {
+      throw invalid("Widget specification is required");
+    }
+    var actor = context.requireActor();
+    String appName =
+        spec.applicationId() == null
+            ? null
+            : readOnly(() -> loadSingleApplicationName(actor.tenantId(), spec.applicationId()));
+    return evaluateWidget(spec, appName, DateRangePreset.ALL);
+  }
+
+  @Override
+  public DashboardEvaluationView previewDashboard(
+      DashboardDefinition definition, DateRangePreset dateRange) {
+    if (definition == null) {
+      throw invalid("Dashboard definition is required");
+    }
+    var actor = context.requireActor();
+    DateRangePreset preset = dateRange == null ? DateRangePreset.ALL : dateRange;
+    Map<String, String> appNames =
+        readOnly(() -> loadApplicationNames(actor.tenantId(), definition));
+    List<WidgetResult> results = new ArrayList<>(definition.widgets().size());
+    for (WidgetSpec spec : definition.widgets()) {
+      String appName = spec.applicationId() == null ? null : appNames.get(spec.applicationId());
+      results.add(evaluateWidget(spec, appName, preset));
+    }
+    return new DashboardEvaluationView(
+        "preview", "preview", "预览驾驶舱", null, clock.instant(), results);
+  }
+
+  @Override
   public List<AnalyticsTargetPage> listTargets() {
     String tenantId = context.requireActor().tenantId();
     var authorization = AuthorizationContextHolder.getContext();
@@ -262,7 +694,7 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
         authorization == null || authorization.getResources() == null
             ? Set.<String>of()
             : new LinkedHashSet<>(authorization.getResources());
-    if (!admin && !resources.contains(ApplicationWorkbenchResources.ANALYTICS_VIEW)) {
+    if (!admin && !capabilities().canView()) {
       throw new ApplicationFormException(
           ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED,
           "Analytics target discovery requires analytics permission");
@@ -295,6 +727,7 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
                             field.type(),
                             NUMERIC_TYPES.contains(field.type()),
                             GROUPABLE_TYPES.contains(field.type()),
+                            TEMPORAL_TYPES.contains(field.type()),
                             field.choices() == null ? List.of() : field.choices()))
                 .toList();
         result.add(
@@ -358,6 +791,7 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
       String code,
       String name,
       String description,
+      @Nullable String resourceCode,
       DashboardDefinition definition,
       Map<String, String> appNames) {}
 
@@ -370,6 +804,22 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
       String formName) {}
 
   WidgetResult evaluateWidget(WidgetSpec spec, String applicationName) {
+    return evaluateWidget(spec, applicationName, DateRangePreset.ALL, null);
+  }
+
+  WidgetResult evaluateWidget(
+      WidgetSpec spec, String applicationName, DateRangePreset dateRange) {
+    return evaluateWidget(spec, applicationName, dateRange, null);
+  }
+
+  WidgetResult evaluateWidget(
+      WidgetSpec spec,
+      String applicationName,
+      DateRangePreset dateRange,
+      @Nullable ResourceDataScope dashboardScope) {
+    if (spec.kind() == WidgetKind.SECTION) {
+      return evaluateSection(spec);
+    }
     PublishedApplicationForm form;
     try {
       form = resolver.resolve(spec.applicationId(), spec.pageId());
@@ -389,15 +839,66 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
       return WidgetResult.inaccessible(spec, "FIELD_ACCESS_DENIED");
     }
 
+    ApplicationFormRecordFilter effectiveFilter = spec.filter();
+    if (dateRange != null && dateRange != DateRangePreset.ALL && spec.timeFieldId() != null) {
+      FormFieldDefinition timeField = fieldsById.get(spec.timeFieldId());
+      if (timeField == null || !isAnalyticsReadable(form, policy, timeField)) {
+        return WidgetResult.inaccessible(spec, "FIELD_ACCESS_DENIED");
+      }
+      if (TEMPORAL_TYPES.contains(timeField.type())) {
+        effectiveFilter = mergeDateRangeFilter(effectiveFilter, timeField, dateRange);
+      }
+    }
+
     try {
       return switch (spec.kind()) {
-        case KPI -> evaluateKpi(spec, form, applicationName, fieldsById, policy);
-        case BREAKDOWN -> evaluateBreakdown(spec, form, applicationName, fieldsById, policy);
-        case ALERT_LIST -> evaluateAlertList(spec, form, applicationName, fieldsById, policy);
+        case KPI ->
+            evaluateKpi(
+                spec, form, applicationName, fieldsById, policy, effectiveFilter, dashboardScope);
+        case GAUGE ->
+            evaluateGauge(
+                spec, form, applicationName, fieldsById, policy, effectiveFilter, dashboardScope);
+        case BREAKDOWN ->
+            evaluateBreakdown(
+                spec, form, applicationName, fieldsById, policy, effectiveFilter, dashboardScope);
+        case TREND ->
+            evaluateTrend(
+                spec, form, applicationName, fieldsById, policy, effectiveFilter, dashboardScope);
+        case ALERT_LIST ->
+            evaluateAlertList(
+                spec, form, applicationName, fieldsById, policy, effectiveFilter, dashboardScope);
+        case SECTION -> evaluateSection(spec);
       };
     } catch (ApplicationFormException | AccessDeniedException ex) {
       return WidgetResult.inaccessible(spec, failureReason(ex));
     }
+  }
+
+  private WidgetResult evaluateSection(WidgetSpec spec) {
+    return new WidgetResult(
+        spec.widgetId(),
+        spec.title(),
+        spec.kind(),
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        spec.tone(),
+        spec.span(),
+        true,
+        null,
+        0L,
+        false,
+        null,
+        List.of(),
+        List.of(),
+        List.of(),
+        null,
+        null,
+        null,
+        spec.subtitle());
   }
 
   private WidgetResult evaluateKpi(
@@ -405,14 +906,20 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
       PublishedApplicationForm form,
       String applicationName,
       Map<String, FormFieldDefinition> fieldsById,
-      Map<String, String> policy) {
+      Map<String, String> policy,
+      ApplicationFormRecordFilter filter,
+      @Nullable ResourceDataScope dashboardScope) {
+    if (spec.chartType() == ChartType.SPARKLINE && spec.timeFieldId() != null) {
+      return evaluateSparklineKpi(
+          spec, form, applicationName, fieldsById, policy, filter, dashboardScope);
+    }
     if (spec.aggregation() == Aggregation.COUNT && spec.metricFieldId() == null) {
       List<String> minimalProjection = firstReadableField(form, fieldsById, policy);
       ApplicationFormRecordPageView page =
-          queries.page(
+          pageWithOptionalScope(
               form,
-              new ApplicationFormRecordPageQuery(
-                  0, 1, minimalProjection, spec.filter(), List.of()));
+              new ApplicationFormRecordPageQuery(0, 1, minimalProjection, filter, List.of()),
+              dashboardScope);
       return new WidgetResult(
           spec.widgetId(),
           spec.title(),
@@ -432,7 +939,11 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
           BigDecimal.valueOf(page.total()),
           List.of(),
           List.of(),
-          List.of());
+          List.of(),
+          spec.chartType(),
+          spec.timeGranularity(),
+          spec.targetValue(),
+          spec.subtitle());
     }
 
     FormFieldDefinition metricField = fieldsById.get(spec.metricFieldId());
@@ -443,7 +954,7 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
       return WidgetResult.inaccessible(spec, "INVALID_METRIC_FIELD");
     }
 
-    ScanResult scan = scanAuthorized(form, List.of(metricField.fieldId()), spec.filter());
+    ScanResult scan = scanAuthorized(form, List.of(metricField.fieldId()), filter, dashboardScope);
     NumericAccumulator accumulator = new NumericAccumulator();
     for (ApplicationFormRecordView record : scan.records()) {
       Object raw = record.values().get(metricField.fieldId());
@@ -478,7 +989,172 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
         value,
         List.of(),
         List.of(),
-        List.of());
+        List.of(),
+        spec.chartType(),
+        spec.timeGranularity(),
+        spec.targetValue(),
+        spec.subtitle());
+  }
+
+  private WidgetResult evaluateGauge(
+      WidgetSpec spec,
+      PublishedApplicationForm form,
+      String applicationName,
+      Map<String, FormFieldDefinition> fieldsById,
+      Map<String, String> policy,
+      ApplicationFormRecordFilter filter,
+      @Nullable ResourceDataScope dashboardScope) {
+    return evaluateKpi(
+        spec, form, applicationName, fieldsById, policy, filter, dashboardScope);
+  }
+
+  private WidgetResult evaluateSparklineKpi(
+      WidgetSpec spec,
+      PublishedApplicationForm form,
+      String applicationName,
+      Map<String, FormFieldDefinition> fieldsById,
+      Map<String, String> policy,
+      ApplicationFormRecordFilter filter,
+      @Nullable ResourceDataScope dashboardScope) {
+    FormFieldDefinition timeField = fieldsById.get(spec.timeFieldId());
+    if (timeField == null || !isAnalyticsReadable(form, policy, timeField)) {
+      return WidgetResult.inaccessible(spec, "FIELD_ACCESS_DENIED");
+    }
+    if (!TEMPORAL_TYPES.contains(timeField.type())) {
+      return WidgetResult.inaccessible(spec, "INVALID_TIME_FIELD");
+    }
+    FormFieldDefinition metricField = null;
+    if (spec.metricFieldId() != null) {
+      metricField = fieldsById.get(spec.metricFieldId());
+      if (metricField == null || !isAnalyticsReadable(form, policy, metricField)) {
+        return WidgetResult.inaccessible(spec, "FIELD_ACCESS_DENIED");
+      }
+      if (spec.aggregation() != Aggregation.COUNT && !NUMERIC_TYPES.contains(metricField.type())) {
+        return WidgetResult.inaccessible(spec, "INVALID_METRIC_FIELD");
+      }
+    }
+    List<String> projection = new ArrayList<>();
+    projection.add(timeField.fieldId());
+    if (metricField != null && !metricField.fieldId().equals(timeField.fieldId())) {
+      projection.add(metricField.fieldId());
+    }
+    ScanResult scan = scanAuthorized(form, projection, filter, dashboardScope);
+    TimeGranularity granularity =
+        spec.timeGranularity() == null ? TimeGranularity.DAY : spec.timeGranularity();
+    NumericAccumulator overall = new NumericAccumulator();
+    Map<String, BucketAccumulator> groups = new LinkedHashMap<>();
+    for (ApplicationFormRecordView record : scan.records()) {
+      accumulateOverall(overall, spec.aggregation(), metricField, record);
+      LocalDate date = parseTemporalDate(record.values().get(timeField.fieldId()));
+      if (date == null) {
+        continue;
+      }
+      String key = formatTimeBucketKey(date, granularity);
+      BucketAccumulator bucket =
+          groups.computeIfAbsent(key, ignored -> new BucketAccumulator(key, key));
+      accumulateBucket(bucket, spec.aggregation(), metricField, record);
+    }
+    List<BreakdownBucket> buckets = finalizeTrendBuckets(groups, spec.aggregation(), spec.limit());
+    return new WidgetResult(
+        spec.widgetId(),
+        spec.title(),
+        spec.kind(),
+        spec.applicationId(),
+        spec.pageId(),
+        applicationName,
+        form.pageName(),
+        spec.aggregation(),
+        spec.unit(),
+        spec.tone(),
+        spec.span(),
+        true,
+        null,
+        scan.total(),
+        scan.truncated(),
+        overall.result(spec.aggregation()),
+        buckets,
+        List.of(),
+        List.of(),
+        spec.chartType(),
+        granularity,
+        spec.targetValue(),
+        spec.subtitle());
+  }
+
+  private WidgetResult evaluateTrend(
+      WidgetSpec spec,
+      PublishedApplicationForm form,
+      String applicationName,
+      Map<String, FormFieldDefinition> fieldsById,
+      Map<String, String> policy,
+      ApplicationFormRecordFilter filter,
+      @Nullable ResourceDataScope dashboardScope) {
+    FormFieldDefinition timeField = fieldsById.get(spec.timeFieldId());
+    if (timeField == null || !isAnalyticsReadable(form, policy, timeField)) {
+      return WidgetResult.inaccessible(spec, "FIELD_ACCESS_DENIED");
+    }
+    if (!TEMPORAL_TYPES.contains(timeField.type())) {
+      return WidgetResult.inaccessible(spec, "INVALID_TIME_FIELD");
+    }
+    FormFieldDefinition metricField = null;
+    if (spec.metricFieldId() != null) {
+      metricField = fieldsById.get(spec.metricFieldId());
+      if (metricField == null || !isAnalyticsReadable(form, policy, metricField)) {
+        return WidgetResult.inaccessible(spec, "FIELD_ACCESS_DENIED");
+      }
+      if (spec.aggregation() != Aggregation.COUNT && !NUMERIC_TYPES.contains(metricField.type())) {
+        return WidgetResult.inaccessible(spec, "INVALID_METRIC_FIELD");
+      }
+    }
+    List<String> projection = new ArrayList<>();
+    projection.add(timeField.fieldId());
+    if (metricField != null && !metricField.fieldId().equals(timeField.fieldId())) {
+      projection.add(metricField.fieldId());
+    }
+    ScanResult scan = scanAuthorized(form, projection, filter, dashboardScope);
+    TimeGranularity granularity =
+        spec.timeGranularity() == null ? TimeGranularity.MONTH : spec.timeGranularity();
+    Map<String, BucketAccumulator> groups = new LinkedHashMap<>();
+    for (ApplicationFormRecordView record : scan.records()) {
+      LocalDate date = parseTemporalDate(record.values().get(timeField.fieldId()));
+      if (date == null) {
+        continue;
+      }
+      String key = formatTimeBucketKey(date, granularity);
+      BucketAccumulator bucket =
+          groups.computeIfAbsent(key, ignored -> new BucketAccumulator(key, key));
+      accumulateBucket(bucket, spec.aggregation(), metricField, record);
+    }
+    List<BreakdownBucket> buckets = finalizeTrendBuckets(groups, spec.aggregation(), spec.limit());
+    BigDecimal grandTotal =
+        buckets.stream()
+            .map(BreakdownBucket::value)
+            .filter(v -> v != null && v.signum() > 0)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+    return new WidgetResult(
+        spec.widgetId(),
+        spec.title(),
+        spec.kind(),
+        spec.applicationId(),
+        spec.pageId(),
+        applicationName,
+        form.pageName(),
+        spec.aggregation(),
+        spec.unit(),
+        spec.tone(),
+        spec.span(),
+        true,
+        null,
+        scan.total(),
+        scan.truncated(),
+        grandTotal,
+        buckets,
+        List.of(),
+        List.of(),
+        spec.chartType(),
+        granularity,
+        spec.targetValue(),
+        spec.subtitle());
   }
 
   private WidgetResult evaluateBreakdown(
@@ -486,7 +1162,9 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
       PublishedApplicationForm form,
       String applicationName,
       Map<String, FormFieldDefinition> fieldsById,
-      Map<String, String> policy) {
+      Map<String, String> policy,
+      ApplicationFormRecordFilter filter,
+      @Nullable ResourceDataScope dashboardScope) {
     FormFieldDefinition groupField = fieldsById.get(spec.groupByFieldId());
     if (groupField == null || !isAnalyticsReadable(form, policy, groupField)) {
       return WidgetResult.inaccessible(spec, "FIELD_ACCESS_DENIED");
@@ -506,7 +1184,7 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
     if (metricField != null && !metricField.fieldId().equals(groupField.fieldId())) {
       projection.add(metricField.fieldId());
     }
-    ScanResult scan = scanAuthorized(form, projection, spec.filter());
+    ScanResult scan = scanAuthorized(form, projection, filter, dashboardScope);
     Map<String, String> liveRefLabels =
         resolveLiveReferenceLabels(form, groupField, scan.records());
 
@@ -517,18 +1195,7 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
       String label = resolveDisplayLabel(record, groupField, rawGroup, liveRefLabels);
       BucketAccumulator bucket =
           groups.computeIfAbsent(key, ignored -> new BucketAccumulator(key, label));
-      if (metricField == null || spec.aggregation() == Aggregation.COUNT) {
-        if (metricField == null || record.values().get(metricField.fieldId()) != null) {
-          bucket.accumulator.addCountOnly();
-        }
-      } else {
-        BigDecimal number = toBigDecimal(record.values().get(metricField.fieldId()));
-        if (number != null) {
-          bucket.accumulator.add(number);
-        } else {
-          bucket.recordCountOnly++;
-        }
-      }
+      accumulateBucket(bucket, spec.aggregation(), metricField, record);
     }
 
     List<BreakdownBucket> rawBuckets = new ArrayList<>(groups.size());
@@ -579,7 +1246,11 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
         grandTotal,
         limited,
         List.of(),
-        List.of());
+        List.of(),
+        spec.chartType(),
+        spec.timeGranularity(),
+        spec.targetValue(),
+        spec.subtitle());
   }
 
   private WidgetResult evaluateAlertList(
@@ -587,7 +1258,9 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
       PublishedApplicationForm form,
       String applicationName,
       Map<String, FormFieldDefinition> fieldsById,
-      Map<String, String> policy) {
+      Map<String, String> policy,
+      ApplicationFormRecordFilter filter,
+      @Nullable ResourceDataScope dashboardScope) {
     List<FormFieldDefinition> columns = new ArrayList<>();
     List<String> requested = spec.displayFieldIds();
     if (!requested.isEmpty()) {
@@ -624,9 +1297,10 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
 
     List<String> fieldIds = columns.stream().map(FormFieldDefinition::fieldId).toList();
     ApplicationFormRecordPageView page =
-        queries.page(
+        pageWithOptionalScope(
             form,
-            new ApplicationFormRecordPageQuery(0, spec.limit(), fieldIds, spec.filter(), sorts));
+            new ApplicationFormRecordPageQuery(0, spec.limit(), fieldIds, filter, sorts),
+            dashboardScope);
 
     List<ColumnMeta> columnMetas =
         columns.stream().map(f -> new ColumnMeta(f.fieldId(), f.label(), f.type())).toList();
@@ -674,13 +1348,191 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
         BigDecimal.valueOf(page.total()),
         List.of(),
         columnMetas,
-        rows);
+        rows,
+        spec.chartType(),
+        spec.timeGranularity(),
+        spec.targetValue(),
+        spec.subtitle());
+  }
+
+  private ApplicationFormRecordFilter mergeDateRangeFilter(
+      ApplicationFormRecordFilter existing,
+      FormFieldDefinition timeField,
+      DateRangePreset preset) {
+    LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
+    LocalDate start =
+        switch (preset) {
+          case LAST_7_DAYS -> today.minusDays(6);
+          case LAST_30_DAYS -> today.minusDays(29);
+          case THIS_MONTH -> today.withDayOfMonth(1);
+          case THIS_QUARTER ->
+              today.withMonth(((today.getMonthValue() - 1) / 3) * 3 + 1).withDayOfMonth(1);
+          case THIS_YEAR -> today.withDayOfYear(1);
+          case ALL -> null;
+        };
+    if (start == null) {
+      return existing;
+    }
+    Object boundary =
+        timeField.type() == FormFieldType.DATETIME
+            ? start.atStartOfDay(ZoneOffset.UTC).toInstant().toString()
+            : start.toString();
+    ApplicationFormRecordFilter rangeFilter =
+        new ApplicationFormRecordFilter(
+            ApplicationFormRecordFilterOperator.GREATER_THAN_OR_EQUAL,
+            timeField.fieldId(),
+            List.of(boundary),
+            List.of());
+    if (existing == null) {
+      return rangeFilter;
+    }
+    return new ApplicationFormRecordFilter(
+        ApplicationFormRecordFilterOperator.AND, null, List.of(), List.of(existing, rangeFilter));
+  }
+
+  private static void accumulateOverall(
+      NumericAccumulator overall,
+      Aggregation aggregation,
+      @Nullable FormFieldDefinition metricField,
+      ApplicationFormRecordView record) {
+    if (metricField == null || aggregation == Aggregation.COUNT) {
+      if (metricField == null || record.values().get(metricField.fieldId()) != null) {
+        overall.addCountOnly();
+      }
+    } else {
+      BigDecimal number = toBigDecimal(record.values().get(metricField.fieldId()));
+      if (number != null) {
+        overall.add(number);
+      }
+    }
+  }
+
+  private static void accumulateBucket(
+      BucketAccumulator bucket,
+      Aggregation aggregation,
+      @Nullable FormFieldDefinition metricField,
+      ApplicationFormRecordView record) {
+    if (metricField == null || aggregation == Aggregation.COUNT) {
+      if (metricField == null || record.values().get(metricField.fieldId()) != null) {
+        bucket.accumulator.addCountOnly();
+      }
+    } else {
+      BigDecimal number = toBigDecimal(record.values().get(metricField.fieldId()));
+      if (number != null) {
+        bucket.accumulator.add(number);
+      } else {
+        bucket.recordCountOnly++;
+      }
+    }
+  }
+
+  private static List<BreakdownBucket> finalizeTrendBuckets(
+      Map<String, BucketAccumulator> groups, Aggregation aggregation, int limit) {
+    List<BreakdownBucket> sorted = new ArrayList<>(groups.size());
+    for (BucketAccumulator bucket : groups.values()) {
+      BigDecimal metricValue = bucket.accumulator.result(aggregation);
+      sorted.add(new BreakdownBucket(bucket.key, bucket.label, bucket.totalCount(), metricValue, null));
+    }
+    sorted.sort(Comparator.comparing(BreakdownBucket::key));
+    int fromIndex = Math.max(0, sorted.size() - limit);
+    List<BreakdownBucket> windowed = sorted.subList(fromIndex, sorted.size());
+    BigDecimal grandTotal =
+        windowed.stream()
+            .map(BreakdownBucket::value)
+            .filter(v -> v != null && v.signum() > 0)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+    List<BreakdownBucket> result = new ArrayList<>(windowed.size());
+    for (BreakdownBucket bucket : windowed) {
+      BigDecimal share =
+          grandTotal.signum() > 0 && bucket.value() != null
+              ? bucket.value().divide(grandTotal, 4, RoundingMode.HALF_UP)
+              : BigDecimal.ZERO;
+      result.add(
+          new BreakdownBucket(bucket.key(), bucket.label(), bucket.count(), bucket.value(), share));
+    }
+    return result;
+  }
+
+  private static @Nullable LocalDate parseTemporalDate(Object raw) {
+    if (raw == null) {
+      return null;
+    }
+    if (raw instanceof LocalDate localDate) {
+      return localDate;
+    }
+    if (raw instanceof LocalDateTime localDateTime) {
+      return localDateTime.toLocalDate();
+    }
+    if (raw instanceof Instant instant) {
+      return LocalDate.ofInstant(instant, ZoneOffset.UTC);
+    }
+    if (raw instanceof OffsetDateTime offsetDateTime) {
+      return offsetDateTime.toLocalDate();
+    }
+    if (raw instanceof ZonedDateTime zonedDateTime) {
+      return zonedDateTime.toLocalDate();
+    }
+    String text = String.valueOf(raw).trim();
+    if (text.isEmpty()) {
+      return null;
+    }
+    try {
+      if (text.length() == 10) {
+        return LocalDate.parse(text);
+      }
+      return OffsetDateTime.parse(text).toLocalDate();
+    } catch (DateTimeParseException ignored) {
+      try {
+        return Instant.parse(text).atOffset(ZoneOffset.UTC).toLocalDate();
+      } catch (DateTimeParseException ignoredAgain) {
+        try {
+          return LocalDateTime.parse(text).toLocalDate();
+        } catch (DateTimeParseException ignoredThird) {
+          if (text.length() >= 10) {
+            try {
+              return LocalDate.parse(text.substring(0, 10));
+            } catch (DateTimeParseException ignoredFourth) {
+              return null;
+            }
+          }
+          return null;
+        }
+      }
+    }
+  }
+
+  private static String formatTimeBucketKey(LocalDate date, TimeGranularity granularity) {
+    return switch (granularity) {
+      case DAY -> date.toString();
+      case WEEK -> {
+        int weekYear = date.get(WeekFields.ISO.weekBasedYear());
+        int week = date.get(WeekFields.ISO.weekOfWeekBasedYear());
+        yield String.format(Locale.ROOT, "%04d-W%02d", weekYear, week);
+      }
+      case MONTH -> date.format(MONTH_FORMAT);
+      case QUARTER -> {
+        int quarter = ((date.getMonthValue() - 1) / 3) + 1;
+        yield String.format(Locale.ROOT, "%04d-Q%d", date.getYear(), quarter);
+      }
+      case YEAR -> String.format(Locale.ROOT, "%04d", date.getYear());
+    };
+  }
+
+  private ApplicationFormRecordPageView pageWithOptionalScope(
+      PublishedApplicationForm form,
+      ApplicationFormRecordPageQuery query,
+      @Nullable ResourceDataScope dashboardScope) {
+    if (dashboardScope == null) {
+      return queries.page(form, query);
+    }
+    return queries.page(form, query, dashboardScope);
   }
 
   private ScanResult scanAuthorized(
       PublishedApplicationForm form,
       List<String> projection,
-      ApplicationFormRecordFilter filter) {
+      ApplicationFormRecordFilter filter,
+      @Nullable ResourceDataScope dashboardScope) {
     List<ApplicationFormRecordView> records = new ArrayList<>();
     long total = 0L;
     int pageNumber = 0;
@@ -688,10 +1540,11 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
     while (records.size() < MAX_SCAN_ROWS) {
       int batchSize = Math.min(PAGE_BATCH_SIZE, MAX_SCAN_ROWS - records.size());
       ApplicationFormRecordPageView page =
-          queries.page(
+          pageWithOptionalScope(
               form,
               new ApplicationFormRecordPageQuery(
-                  pageNumber, batchSize, projection, filter, List.of()));
+                  pageNumber, batchSize, projection, filter, List.of()),
+              dashboardScope);
       total = page.total();
       if (page.records().isEmpty()) {
         break;
@@ -861,7 +1714,9 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
       String tenantId, DashboardDefinition definition) {
     Set<String> appIds = new LinkedHashSet<>();
     for (WidgetSpec spec : definition.widgets()) {
-      appIds.add(spec.applicationId());
+      if (spec.applicationId() != null) {
+        appIds.add(spec.applicationId());
+      }
     }
     if (appIds.isEmpty()) {
       return Map.of();
@@ -878,6 +1733,19 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
       names.put((String) row[0], (String) row[1]);
     }
     return names;
+  }
+
+  private @Nullable String loadSingleApplicationName(String tenantId, String applicationId) {
+    return em.createQuery(
+            "select a.name from WorkspaceApplication a "
+                + "where a.tenantId = :tenant and a.id = :id",
+            String.class)
+        .setParameter("tenant", tenantId)
+        .setParameter("id", applicationId)
+        .setMaxResults(1)
+        .getResultStream()
+        .findFirst()
+        .orElse(null);
   }
 
   private ApplicationAnalyticsDashboardEntity requireDashboard(
@@ -919,6 +1787,7 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
   }
 
   private DashboardView toView(ApplicationAnalyticsDashboardEntity entity) {
+    DashboardStatus status = parseStatus(entity.getStatus());
     return new DashboardView(
         entity.getId(),
         entity.getCode(),
@@ -928,7 +1797,350 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
         readDefinition(entity.getDefinitionJson()),
         entity.getVersion(),
         entity.getCreatedAt(),
-        entity.getUpdatedAt());
+        entity.getUpdatedAt(),
+        status,
+        entity.getResourceId(),
+        entity.getResourceCode(),
+        entity.getManagedKey(),
+        entity.getLifecycleGeneration(),
+        entity.getNavDirectoryId());
+  }
+
+  private static DashboardStatus parseStatus(final @Nullable String raw) {
+    if (raw == null || raw.isBlank()) {
+      return DashboardStatus.PUBLISHED;
+    }
+    try {
+      return DashboardStatus.valueOf(raw.trim().toUpperCase(Locale.ROOT));
+    } catch (IllegalArgumentException ignored) {
+      return DashboardStatus.PUBLISHED;
+    }
+  }
+
+  private Set<String> currentResources() {
+    var authorization = AuthorizationContextHolder.getContext();
+    if (authorization == null || authorization.getResources() == null) {
+      return Set.of();
+    }
+    return Set.copyOf(authorization.getResources());
+  }
+
+  private boolean canAccessDashboard(
+      ApplicationAnalyticsDashboardEntity entity, boolean manager, Set<String> grantedResources) {
+    if (manager) {
+      return true;
+    }
+    if (parseStatus(entity.getStatus()) != DashboardStatus.PUBLISHED) {
+      return false;
+    }
+    if (entity.getResourceCode() != null && !entity.getResourceCode().isBlank()) {
+      return grantedResources.contains(entity.getResourceCode())
+          || grantedResources.contains(entity.getResourceCode() + ".view");
+    }
+    return grantedResources.contains(ApplicationWorkbenchResources.ANALYTICS_VIEW);
+  }
+
+  private void requireDashboardReadAccess(ApplicationAnalyticsDashboardEntity entity) {
+    AnalyticsCapabilitiesView caps = capabilities();
+    boolean manager =
+        caps.canManage()
+            || caps.canCreate()
+            || caps.canEdit()
+            || caps.canPublish()
+            || caps.canDelete();
+    if (!canAccessDashboard(entity, manager, currentResources())) {
+      throw new ApplicationFormException(
+          ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED,
+          "Current account is not authorized to view this analytics dashboard");
+    }
+  }
+
+  private @Nullable ResourceDataScope resolveDashboardDataScope(
+      final @Nullable String dashboardResourceCode) {
+    if (dashboardResourceCode == null || dashboardResourceCode.isBlank()) {
+      return null;
+    }
+    var authorization = AuthorizationContextHolder.getContext();
+    if (authorization == null || authorization.getResourceDataScopes() == null) {
+      return null;
+    }
+    return authorization.getResourceDataScopes().get(dashboardResourceCode);
+  }
+
+  private ManagedTenantResourceView prepareManagedDashboardResource(
+      ApplicationAnalyticsDashboardEntity entity) {
+    String tenantId = entity.getTenantId();
+    ApplicationAnalyticsNavStateEntity navState =
+        em.find(ApplicationAnalyticsNavStateEntity.class, tenantId);
+    String rootName =
+        navState == null || navState.getRootName() == null
+            ? "经营分析驾驶舱"
+            : navState.getRootName();
+    String rootIcon =
+        navState == null || navState.getRootIcon() == null
+            ? "DashboardOutlined"
+            : navState.getRootIcon();
+    LocalizedText rootNameLoc =
+        navState == null ? null : readLocalized(navState.getRootNameLocalizationJson());
+    String parentPlatformCode =
+        navState == null ? null : navState.getTenantParentCode();
+    Long navRevision =
+        navState != null && navState.getNavigationRevision() > 0
+            ? navState.getNavigationRevision()
+            : null;
+
+    if (navRevision == null) {
+      ManagedTenantResourceView root =
+          managedResources.prepare(
+              new ManagedTenantResourceCommand(
+                  tenantId,
+                  ANALYTICS_NAV_ROOT_KEY,
+                  ANALYTICS_NAV_ROOT_CODE,
+                  rootName,
+                  ResourceType.GROUP,
+                  null,
+                  parentPlatformCode,
+                  null,
+                  null,
+                  rootIcon,
+                  85,
+                  null,
+                  rootNameLoc,
+                  null,
+                  null));
+      if (!root.enabled()) {
+        managedResources.activate(tenantId, ANALYTICS_NAV_ROOT_KEY);
+      }
+    }
+
+    String parentManagedKey = ANALYTICS_NAV_ROOT_KEY;
+    if (entity.getNavDirectoryId() != null) {
+      ApplicationAnalyticsNavDirectoryEntity dir =
+          em.find(ApplicationAnalyticsNavDirectoryEntity.class, entity.getNavDirectoryId());
+      if (dir != null && tenantId.equals(dir.getTenantId())) {
+        parentManagedKey = dir.getManagedKey();
+      }
+    }
+
+    String managedKey =
+        entity.getManagedKey() != null && !entity.getManagedKey().isBlank()
+            ? entity.getManagedKey()
+            : "analytics:dashboard:" + entity.getId();
+    String code =
+        entity.getResourceCode() != null && !entity.getResourceCode().isBlank()
+            ? entity.getResourceCode()
+            : "app.analytics.dashboard." + stableSuffix(entity.getId());
+    String path = "/app/analytics/view/" + entity.getId();
+
+    ManagedTenantResourceView page =
+        managedResources.prepare(
+            new ManagedTenantResourceCommand(
+                tenantId,
+                managedKey,
+                code,
+                entity.getName(),
+                ResourceType.PAGE,
+                parentManagedKey,
+                null,
+                ApplicationWorkbenchResources.ANALYTICS_HOST,
+                path,
+                "DashboardOutlined",
+                entity.getSortOrder(),
+                entity.getDescription(),
+                null,
+                navRevision == null ? null : ANALYTICS_NAV_ROOT_KEY,
+                navRevision));
+
+    managedResources.prepare(
+        new ManagedTenantResourceCommand(
+            tenantId,
+            managedKey + ":view",
+            code + ".view",
+            "查看驾驶舱",
+            ResourceType.ACTION,
+            managedKey,
+            null,
+            null,
+            null,
+            "EyeOutlined",
+            10,
+            null,
+            new LocalizedText(
+                "查看驾驶舱", "zh-CN", Map.of("zh-CN", "查看驾驶舱", "en-US", "View Dashboard")),
+            null,
+            null));
+    managedResources.prepare(
+        new ManagedTenantResourceCommand(
+            tenantId,
+            managedKey + ":drill",
+            code + ".drill",
+            "钻取明细",
+            ResourceType.ACTION,
+            managedKey,
+            null,
+            null,
+            null,
+            "NodeIndexOutlined",
+            20,
+            null,
+            new LocalizedText(
+                "钻取明细", "zh-CN", Map.of("zh-CN", "钻取明细", "en-US", "Drill Down")),
+            null,
+            null));
+    return page;
+  }
+
+  static PermissionPageDescriptor buildDashboardPermissionDescriptor() {
+    Map<String, PermissionModelDescriptor.Field> properties = new LinkedHashMap<>();
+    for (var base : RecordSystemField.values()) {
+      boolean temporal = base.type() == LogicalFieldType.DATETIME;
+      properties.put(
+          base.storageCode(),
+          new PermissionModelDescriptor.Field(
+              temporal ? "java.time.Instant" : "java.lang.String",
+              base.title(),
+              temporal ? COMPARABLE_OPS : EQUALITY_OPS,
+              List.of(),
+              true));
+    }
+    var model =
+        new PermissionModelDescriptor(
+            ANALYTICS_DASHBOARD_MODEL_KEY,
+            true,
+            false,
+            "created_by",
+            "created_org_dept_id",
+            properties);
+    return new PermissionPageDescriptor(List.of(model));
+  }
+
+  private AnalyticsNavigationView buildNavigationView(String tenantId) {
+    ApplicationAnalyticsNavStateEntity state =
+        em.find(ApplicationAnalyticsNavStateEntity.class, tenantId);
+    List<AnalyticsNavDirectoryView> dirs =
+        findNavDirectories(tenantId).stream()
+            .map(
+                d ->
+                    new AnalyticsNavDirectoryView(
+                        d.getId(),
+                        d.getParentId(),
+                        d.getCode(),
+                        d.getName(),
+                        readLocalized(d.getNameLocalizationJson()),
+                        d.getIcon(),
+                        d.getSortOrder()))
+            .toList();
+    List<AnalyticsNavPlacementView> placements =
+        em.createQuery(
+                "from ApplicationAnalyticsDashboardEntity d where d.tenantId = :tenant "
+                    + "and d.status = 'PUBLISHED' order by d.sortOrder asc, d.updatedAt desc, d.id asc",
+                ApplicationAnalyticsDashboardEntity.class)
+            .setParameter("tenant", tenantId)
+            .getResultList()
+            .stream()
+            .map(
+                d ->
+                    new AnalyticsNavPlacementView(
+                        d.getId(),
+                        d.getCode(),
+                        d.getName(),
+                        d.getResourceCode(),
+                        d.getNavDirectoryId(),
+                        d.getSortOrder()))
+            .toList();
+    return new AnalyticsNavigationView(
+        state == null ? "经营分析驾驶舱" : state.getRootName(),
+        state == null ? null : readLocalized(state.getRootNameLocalizationJson()),
+        state == null ? "DashboardOutlined" : state.getRootIcon(),
+        state == null ? null : state.getTenantParentCode(),
+        state == null ? 0L : state.getNavigationRevision(),
+        dirs,
+        placements);
+  }
+
+  private List<ApplicationAnalyticsNavDirectoryEntity> findNavDirectories(String tenantId) {
+    return em.createQuery(
+            "from ApplicationAnalyticsNavDirectoryEntity d where d.tenantId = :tenant "
+                + "order by d.sortOrder asc, d.id asc",
+            ApplicationAnalyticsNavDirectoryEntity.class)
+        .setParameter("tenant", tenantId)
+        .getResultList();
+  }
+
+  private static void validateNavDirectoryTree(
+      Map<String, ApplicationAnalyticsNavDirectoryEntity> dirsById) {
+    for (ApplicationAnalyticsNavDirectoryEntity dir : dirsById.values()) {
+      int depth = 1;
+      String cursor = dir.getParentId();
+      Set<String> visited = new HashSet<>();
+      visited.add(dir.getId());
+      while (cursor != null) {
+        if (!dirsById.containsKey(cursor)) {
+          throw invalid("Parent analytics directory does not exist: " + cursor);
+        }
+        if (!visited.add(cursor)) {
+          throw invalid("Analytics navigation directories cannot contain cycles");
+        }
+        if (++depth > MAX_NAV_DEPTH) {
+          throw invalid("Analytics navigation directory depth exceeds limit of " + MAX_NAV_DEPTH);
+        }
+        cursor = dirsById.get(cursor).getParentId();
+      }
+    }
+  }
+
+  private static List<ApplicationAnalyticsNavDirectoryEntity> topologicalOrder(
+      Map<String, ApplicationAnalyticsNavDirectoryEntity> dirsById) {
+    List<ApplicationAnalyticsNavDirectoryEntity> ordered = new ArrayList<>(dirsById.size());
+    Set<String> emitted = new HashSet<>();
+    var queue = new ArrayDeque<>(dirsById.values());
+    int guard = dirsById.size() * dirsById.size() + 1;
+    while (!queue.isEmpty() && guard-- > 0) {
+      var next = queue.poll();
+      if (next.getParentId() == null || emitted.contains(next.getParentId())) {
+        ordered.add(next);
+        emitted.add(next.getId());
+      } else {
+        queue.add(next);
+      }
+    }
+    return ordered;
+  }
+
+  private static String stableSuffix(String raw) {
+    try {
+      byte[] digest =
+          MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8));
+      StringBuilder sb = new StringBuilder(16);
+      for (int i = 0; i < 8; i++) {
+        sb.append(String.format("%02x", digest[i]));
+      }
+      return sb.toString();
+    } catch (NoSuchAlgorithmException ex) {
+      throw new IllegalStateException("SHA-256 unavailable", ex);
+    }
+  }
+
+  private @Nullable String writeLocalized(@Nullable LocalizedText text) {
+    if (text == null) {
+      return null;
+    }
+    try {
+      return objectMapper.writeValueAsString(text);
+    } catch (JsonProcessingException ex) {
+      throw invalid("Unable to serialize localized text", ex);
+    }
+  }
+
+  private @Nullable LocalizedText readLocalized(@Nullable String json) {
+    if (json == null || json.isBlank()) {
+      return null;
+    }
+    try {
+      return objectMapper.readValue(json, LocalizedText.class);
+    } catch (JsonProcessingException ex) {
+      return null;
+    }
   }
 
   private String writeDefinition(DashboardDefinition definition) {

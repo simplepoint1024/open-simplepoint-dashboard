@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "ratchetTolerancePct": 0.2,
+  "diffMinLines": 90,
+  "aggregated": {
+    "floorLines": 68.0,
+    "ratchetLines": 69.0,
+    "floorBranches": 54.0,
+    "ratchetBranches": 55.5
+  },
+  "modules": [
+    {
+      "id": "simplepoint-calculation",
+      "tier": "Tier-1",
+      "path": "simplepoint-calculation",
+      "floorLines": 95.0,
+      "ratchetLines": 99.5,
+      "floorBranches": 85.0,
+      "ratchetBranches": 98.5
+    },
+    {
+      "id": "simplepoint-platform-composition",
+      "tier": "Tier-1",
+      "path": "simplepoint-platform/simplepoint-platform-composition",
+      "floorLines": 95.0,
+      "ratchetLines": 99.5,
+      "floorBranches": 85.0,
+      "ratchetBranches": 99.0
+    },
+    {
+      "id": "simplepoint-security-oauth2-resource",
+      "tier": "Tier-1",
+      "path": "simplepoint-security/simplepoint-security-oauth2-resource",
+      "floorLines": 95.0,
+      "ratchetLines": 99.5,
+      "floorBranches": 85.0,
+      "ratchetBranches": 95.5
+    },
+    {
+      "id": "simplepoint-plugin-portal-implementation",
+      "tier": "Tier-2",
+      "path": "simplepoint-plugins/simplepoint-plugin-portal/simplepoint-plugin-portal-implementation",
+      "floorLines": 85.0,
+      "ratchetLines": 91.0,
+      "floorBranches": 75.0,
+      "ratchetBranches": 78.5
+    },
+    {
+      "id": "simplepoint-plugin-attendance-implementation",
+      "tier": "Tier-2",
+      "path": "simplepoint-plugins/simplepoint-plugin-attendance/simplepoint-plugin-attendance-implementation",
+      "floorLines": 85.0,
+      "ratchetLines": 89.3,
+      "floorBranches": 70.0,
+      "ratchetBranches": 75.5
+    },
+    {
+      "id": "simplepoint-plugin-contacts-implementation",
+      "tier": "Tier-2",
+      "path": "simplepoint-plugins/simplepoint-plugin-contacts/simplepoint-plugin-contacts-implementation",
+      "floorLines": 85.0,
+      "ratchetLines": 91.8,
+      "floorBranches": 75.0,
+      "ratchetBranches": 89.2
+    },
+    {
+      "id": "simplepoint-plugin-workflow-implementation",
+      "tier": "Tier-2",
+      "path": "simplepoint-plugins/simplepoint-plugin-workflow/simplepoint-plugin-workflow-implementation",
+      "floorLines": 78.0,
+      "ratchetLines": 82.0,
+      "floorBranches": 65.0,
+      "ratchetBranches": 67.8
+    },
+    {
+      "id": "simplepoint-plugin-app-form-implementation",
+      "tier": "Tier-2",
+      "path": "simplepoint-plugins/simplepoint-plugin-app/simplepoint-plugin-app-form-implementation",
+      "floorLines": 68.0,
+      "ratchetLines": 71.0,
+      "floorBranches": 50.0,
+      "ratchetBranches": 54.0
+    },
+    {
+      "id": "simplepoint-plugin-dna-federation-implementation",
+      "tier": "Tier-2",
+      "path": "simplepoint-plugins/simplepoint-plugin-dna/simplepoint-plugin-dna-federation-implementation",
+      "floorLines": 62.0,
+      "ratchetLines": 62.8,
+      "floorBranches": 45.0,
+      "ratchetBranches": 47.2
+    },
+    {
+      "id": "simplepoint-plugin-rbac-core-implementation",
+      "tier": "Tier-2",
+      "path": "simplepoint-plugins/simplepoint-plugins-rbac/simplepoint-plugin-rbac-core-implementation",
+      "floorLines": 62.0,
+      "ratchetLines": 63.8,
+      "floorBranches": 45.0,
+      "ratchetBranches": 46.8
+    }
+  ]
+}

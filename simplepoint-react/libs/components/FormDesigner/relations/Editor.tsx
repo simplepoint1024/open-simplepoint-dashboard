@@ -45,7 +45,11 @@ function RelationEditorSession({document, source, disabled, onChange, onClose, d
       refetchOnMount: 'always', refetchOnWindowFocus: 'always'});
   // A returning tab must reauthorize before exposing target fields or enabling a commit.
   const metadata = selected && !query.isFetching && !query.error ? query.data : undefined;
-  const close = () => {if (selected) sameDesignValue(value, initial) ? onClose() : setDiscard(true);};
+  const close = () => {
+    if (!selected) return;
+    if (sameDesignValue(value, initial)) onClose();
+    else setDiscard(true);
+  };
   const update = (next: typeof value) => {if (!locked) {setValue(next); setFailure('');}};
   const options = (searchable = false) => metadata?.fields.filter(field => !searchable || field.searchable).map(field => ({const: field.fieldId,
     title: resolveLocalizedText(field.labelLocalization, locale, undefined, 'TENANT', field.label).text})) ?? [];
@@ -105,10 +109,13 @@ function RelationEditorSession({document, source, disabled, onChange, onClose, d
               displayFieldIds: {type: 'array', title: t('app.relation.displayFields', '展示字段'), maxItems: 12, uniqueItems: true, items: {type: 'string', oneOf: options()}},
               allowDrillThrough: {type: 'boolean', title: t('app.relation.drillThrough', '允许打开关联详情'),
                 description: t('app.relation.drillThroughHint', '仍需目标资源、数据及字段的有效读取权限。')},
+              autoSelectSingle: {type: 'boolean', title: t('app.relation.autoSelectSingle', '唯一候选自动选中'),
+                description: t('app.relation.autoSelectSingleHint', '当候选记录仅有一条且当前未选值时自动选中并带出关联字段。')},
             }}} formData={value} onError={() => setTab('relation')}
             onChange={({formData}, changed) => {if (changed && formData && !locked && metadata) update({...value,
               cardinality: formData.cardinality, labelFieldId: formData.labelFieldId,
-              searchFieldIds: formData.searchFieldIds ?? [], displayFieldIds: formData.displayFieldIds ?? [], allowDrillThrough: Boolean(formData.allowDrillThrough)});}}
+              searchFieldIds: formData.searchFieldIds ?? [], displayFieldIds: formData.displayFieldIds ?? [],
+              allowDrillThrough: Boolean(formData.allowDrillThrough), autoSelectSingle: Boolean(formData.autoSelectSingle)});}}
             onSubmit={apply}/>
           {value.cardinality === 'ONE_TO_ONE' && <HelpTip>{t('app.relation.uniqueHint', '同一租户内，一个目标只能被该关系引用一次。明细中的唯一性覆盖全部父记录。')}</HelpTip>}
         </>},

@@ -258,7 +258,7 @@ class AttendanceEngineV2Test {
   @Test
   void lockedPeriodBlocksPunchAndAdjustmentAndMemberSyncOffboardsCleanly() {
     Instant now = Instant.parse("2026-12-14T01:05:00Z"); // 09:05 Shanghai
-    AttendanceServiceImpl service =
+    final AttendanceServiceImpl service =
         new AttendanceServiceImpl(repository, Clock.fixed(now, SHANGHAI), calendars, contacts, notifications);
 
     AttendancePeriodLockEntity locked = new AttendancePeriodLockEntity();
@@ -378,7 +378,7 @@ class AttendanceEngineV2Test {
 
   @Test
   void punchesAuditFiltersOutOfRangeAndTeamCsvNeutralizesFormulaInjection() {
-    AttendanceServiceImpl service =
+    final AttendanceServiceImpl service =
         new AttendanceServiceImpl(
             repository,
             Clock.fixed(Instant.parse("2026-12-14T10:00:00Z"), SHANGHAI),

@@ -28,7 +28,7 @@ test('i18nCache persists messages, loaded namespaces, and languages and clears o
   store.set('sp.i18n.messages.zh-CN', JSON.stringify({old: 'value'}));
   checkAndUpgradeCacheVersion();
   assert.equal(readStoredMessages('zh-CN'), undefined);
-  assert.equal(store.get('sp.i18n.version'), '2');
+  assert.equal(store.get('sp.i18n.version'), '6');
 
   writeStoredMessages('zh-CN', {'menu.home': '首页'});
   writeStoredNamespaces('zh-CN', ['menu', 'common', 'menu']);

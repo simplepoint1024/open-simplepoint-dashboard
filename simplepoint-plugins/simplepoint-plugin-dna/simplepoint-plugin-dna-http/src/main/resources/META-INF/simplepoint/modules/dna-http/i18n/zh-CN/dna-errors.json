@@ -22,5 +22,12 @@
   "dna.error.socket.missingAction": "DNA JDBC Socket 请求缺少 action",
   "dna.error.socket.notAuthenticated": "DNA JDBC Socket 连接尚未认证，请先发送 CONNECT",
   "dna.error.socket.concurrencyLimit": "服务器查询并发数已达上限，请稍后重试",
-  "dna.error.invalidRequest": "数据服务请求参数无效，请检查后重试"
+  "dna.error.invalidRequest": "数据服务请求参数无效，请检查后重试",
+  "dna.sql.error.parse": "SQL 语法解析失败",
+  "dna.sql.error.validate": "SQL 语义或对象校验失败",
+  "dna.sql.error.policy": "SQL 被查询策略拦截",
+  "dna.sql.error.connection": "数据源连接异常",
+  "dna.sql.error.timeout": "SQL 执行超时",
+  "dna.sql.error.cancelled": "SQL 执行已取消",
+  "dna.sql.error.execution": "SQL 执行失败"
 }

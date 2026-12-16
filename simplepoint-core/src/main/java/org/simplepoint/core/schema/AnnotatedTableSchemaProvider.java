@@ -80,7 +80,7 @@ public final class AnnotatedTableSchemaProvider {
     if (declarations == null || context == null) {
       return Set.of();
     }
-    boolean administrator = AuthorizationScopeGuards.isPlatformAdministrator(context);
+    boolean administrator = AuthorizationScopeGuards.isGlobalAdministrator(context);
     Set<Map<String, Object>> result = new LinkedHashSet<>();
     for (ButtonDeclaration declaration : declarations.value()) {
       if (administrator || context.hasResource(declaration.authority())) {

@@ -15,18 +15,19 @@ final class PlatformResourceBoundary {
     if (context == null
         || context.getUserId() == null
         || context.getUserId().isBlank()
-        || context.getScopeType() != AuthorizationScopeType.PLATFORM
+        || (context.getScopeType() != AuthorizationScopeType.SYSTEM
+            && context.getScopeType() != AuthorizationScopeType.PLATFORM)
         || context.getAttribute("X-Tenant-Id") != null
             && !context.<String>getAttribute("X-Tenant-Id").isBlank()) {
-      throw new AccessDeniedException("平台资源目录要求明确的平台工作空间");
+      throw new AccessDeniedException("资源目录要求明确的系统或平台工作空间");
     }
   }
 
   static void write(AuthorizationContext context, String authority) {
     read(context);
-    if (!AuthorizationScopeGuards.isPlatformAdministrator(context)
+    if (!AuthorizationScopeGuards.isGlobalAdministrator(context)
         && (context.getResources() == null || !context.getResources().contains(authority))) {
-      throw new AccessDeniedException("缺少平台资源操作权限");
+      throw new AccessDeniedException("缺少资源操作权限");
     }
   }
 

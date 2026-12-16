@@ -27,7 +27,7 @@ final class FormReferenceContextPolicy {
 
   static void validateSources(ApplicationFormDocument source, FormRelationDefinition relation) {
     for (var filter : filters(relation)) {
-      if (filter.source() != Source.ORGANIZATION) {
+      if (!serverContextSource(filter.source())) {
         sourceField(source, relation, filter);
       }
     }
@@ -42,7 +42,7 @@ final class FormReferenceContextPolicy {
       if (target == null || !target.persistent() || target.type() == FormFieldType.JSON) {
         throw invalid();
       }
-      if (filter.source() == Source.ORGANIZATION) {
+      if (serverContextSource(filter.source())) {
         if (!Set.of(FormFieldType.STRING, FormFieldType.TEXT, FormFieldType.UUID)
             .contains(target.type())) {
           throw invalid();
@@ -75,6 +75,17 @@ final class FormReferenceContextPolicy {
       FormReferenceSearchContext context,
       String organization,
       BiConsumer<Source, FormFieldDefinition> authorize) {
+    return resolve(source, relation, targetFields, context, organization, null, authorize);
+  }
+
+  static Result resolve(
+      ApplicationFormDocument source,
+      FormRelationDefinition relation,
+      Map<String, FormFieldDefinition> targetFields,
+      FormReferenceSearchContext context,
+      String organization,
+      String currentUserId,
+      BiConsumer<Source, FormFieldDefinition> authorize) {
     validate(source, relation, targetFields);
     var inputs = context == null ? new FormReferenceSearchContext(null, null) : context;
     requireDeclaredInputs(inputs.fields(), relation, Source.FORM);
@@ -91,6 +102,13 @@ final class FormReferenceContextPolicy {
                 : new FormValue(
                     target.type() == FormFieldType.UUID ? FormValueKind.UUID : FormValueKind.STRING,
                     organization);
+      } else if (filter.source() == Source.CURRENT_USER) {
+        value =
+            currentUserId == null || currentUserId.isBlank()
+                ? null
+                : new FormValue(
+                    target.type() == FormFieldType.UUID ? FormValueKind.UUID : FormValueKind.STRING,
+                    currentUserId);
       } else {
         var field = sourceField(source, relation, filter);
         authorize.accept(filter.source(), field);
@@ -127,6 +145,10 @@ final class FormReferenceContextPolicy {
                 ? conditions.getFirst()
                 : new FormCondition(FormConditionOperator.AND, null, List.of(), conditions);
     return new Result(true, FormReferenceViewPolicy.condition(combined, targetFields));
+  }
+
+  private static boolean serverContextSource(Source source) {
+    return source == Source.ORGANIZATION || source == Source.CURRENT_USER;
   }
 
   static FormFieldDefinition sourceField(

@@ -107,8 +107,8 @@ export const buildNavigation = (
     : buildNavigationFromFlat(routes, navigate, remoteRegistryKey, undefined);
 };
 
-/** 侧边菜单 */
-export const useSideNavigation = (
+/** 构建侧边菜单配置 */
+export const buildSideNavigation = (
   navigate: (path: string) => void,
   routeData: RouteInfo[],
   remoteRegistryKey?: string,

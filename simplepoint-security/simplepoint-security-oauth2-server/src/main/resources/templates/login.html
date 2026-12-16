@@ -3,11 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
+    <meta name="_csrf_param" th:if="${_csrf != null}" th:content="${_csrf.parameterName}">
     <title th:text="#{login.title} + ' · SimplePoint'">Sign in · SimplePoint</title>
     <style>
         :root {
             color-scheme: light;
-            --surface: rgba(255, 255, 255, .88);
+            --surface: rgba(255, 255, 255, .90);
             --surface-strong: #fff;
             --text: #172033;
             --muted: #667085;
@@ -16,6 +19,7 @@
             --primary-hover: #2455d8;
             --danger: #b42318;
             --success: #067647;
+            --warn: #b54708;
         }
 
         * {
@@ -37,10 +41,10 @@
         }
 
         .shell {
-            width: min(460px, 100%);
+            width: min(468px, 100%);
             max-height: calc(100vh - 48px);
             overflow: auto;
-            padding: 34px;
+            padding: 32px 34px;
             border: 1px solid rgba(255, 255, 255, .82);
             border-radius: 22px;
             background: var(--surface);
@@ -52,7 +56,7 @@
             display: flex;
             align-items: center;
             gap: 12px;
-            margin-bottom: 28px;
+            margin-bottom: 24px;
         }
 
         .brand-mark {
@@ -82,16 +86,61 @@
 
         h1 {
             margin: 0;
-            font-size: 27px;
+            font-size: 26px;
             line-height: 1.25;
             letter-spacing: -.02em;
         }
 
         .subtitle {
-            margin: 8px 0 24px;
+            margin: 8px 0 20px;
             color: var(--muted);
             font-size: 14px;
             line-height: 1.55;
+        }
+
+        .auth-tabs {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 6px;
+            padding: 4px;
+            margin-bottom: 20px;
+            border-radius: 12px;
+            background: rgba(235, 240, 250, .9);
+            border: 1px solid rgba(196, 209, 232, .55);
+        }
+
+        .auth-tab {
+            min-height: 36px;
+            padding: 7px 10px;
+            border: 0;
+            border-radius: 9px;
+            background: transparent;
+            color: #475467;
+            font-size: 13px;
+            font-weight: 620;
+            cursor: pointer;
+            box-shadow: none;
+            transition: background .16s, color .16s, box-shadow .16s;
+        }
+
+        .auth-tab:hover {
+            background: rgba(255, 255, 255, .6);
+            color: var(--text);
+            transform: none;
+        }
+
+        .auth-tab.active {
+            background: #fff;
+            color: var(--primary);
+            box-shadow: 0 2px 8px rgba(30, 50, 95, .1);
+        }
+
+        .tab-panel {
+            display: none;
+        }
+
+        .tab-panel.active {
+            display: block;
         }
 
         .alert {
@@ -112,6 +161,12 @@
             color: var(--success);
             background: #ecfdf3;
             border: 1px solid #abefc6;
+        }
+
+        .alert-warn {
+            color: var(--warn);
+            background: #fffaeb;
+            border: 1px solid #fedf89;
         }
 
         label {
@@ -141,6 +196,44 @@
             box-shadow: 0 0 0 4px rgba(49, 102, 245, .12);
         }
 
+        .code-row {
+            display: flex;
+            gap: 10px;
+            align-items: stretch;
+            margin-bottom: 15px;
+        }
+
+        .code-row input {
+            flex: 1;
+            margin-bottom: 0;
+        }
+
+        .btn-secondary {
+            width: auto;
+            min-width: 126px;
+            padding: 0 14px;
+            min-height: 46px;
+            border: 1px solid #cad6ea;
+            border-radius: 10px;
+            color: var(--primary);
+            background: #fff;
+            font-size: 13px;
+            font-weight: 640;
+            cursor: pointer;
+            box-shadow: none;
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            background: #f4f7ff;
+            border-color: #8ba8f8;
+            transform: none;
+        }
+
+        .btn-secondary:disabled {
+            opacity: .6;
+            cursor: not-allowed;
+        }
+
         .remember-row {
             margin: -2px 0 18px;
         }
@@ -167,7 +260,7 @@
             cursor: pointer;
         }
 
-        button,
+        button.primary-btn,
         .provider {
             width: 100%;
             min-height: 44px;
@@ -178,16 +271,67 @@
             transition: transform .16s, box-shadow .16s, border-color .16s;
         }
 
-        button {
+        button.primary-btn {
             border: 0;
             color: #fff;
             background: var(--primary);
             box-shadow: 0 8px 18px rgba(49, 102, 245, .24);
         }
 
-        button:hover {
+        button.primary-btn:hover {
             background: var(--primary-hover);
             transform: translateY(-1px);
+        }
+
+        .qr-panel-box {
+            text-align: center;
+            padding: 8px 0 6px;
+        }
+
+        .qr-frame {
+            width: 224px;
+            height: 224px;
+            margin: 0 auto 14px;
+            display: grid;
+            place-items: center;
+            border-radius: 16px;
+            border: 1px solid #d7dfeb;
+            background: #fff;
+            box-shadow: 0 10px 24px rgba(30, 50, 95, .08);
+            overflow: hidden;
+            position: relative;
+        }
+
+        .qr-frame svg {
+            width: 212px;
+            height: 212px;
+            display: block;
+        }
+
+        .qr-status {
+            margin: 0 0 8px;
+            font-size: 14px;
+            font-weight: 620;
+            color: var(--text);
+        }
+
+        .qr-status.scanned {
+            color: var(--primary);
+        }
+
+        .qr-status.confirmed {
+            color: var(--success);
+        }
+
+        .qr-status.error {
+            color: var(--danger);
+        }
+
+        .qr-hint {
+            margin: 0 0 14px;
+            color: var(--muted);
+            font-size: 12.5px;
+            line-height: 1.5;
         }
 
         .divider {
@@ -287,7 +431,7 @@
 
             .shell {
                 max-height: none;
-                padding: 26px 20px;
+                padding: 24px 18px;
                 border-radius: 17px;
             }
 
@@ -299,7 +443,22 @@
     </style>
 </head>
 <body>
-<main class="shell">
+<main class="shell"
+      id="loginShell"
+      th:attr="data-email-code-url=${emailCodeAction},
+               data-qr-base=${qrBasePath},
+               data-gateway=${gatewayMode},
+               data-initial-tab=${initialTab},
+               data-msg-send=#{login.email.sendCode},
+               data-msg-sent=#{login.email.codeSent('{0}')},
+               data-msg-invalid-email=#{login.email.error.invalidEmail},
+               data-msg-qr-loading=#{login.qr.loading},
+               data-msg-qr-pending=#{login.qr.pending},
+               data-msg-qr-scanned=#{login.qr.scanned('{0}')},
+               data-msg-qr-confirmed=#{login.qr.confirmed},
+               data-msg-qr-rejected=#{login.qr.rejected},
+               data-msg-qr-expired=#{login.qr.expired},
+               data-msg-qr-unavailable=#{login.qr.error.unavailable}">
     <div class="brand">
         <div class="brand-mark">S·P</div>
         <div>
@@ -313,6 +472,9 @@
 
     <div th:if="${param.error != null}" class="alert alert-error" role="alert" th:switch="${param.error[0]}">
         <span th:case="'invalid_credentials'" th:text="#{login.error.invalid_credentials}">Invalid credentials.</span>
+        <span th:case="'invalid_email_code'" th:text="#{login.error.invalid_email_code}">Invalid email code.</span>
+        <span th:case="'email_code_locked'" th:text="#{login.error.email_code_locked}">Too many attempts.</span>
+        <span th:case="'qr_invalid'" th:text="#{login.error.qr_invalid}">QR sign-in expired.</span>
         <span th:case="'session_expired'" th:text="#{login.error.session_expired}">Sign-in page expired. Please try again.</span>
         <span th:case="'access_denied'" th:text="#{login.error.access_denied}">Authorization was cancelled.</span>
         <span th:case="'external_account_not_linked'" th:text="#{login.error.external_account_not_linked}">Account not connected.</span>
@@ -330,24 +492,80 @@
         <span th:text="#{login.externalCancelled}">External account connection was cancelled.</span>
     </div>
 
-    <form method="post" th:action="${loginAction}">
-        <label for="username" th:text="#{login.username}">Email or phone number</label>
-        <input id="username" type="text" name="username"
-               autocomplete="username" required autofocus>
+    <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab active" data-tab="password" role="tab" aria-selected="true" th:text="#{login.tab.password}">Password</button>
+        <button type="button" class="auth-tab" data-tab="email" role="tab" aria-selected="false" th:text="#{login.tab.email}">Email Code</button>
+        <button type="button" class="auth-tab" data-tab="qr" role="tab" aria-selected="false" th:text="#{login.tab.qr}">Scan QR</button>
+    </div>
 
-        <label for="password" th:text="#{login.password}">Password</label>
-        <input id="password" type="password" name="password"
-               autocomplete="current-password" required>
+    <section id="panel-password" class="tab-panel active" role="tabpanel">
+        <form method="post" th:action="${loginAction}">
+            <label for="username" th:text="#{login.username}">Email or phone number</label>
+            <input id="username" type="text" name="username"
+                   autocomplete="username" required autofocus>
 
-        <div class="remember-row" th:if="${persistentEnabled}">
-            <label class="remember-label" for="rememberMe">
-                <input id="rememberMe" type="checkbox" name="rememberMe" value="true">
-                <span th:text="#{login.rememberMe(${persistentDays})}">Keep me signed in for 7 days</span>
-            </label>
+            <label for="password" th:text="#{login.password}">Password</label>
+            <input id="password" type="password" name="password"
+                   autocomplete="current-password" required>
+
+            <div class="remember-row" th:if="${persistentEnabled}">
+                <label class="remember-label" for="rememberMe">
+                    <input id="rememberMe" type="checkbox" name="rememberMe" value="true">
+                    <span th:text="#{login.rememberMe(${persistentDays})}">Keep me signed in for 7 days</span>
+                </label>
+            </div>
+
+            <button type="submit" class="primary-btn" th:text="#{login.submit}">Sign in with platform account</button>
+        </form>
+    </section>
+
+    <section id="panel-email" class="tab-panel" role="tabpanel">
+        <div th:if="${mailConfigured == false}" class="alert alert-warn" th:text="#{login.email.mailNotConfigured}">
+            Outbound mail is not configured.
         </div>
+        <div id="emailLoginFeedback" class="alert" style="display:none;" role="status"></div>
+        <form method="post" th:action="${emailLoginAction}">
+            <label for="emailLoginAddress" th:text="#{login.email.address}">Email address</label>
+            <input id="emailLoginAddress" type="email" name="email" autocomplete="email" required>
 
-        <button type="submit" th:text="#{login.submit}">Sign in with platform account</button>
-    </form>
+            <label for="emailLoginCode" th:text="#{login.email.code}">Verification code</label>
+            <div class="code-row">
+                <input id="emailLoginCode" type="text" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>
+                <button type="button" id="sendEmailLoginCodeBtn" class="btn-secondary" th:text="#{login.email.sendCode}">Send code</button>
+            </div>
+
+            <div class="remember-row" th:if="${persistentEnabled}">
+                <label class="remember-label" for="emailRememberMe">
+                    <input id="emailRememberMe" type="checkbox" name="rememberMe" value="true">
+                    <span th:text="#{login.rememberMe(${persistentDays})}">Keep me signed in for 7 days</span>
+                </label>
+            </div>
+
+            <button type="submit" class="primary-btn" th:text="#{login.email.submit}">Sign in with email code</button>
+        </form>
+    </section>
+
+    <section id="panel-qr" class="tab-panel" role="tabpanel">
+        <div class="qr-panel-box">
+            <div class="qr-frame" id="qrFrame" aria-live="polite">
+                <span th:text="#{login.qr.loading}">Generating QR code...</span>
+            </div>
+            <p class="qr-status" id="qrStatusText" th:text="#{login.qr.pending}">Waiting for scan...</p>
+            <p class="qr-hint" th:text="#{login.qr.hint}">Open SimplePoint Mobile on your phone and scan this QR code.</p>
+            <div class="remember-row" th:if="${persistentEnabled}" style="margin: 0 0 14px;">
+                <label class="remember-label" for="qrRememberMe">
+                    <input id="qrRememberMe" type="checkbox" value="true">
+                    <span th:text="#{login.rememberMe(${persistentDays})}">Keep me signed in for 7 days</span>
+                </label>
+            </div>
+            <button type="button" id="refreshQrBtn" class="btn-secondary" th:text="#{login.qr.refresh}">Refresh QR code</button>
+            <form id="qrCompleteForm" method="post" style="display:none;">
+                <input type="hidden" id="qrCsrfInput" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+                <input type="hidden" id="qrExchangeTokenInput" name="exchangeToken" value="">
+                <input type="hidden" name="gateway" th:value="${gatewayMode}">
+            </form>
+        </div>
+    </section>
 
     <th:block th:if="${identityProviders != null and !identityProviders.isEmpty()}">
         <div class="divider" th:text="#{login.otherMethods}">Other sign-in methods</div>
@@ -367,11 +585,222 @@
     <div class="register"><span th:text="#{login.noAccount}">No platform account?</span> <a th:href="${registerUrl}" th:text="#{login.register}">Create one</a></div>
 </main>
 <script>
-    window.addEventListener('pageshow', function (event) {
-        if (event.persisted) {
-            window.location.reload();
+    (function () {
+        var shell = document.getElementById('loginShell');
+        var csrfToken = (document.querySelector('meta[name="_csrf"]') || {}).content || '';
+        var csrfHeader = (document.querySelector('meta[name="_csrf_header"]') || {}).content || 'X-CSRF-TOKEN';
+        var tabs = document.querySelectorAll('.auth-tab');
+        var panels = {
+            password: document.getElementById('panel-password'),
+            email: document.getElementById('panel-email'),
+            qr: document.getElementById('panel-qr')
+        };
+        var qrBase = shell.dataset.qrBase || '/login/qr';
+        var emailCodeUrl = shell.dataset.emailCodeUrl || '/login/email/code';
+        var pollTimer = null;
+        var currentTicket = null;
+        var qrLoaded = false;
+
+        function stopPolling() {
+            if (pollTimer) {
+                window.clearInterval(pollTimer);
+                pollTimer = null;
+            }
         }
-    });
+
+        function switchTab(target) {
+            var active = panels[target] ? target : 'password';
+            tabs.forEach(function (btn) {
+                var isMatch = btn.dataset.tab === active;
+                btn.classList.toggle('active', isMatch);
+                btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+            });
+            Object.keys(panels).forEach(function (key) {
+                panels[key].classList.toggle('active', key === active);
+            });
+            if (active === 'qr') {
+                if (!qrLoaded) {
+                    loadQrTicket();
+                }
+            } else {
+                stopPolling();
+            }
+        }
+
+        tabs.forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                switchTab(btn.dataset.tab);
+            });
+        });
+
+        // Email verification code sending
+        var sendBtn = document.getElementById('sendEmailLoginCodeBtn');
+        var emailInput = document.getElementById('emailLoginAddress');
+        var emailFeedback = document.getElementById('emailLoginFeedback');
+        var countdownTimer = null;
+
+        function showEmailFeedback(text, isError) {
+            emailFeedback.textContent = text;
+            emailFeedback.className = 'alert ' + (isError ? 'alert-error' : 'alert-success');
+            emailFeedback.style.display = 'block';
+        }
+
+        function startCountdown(seconds) {
+            var remaining = Math.max(1, Number(seconds) || 60);
+            sendBtn.disabled = true;
+            sendBtn.textContent = remaining + 's';
+            if (countdownTimer) {
+                window.clearInterval(countdownTimer);
+            }
+            countdownTimer = window.setInterval(function () {
+                remaining -= 1;
+                if (remaining <= 0) {
+                    window.clearInterval(countdownTimer);
+                    countdownTimer = null;
+                    sendBtn.disabled = false;
+                    sendBtn.textContent = shell.dataset.msgSend || 'Send code';
+                } else {
+                    sendBtn.textContent = remaining + 's';
+                }
+            }, 1000);
+        }
+
+        if (sendBtn) {
+            sendBtn.addEventListener('click', function () {
+                var email = (emailInput.value || '').trim();
+                if (!email || email.indexOf('@') < 1) {
+                    showEmailFeedback(shell.dataset.msgInvalidEmail || 'Invalid email', true);
+                    emailInput.focus();
+                    return;
+                }
+                sendBtn.disabled = true;
+                var headers = { 'Content-Type': 'application/json' };
+                if (csrfToken) {
+                    headers[csrfHeader] = csrfToken;
+                }
+                fetch(emailCodeUrl, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: headers,
+                    body: JSON.stringify({ email: email })
+                }).then(function (resp) {
+                    return resp.json().catch(function () { return {}; }).then(function (data) {
+                        if (resp.ok) {
+                            var tmpl = shell.dataset.msgSent || 'Code sent to {0}';
+                            showEmailFeedback(tmpl.replace('{0}', data.maskedEmail || email), false);
+                            startCountdown(data.cooldownSeconds || 60);
+                        } else {
+                            sendBtn.disabled = false;
+                            showEmailFeedback(data.message || 'Failed to send code', true);
+                            if (resp.status === 429 && data.cooldownSeconds) {
+                                startCountdown(data.cooldownSeconds);
+                            }
+                        }
+                    });
+                }).catch(function () {
+                    sendBtn.disabled = false;
+                    showEmailFeedback('Network error', true);
+                });
+            });
+        }
+
+        // QR code login flow
+        var qrFrame = document.getElementById('qrFrame');
+        var qrStatusText = document.getElementById('qrStatusText');
+        var refreshQrBtn = document.getElementById('refreshQrBtn');
+        var qrRememberMe = document.getElementById('qrRememberMe');
+        var qrCompleteForm = document.getElementById('qrCompleteForm');
+        var qrExchangeTokenInput = document.getElementById('qrExchangeTokenInput');
+
+        function setQrStatus(text, tone) {
+            qrStatusText.textContent = text;
+            qrStatusText.className = 'qr-status' + (tone ? ' ' + tone : '');
+        }
+
+        function loadQrTicket() {
+            stopPolling();
+            qrLoaded = true;
+            currentTicket = null;
+            qrFrame.textContent = shell.dataset.msgQrLoading || 'Loading...';
+            setQrStatus(shell.dataset.msgQrLoading || 'Loading...', '');
+            var headers = { 'Content-Type': 'application/json' };
+            if (csrfToken) {
+                headers[csrfHeader] = csrfToken;
+            }
+            fetch(qrBase, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: headers,
+                body: JSON.stringify({ rememberMe: Boolean(qrRememberMe && qrRememberMe.checked) })
+            }).then(function (resp) {
+                return resp.json().catch(function () { return {}; }).then(function (data) {
+                    if (!resp.ok || !data.ticket || !data.qrCodeSvg) {
+                        setQrStatus(data.message || shell.dataset.msgQrUnavailable || 'Unavailable', 'error');
+                        qrFrame.textContent = '—';
+                        return;
+                    }
+                    currentTicket = data.ticket;
+                    qrFrame.innerHTML = data.qrCodeSvg;
+                    setQrStatus(shell.dataset.msgQrPending || 'Waiting for scan...', '');
+                    pollTimer = window.setInterval(pollQrStatus, 1500);
+                });
+            }).catch(function () {
+                setQrStatus(shell.dataset.msgQrUnavailable || 'Unavailable', 'error');
+                qrFrame.textContent = '—';
+            });
+        }
+
+        function pollQrStatus() {
+            if (!currentTicket) {
+                stopPolling();
+                return;
+            }
+            fetch(qrBase + '/' + encodeURIComponent(currentTicket) + '/status', {
+                method: 'GET',
+                credentials: 'same-origin',
+                cache: 'no-store'
+            }).then(function (resp) {
+                return resp.json();
+            }).then(function (data) {
+                if (!data || !data.status) {
+                    return;
+                }
+                if (data.status === 'PENDING') {
+                    setQrStatus(shell.dataset.msgQrPending || 'Waiting for scan...', '');
+                } else if (data.status === 'SCANNED') {
+                    var tmpl = shell.dataset.msgQrScanned || 'Scanned by {0}';
+                    setQrStatus(tmpl.replace('{0}', data.displayName || 'Mobile'), 'scanned');
+                } else if (data.status === 'CONFIRMED' && data.exchangeToken) {
+                    stopPolling();
+                    setQrStatus(shell.dataset.msgQrConfirmed || 'Signing in...', 'confirmed');
+                    qrCompleteForm.action = qrBase + '/' + encodeURIComponent(currentTicket) + '/complete';
+                    qrExchangeTokenInput.value = data.exchangeToken;
+                    qrCompleteForm.submit();
+                } else if (data.status === 'REJECTED') {
+                    stopPolling();
+                    setQrStatus(shell.dataset.msgQrRejected || 'Declined', 'error');
+                } else if (data.status === 'EXPIRED') {
+                    stopPolling();
+                    setQrStatus(shell.dataset.msgQrExpired || 'Expired', 'error');
+                }
+            }).catch(function () {
+                // Keep polling on transient network hiccup
+            });
+        }
+
+        if (refreshQrBtn) {
+            refreshQrBtn.addEventListener('click', function () {
+                loadQrTicket();
+            });
+        }
+
+        switchTab(shell.dataset.initialTab || 'password');
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) {
+                window.location.reload();
+            }
+        });
+    })();
 </script>
 </body>
 </html>

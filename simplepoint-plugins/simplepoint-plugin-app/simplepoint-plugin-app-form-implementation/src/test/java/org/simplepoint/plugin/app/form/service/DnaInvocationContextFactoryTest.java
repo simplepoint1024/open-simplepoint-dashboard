@@ -283,6 +283,86 @@ class DnaInvocationContextFactoryTest {
         .containsEntry("dna.runtime.record.inv-model#unitCost", "VISIBLE");
   }
 
+  @Test
+  void intersectScopeStrictlyTightensRowScopeAndPreservesFieldScope() {
+    var auth = new AuthorizationContext();
+    auth.setUserId("analyst-1");
+    auth.setIsAdministrator(false);
+    auth.setResources(
+        Set.of(
+            "app.runtime.page.orders-all",
+            "app.runtime.page.orders-self",
+            "app.runtime.page.orders-dept",
+            "app.analytics.dashboard.abc"));
+    auth.setAttributes(Map.of("X-Tenant-Id", "tenant-a", "X-Org-Dept-Id", "dept-1"));
+    auth.setDataScopeType("ALL");
+    auth.setResourceDataScopes(
+        Map.of(
+            "app.runtime.page.orders-self",
+            new ResourceDataScope("SELF", Set.of(), false),
+            "app.runtime.page.orders-dept",
+            new ResourceDataScope("DEPT_AND_BELOW", Set.of("d1", "d2"), false)));
+    auth.setResourceFieldPermissions(
+        Map.of(
+            "app.runtime.page.orders-all", Map.of("dna.runtime.record.orders#secret", "HIDDEN")));
+    RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, auth);
+
+    var factory =
+        new DnaInvocationContextFactory(
+            new FormRequestContext(), org.mockito.Mockito.mock(FormRelationTargetResolver.class));
+
+    // 1. Target form ALL ∩ Dashboard SELF -> SELF (preserves HIDDEN field permission!)
+    var baseAll = factory.forResource("app.runtime.page.orders-all");
+    var tightenedSelf =
+        factory.intersectScope(baseAll, new ResourceDataScope("SELF", Set.of(), false));
+    assertThat(tightenedSelf.dataScopeType()).isEqualTo("SELF");
+    assertThat(tightenedSelf.fieldPermissions())
+        .containsEntry("dna.runtime.record.orders#secret", "HIDDEN");
+
+    // 2. Target form SELF ∩ Dashboard ALL -> SELF (never widens target form!)
+    var baseSelf = factory.forResource("app.runtime.page.orders-self");
+    var stillSelf = factory.intersectScope(baseSelf, new ResourceDataScope("ALL", Set.of(), false));
+    assertThat(stillSelf.dataScopeType()).isEqualTo("SELF");
+
+    // 3. Target form DEPT_AND_BELOW(d1, d2) ∩ Dashboard CUSTOM(d2, d3) -> CUSTOM(d2)
+    var baseDept = factory.forResource("app.runtime.page.orders-dept");
+    var deptIntersect =
+        factory.intersectScope(
+            baseDept, new ResourceDataScope("CUSTOM", Set.of("d2", "d3"), false));
+    assertThat(deptIntersect.dataScopeType()).isEqualTo("CUSTOM");
+    assertThat(deptIntersect.departmentIds()).containsExactly("d2");
+
+    // 4. Disjoint departments -> DENY
+    var disjoint =
+        factory.intersectScope(baseDept, new ResourceDataScope("CUSTOM", Set.of("d9"), false));
+    assertThat(disjoint.dataScopeType()).isEqualTo("DENY");
+    assertThat(disjoint.departmentIds()).isEmpty();
+    assertThat(disjoint.dataScopeExpressions()).isEmpty();
+
+    // 5. Cross-term: Target form SELF ∩ Dashboard CUSTOM(d1) -> AND expression (parses cleanly!)
+    var cross =
+        factory.intersectScope(baseSelf, new ResourceDataScope("CUSTOM", Set.of("d1"), false));
+    assertThat(cross.dataScopeType()).isEqualTo("DENY");
+    assertThat(cross.dataScopeExpressions()).hasSize(1);
+    var parsedCross =
+        org.simplepoint.core.permission.PermissionExpression.parse(
+            cross.dataScopeExpressions().getFirst());
+    assertThat(parsedCross.op()).isEqualTo("and");
+    assertThat(parsedCross.children()).hasSize(2);
+
+    // 6. Expression ∩ CUSTOM(d2) -> AND expression preserving both predicates!
+    var exprIntersect =
+        factory.intersectScope(
+            baseDept,
+            new ResourceDataScope("DENY", Set.of(), false, List.of("created_by = $user.id")));
+    assertThat(exprIntersect.dataScopeType()).isEqualTo("DENY");
+    assertThat(exprIntersect.dataScopeExpressions()).hasSize(1);
+    var parsedExpr =
+        org.simplepoint.core.permission.PermissionExpression.parse(
+            exprIntersect.dataScopeExpressions().getFirst());
+    assertThat(parsedExpr.op()).isEqualTo("and");
+  }
+
   private static PublishedApplicationFormResolver.PublishedApplicationForm form(
       String tenant, String resource) {
     var document =

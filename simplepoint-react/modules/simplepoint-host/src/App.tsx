@@ -39,6 +39,7 @@ import {AppearanceContext, useAccountAppearance} from '@/appearance/useAppearanc
 import {createAppearanceTheme} from '@/appearance/theme';
 
 import {GlobalLoading} from '@/components/GlobalLoading';
+import {MandatoryTwoFactorModal} from '@/components/MandatoryTwoFactorModal';
 import {TitleSync} from '@/components/TitleSync';
 import {collectAvailablePaths} from '@/components/availableRoutes';
 import {renderRoutes} from "@/components/RouteRenderer.tsx";
@@ -98,6 +99,12 @@ const App: React.FC = () => {
     const workspaceUserQuery = useUserInfo();
     const workspaceOwner = !sessionExiting && workspaceUserQuery.isFetchedAfterMount
         ? workspaceUserId(workspaceUserQuery.data) : undefined;
+    const requiresTwoFactorSetup = Boolean(
+        !sessionExiting
+        && workspaceOwner
+        && workspaceUserQuery.data?.twoFactorSetupRequired === true
+        && workspaceUserQuery.data?.twoFactorEnabled !== true
+    );
     const sessionWatch = useSessionKeepAlive(Boolean(workspaceOwner) && !sessionExiting, workspaceUserQuery.data);
     // Capture the initial hash before HashRouter's root <Navigate to="/dashboard" replace /> runs.
     const landingHashRef = useRef<string>(typeof window !== 'undefined' ? window.location.hash : '');
@@ -294,13 +301,10 @@ const App: React.FC = () => {
         refetch: refetchRoutes,
     } = useData<ServiceResourceRouteResult>(
         useMemo(() => ['fetchServiceRoutes', tenantId, roleId, contextId] as const, [tenantId, roleId, contextId]),
-        ({signal}) => {
-            if (!routesEnabled) return Promise.resolve(undefined as any);
-            return fetchServiceRoutes(signal);
-        },
+        ({signal}) => fetchServiceRoutes(signal),
         {
             enabled: routesEnabled,
-        } as any
+        }
     );
 
     const res = useMemo(() => rawRoutes ? {...rawRoutes, routes: localizeRouteNames(rawRoutes.routes, locale)} : undefined, [rawRoutes, locale]);
@@ -312,7 +316,9 @@ const App: React.FC = () => {
         const detail: RuntimeScopeContext = res?.authorizationContext || {};
         try {
             window.dispatchEvent(new CustomEvent(RUNTIME_SCOPE_EVENT, {detail}));
-        } catch {}
+        } catch {
+            // Runtime scope broadcast is advisory for subscribed remotes.
+        }
     }, [res?.authorizationContext]);
 
     // 展平后的叶子路由
@@ -381,6 +387,11 @@ const App: React.FC = () => {
                             </NotificationProvider>
                         )}
                     </HashRouter>
+                    <MandatoryTwoFactorModal
+                        open={requiresTwoFactorSetup}
+                        onCompleted={() => { void workspaceUserQuery.refetch(); }}
+                        onLogout={() => { void redirectToLogout(); }}
+                    />
                     <Modal
                         title={t('session.expiring.title', '登录会话即将过期')}
                         open={Boolean(sessionWatch.warning) && !sessionExiting}

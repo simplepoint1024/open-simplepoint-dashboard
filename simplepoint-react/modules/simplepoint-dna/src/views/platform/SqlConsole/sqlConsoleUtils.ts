@@ -173,7 +173,7 @@ export function filterLoadedTree<T extends {rawTitle?: string; children?: T[]}>(
 const csvCell = (value: unknown) => {
   let text = value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
   // Do not turn untrusted database strings into spreadsheet formulas.
-  if (typeof value === 'string' && /^[\s]*[=+@\-]/.test(text)) text = `'${text}`;
+  if (typeof value === 'string' && /^[\s]*[=+@-]/.test(text)) text = `'${text}`;
   return `"${text.replace(/"/g, '""')}"`;
 };
 

@@ -18,7 +18,8 @@ function MatrixContainer({children, errors}: FieldTemplateProps) {
 }
 function MatrixWidget({value, onChange, disabled, readonly, schema, registry}: WidgetProps) {
   const basicInfo = useContext(BasicInfo);
-  const properties = (schema.items as any)?.properties ?? {};
+  const items = schema.items && !Array.isArray(schema.items) && typeof schema.items === 'object' ? schema.items : undefined;
+  const properties = (items?.properties ?? {}) as Record<string, RJSFSchema | undefined>;
   return <EntriesConfig value={value} onChange={onChange} disabled={disabled} canInteract={registry.formContext.canInteract} basicInfo={basicInfo} readOnlyEntries={readonly}
     readOnlyAccess={readonly || properties.access?.readOnly} allowNew={!readonly && !['resource', 'field', 'access'].some(key => properties[key]?.readOnly)}/>;
 }

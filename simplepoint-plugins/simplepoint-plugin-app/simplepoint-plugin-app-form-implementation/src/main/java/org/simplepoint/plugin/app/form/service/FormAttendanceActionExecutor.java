@@ -291,9 +291,9 @@ class FormAttendanceActionExecutor {
       return null;
     }
     String trimmed = raw.trim();
-    int tIdx = trimmed.indexOf('T');
-    if (tIdx > 0 && trimmed.length() >= tIdx + 6) {
-      return trimmed.substring(tIdx + 1, tIdx + 6);
+    int timeSeparatorIndex = trimmed.indexOf('T');
+    if (timeSeparatorIndex > 0 && trimmed.length() >= timeSeparatorIndex + 6) {
+      return trimmed.substring(timeSeparatorIndex + 1, timeSeparatorIndex + 6);
     }
     if (trimmed.length() >= 5 && trimmed.charAt(2) == ':') {
       return trimmed.substring(0, 5);

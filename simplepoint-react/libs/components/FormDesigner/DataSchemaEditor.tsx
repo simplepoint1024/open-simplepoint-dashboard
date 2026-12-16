@@ -138,7 +138,11 @@ export default function DataSchemaEditor({document, components, writePolicies, d
         {key: 'cancel', icon: 'CloseOutlined', sort: 0, text: t('app.designer.cancelData', '取消')},
         {key: 'apply', icon: 'CheckOutlined', sort: 1, text: compact ? t('table.button.delete', '删除') : t('app.designer.removeIndex', '移除索引'), danger: true, disabled: locked},
       ] : buttons(Boolean(session && session.creating))} onButtonEvents={{cancel: close,
-        apply: () => {if (!locked && session) session.kind === 'remove' ? apply(() => removeIndex(document, session.base)) : form.current?.submit();}}}/>}
+        apply: () => {
+          if (locked || !session) return;
+          if (session.kind === 'remove') apply(() => removeIndex(document, session.base));
+          else form.current?.submit();
+        }}}/>}
     >
       {failure && <Alert type="error" showIcon title={failure}/>}
       {session?.kind === 'index' && <SForm formContext={designerFormContext} ref={form} idPrefix="data_index" hideSubmit disabled={locked}

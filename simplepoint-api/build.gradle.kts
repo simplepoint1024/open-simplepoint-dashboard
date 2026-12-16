@@ -14,6 +14,7 @@ dependencies {
     api("org.springframework.security:spring-security-oauth2-core")
     api(project(":simplepoint-remoting:simplepoint-remoting-core"))
     api(libs.swagger.annotations)
+    api("cn.hutool:hutool-core:${rootProject.libs.versions.hutool.get()}")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
 }

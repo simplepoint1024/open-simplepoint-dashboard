@@ -7,7 +7,7 @@ import type {TableButtonProps} from '@simplepoint/components/Table';
 import {get, post, put} from '@simplepoint/shared/api/methods';
 import {scopedQueryKey} from '@simplepoint/shared/api/queryScope';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
-import {useSchema} from '@simplepoint/shared/hooks/useSchema';
+import {useSchema, type TableSchema} from '@simplepoint/shared/hooks/useSchema';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
 import {useOwnedReads} from '@simplepoint/shared/hooks/useOwnedReads';
@@ -159,7 +159,7 @@ function ProvidersSession() {
     } catch (error) {if (operation.current(request.signal)) throw error; return undefined;}
     finally {operation.finish(request);}
   }, [reads.isBusy, granted, operation.begin, operation.current, operation.isSelected, operation.finish, permissions.data?.schema, message, t]);
-  const formSchemaTransform = useCallback((schema: any, record: ProviderRow | null) => providerEditorSchema(schema, record, providerVendorLabels,
+  const formSchemaTransform = useCallback((schema: TableSchema, record: ProviderRow | null) => providerEditorSchema(schema, record, providerVendorLabels,
     t('ai.providers.page.form.apiKey.description', '编辑时留空将保留已有凭证。凭证只写入，不会从服务端回传。')), [t]);
   const columnOverrides = useMemo(() => ({
     scopeType: {width: 110, render: (value: string) => <Tag color={value === 'TENANT' ? 'blue' : value === 'SYSTEM' ? 'purple' : 'default'}>{resourceScopeLabel(t, value)}</Tag>},

@@ -215,6 +215,9 @@ final class AttendanceLedgerCalculator {
           }
           notes.add("下班补卡(" + (adj.getEffectiveTime() == null ? "班次结束" : adj.getEffectiveTime()) + ")");
         }
+        default -> {
+          // Unsupported adjustment types are ignored defensively
+        }
       }
     }
 
@@ -340,8 +343,6 @@ final class AttendanceLedgerCalculator {
 
     boolean shiftNotStartedYet =
         window != null && workDate.equals(todayLocal) && serverNow.isBefore(window.startAt());
-    boolean shiftStillRunning =
-        window != null && workDate.equals(todayLocal) && serverNow.isBefore(window.endAt());
 
     if (checkInAt == null && checkOutAt == null) {
       if (shiftNotStartedYet) {
@@ -431,6 +432,8 @@ final class AttendanceLedgerCalculator {
           appendNote(notes, "上班缺卡"));
     }
     if (checkOutAt == null) {
+      boolean shiftStillRunning =
+          window != null && workDate.equals(todayLocal) && serverNow.isBefore(window.endAt());
       if (shiftStillRunning) {
         DailyStatus status = lateMinutes > 0 ? DailyStatus.LATE : DailyStatus.NORMAL;
         return new DailySettlement(

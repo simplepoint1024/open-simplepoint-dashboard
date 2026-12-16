@@ -84,4 +84,11 @@ public interface JdbcDataSourceDefinitionService extends BaseService<JdbcDataSou
    * @param driverId driver id
    */
   void disconnectByDriverId(String driverId);
+
+  /**
+   * Returns live HikariCP connection pool metrics for all enabled datasources.
+   */
+  default java.util.List<org.simplepoint.plugin.dna.core.api.vo.JdbcDataSourcePoolMetrics> poolMetrics() {
+    return java.util.List.of();
+  }
 }

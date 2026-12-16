@@ -51,6 +51,29 @@ public interface JdbcMetadataManagementService {
   );
 
   /**
+   * Lists visible schemas/namespaces for the datasource.
+   */
+  default List<String> schemas(final String dataSourceId) {
+    return List.of();
+  }
+
+  /**
+   * Generates a CREATE TABLE / CREATE VIEW DDL representation for a relation.
+   */
+  default JdbcMetadataModels.TableDdl ddl(
+      final String dataSourceId, final JdbcMetadataRequests.PathRequest request) {
+    throw new UnsupportedOperationException("当前服务实现不支持生成 DDL");
+  }
+
+  /**
+   * Searches tables and views across the datasource matching {@code keyword}.
+   */
+  default List<JdbcMetadataModels.MetadataSearchHit> searchObjects(
+      final String dataSourceId, final String keyword, final int limit) {
+    return List.of();
+  }
+
+  /**
    * Creates a namespace such as a database or schema.
    *
    * @param dataSourceId datasource id

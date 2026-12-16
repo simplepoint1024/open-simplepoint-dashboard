@@ -29,7 +29,11 @@ export default function FieldDefinitionDialog({document, field, components, writ
   const form = useRef<SFormHandle>(null);
   const locked = disabled || !selected;
   usePageRetention(false, true);
-  const close = () => {if (selected) sameDesignValue(fieldEdit(base), value) ? onClose() : setDiscarding(true);};
+  const close = () => {
+    if (!selected) return;
+    if (sameDesignValue(fieldEdit(base), value)) onClose();
+    else setDiscarding(true);
+  };
   return <>
     <Modal open={selected} width={value.calculationMode === 'calculated' ? 1040 : 720} destroyOnHidden maskClosable={false}
       wrapClassName={className} title={`${value.label || field.label} · ${value.calculationMode === 'calculated'

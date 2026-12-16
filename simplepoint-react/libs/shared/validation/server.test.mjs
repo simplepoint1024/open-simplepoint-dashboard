@@ -26,7 +26,23 @@ test('local referenced and nullable-array fields receive safe errors without cro
   const schema = {definitions: {row: {properties: {code: {type: 'string'}}}}, properties: {
     rows: {type: ['array', 'null'], items: {$ref: '#/definitions/row'}},
     protected: {$ref: '#/definitions/row', readOnly: true},
+    masked: {$ref: '#/definitions/row', 'x-field-access': 'MASKED'},
   }};
-  const violations = ['rows[0].code', 'protected.code'].map(field => ({field, keyword: 'required', params: {}}));
+  const violations = ['rows[0].code', 'protected.code', 'masked.code'].map(field => ({field, keyword: 'required', params: {}}));
   assert.deepEqual(serverErrorSchema(violations, schema, createTranslator({})), {rows: {0: {code: {__errors: ['请填写此项']}}}});
+});
+
+test('serverViolations enforces bounds, rejects invalid keys, and falls back when fieldErrors empty', () => {
+  const t = createTranslator({});
+  assert.deepEqual(serverViolations({code: 'VALIDATION_FAILED', fieldErrors: 'not-an-array'}), []);
+  assert.equal(serverValidationMessage({code: 'VALIDATION_FAILED', fieldErrors: []}, t), '请检查表单中的内容后重试');
+  const violations = serverViolations({
+    code: 'VALIDATION_FAILED',
+    fieldErrors: [
+      {field: 'title', keyword: 'minLength', params: {limit: 3, ignored: 'nope'}, messageKey: '123-bad-key'},
+      {field: 'bad!keyword', keyword: 'not-alpha', params: {}},
+      {field: 'x'.repeat(257), keyword: 'required', params: {}},
+    ],
+  });
+  assert.deepEqual(violations, [{field: 'title', keyword: 'minLength', params: {limit: 3}, messageKey: undefined}]);
 });

@@ -61,7 +61,7 @@ export function renderRoutes(
     leafRoutes: LeafRoute[],
     refreshKeyMap: Record<string, number>,
     t: TranslateFn,
-    tenantType?: 'PLATFORM' | 'PERSONAL' | 'ORGANIZATION',
+    tenantType?: 'SYSTEM' | 'PLATFORM' | 'PERSONAL' | 'ORGANIZATION',
     remoteRegistryKey?: string,
 ) {
     const legacyAiWorkspaceTarget = resolveLegacyAiWorkspaceTarget(leafRoutes);

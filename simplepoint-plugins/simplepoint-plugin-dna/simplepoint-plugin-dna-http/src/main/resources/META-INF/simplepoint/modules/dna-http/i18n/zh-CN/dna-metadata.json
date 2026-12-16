@@ -145,5 +145,17 @@
   "dna.metadata.page.table.constraints.checkExpression": "CHECK 表达式",
   "dna.metadata.page.table.constraints.actions": "操作",
   "dna.metadata.page.table.constraints.drop": "删除",
-  "dna.metadata.page.nodeType.DATA_SOURCE": "数据源"
+  "dna.metadata.page.nodeType.DATA_SOURCE": "数据源",
+  "dna.metadata.page.button.copyDdl": "复制 DDL",
+  "dna.metadata.page.button.openInConsole": "在控制台打开",
+  "dna.metadata.page.button.queryInConsole": "在 SQL 控制台查询",
+  "dna.metadata.page.empty.noDdl": "暂无 DDL 信息",
+  "dna.metadata.page.error.loadDdl": "读取建表 DDL 失败",
+  "dna.metadata.page.section.indexes": "索引列表",
+  "dna.metadata.page.success.copied": "已复制到剪贴板",
+  "dna.metadata.page.tab.ddl": "建表 DDL",
+  "dna.metadata.page.table.indexes.columns": "索引列",
+  "dna.metadata.page.table.indexes.name": "索引名",
+  "dna.metadata.page.table.indexes.type": "类型",
+  "dna.metadata.page.table.indexes.unique": "唯一"
 }

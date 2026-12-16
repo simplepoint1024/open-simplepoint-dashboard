@@ -94,7 +94,7 @@ public class DataScopeController extends BaseController<DataScopeService, DataSc
    * Shows only the caller's verified, current effective policy; never impersonates another user.
    */
   @GetMapping("/effective")
-  @PreAuthorize("isAuthenticated()")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('data-scope.effective')")
   public Response<Map<String, Object>> effective() {
     var context = org.simplepoint.core.AuthorizationContextHolder.getContext();
     if (context == null || context.getUserId() == null) {

@@ -36,8 +36,8 @@ const OrganizationWorkspace = ({scope}: {scope: string}) => {
   const client = useQueryClient(), queryScope = useQueryScope();
   const organizationSchema = useSchema(baseConfig.baseUrl);
   const leaderField = organizationSchema.data?.schema.properties?.leaderId;
-  const [editingRecord, setEditingRecord] = useState<any | null>(null);
-  const [initialValues, setInitialValues] = useState<any>({});
+  const [editingRecord, setEditingRecord] = useState<OrganizationRow | null>(null);
+  const [initialValues, setInitialValues] = useState<Record<string, unknown>>({});
   const [treeMode, setTreeMode] = useState(true);
   const [selectedOrganization, setSelectedOrganization] = useState<OrganizationRow>();
   const [membersBlocked, setMembersBlocked] = useState(false), membersBlockedRef = useRef(false);
@@ -59,7 +59,7 @@ const OrganizationWorkspace = ({scope}: {scope: string}) => {
   }, []);
 
   const customButtonEvents = {
-    add: (_keys: Key[], rows: any[]) => {
+    add: (_keys: Key[], rows: OrganizationRow[]) => {
       if (membersBlockedRef.current) return;
       setEditingRecord(null);
       setInitialValues({
@@ -70,7 +70,10 @@ const OrganizationWorkspace = ({scope}: {scope: string}) => {
     },
   };
 
-  const formSchemaTransform = useCallback((schema: any, currentEditing: any | null) => {
+  const formSchemaTransform = useCallback((
+    schema: {properties?: Record<string, Record<string, unknown> & {'x-ui'?: Record<string, unknown> & {options?: Record<string, unknown>}}>; [key: string]: unknown},
+    currentEditing: OrganizationRow | null,
+  ) => {
     const parentId = schema?.properties?.parentId;
     if (!parentId) return schema;
     const xUi = parentId['x-ui'] ?? {};

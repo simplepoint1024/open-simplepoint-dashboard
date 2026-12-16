@@ -23,7 +23,7 @@ public class ApplicationContextProvider implements ApplicationContextAware {
   /**
    * A static reference to the Spring {@link ApplicationContext}.
    */
-  private static ApplicationContext context;
+  private static volatile ApplicationContext context;
 
   /**
    * Sets the {@link ApplicationContext} instance.
@@ -35,6 +35,10 @@ public class ApplicationContextProvider implements ApplicationContextAware {
   @Override
   public void setApplicationContext(final ApplicationContext applicationContext)
       throws BeansException {
+    assignContext(applicationContext);
+  }
+
+  private static void assignContext(final ApplicationContext applicationContext) {
     ApplicationContextProvider.context = applicationContext;
   }
 

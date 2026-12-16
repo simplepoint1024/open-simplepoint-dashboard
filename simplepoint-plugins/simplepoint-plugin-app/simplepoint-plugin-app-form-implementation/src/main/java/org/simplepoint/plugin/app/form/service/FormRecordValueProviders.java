@@ -11,10 +11,15 @@ import org.simplepoint.plugin.app.form.api.model.relation.FormReferenceMapping;
 import org.simplepoint.plugin.app.form.api.model.relation.FormReferenceMappingIntent;
 
 /** Explicit value producers for one row; only DNA validates rules requiring their final outputs. */
-record FormRecordValueProviders(Set<String> managed, Set<String> deferred) {
+record FormRecordValueProviders(Set<String> managed, Set<String> deferred, Set<String> serverFilled) {
+  FormRecordValueProviders(Set<String> managed, Set<String> deferred) {
+    this(managed, deferred, Set.of());
+  }
+
   FormRecordValueProviders {
     managed = Set.copyOf(managed);
     deferred = Set.copyOf(deferred);
+    serverFilled = serverFilled == null ? Set.of() : Set.copyOf(serverFilled);
     if (!deferred.containsAll(managed)) {
       throw new IllegalArgumentException("Managed outputs must be deferred to their producer");
     }
@@ -25,6 +30,15 @@ record FormRecordValueProviders(Set<String> managed, Set<String> deferred) {
       String detailId,
       Integer rowIndex,
       FormReferenceMappingIntent intent) {
+    return forRow(document, detailId, rowIndex, intent, Set.of());
+  }
+
+  static FormRecordValueProviders forRow(
+      ApplicationFormDocument document,
+      String detailId,
+      Integer rowIndex,
+      FormReferenceMappingIntent intent,
+      Set<String> serverFilled) {
     var fields =
         detailId == null
             ? document.fields()
@@ -63,7 +77,7 @@ record FormRecordValueProviders(Set<String> managed, Set<String> deferred) {
       }
     }
     deferred.addAll(managed);
-    return new FormRecordValueProviders(managed, deferred);
+    return new FormRecordValueProviders(managed, deferred, serverFilled);
   }
 
   private static ApplicationFormException invalid() {

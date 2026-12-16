@@ -51,15 +51,15 @@ class AccountSessionServiceImplTest {
   }
 
   @Test
-  void listsUnifiedOAuthAndBrowserSessionsAndRevokesImmediately() {
-    TokenRevocationService tokenRevocation = mock(TokenRevocationService.class);
-    BrowserSessionRegistry browserRegistry = mock(BrowserSessionRegistry.class);
+  void listsUnifiedOauthAndBrowserSessionsAndRevokesImmediately() {
+    final TokenRevocationService tokenRevocation = mock(TokenRevocationService.class);
+    final BrowserSessionRegistry browserRegistry = mock(BrowserSessionRegistry.class);
     List<String> evictedBrowserIds = new ArrayList<>();
-    BrowserSessionEvictor evictor = evictedBrowserIds::add;
+    final BrowserSessionEvictor evictor = evictedBrowserIds::add;
 
     JpaAuthorizationRepository authRepo = mock(JpaAuthorizationRepository.class);
     RegisteredClientRepository clientRepo = mock(RegisteredClientRepository.class);
-    OidcAuthorizationServiceImpl oidcAuthService =
+    final OidcAuthorizationServiceImpl oidcAuthService =
         new OidcAuthorizationServiceImpl(authRepo, clientRepo);
 
     RegisteredClient mobileClient =

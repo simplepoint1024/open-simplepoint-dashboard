@@ -140,7 +140,7 @@ const McpServers = () => {
     if (!operation.isSelected() || !operation.current()) return;
     const params = new URLSearchParams(location.search);
     for (const key of ["mcpOauthResult", "state", "code", "error", "error_description"]) params.delete(key);
-    navigate(
+    void navigate(
       { pathname: location.pathname, search: params.toString(), hash: location.hash },
       {
         replace: true,
@@ -263,9 +263,9 @@ const McpServers = () => {
   };
 
   const formSchemaTransform = useCallback(
-    (schema: any) => {
+    (schema: {properties?: Record<string, Record<string, unknown>>}) => {
       const nextSchema = structuredClone(schema ?? {});
-      const properties = nextSchema?.properties ?? {};
+      const properties = nextSchema.properties ?? {};
       if (properties.deploymentType) {
         properties.deploymentType.oneOf = [
           {
@@ -483,7 +483,7 @@ const McpServers = () => {
                   sort: 10,
                   text: t("ai.mcp.action.retry", "重试"),
                   size: "small",
-                  onClick: () => void loadPermissions(),
+                  onClick: loadPermissions,
                 },
               ]}
             />

@@ -409,17 +409,19 @@ function DefinitionsSession() {
           ...(history?.permissions.canStart ? [{key: 'start', sort: 20,
             text: t('workflow.action.start', '发起'), type: 'link' as const}] : []),
         ]} isButtonDisabled={() => saving || copyPending || !!copyTarget || !mutation.selected}
-        onButtonEvents={{preview: async () => {
-          if (!history || savingRef.current || copyPendingRef.current || copyTargetRef.current) return;
-          versionRequest.current?.abort();
-          const request = new AbortController(); versionRequest.current = request;
-          setVersionPreview(undefined);
-          setVersionLoading(true);
-          try {
-            const result = await workflowApi.version(history.definition.id, row.version, request.signal);
-            if (!request.signal.aborted && request === versionRequest.current) setVersionPreview(result);
-          } catch {if (!request.signal.aborted) message.error(t('workflow.definition.loadFailed', '流程定义加载失败'));}
-          finally {if (request === versionRequest.current) setVersionLoading(false);}
+        onButtonEvents={{preview: () => {
+          void (async () => {
+            if (!history || savingRef.current || copyPendingRef.current || copyTargetRef.current) return;
+            versionRequest.current?.abort();
+            const request = new AbortController(); versionRequest.current = request;
+            setVersionPreview(undefined);
+            setVersionLoading(true);
+            try {
+              const result = await workflowApi.version(history.definition.id, row.version, request.signal);
+              if (!request.signal.aborted && request === versionRequest.current) setVersionPreview(result);
+            } catch {if (!request.signal.aborted) message.error(t('workflow.definition.loadFailed', '流程定义加载失败'));}
+            finally {if (request === versionRequest.current) setVersionLoading(false);}
+          })();
         }, start: () => {
           if (!history || savingRef.current || copyPendingRef.current || copyTargetRef.current) return;
           setWriteError('');

@@ -25,7 +25,36 @@ public record FormRelationDefinition(
     @JsonInclude(JsonInclude.Include.NON_NULL) @LocalizedField(maxLength = 120)
         LocalizedText collectionLabel,
     @JsonInclude(JsonInclude.Include.NON_NULL) String retiredByCollectionId,
-    @JsonInclude(JsonInclude.Include.NON_NULL) FormCollectionReplacement collectionReplacement) {
+    @JsonInclude(JsonInclude.Include.NON_NULL) FormCollectionReplacement collectionReplacement,
+    @JsonInclude(JsonInclude.Include.NON_NULL) Boolean deprecated) {
+
+  /** Preserves existing 11-argument callers without standalone relation deprecation. */
+  public FormRelationDefinition(
+      String contractVersion,
+      String relationId,
+      FormRelationCardinality cardinality,
+      FormRelationField sourceField,
+      FormRelationTarget target,
+      FormRelationQualification qualification,
+      FormReferenceView referenceView,
+      List<FormReferenceMapping> mappings,
+      LocalizedText collectionLabel,
+      String retiredByCollectionId,
+      FormCollectionReplacement collectionReplacement) {
+    this(
+        contractVersion,
+        relationId,
+        cardinality,
+        sourceField,
+        target,
+        qualification,
+        referenceView,
+        mappings,
+        collectionLabel,
+        retiredByCollectionId,
+        collectionReplacement,
+        null);
+  }
 
   /** Retains the existing single-reference conversion contract. */
   public FormRelationDefinition(
@@ -188,11 +217,21 @@ public record FormRelationDefinition(
             || relationId.equals(collectionReplacement.sourceRelationId()))) {
       throw new IllegalArgumentException("Replacement requires a distinct collection identity");
     }
+    deprecated = Boolean.TRUE.equals(deprecated) ? Boolean.TRUE : null;
+    if (Boolean.TRUE.equals(deprecated)
+        && (cardinality != FormRelationCardinality.MANY_TO_ONE
+            || sourceField == null
+            || sourceField.detailId() != null
+            || retiredByCollectionId != null
+            || collectionReplacement != null)) {
+      throw new IllegalArgumentException(
+          "Standalone deprecation requires an unconverted root many-to-one relation");
+    }
   }
 
-  /** Returns whether this relation has been retired by a collection conversion. */
+  /** Returns whether this relation has been retired by collection conversion or standalone deprecation. */
   public boolean retired() {
-    return retiredByCollectionId != null;
+    return retiredByCollectionId != null || Boolean.TRUE.equals(deprecated);
   }
 
   /** Preserves authored source metadata and its historical identity. */

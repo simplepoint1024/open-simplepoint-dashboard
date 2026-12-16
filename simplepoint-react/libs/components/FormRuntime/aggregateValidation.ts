@@ -55,7 +55,28 @@ export function aggregateIssues(document: ApplicationFormDocument, values: Recor
         case 'COMPARE': {
           const a = values[rule.fieldId!], b = values[rule.otherFieldId!];
           if (a == null || a === '' || b == null || b === '') return false;
-          const cmp = compareDecimals(exactDecimal(a), exactDecimal(b));
+          const type = document.fields.find(field => field.fieldId === rule.fieldId)?.type;
+          if (type === 'UUID' || type === 'STRING') {
+            if (typeof a !== 'string' || typeof b !== 'string') return true;
+            const left = type === 'UUID' ? a.toLowerCase() : a;
+            const right = type === 'UUID' ? b.toLowerCase() : b;
+            if (rule.operator === 'EQ') return left !== right;
+            if (rule.operator === 'NE') return left === right;
+            return false;
+          }
+          let cmp: number;
+          if (type === 'DATE' || type === 'TIME' || type === 'DATETIME') {
+            if (typeof a !== 'string' || typeof b !== 'string') return true;
+            if (type === 'DATETIME') {
+              const pa = Date.parse(a), pb = Date.parse(b);
+              if (Number.isNaN(pa) || Number.isNaN(pb)) return true;
+              cmp = pa === pb ? 0 : pa > pb ? 1 : -1;
+            } else {
+              cmp = a === b ? 0 : a > b ? 1 : -1;
+            }
+          } else {
+            cmp = compareDecimals(exactDecimal(a), exactDecimal(b));
+          }
           switch (rule.operator) {
             case 'LT': return !(cmp < 0);
             case 'LE': return !(cmp <= 0);

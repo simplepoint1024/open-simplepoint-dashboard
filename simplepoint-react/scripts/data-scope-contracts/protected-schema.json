@@ -9,8 +9,8 @@
       "argumentMaxSize": 1,
       "sort": 0,
       "type": "primary",
-      "danger": false,
       "title": "i18n:table.button.create",
+      "danger": false,
       "argumentMinSize": 0,
       "key": "add"
     },
@@ -23,10 +23,24 @@
       "argumentMaxSize": 1,
       "sort": 1,
       "type": "primary",
-      "danger": false,
       "title": "i18n:table.button.edit",
+      "danger": false,
       "argumentMinSize": 1,
       "key": "edit"
+    },
+    {
+      "path": "[default]",
+      "color": "blue",
+      "authority": "data-scope.effective",
+      "variant": "outlined",
+      "icon": "SafetyOutlined",
+      "argumentMaxSize": -1,
+      "sort": 3,
+      "type": "primary",
+      "title": "i18n:data-scopes.preview.title",
+      "danger": false,
+      "argumentMinSize": 0,
+      "key": "effective"
     }
   ],
   "schema": {
@@ -90,7 +104,13 @@
         "readOnly": true
       }
     },
+    "required": [
+      "name",
+      "type"
+    ],
     "x-query": {
+      "version": 1,
+      "relations": [],
       "fields": {
         "id": {
           "operators": [
@@ -113,6 +133,26 @@
           "javaType": "String"
         },
         "name": {
+          "operators": [
+            "like",
+            "not:like",
+            "equals",
+            "not:equals",
+            "in",
+            "not:in",
+            "between",
+            "not:between",
+            "than:greater",
+            "than:less",
+            "than:equal:greater",
+            "than:equal:less",
+            "is:null",
+            "is:not:null"
+          ],
+          "sortable": true,
+          "javaType": "String"
+        },
+        "resourceCode": {
           "operators": [
             "like",
             "not:like",
@@ -189,16 +229,10 @@
           "javaType": "Instant"
         }
       },
-      "relations": [],
-      "version": 1,
-      "maxPageSize": 500,
-      "maxNodes": 32,
+      "maxSort": 3,
       "maxDepth": 4,
-      "maxSort": 3
-    },
-    "required": [
-      "name",
-      "type"
-    ]
+      "maxNodes": 32,
+      "maxPageSize": 500
+    }
   }
 }

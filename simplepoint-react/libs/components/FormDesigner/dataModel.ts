@@ -17,6 +17,7 @@ export {persistentField, calculableField} from './fieldCapabilities.ts';
 export type DesignIndex = DesignDocument['indexes'][number];
 export type FieldEdit = Pick<DesignField, 'validation' | 'labelLocalization' | 'label' | 'type' | 'length' | 'precision' | 'scale' | 'submitRequired' | 'storageRequired' | 'choices' | 'serialNumber'> & {
   writePolicy: FormFieldWritePolicy;
+  readOnlyAccess?: boolean;
   calculationMode?: 'stored' | 'calculated';
   expression?: string;
   defaultMode: 'NONE' | 'NULL' | 'VALUE' | 'DYNAMIC';
@@ -54,6 +55,7 @@ export function fieldEdit(field: DesignField): FieldEdit {
   return {...(field.serialNumber ? {serialNumber: field.serialNumber} : {}), calculationMode: field.calculation ? 'calculated' : 'stored', expression: field.calculation?.expression ?? '', validation: field.validation, labelLocalization: field.labelLocalization, label: field.label, type: field.type, length: field.length, precision: field.precision, scale: field.scale,
     submitRequired: field.submitRequired, storageRequired: field.storageRequired, choices: structuredClone(field.choices),
     writePolicy: field.writePolicy ?? 'EDITABLE',
+    readOnlyAccess: field.access?.readOnly === true,
     defaultMode: field.dynamicDefault ? 'DYNAMIC' : field.defaultValue == null ? 'NONE'
       : field.defaultValue.kind === 'NULL' ? 'NULL' : 'VALUE',
     defaultText: field.defaultValue?.value ?? '',
@@ -196,6 +198,17 @@ export function applyFieldEdit(document: DesignDocument, base: DesignField, edit
   if (base.serialNumber && edit.serialNumber) field.serialNumber = edit.serialNumber;
   if (field.calculation || edit.writePolicy === 'EDITABLE') delete field.writePolicy;
   else field.writePolicy = edit.writePolicy;
+  if (persistentField(field) && !field.calculation && !field.serialNumber) {
+    if (edit.readOnlyAccess) {
+      field.access = {readOnly: true, create: base.access?.create ?? 'WRITE', edit: base.access?.edit ?? 'WRITE'};
+    } else if (base.access) {
+      const hasOtherRestrictions = base.access.create === 'HIDDEN' || base.access.edit === 'READ' || base.access.edit === 'HIDDEN';
+      if (hasOtherRestrictions) field.access = {...base.access, readOnly: false};
+      else delete field.access;
+    }
+  } else if (field.calculation) {
+    delete field.access;
+  }
   validateField(field, businessReferenceField(document, base));
   const next = {...document, fields: creating ? [field, ...document.fields]
     : document.fields.map(item => item.fieldId === field.fieldId ? field : item)};

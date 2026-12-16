@@ -14,6 +14,16 @@ public interface NotificationInboxService {
   /** Pages effective notifications visible in the active workspace. */
   Page<InboxItem> inbox(Pageable pageable);
 
+  /** Pages effective notifications visible in the active workspace with optional unread filter. */
+  default Page<InboxItem> inbox(Pageable pageable, boolean unreadOnly) {
+    return inbox(pageable);
+  }
+
+  /** Returns one effective notification visible in the active workspace. */
+  default InboxItem item(String notificationId) {
+    throw new java.util.NoSuchElementException("通知不存在或当前用户不可见");
+  }
+
   /** Counts effective unread notifications. */
   long unreadCount();
 

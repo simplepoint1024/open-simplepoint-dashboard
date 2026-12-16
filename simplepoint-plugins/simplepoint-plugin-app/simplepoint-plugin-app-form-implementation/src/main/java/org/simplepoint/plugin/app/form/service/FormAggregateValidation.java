@@ -21,7 +21,10 @@ final class FormAggregateValidation {
       Set.of(FormFieldType.DECIMAL, FormFieldType.INT32, FormFieldType.INT64);
   private static final Set<FormFieldType> TEMPORAL =
       Set.of(FormFieldType.DATE, FormFieldType.TIME, FormFieldType.DATETIME);
+  private static final Set<FormFieldType> EQUALITY_ONLY =
+      Set.of(FormFieldType.UUID, FormFieldType.STRING);
   static final Set<String> COMPARE_OPERATORS = Set.of("LT", "LE", "GT", "GE", "EQ", "NE");
+  private static final Set<String> EQUALITY_OPERATORS = Set.of("EQ", "NE");
 
   private FormAggregateValidation() {}
 
@@ -54,13 +57,18 @@ final class FormAggregateValidation {
         case COMPARE -> {
           var left = field(document.fields(), rule.fieldId());
           var right = field(document.fields(), rule.otherFieldId());
-          numeric(left);
-          numeric(right);
+          boolean numericPair = NUMERIC.contains(left.type()) && NUMERIC.contains(right.type());
+          boolean temporalPair =
+              TEMPORAL.contains(left.type()) && left.type() == right.type();
+          boolean identityPair =
+              EQUALITY_ONLY.contains(left.type()) && left.type() == right.type();
           if (left.fieldId().equals(right.fieldId())
               || rule.operator() == null
-              || !COMPARE_OPERATORS.contains(rule.operator())) {
+              || !COMPARE_OPERATORS.contains(rule.operator())
+              || (!numericPair && !temporalPair && !identityPair)
+              || (identityPair && !EQUALITY_OPERATORS.contains(rule.operator()))) {
             invalidDefinition(
-                "COMPARE requires two different numeric fields and a valid comparison operator");
+                "COMPARE requires two compatible fields and a valid comparison operator");
           }
         }
         case NO_OVERLAP -> {
@@ -243,7 +251,11 @@ final class FormAggregateValidation {
               values.get(rule.fieldId()),
               values.get(rule.otherFieldId()));
       case COMPARE ->
-          compareNumeric(values.get(rule.fieldId()), values.get(rule.otherFieldId()), rule.operator());
+          compareValues(
+              field(document.fields(), rule.fieldId()).type(),
+              values.get(rule.fieldId()),
+              values.get(rule.otherFieldId()),
+              rule.operator());
       case NO_OVERLAP, RELATION_LIMIT -> true;
       case DETAIL_COUNT -> inRange(BigDecimal.valueOf(details.get(rule.detailId()).size()), rule);
       case DETAIL_RANGE ->
@@ -281,11 +293,44 @@ final class FormAggregateValidation {
         && (rule.maximum() == null || value.compareTo(bound(rule.maximum())) <= 0);
   }
 
+  static boolean compareValues(
+      FormFieldType type, Object left, Object right, String operator) {
+    if (left == null || right == null) {
+      return true;
+    }
+    if (NUMERIC.contains(type)) {
+      return compareNumeric(left, right, operator);
+    }
+    if (TEMPORAL.contains(type)) {
+      int cmp =
+          switch (type) {
+            case DATE -> LocalDate.parse(left.toString()).compareTo(LocalDate.parse(right.toString()));
+            case TIME -> LocalTime.parse(left.toString()).compareTo(LocalTime.parse(right.toString()));
+            case DATETIME -> Instant.parse(left.toString()).compareTo(Instant.parse(right.toString()));
+            default -> throw new IllegalArgumentException();
+          };
+      return compareOrder(cmp, operator);
+    }
+    if (EQUALITY_ONLY.contains(type)) {
+      String a = type == FormFieldType.UUID ? left.toString().toLowerCase() : left.toString();
+      String b = type == FormFieldType.UUID ? right.toString().toLowerCase() : right.toString();
+      return switch (operator) {
+        case "EQ" -> a.equals(b);
+        case "NE" -> !a.equals(b);
+        default -> false;
+      };
+    }
+    return false;
+  }
+
   static boolean compareNumeric(Object left, Object right, String operator) {
     if (left == null || right == null) {
       return true;
     }
-    int cmp = decimal(left).compareTo(decimal(right));
+    return compareOrder(decimal(left).compareTo(decimal(right)), operator);
+  }
+
+  private static boolean compareOrder(int cmp, String operator) {
     return switch (operator) {
       case "LT" -> cmp < 0;
       case "LE" -> cmp <= 0;

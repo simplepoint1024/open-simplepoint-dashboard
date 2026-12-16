@@ -3,7 +3,7 @@ import {choiceValue} from './choiceValues.ts';
 import {selectionOptions} from '../FormComponents/Standard/model.ts';
 
 type ScalarField = Pick<FormFieldDefinition, 'type' | 'length' | 'precision' | 'scale'>;
-export function scalarFieldSchema(field: ScalarField): Record<string, any> {
+export function scalarFieldSchema(field: ScalarField): Record<string, unknown> {
   switch (field.type) {
     case 'BOOLEAN': return {type: 'boolean'};
     case 'INT32': return {type: 'integer', minimum: -2147483648, maximum: 2147483647};
@@ -25,7 +25,7 @@ export function scalarFieldSchema(field: ScalarField): Record<string, any> {
 }
 
 export function fieldSchema(field: FormFieldDefinition, component: FormComponentDefinition) {
-  const base: Record<string, any> = {
+  const base: Record<string, unknown> = {
     title: component.label || field.label,
     ...(field.reference ? {'x-form-reference': field.reference, 'x-ui': {widget: 'FormReference'}} : {}),
     ...(component.description ? {description: component.description} : {}),
@@ -45,6 +45,14 @@ export function fieldSchema(field: FormFieldDefinition, component: FormComponent
   if (component.componentType === 'field.phone') {
     base['x-ui'] = {widget: 'Phone'};
     base['x-display-format'] = 'phone';
+  }
+  if (['field.user', 'field.role', 'field.organization', 'field.tenant'].includes(component.componentType)) {
+    const kind = component.componentType.slice('field.'.length) as 'user' | 'role' | 'organization' | 'tenant';
+    base['x-display-identity'] = {
+      kind,
+      directory: component.properties?.directory?.value ?? undefined,
+      multiple: component.properties?.multiple?.value === 'true' || field.type === 'JSON',
+    };
   }
   if (field.choices.length) {
     base.type = field.type === 'BOOLEAN' ? 'boolean' : field.type === 'INT32' ? 'integer' : 'string';

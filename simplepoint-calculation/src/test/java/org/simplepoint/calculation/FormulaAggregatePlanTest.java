@@ -1,9 +1,13 @@
 package org.simplepoint.calculation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.math.BigDecimal;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -185,6 +189,180 @@ class FormulaAggregatePlanTest {
                 () ->
                     bounded.evaluate(
                         Map.of(), Map.of("rows", java.util.Collections.nCopies(17, Map.of()))))
+            .code());
+  }
+
+  @Test
+  void rejectsScopeSizeDuplicateInvalidIdentifiersAndCompileErrorsWithFieldDiagnostics() {
+    var tooManyInputs = new HashSet<String>();
+    for (int i = 0; i <= 4096; i++) {
+      tooManyInputs.add("f" + i);
+    }
+    assertEquals(
+        "PLAN_SIZE",
+        assertThrows(
+                FormulaException.class, () -> new FormulaAggregatePlan.Scope(tooManyInputs, Map.of()))
+            .code());
+
+    var tooManyFormulas = new LinkedHashMap<String, String>();
+    for (int i = 0; i <= 256; i++) {
+      tooManyFormulas.put("c" + i, "1");
+    }
+    assertEquals(
+        "PLAN_SIZE",
+        assertThrows(
+                FormulaException.class,
+                () -> new FormulaAggregatePlan.Scope(Set.of(), tooManyFormulas))
+            .code());
+
+    assertEquals(
+        "DUPLICATE_FIELD",
+        assertThrows(
+                FormulaException.class,
+                () -> new FormulaAggregatePlan.Scope(Set.of("a"), Map.of("a", "1")))
+            .code());
+
+    for (String invalid : List.of("", "  ", "a".repeat(129), "a.b", "a\nb", "a\rb")) {
+      assertEquals(
+          "FIELD_ID",
+          assertThrows(
+                  FormulaException.class,
+                  () -> new FormulaAggregatePlan.Scope(Set.of(invalid), Map.of()))
+              .code(),
+          "Expected FIELD_ID for: " + invalid);
+    }
+
+    var tooManyDetails = new LinkedHashMap<String, FormulaAggregatePlan.Scope>();
+    for (int i = 0; i <= 32; i++) {
+      tooManyDetails.put("d" + i, new FormulaAggregatePlan.Scope(Set.of(), Map.of()));
+    }
+    assertEquals(
+        "PLAN_SIZE",
+        assertThrows(
+                FormulaException.class,
+                () ->
+                    new FormulaAggregatePlan(
+                        new FormulaEngine(),
+                        new FormulaAggregatePlan.Scope(Set.of(), Map.of()),
+                        tooManyDetails))
+            .code());
+
+    assertEquals(
+        "DUPLICATE_FIELD",
+        assertThrows(
+                FormulaException.class,
+                () ->
+                    new FormulaAggregatePlan(
+                        new FormulaEngine(),
+                        new FormulaAggregatePlan.Scope(Set.of(), Map.of()),
+                        Map.of("parent", new FormulaAggregatePlan.Scope(Set.of(), Map.of()))))
+            .code());
+
+    var compileFailure =
+        assertThrows(
+            FormulaException.class,
+            () ->
+                new FormulaAggregatePlan(
+                    new FormulaEngine(),
+                    new FormulaAggregatePlan.Scope(Set.of(), Map.of("broken", "UNKNOWN_FN(1)")),
+                    Map.of()));
+    assertEquals("UNKNOWN_FUNCTION", compileFailure.code());
+    assertEquals("parent", compileFailure.scope());
+    assertEquals("broken", compileFailure.field());
+    assertNull(compileFailure.row());
+
+    assertEquals(
+        "UNKNOWN_FIELD",
+        assertThrows(
+                FormulaException.class,
+                () ->
+                    new FormulaAggregatePlan(
+                        new FormulaEngine(),
+                        new FormulaAggregatePlan.Scope(Set.of(), Map.of("bad", "[a.b.c]")),
+                        Map.of()))
+            .code());
+  }
+
+  @Test
+  void evaluatesParentSelfReferencesAndEnforcesInputAndBudgetLimits() {
+    var plan =
+        new FormulaAggregatePlan(
+            new FormulaEngine(),
+            new FormulaAggregatePlan.Scope(
+                Set.of("base", "tax"),
+                Map.of("subtotal", "[base]+[tax]", "grandTotal", "[parent.subtotal]*2")),
+            Map.of("items", new FormulaAggregatePlan.Scope(Set.of("v"), Map.of("d", "[v]+1"))));
+    var result = plan.evaluate(Map.of("base", 10, "tax", 5), Map.of("items", List.of()));
+    assertEquals(new BigDecimal("15"), result.parent().get("subtotal"));
+    assertEquals(new BigDecimal("30"), result.parent().get("grandTotal"));
+
+    assertEquals(
+        "UNKNOWN_COLLECTION",
+        assertThrows(
+                FormulaException.class,
+                () -> plan.evaluate(Map.of("base", 10, "tax", 5), Map.of()))
+            .code());
+
+    assertEquals(
+        "UNKNOWN_FIELD",
+        assertThrows(
+                FormulaException.class,
+                () ->
+                    plan.evaluate(
+                        Map.of("base", 10, "tax", 5, "undeclared", 1), Map.of("items", List.of())))
+            .code());
+
+    var missingInput =
+        assertThrows(
+            FormulaException.class,
+            () -> plan.evaluate(Map.of("base", 10), Map.of("items", List.of())));
+    assertEquals("UNKNOWN_FIELD", missingInput.code());
+    assertEquals("parent", missingInput.scope());
+    assertEquals("subtotal", missingInput.field());
+
+    assertEquals(
+        "VALUE_SIZE",
+        assertThrows(
+                FormulaException.class,
+                () ->
+                    plan.evaluate(
+                        Map.of("base", 10, "tax", 5),
+                        Map.of("items", Collections.nCopies(10001, Map.of("v", 1)))))
+            .code());
+
+    var heavyWorkPlan =
+        new FormulaAggregatePlan(
+            new FormulaEngine(),
+            new FormulaAggregatePlan.Scope(Set.of(), Map.of()),
+            Map.of(
+                "items",
+                new FormulaAggregatePlan.Scope(
+                    Set.of("v"),
+                    Map.of("d", "[v]+1+2+3+4+5+6+7+8+9+10"))));
+    assertEquals(
+        "EVALUATION_LIMIT",
+        assertThrows(
+                FormulaException.class,
+                () ->
+                    heavyWorkPlan.evaluate(
+                        Map.of(),
+                        Map.of("items", Collections.nCopies(5000, Map.of("v", 1)))))
+            .code());
+
+    var hugeList = Collections.nCopies(10000, BigDecimal.ONE);
+    var itemBudgetPlan =
+        new FormulaAggregatePlan(
+            new FormulaEngine(),
+            new FormulaAggregatePlan.Scope(Set.of(), Map.of()),
+            Map.of("rows", new FormulaAggregatePlan.Scope(Set.of(), Map.of("vals", "1"))),
+            (scope, field, value) -> hugeList);
+    assertEquals(
+        "EVALUATION_LIMIT",
+        assertThrows(
+                FormulaException.class,
+                () ->
+                    itemBudgetPlan.evaluate(
+                        Map.of(), Map.of("rows", Collections.nCopies(11, Map.of()))))
             .code());
   }
 }

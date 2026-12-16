@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import org.simplepoint.api.base.QueryMembership;
+import org.simplepoint.api.base.QueryReferenceMembership;
 import org.simplepoint.core.base.entity.impl.BaseEntityImpl;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -37,4 +38,11 @@ public interface BaseRepository<T extends BaseEntityImpl<I>, I extends Serializa
   @Override
   <S extends T> Page<S> limitMemberships(
       Map<String, String> attributes, List<QueryMembership> memberships, Pageable pageable);
+
+  @Override
+  <S extends T> Page<S> limitReferencedScoped(
+      Map<String, String> attributes,
+      Map<String, String> required,
+      List<QueryReferenceMembership> memberships,
+      Pageable pageable);
 }

@@ -1,4 +1,5 @@
 import {get, post, put} from '@simplepoint/shared/api/methods';
+import type {RawPage} from '@simplepoint/shared/types/request';
 import api from '@/api';
 
 const {baseUrl} = api['rbac-field-scopes'];
@@ -35,7 +36,7 @@ export function saveFieldConfiguration(configuration: FieldScopeConfiguration, s
 export interface FieldResourceNode {id: string; parentId?: string; title: string; icon?: string; pageCode?: string; hasChildren: boolean}
 export async function fetchFieldResourceNodes(parentId: string | undefined, page: number, signal?: AbortSignal) {
   const {normalizePage} = await import('@simplepoint/shared/types/request');
-  return normalizePage<FieldResourceNode>(await get<any>(`${baseUrl}/resources`, {parentId, page, size: 15}, {signal, notifyOnError: false}), 15);
+  return normalizePage<FieldResourceNode>(await get<RawPage<FieldResourceNode>>(`${baseUrl}/resources`, {parentId, page, size: 15}, {signal, notifyOnError: false}), 15);
 }
 export function fetchPageFields(code: string, signal?: AbortSignal) {
   return get<FieldPageMetadata>(`${baseUrl}/page-fields`, {code}, {signal, notifyOnError: false});

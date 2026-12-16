@@ -5,7 +5,7 @@ export type TenantResource = {id: string; platformResourceId?: string | null; ta
   parentId?: string | null; code: string; name: string; nameLocalization?: LocalizedText | null;
   title?: string | null; label?: string | null; alias?: string | null; type: ResourceType; path?: string | null;
   icon?: string | null; sort?: number | null; description?: string | null; enabled: boolean; grantable: boolean;
-  allowedActions?: string[]; managedOwner?: string | null; origin?: 'PLATFORM' | 'TENANT' | 'APP' | 'REPORT';
+  allowedActions?: string[]; managedOwner?: string | null; origin?: 'PLATFORM' | 'TENANT' | 'APP' | 'REPORT' | 'PORTAL' | 'ANALYTICS';
   availability?: string; entitlementKind?: string; entitlementStartsAt?: string | null; entitlementExpiresAt?: string | null;
   createdAt?: string; updatedAt?: string; lastSyncedAt?: string | null};
 export type ResourceDraft = Partial<Pick<TenantResource, 'name' | 'nameLocalization' | 'type' | 'path' | 'parentId' | 'icon' | 'sort' | 'description' | 'targetResourceId' | 'enabled'>>;

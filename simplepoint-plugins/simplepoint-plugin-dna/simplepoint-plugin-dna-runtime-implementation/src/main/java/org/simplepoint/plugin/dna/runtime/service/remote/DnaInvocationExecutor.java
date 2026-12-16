@@ -81,6 +81,11 @@ final class DnaInvocationExecutor {
       if (invocation.organizationId() != null) {
         attributes.put("X-Org-Dept-Id", invocation.organizationId());
       }
+      if (invocation.organizationIds() != null && !invocation.organizationIds().isEmpty()) {
+        attributes.put(
+            org.simplepoint.core.permission.PermissionExpression.ORG_SUBTREE_IDS_ATTRIBUTE,
+            String.join(",", invocation.organizationIds()));
+      }
       context.setAttributes(attributes);
       context.setDataScopeType(invocation.dataScopeType());
       context.setDeptIds(invocation.departmentIds());

@@ -1,17 +1,27 @@
 import {DEFAULT_TABLE_PAGE_SIZE} from '@simplepoint/shared/types/pagination';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import type {QueryFunctionContext} from '@tanstack/react-query';
-import type { IChangeEvent } from '@rjsf/core';
-import { App } from 'antd';
-import { sortSchemaProperties, useSchema } from '@simplepoint/shared/hooks/useSchema';
-import { isHttpError, resolveApiErrorMessage } from '@simplepoint/shared/api/client';
-import { del, get, post, put } from '@simplepoint/shared/api/methods';
+import type {IChangeEvent} from '@rjsf/core';
+import type {RJSFSchema} from '@rjsf/utils';
+import type {FilterValue, SorterResult, TablePaginationConfig} from 'antd/es/table/interface';
+import {App} from 'antd';
+import {sortSchemaProperties, useSchema, type TableSchema, type TableSchemaProps} from '@simplepoint/shared/hooks/useSchema';
+import {isHttpError, resolveApiErrorMessage} from '@simplepoint/shared/api/client';
+import {del, get, post, put} from '@simplepoint/shared/api/methods';
 import {useOwnedData} from '@simplepoint/shared/hooks/useOwnedData';
-import { useI18n } from '@simplepoint/shared/hooks/useI18n';
-import { getStoredContextId, getStoredRoleId, getStoredTenantId } from '@simplepoint/shared/api/contextId';
-import type { TableButtonProps } from '../Table';
-import type { SimpleTableAfterSubmitContext, SimpleTableBeforeSubmitContext, SimpleTableProps, SimpleTableRefreshTargets, SimpleTableSubmitAction } from './types';
-import {resolveSimpleTableOperationError} from './errorMessage';
+import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import {getStoredContextId, getStoredRoleId, getStoredTenantId} from '@simplepoint/shared/api/contextId';
+import type {TableButtonProps, TableChangeExtra, TableOnChange} from '../Table';
+import type {
+  SimpleTableAfterSubmitContext,
+  SimpleTableBeforeSubmitContext,
+  SimpleTableFormData,
+  SimpleTableProps,
+  SimpleTableRecord,
+  SimpleTableRefreshTargets,
+  SimpleTableSubmitAction,
+} from './types';
+import {resolveSimpleTableLoadError, resolveSimpleTableOperationError} from './errorMessage';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 import {scopedPagePlaceholder} from '@simplepoint/shared/api/queryScope';
 import type {Page} from '@simplepoint/shared/types/request';
@@ -22,13 +32,28 @@ import {defaultCrudData} from './defaultCrudData';
 import {projectedFormSchema} from './formSchema';
 import {serverViolations, serverValidationMessage, type FieldViolation} from '../../shared/validation/server';
 import {transportFilters} from '../Table/query';
-import {resolveSimpleTableLoadError} from './errorMessage';
 import {reachableServerPage} from './pagination';
-import {prepareFormSubmission, claimFormSubmission, startFormWrite, cancelFormPreparation, cancelFormValidation, finishFormSubmission, type FormSubmission} from './formSubmission';
+import {
+  prepareFormSubmission,
+  claimFormSubmission,
+  startFormWrite,
+  cancelFormPreparation,
+  cancelFormValidation,
+  finishFormSubmission,
+  type FormSubmission,
+} from './formSubmission';
 
 const nsLoadedCache = new Set<string>();
 
-export type SimpleTableController<T> = {
+const asRecord = (value: unknown): SimpleTableRecord =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as SimpleTableRecord)
+    : {};
+
+export type SimpleTableController<
+  T = SimpleTableRecord,
+  TEditing = T,
+> = {
   t: ReturnType<typeof useI18n>['t'];
   status: {
     bootLoading: boolean;
@@ -45,20 +70,20 @@ export type SimpleTableController<T> = {
     pageErrorMessage: string;
   };
   schema: {
-    data: any;
-    formSchema: any;
+    data: TableSchemaProps | undefined;
+    formSchema: RJSFSchema | undefined;
     error: unknown;
     dictionariesError: unknown;
     retryDictionaries: () => Promise<unknown>;
     retry: () => Promise<unknown>;
   };
   table: {
-    data: any;
+    data: Page<T> | undefined;
     filters: Record<string, string>;
     sorter: string | string[] | undefined;
     onQueryChange: (filters: Record<string, string>, sort?: string | string[]) => void;
     buttons: TableButtonProps[];
-    onChange: (pagination: any, _tableFilters: any, sorter?: any) => void;
+    onChange: TableOnChange<T>;
     onFilterChange: (filters: Record<string, string>) => void;
     refresh: () => void;
     refreshDisabled: boolean;
@@ -66,7 +91,7 @@ export type SimpleTableController<T> = {
   };
   drawer: {
     open: boolean;
-    editingRecord: any | null;
+    editingRecord: TEditing | null;
     setOpen: (open: boolean) => void;
     close: () => void;
     canClose: () => boolean;
@@ -82,12 +107,16 @@ export type SimpleTableController<T> = {
   };
 };
 
-export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): SimpleTableController<T> {
+export function useSimpleTableController<
+  T = SimpleTableRecord,
+  TFormData = SimpleTableFormData,
+  TEditing = T,
+>(props: SimpleTableProps<T, TFormData, TEditing>): SimpleTableController<T, TEditing> {
   const scope = useQueryScope();
   const schemaContext = JSON.stringify(props.schemaParams ?? null);
   const resourceKey = JSON.stringify([props.baseUrl, props.name, props.queryContext ?? '', schemaContext]);
   const session = JSON.stringify([scope, resourceKey]);
-  const { t, ensure, locale, ready } = useI18n();
+  const {t, ensure, locale, ready} = useI18n();
   const {message} = App.useApp();
   const operation = useOperationScope(resourceKey);
   const active = usePageActive(), activity = useRef(active); activity.current = active;
@@ -100,7 +129,7 @@ export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): S
   const [roleId, setRoleId] = useState<string>(() => getStoredRoleId(getStoredTenantId()) ?? '');
   const [contextId, setContextId] = useState<string>(() => getStoredContextId(getStoredTenantId(), getStoredRoleId(getStoredTenantId())) ?? '');
   const [innerDrawerOpen, setInnerDrawerOpen] = useState(false);
-  const [innerEditing, setInnerEditing] = useState<any | null>(null);
+  const [innerEditing, setInnerEditing] = useState<TEditing | null>(null);
   const [submitLoading, setSubmitLoading] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
   const [submitViolations, setSubmitViolations] = useState<FieldViolation[]>();
@@ -115,7 +144,7 @@ export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): S
   const confirmingDelete = !!deletion && deletion.scope === session;
   const submissionLock = useRef(false);
   const readAccess = useRef({blocked: false, epoch: 0});
-  const formSubmission = useRef<FormSubmission<{action: SimpleTableSubmitAction; editingRecord: any | null}> | undefined>(undefined);
+  const formSubmission = useRef<FormSubmission<{action: SimpleTableSubmitAction; editingRecord: TEditing | null}> | undefined>(undefined);
   useLayoutEffect(() => {
     if (active && operation.selected) return;
     const pending = cancelFormPreparation(formSubmission, session); if (!pending) return;
@@ -137,7 +166,7 @@ export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): S
       page: props.submitRefreshTargets?.page ?? true,
       schema: props.submitRefreshTargets?.schema ?? true,
     }),
-    [props.submitRefreshTargets]
+    [props.submitRefreshTargets],
   );
 
   const deleteRefreshTargets = useMemo<Required<SimpleTableRefreshTargets>>(
@@ -145,7 +174,7 @@ export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): S
       page: props.deleteRefreshTargets?.page ?? true,
       schema: props.deleteRefreshTargets?.schema ?? true,
     }),
-    [props.deleteRefreshTargets]
+    [props.deleteRefreshTargets],
   );
 
   useEffect(() => {
@@ -157,9 +186,9 @@ export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): S
       return;
     }
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
-        await ensure(merged as string[]);
+        await ensure(merged);
       } finally {
         if (!cancelled) {
           nsLoadedCache.add(cacheKey);
@@ -172,10 +201,19 @@ export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): S
     };
   }, [props.i18nNamespaces, ensure, locale]);
 
-  const { data: rawSchemaData, isLoading: schemaLoading, error: schemaError, refetch: refetchSchema,
-    dictionariesLoading, dictionariesError, retryDictionaries } = useSchema(props.baseUrl, {staleTime: props.schemaStaleTime}, props.schemaParams);
-  const schemaData = useMemo(() => rawSchemaData && props.schemaTransform
-    ? {...rawSchemaData, schema: props.schemaTransform(rawSchemaData.schema)} : rawSchemaData,
+  const {
+    data: rawSchemaData,
+    isLoading: schemaLoading,
+    error: schemaError,
+    refetch: refetchSchema,
+    dictionariesLoading,
+    dictionariesError,
+    retryDictionaries,
+  } = useSchema(props.baseUrl, {staleTime: props.schemaStaleTime}, props.schemaParams);
+
+  const schemaData = useMemo<TableSchemaProps | undefined>(() => rawSchemaData && props.schemaTransform
+    ? {...rawSchemaData, schema: props.schemaTransform(rawSchemaData.schema) as TableSchema}
+    : rawSchemaData,
   [rawSchemaData, props.schemaTransform]);
 
   const drawerOpen = props.drawerOpen ?? innerDrawerOpen;
@@ -192,8 +230,8 @@ export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): S
     if (operation.current() && operation.isSelected() && !operation.isBusy() && (open || !props.formCloseDisabled)) updateDrawerOpen(open);
   };
 
-  const editingRecord = props.editingRecord ?? innerEditing;
-  const setEditingRecord = (rec: any | null) => {
+  const editingRecord = (props.editingRecord ?? innerEditing) as TEditing | null;
+  const setEditingRecord = (rec: TEditing | null) => {
     props.onEditingRecordChange?.(rec);
     if (props.editingRecord === undefined) setInnerEditing(rec);
   };
@@ -201,21 +239,21 @@ export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): S
   const fetchPage = ({signal}: QueryFunctionContext) =>
     props.loadPage
       ? props.loadPage({page: page - 1, size, filters: transportFilters(filters), sort, signal})
-      : get<import('@simplepoint/shared/types/request').Page<any>>(props.baseUrl, {
+      : get<Page<T>>(props.baseUrl, {
           page: page - 1,
           size,
           ...transportFilters(filters),
           ...(sort ? {sort} : {}),
         }, {signal});
 
-  const { data: pageData, isLoading: pageLoading, isFetching: pageFetching, error: pageError, refetch: refetchPage } = useOwnedData<Page<T>>(
+  const {data: pageData, isLoading: pageLoading, isFetching: pageFetching, error: pageError, refetch: refetchPage} = useOwnedData<Page<T>>(
     [props.baseUrl, props.name, props.queryContext ?? '', schemaContext, tenantId, roleId, contextId, page, size, filters, sort],
     fetchPage,
     {
-      placeholderData: scopedPagePlaceholder<Page<any>>(scope, [props.baseUrl, props.name, props.queryContext ?? '', schemaContext]),
+      placeholderData: scopedPagePlaceholder<Page<T>>(scope, [props.baseUrl, props.name, props.queryContext ?? '', schemaContext]),
       retry: (count, error) => !(isHttpError(error) && error.status >= 400 && error.status < 500)
         && !(isHttpError(error) && error.status === 500) && count < 1,
-    }
+    },
   );
 
   const accessError = [schemaError, pageError].find(error => isHttpError(error) && [401, 403, 404].includes(error.status));
@@ -240,7 +278,7 @@ export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): S
     };
 
     const handleRoleChange = (event: Event) => {
-      const detail = (event as CustomEvent<{ tenantId?: string; roleId?: string }>).detail;
+      const detail = (event as CustomEvent<{tenantId?: string; roleId?: string}>).detail;
       const nextTenantId = detail?.tenantId ?? tenantId;
       if ((nextTenantId ?? '') !== tenantId) {
         return;
@@ -251,7 +289,7 @@ export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): S
     };
 
     const handleContextChange = (event: Event) => {
-      const detail = (event as CustomEvent<{ tenantId?: string; roleId?: string; contextId?: string }>).detail;
+      const detail = (event as CustomEvent<{tenantId?: string; roleId?: string; contextId?: string}>).detail;
       if (detail && typeof detail === 'object') {
         if ((detail.tenantId ?? '') !== tenantId) {
           return;
@@ -306,13 +344,21 @@ export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): S
     await Promise.allSettled(tasks);
   };
 
-  const handleTableChange = (pagination: any, _tableFilters: any, sorter: any, extra?: {action?: string}) => {
+  const handleTableChange: TableOnChange<T> = (
+    pagination: TablePaginationConfig,
+    _tableFilters: Record<string, FilterValue | null>,
+    sorter: SorterResult<T> | SorterResult<T>[],
+    extra: TableChangeExtra<T>,
+  ) => {
     setPage(extra?.action === 'sort' ? 1 : pagination?.current ?? 1);
     setSize(pagination?.pageSize ?? size);
     if (extra?.action === 'paginate') return;
-    const list = (Array.isArray(sorter) ? sorter : [sorter]).filter(s => s?.field && s?.order);
+    const list = (Array.isArray(sorter) ? sorter : [sorter]).filter(
+      (s): s is SorterResult<T> & {field: NonNullable<SorterResult<T>['field']>; order: NonNullable<SorterResult<T>['order']>} =>
+        Boolean(s?.field && s?.order),
+    );
     if (list.length > 3) {message.warning(t('table.query.maxSort', '最多支持三个排序字段')); return;}
-    const sorts = list.map(s => `${Array.isArray(s.field) ? s.field.join('.') : s.field},${s.order === 'ascend' ? 'asc' : 'desc'}`);
+    const sorts = list.map(s => `${Array.isArray(s.field) ? s.field.join('.') : String(s.field)},${s.order === 'ascend' ? 'asc' : 'desc'}`);
     setSort(sorts.length > 1 ? sorts : sorts[0]);
   };
 
@@ -330,13 +376,13 @@ export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): S
     setDrawerOpen(true);
   };
 
-  const handleEdit = async (_keys: React.Key[], rows: any[]) => {
+  const handleEdit = async (_keys: React.Key[], rows: T[]) => {
     const button = schemaData?.buttons?.find((item: TableButtonProps) => item.key === 'edit');
     if (!button || schemaError || readAccess.current.blocked || !operation.current() || !operation.isSelected() || operation.isBusy() || drawerOpen || confirmingDelete
       || rows?.length !== 1 || !hasRecordIdentity(rows[0]) || (props.isButtonVisible?.(button, rows) === false || props.isButtonDisabled?.(button, _keys, rows))) return;
     props.onInteractionLockChange?.(true);
     if (!props.loadEditingRecord) {
-      setEditingRecord(rows[0]); setDrawerOpen(true); return;
+      setEditingRecord(rows[0] as unknown as TEditing); setDrawerOpen(true); return;
     }
     const request = operation.beginRead();
     if (!request) {props.onInteractionLockChange?.(false); return;}
@@ -345,17 +391,16 @@ export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): S
     try {
       const record = await props.loadEditingRecord(rows[0], request.signal);
       if (!operation.current(request.signal) || !operation.isSelected() || readAccess.current.blocked || readAccess.current.epoch !== accessEpoch) return;
-      if (!hasRecordIdentity(record) || (record as {id?: unknown}).id !== rows[0].id) throw new Error("Editing record identity changed");
+      if (!hasRecordIdentity(record) || (record as {id?: unknown}).id !== (rows[0] as {id?: unknown}).id) throw new Error('Editing record identity changed');
       // This request owns the operation lock; the user-action guard would reject its completion.
-      setEditingRecord(record); updateDrawerOpen(true); opened = true;
+      setEditingRecord(record as unknown as TEditing); updateDrawerOpen(true); opened = true;
     } catch (error) {
       if (operation.current(request.signal)) message.error(resolveApiErrorMessage(error, t('table.loadFail', '加载失败')));
       props.onInteractionLockChange?.(false);
     } finally {operation.finish(request); if (!opened) props.onInteractionLockChange?.(false);}
-
   };
 
-  const handleDelete = (keys: React.Key[], rows: any[]) => {
+  const handleDelete = (keys: React.Key[], rows: T[]) => {
     const button = schemaData?.buttons?.find((item: TableButtonProps) => item.key === 'delete' || item.key === 'del');
     if (!button || schemaError || readAccess.current.blocked || !operation.current() || !operation.isSelected() || operation.isBusy() || drawerOpen || confirmingDelete
       || !keys.length || rows?.length !== keys.length || rows.some(row => !hasRecordIdentity(row))
@@ -367,7 +412,7 @@ export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): S
   const confirmDelete = async () => {
     if (!deletion || !confirmingDelete || submissionLock.current || schemaError || readAccess.current.blocked
       || !schemaData?.buttons?.some((button: TableButtonProps) => button.key === 'delete' || button.key === 'del')) return;
-    const button = schemaData.buttons.find((button: TableButtonProps) => button.key === 'delete' || button.key === 'del');
+    const button = schemaData.buttons.find((item: TableButtonProps) => item.key === 'delete' || item.key === 'del');
     if (!button || props.isButtonVisible?.(button, deletion.rows) === false) return;
     const request = operation.begin(); if (!request) return;
     submissionLock.current = true; setSubmitLoading(true); setDeletion({...deletion, error: undefined});
@@ -375,7 +420,7 @@ export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): S
       if (props.deleteRows) {
         await props.deleteRows(deletion.rows, request.signal);
       } else {
-        await del(props.baseUrl, deletion.keys as any, {
+        await del(props.baseUrl, deletion.keys.map(String), {
           signal: request.signal,
           notifyOnError: false,
         });
@@ -399,8 +444,8 @@ export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): S
   const beginFormSubmit = () => {
     if (!drawerOpen || readAccess.current.blocked || !activity.current || !operation.current() || !operation.isSelected() || submissionLock.current || operation.isBusy()) return false;
     const action: SimpleTableSubmitAction = editingRecord ? 'edit' : 'add';
-    const button = schemaData?.buttons?.find((button: TableButtonProps) => button.key === action);
-    if (schemaError || confirmingDelete || !button || props.isButtonVisible?.(button, editingRecord ? [editingRecord] : []) === false) {
+    const button = schemaData?.buttons?.find((item: TableButtonProps) => item.key === action);
+    if (schemaError || confirmingDelete || !button || props.isButtonVisible?.(button, editingRecord ? [editingRecord as unknown as T] : []) === false) {
       setSubmitError(t('table.actionUnavailable', '此操作暂不可用，请刷新页面后重试')); return false;
     }
     const request = operation.begin(); if (!request) return false;
@@ -415,24 +460,25 @@ export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): S
     operation.finish(pending.request);
     if (operation.current()) {submissionLock.current = false; setSubmitLoading(false);}
   };
-  const handleFormSubmit = async ({ formData }: IChangeEvent) => {
+  const handleFormSubmit = async ({formData}: IChangeEvent) => {
     // Only the callback belonging to an accepted pre-validation intent can write.
     const submission = claimFormSubmission(formSubmission, session); if (!submission) return;
     const {request, target: {action, editingRecord: capturedEditing}} = submission;
     const accessEpoch = readAccess.current.epoch;
     try {
       if (!operation.current(request.signal) || readAccess.current.blocked) return;
-      const beforeSubmitContext: SimpleTableBeforeSubmitContext = {
+      const typedFormData = (formData ?? {}) as TFormData;
+      const beforeSubmitContext: SimpleTableBeforeSubmitContext<TFormData, TEditing> = {
         action,
-        formData,
+        formData: typedFormData,
         currentEditing: capturedEditing,
         baseUrl: props.baseUrl,
         signal: request.signal,
       };
       const normalizedFormData = props.beforeSubmit
         ? await props.beforeSubmit(beforeSubmitContext)
-        : formData;
-      let submittedData = normalizedFormData ?? formData;
+        : typedFormData;
+      let submittedData: TFormData = (normalizedFormData ?? typedFormData) as TFormData;
       if (!operation.current(request.signal) || readAccess.current.blocked || readAccess.current.epoch !== accessEpoch
         || !operation.isSelected() || !activity.current || !startFormWrite(formSubmission, submission)) return;
 
@@ -441,25 +487,33 @@ export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): S
         result = await props.onSubmit(
           action,
           submittedData,
-          capturedEditing,
+          capturedEditing as TEditing,
           beforeSubmitContext,
         );
       } else if (action === 'edit') {
-        submittedData = defaultCrudData(schemaData?.schema, { ...capturedEditing, ...submittedData }, capturedEditing);
-        if (props.defaultSubmitDataTransform) submittedData = props.defaultSubmitDataTransform(submittedData, beforeSubmitContext);
+        const mergedRecord = defaultCrudData(
+          schemaData?.schema,
+          {...asRecord(capturedEditing), ...asRecord(submittedData)},
+          capturedEditing ? asRecord(capturedEditing) : null,
+        ) as TFormData;
+        submittedData = props.defaultSubmitDataTransform
+          ? props.defaultSubmitDataTransform(mergedRecord, beforeSubmitContext)
+          : mergedRecord;
         if (!operation.current(request.signal) || !operation.isSelected() || !activity.current) return;
         result = await put(props.baseUrl, submittedData, {signal: request.signal, notifyOnError: false});
         if (operation.current(request.signal) && operation.isSelected()) message.success(t('table.editSuccess', '修改成功'));
       } else {
-        submittedData = defaultCrudData(schemaData?.schema, submittedData);
-        if (props.defaultSubmitDataTransform) submittedData = props.defaultSubmitDataTransform(submittedData, beforeSubmitContext);
+        const filteredRecord = defaultCrudData(schemaData?.schema, asRecord(submittedData)) as TFormData;
+        submittedData = props.defaultSubmitDataTransform
+          ? props.defaultSubmitDataTransform(filteredRecord, beforeSubmitContext)
+          : filteredRecord;
         if (!operation.current(request.signal) || !operation.isSelected() || !activity.current) return;
         result = await post(props.baseUrl, submittedData, {signal: request.signal, notifyOnError: false});
         if (operation.current(request.signal) && operation.isSelected()) message.success(t('table.addSuccess', '新增成功'));
       }
       if (!operation.current(request.signal)) return;
 
-      const afterSubmitContext: SimpleTableAfterSubmitContext = {
+      const afterSubmitContext: SimpleTableAfterSubmitContext<TFormData, TEditing> = {
         ...beforeSubmitContext,
         submittedData,
         result,
@@ -477,19 +531,22 @@ export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): S
       updateDrawerOpen(false);
       setEditingRecord(null);
       await refreshTargets(submitRefreshTargets);
-    } catch (e: any) {
+    } catch (error: unknown) {
       if (!operation.current(request.signal)) return;
-      if (isHttpError(e) && e.status === 401) {
+      if (isHttpError(error) && error.status === 401) {
         return;
       }
       const detail = resolveSimpleTableOperationError(
-        e,
+        error,
         action,
         props.errorMessageResolver,
-        () => resolveApiErrorMessage(e, ''),
+        () => resolveApiErrorMessage(error, ''),
       );
       setSubmitError(detail);
-      setSubmitViolations(serverViolations(e?.data));
+      const errorData = error && typeof error === 'object' && 'data' in error
+        ? (error as {data?: unknown}).data
+        : undefined;
+      setSubmitViolations(serverViolations(errorData));
       if (operation.isSelected()) message.error(t('table.actionFail', '操作失败: {msg}', {msg: detail}));
     } finally {
       const released = finishFormSubmission(formSubmission, submission);
@@ -508,7 +565,7 @@ export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): S
     });
   }, [schemaData?.buttons, props.customButtons]);
 
-  const formSchema = useMemo(() => {
+  const formSchema = useMemo<RJSFSchema | undefined>(() => {
     if (!schemaData?.schema) {
       return undefined;
     }
@@ -561,12 +618,19 @@ export function useSimpleTableController<T = any>(props: SimpleTableProps<T>): S
       close: () => setDrawerOpen(false),
       canClose: canCloseDrawer,
     },
-    deletion: {open: confirmingDelete, count: deletion?.keys.length ?? 0, error: deletion?.error, confirm: confirmDelete,
-      cancel: () => {if (!operation.isBusy()) setDeletion(undefined);}},
+    deletion: {
+      open: confirmingDelete,
+      count: deletion?.keys.length ?? 0,
+      error: deletion?.error,
+      confirm: confirmDelete,
+      cancel: () => {if (!operation.isBusy()) setDeletion(undefined);},
+    },
     actions: {
       defaultEvents: {
         add: handleAdd,
-        edit: handleEdit,
+        edit: (keys, rows) => {
+          void handleEdit(keys, rows);
+        },
         delete: handleDelete,
         del: handleDelete,
       },

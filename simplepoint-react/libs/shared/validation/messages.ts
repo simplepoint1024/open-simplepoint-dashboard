@@ -37,53 +37,81 @@ export function validationMessage(keyword: string, params: Record<string, unknow
   }
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isProtectedSchema = (value: unknown): boolean =>
+  isRecord(value) && Boolean(value.readOnly || (value['x-field-access'] && value['x-field-access'] !== 'EDITABLE'));
+
 /** Follow a JSON Pointer, preserving escaped property names and refusing external references. */
-function schemaAt(root: any, pointer?: string): any {
+function schemaAt(root: unknown, pointer?: string): unknown {
   if (pointer === '#') return root;
   if (!pointer?.startsWith('#/')) return undefined;
-  return pointer.slice(2).split('/').reduce((node, part) => node?.[part.replace(/~1/g, '/').replace(/~0/g, '~')], root);
+  return pointer.slice(2).split('/').reduce<unknown>((node, part) => {
+    const key = part.replace(/~1/g, '/').replace(/~0/g, '~');
+    if (Array.isArray(node)) return node[Number(key)];
+    return isRecord(node) ? node[key] : undefined;
+  }, root);
 }
 
-function errorDefinition(root: any, error: RJSFValidationError): any {
+function errorDefinition(root: unknown, error: RJSFValidationError): Record<string, unknown> | undefined {
   const parent = schemaAt(root, error.schemaPath?.slice(0, error.schemaPath.lastIndexOf('/')));
-  return error.name === 'required' ? parent?.properties?.[error.params?.missingProperty] : parent;
+  if (!isRecord(parent)) return undefined;
+  if (error.name === 'required') {
+    const missingProperty = isRecord(error.params) && typeof error.params.missingProperty === 'string'
+      ? error.params.missingProperty
+      : undefined;
+    const properties = isRecord(parent.properties) ? parent.properties : undefined;
+    const target = missingProperty ? properties?.[missingProperty] : undefined;
+    return isRecord(target) ? target : undefined;
+  }
+  return parent;
 }
 
-function protectedValuePath(root: any, property?: string): boolean {
-  const protectedField = (value: any) => value?.readOnly || value?.['x-field-access'] && value['x-field-access'] !== 'EDITABLE';
-  let node = root;
+function protectedValuePath(root: unknown, property?: string): boolean {
+  let node: unknown = root;
   for (const part of (property ?? '').replace(/^\./, '').split('.').filter(Boolean)) {
-    if (protectedField(node)) return true;
-    const seen = new Set();
-    while (node?.$ref && !seen.has(node.$ref)) {
+    if (isProtectedSchema(node)) return true;
+    const seen = new Set<string>();
+    while (isRecord(node) && typeof node.$ref === 'string' && !seen.has(node.$ref)) {
       seen.add(node.$ref);
       const referred = schemaAt(root, node.$ref);
-      if (!referred) break;
+      if (!isRecord(referred)) break;
       node = {...referred, ...Object.fromEntries(Object.entries(node).filter(([key]) => key !== '$ref'))};
-      if (protectedField(node)) return true;
+      if (isProtectedSchema(node)) return true;
     }
-    node = /^\d+$/.test(part) && node?.items ? node.items : node?.properties?.[part];
+    if (!isRecord(node)) {
+      node = undefined;
+      break;
+    }
+    const properties = isRecord(node.properties) ? node.properties : undefined;
+    node = /^\d+$/.test(part) && node.items ? node.items : properties?.[part];
   }
-  return Boolean(protectedField(node));
+  return isProtectedSchema(node);
 }
 
-export function localizeValidationErrors(errors: RJSFValidationError[], t: TranslateFn, schema?: any): RJSFValidationError[] {
+export function localizeValidationErrors(errors: RJSFValidationError[], t: TranslateFn, schema?: unknown): RJSFValidationError[] {
   return errors.filter(error => {
     // Protected values are display-only; server writes independently restore/strip these fields.
     if (protectedValuePath(schema, error.property)) return false;
     const definition = errorDefinition(schema, error);
-    if (definition?.readOnly || definition?.['x-field-access'] && definition['x-field-access'] !== 'EDITABLE') return false;
+    if (isProtectedSchema(definition)) return false;
     const segments = error.schemaPath?.split('/') ?? [];
     return !segments.some((_, index) => {
       const ancestor = schemaAt(schema, segments.slice(0, index + 1).join('/'));
-      return ancestor?.readOnly || ancestor?.['x-field-access'] && ancestor['x-field-access'] !== 'EDITABLE';
+      return isProtectedSchema(ancestor);
     });
   }).map(error => {
-    let message = validationMessage(error.name ?? 'invalid', error.params ?? {}, t);
-    const customText = errorDefinition(schema, error)?.['x-validation-text']?.[error.name ?? 'invalid'];
+    const params = isRecord(error.params) ? error.params : {};
+    const keyword = error.name ?? 'invalid';
+    let message = validationMessage(keyword, params, t);
+    const definition = errorDefinition(schema, error);
+    const validationText = definition && isRecord(definition['x-validation-text']) ? definition['x-validation-text'] : undefined;
+    const customText = validationText?.[keyword];
     if (typeof customText === 'string' && customText.length <= 500) message = customText;
-    const key = errorDefinition(schema, error)?.['x-validation-messages']?.[error.name ?? 'invalid'];
-    if (typeof key === 'string' && /^[a-zA-Z][a-zA-Z0-9._-]{0,199}$/.test(key)) message = t(key, message, error.params);
+    const validationMessages = definition && isRecord(definition['x-validation-messages']) ? definition['x-validation-messages'] : undefined;
+    const key = validationMessages?.[keyword];
+    if (typeof key === 'string' && /^[a-zA-Z][a-zA-Z0-9._-]{0,199}$/.test(key)) message = t(key, message, params);
     const title = error.title?.startsWith('i18n:') ? t(error.title.slice(5)) : error.title;
     return {...error, message, stack: title ? `${title}：${message}` : message};
   });

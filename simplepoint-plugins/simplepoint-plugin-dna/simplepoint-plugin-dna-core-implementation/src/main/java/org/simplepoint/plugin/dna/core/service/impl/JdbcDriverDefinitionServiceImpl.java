@@ -2,6 +2,7 @@ package org.simplepoint.plugin.dna.core.service.impl;
 
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.simplepoint.api.security.service.DetailsProviderService;
@@ -11,8 +12,10 @@ import org.simplepoint.plugin.dna.core.api.repository.JdbcDriverDefinitionReposi
 import org.simplepoint.plugin.dna.core.api.service.JdbcDataSourceDefinitionService;
 import org.simplepoint.plugin.dna.core.api.service.JdbcDriverDefinitionService;
 import org.simplepoint.plugin.dna.core.api.vo.JdbcDriverDownloadResult;
+import org.simplepoint.plugin.dna.core.api.vo.JdbcDriverPreset;
 import org.simplepoint.plugin.dna.core.api.vo.JdbcDriverUploadRequest;
 import org.simplepoint.plugin.dna.core.service.support.JdbcDriverArtifactManager;
+import org.simplepoint.plugin.dna.core.service.support.JdbcDriverPresetCatalog;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -116,6 +119,34 @@ public class JdbcDriverDefinitionServiceImpl
 
   /** {@inheritDoc} */
   @Override
+  public List<JdbcDriverPreset> presets() {
+    return JdbcDriverPresetCatalog.list();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public JdbcDriverDefinition uploadDependency(final String id, final MultipartFile file) {
+    JdbcDriverDefinition driver = repository.findActiveById(requireId(id))
+        .orElseThrow(() -> new IllegalArgumentException("驱动不存在: " + id));
+    org.simplepoint.core.permission.PageDataPermission.requireAccessible(driver);
+    JdbcDriverDefinition updated = artifactManager.uploadDependency(driver, file);
+    dataSourceService.disconnectByDriverId(updated.getId());
+    return updated;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public JdbcDriverDefinition removeDependency(final String id, final String jarPath) {
+    JdbcDriverDefinition driver = repository.findActiveById(requireId(id))
+        .orElseThrow(() -> new IllegalArgumentException("驱动不存在: " + id));
+    org.simplepoint.core.permission.PageDataPermission.requireAccessible(driver);
+    JdbcDriverDefinition updated = artifactManager.removeDependency(driver, jarPath);
+    dataSourceService.disconnectByDriverId(updated.getId());
+    return updated;
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public <S extends JdbcDriverDefinition> Page<S> limit(final Map<String, String> attributes, final Pageable pageable) {
     Map<String, String> normalized = new LinkedHashMap<>();
     if (attributes != null) {
@@ -180,8 +211,15 @@ public class JdbcDriverDefinitionServiceImpl
       final String currentId
   ) {
     normalizeCommonFields(entity, currentId);
-    entity.setDownloadUrl(requireValue(entity.getDownloadUrl(), "驱动下载地址不能为空"));
-    validateDownloadUrl(entity.getDownloadUrl());
+    String downloadUrl = trimToNull(entity.getDownloadUrl());
+    String mavenCoords = trimToNull(entity.getMavenCoordinates());
+    if (downloadUrl == null && mavenCoords == null) {
+      throw new IllegalArgumentException("驱动下载地址或 Maven 坐标不能同时为空");
+    }
+    entity.setDownloadUrl(downloadUrl);
+    if (downloadUrl != null) {
+      validateDownloadUrl(downloadUrl);
+    }
   }
 
   private void normalizeAndValidateForCreate(
@@ -223,6 +261,8 @@ public class JdbcDriverDefinitionServiceImpl
     entity.setDriverClassName(trimToNull(entity.getDriverClassName()));
     entity.setJdbcUrlPattern(trimToNull(entity.getJdbcUrlPattern()));
     entity.setDescription(trimToNull(entity.getDescription()));
+    entity.setMavenCoordinates(trimToNull(entity.getMavenCoordinates()));
+    entity.setMavenRepositoryUrl(trimToNull(entity.getMavenRepositoryUrl()));
     repository.findActiveByCode(entity.getCode())
         .filter(existing -> currentId == null || !existing.getId().equals(currentId))
         .ifPresent(existing -> {
@@ -235,7 +275,10 @@ public class JdbcDriverDefinitionServiceImpl
       final JdbcDriverDefinition target
   ) {
     String targetDownloadUrl = trimToNull(target.getDownloadUrl());
-    return targetDownloadUrl != null && !sameText(current.getDownloadUrl(), targetDownloadUrl);
+    String targetMaven = trimToNull(target.getMavenCoordinates());
+    boolean urlChanged = targetDownloadUrl != null && !sameText(current.getDownloadUrl(), targetDownloadUrl);
+    boolean mavenChanged = targetMaven != null && !sameText(current.getMavenCoordinates(), targetMaven);
+    return urlChanged || mavenChanged;
   }
 
   private static void validateOptionalDownloadUrl(final String downloadUrl) {
@@ -248,8 +291,11 @@ public class JdbcDriverDefinitionServiceImpl
   private static void validateDownloadUrl(final String downloadUrl) {
     try {
       String scheme = java.net.URI.create(downloadUrl).getScheme();
-      if (scheme == null || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
-        throw new IllegalArgumentException("驱动下载地址仅支持 HTTP 或 HTTPS");
+      if (scheme == null
+          || !("http".equalsIgnoreCase(scheme)
+              || "https".equalsIgnoreCase(scheme)
+              || "maven".equalsIgnoreCase(scheme))) {
+        throw new IllegalArgumentException("驱动下载地址仅支持 HTTP、HTTPS 或 maven:// 坐标");
       }
     } catch (IllegalArgumentException ex) {
       throw new IllegalArgumentException("驱动下载地址格式不正确: " + downloadUrl, ex);
@@ -305,6 +351,7 @@ public class JdbcDriverDefinitionServiceImpl
     target.setDriverClassName(source.getDriverClassName());
     target.setJdbcUrlPattern(source.getJdbcUrlPattern());
     target.setLocalJarPath(source.getLocalJarPath());
+    target.setExtraJarPaths(source.getExtraJarPaths());
     target.setDownloadedAt(source.getDownloadedAt());
     target.setLastDownloadMessage(source.getLastDownloadMessage());
   }

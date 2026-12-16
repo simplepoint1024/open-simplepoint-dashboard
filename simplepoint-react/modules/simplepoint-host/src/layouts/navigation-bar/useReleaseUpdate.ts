@@ -25,9 +25,12 @@ export function useReleaseUpdate() {
         // Offline/expired sessions do not constitute a release and never interrupt editing.
       } finally { inFlight = false; }
     };
-    const timer = window.setInterval(() => void check(), 300_000);
-    document.addEventListener('visibilitychange', check);
-    return () => { controller.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', check); };
+    const onVisibilityChange = () => {
+      void check();
+    };
+    const timer = window.setInterval(onVisibilityChange, 300_000);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => { controller.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', onVisibilityChange); };
   }, []);
   return available;
 }

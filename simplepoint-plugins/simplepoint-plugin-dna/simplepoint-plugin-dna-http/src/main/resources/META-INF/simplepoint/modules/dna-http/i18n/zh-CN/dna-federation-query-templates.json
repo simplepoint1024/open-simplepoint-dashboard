@@ -26,5 +26,17 @@
   "dna.federation.queryTemplates.value.disabled": "禁用",
   "dna.federation.queryTemplates.value.enabled": "启用",
   "dna.federation.queryTemplates.value.private": "否",
-  "dna.federation.queryTemplates.value.public": "是"
+  "dna.federation.queryTemplates.value.public": "是",
+  "dna.federation.queryTemplates.page.api.copyCurl": "复制 cURL",
+  "dna.federation.queryTemplates.page.api.execute": "执行测试",
+  "dna.federation.queryTemplates.page.api.federation": "联邦",
+  "dna.federation.queryTemplates.page.api.maxRows": "最大行数",
+  "dna.federation.queryTemplates.page.api.native": "原生直通",
+  "dna.federation.queryTemplates.page.api.params": "模板参数",
+  "dna.federation.queryTemplates.page.api.summary": "返回 {rows} 行 · 耗时 {ms} ms",
+  "dna.federation.queryTemplates.page.api.title": "模板 Data API 试运行",
+  "dna.federation.queryTemplates.page.button.openInConsole": "在 SQL 控制台打开",
+  "dna.federation.queryTemplates.page.button.testApi": "试运行 Data API",
+  "dna.federation.queryTemplates.page.error.execute": "模板执行失败",
+  "dna.federation.queryTemplates.page.success.copied": "已复制到剪贴板"
 }

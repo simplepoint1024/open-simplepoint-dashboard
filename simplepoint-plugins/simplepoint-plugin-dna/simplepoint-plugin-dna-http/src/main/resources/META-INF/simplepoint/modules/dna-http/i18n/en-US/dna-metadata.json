@@ -145,5 +145,17 @@
   "dna.metadata.page.table.constraints.checkExpression": "CHECK Expression",
   "dna.metadata.page.table.constraints.actions": "Actions",
   "dna.metadata.page.table.constraints.drop": "Delete",
-  "dna.metadata.page.nodeType.DATA_SOURCE": "Data Source"
+  "dna.metadata.page.nodeType.DATA_SOURCE": "Data Source",
+  "dna.metadata.page.button.copyDdl": "Copy DDL",
+  "dna.metadata.page.button.openInConsole": "Open in Console",
+  "dna.metadata.page.button.queryInConsole": "Query in SQL Console",
+  "dna.metadata.page.empty.noDdl": "No DDL available",
+  "dna.metadata.page.error.loadDdl": "Failed to load DDL",
+  "dna.metadata.page.section.indexes": "Indexes",
+  "dna.metadata.page.success.copied": "Copied to clipboard",
+  "dna.metadata.page.tab.ddl": "DDL",
+  "dna.metadata.page.table.indexes.columns": "Columns",
+  "dna.metadata.page.table.indexes.name": "Index Name",
+  "dna.metadata.page.table.indexes.type": "Type",
+  "dna.metadata.page.table.indexes.unique": "Unique"
 }

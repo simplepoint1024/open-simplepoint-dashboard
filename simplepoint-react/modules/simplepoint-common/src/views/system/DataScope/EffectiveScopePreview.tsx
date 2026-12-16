@@ -1,4 +1,4 @@
-import {useMemo, useRef, useState} from 'react';
+import {forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState} from 'react';
 import {Alert, Descriptions, Modal, Spin} from 'antd';
 import TableActions from '@simplepoint/components/Table/Actions';
 import Table from '@simplepoint/components/DataTable';
@@ -6,18 +6,31 @@ import {get} from '@simplepoint/shared/api/methods';
 import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
 import {useOwnedReads} from '@simplepoint/shared/hooks/useOwnedReads';
 import {usePermissionLabels} from '@simplepoint/shared/hooks/usePermissionLabels';
-import {contextNames, expressionLabels, expressionWords} from '@simplepoint/shared/i18n/permissionLabels';
+import {contextNames, expressionLabels, expressionWords, type PermissionMetadataField} from '@simplepoint/shared/i18n/permissionLabels';
 import api from '@/api';
 import {effectiveScope, type EffectiveScope} from './effectiveModel';
 
-export default function EffectiveScopePreview({isBlocked, onOpenChange}: {isBlocked: () => boolean; onOpenChange: (open: boolean) => void}) {
+export type EffectiveScopePreviewHandle = {
+  open: () => void;
+};
+
+type Props = {
+  isBlocked: () => boolean;
+  onOpenChange: (open: boolean) => void;
+};
+
+const EffectiveScopePreview = forwardRef<EffectiveScopePreviewHandle, Props>(function EffectiveScopePreview(
+  {isBlocked, onOpenChange},
+  ref,
+) {
   const operation = useOperationScope(), reads = useOwnedReads(operation, true);
   const [open, setOpen] = useState(false);
   const opened = useRef(false), [attempted, setAttempted] = useState(false);
   const [data, setData] = useState<EffectiveScope>();
   const {labels, t, data: names, error: namesError, isFetching: namesLoading, refetch: retryNames} = usePermissionLabels(open);
   const channel = 'effective-permissions', isFetching = reads.loading.includes(channel), error = reads.errors[channel];
-  const refresh = () => {
+
+  const refresh = useCallback(() => {
     if (!opened.current || !operation.current() || !operation.isSelected() || !reads.active || reads.isBusy()) return;
     setData(undefined); setAttempted(true); reads.clearErrors(channel);
     void reads.run(channel, async signal => {
@@ -25,19 +38,27 @@ export default function EffectiveScopePreview({isBlocked, onOpenChange}: {isBloc
       if (!result) throw Error('Invalid effective policy response'); return result;
     }, setData);
     if (namesError) void retryNames();
-  };
-  const show = () => {
+  }, [operation, reads, namesError, retryNames]);
+
+  const show = useCallback(() => {
     if (opened.current || isBlocked() || !operation.current() || !operation.isSelected() || !reads.active) return;
     opened.current = true; setOpen(true); onOpenChange(true); refresh();
-  };
+  }, [isBlocked, operation, reads.active, onOpenChange, refresh]);
+
+  useImperativeHandle(ref, () => ({open: show}), [show]);
+
   const close = () => {
     if (!operation.current() || !operation.isSelected()) return;
     opened.current = false; reads.cancel(channel); reads.clearErrors(channel);
     setOpen(false); setData(undefined); onOpenChange(false);
   };
+
   const scope = (code: string, rule: NonNullable<EffectiveScope['resourceDataScopes']>[string]) => {
-    const fields = Object.assign({}, ...(names?.pages[code]?.models ?? []).map(model => model.properties));
-    const localized = expressionLabels(Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, labels.field(name, field as any, code)])),
+    const fields: Record<string, PermissionMetadataField> = Object.assign(
+      {},
+      ...(names?.pages[code]?.models ?? []).map(model => model.properties),
+    );
+    const localized = expressionLabels(Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, labels.field(name, field, code)])),
       Object.fromEntries(contextNames.map(name => [name, labels.context(name)])), expressionWords(t));
     return [rule.type === 'DENY' && rule.expressions?.length ? '' : labels.scope(rule.type),
       ...(rule.expressions ?? []).map(localized.encode)].filter(Boolean).join(` ${t('permissions.expression.OR', '或')} `);
@@ -47,11 +68,11 @@ export default function EffectiveScopePreview({isBlocked, onOpenChange}: {isBloc
   const resourceFields = useMemo(() => Object.entries(data?.resourceFieldPermissions ?? {}).flatMap(([resource, fields]) => Object.entries(fields).map(([field, access]) => ({
     key: `${resource}:${field}`, resource: labels.page(resource), field: labels.fieldKey(field, resource), access: labels.access(access)}))), [data, labels]);
   const legacyFields = useMemo(() => Object.entries(data?.fieldPermissions ?? {}).map(([field, access]) => ({key: field, field: labels.fieldKey(field), access: labels.access(access)})), [data, labels]);
-  return <>
-    <div style={{marginBottom: 12}}><TableActions selectedKeys={[]} selectedRows={[]} buttons={[
-      {key: 'preview', sort: 1, text: t('data-scopes.preview.title', '当前生效权限'), disabled: isBlocked() || !operation.selected || open},
-    ]} onButtonEvents={{preview: show}}/></div>
-    {open && operation.selected && reads.active && <Modal rootClassName="data-scope-effective-preview" title={t('data-scopes.preview.title', '当前生效权限')} open destroyOnHidden onCancel={close} width={860}
+
+  if (!open || !operation.selected || !reads.active) return null;
+
+  return (
+    <Modal rootClassName="data-scope-effective-preview" title={t('data-scopes.preview.title', '当前生效权限')} open destroyOnHidden onCancel={close} width={860}
       footer={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[
         {key: 'close', sort: 0, text: t('data-scopes.preview.close', '关闭'), onClick: close},
         {key: 'refresh', sort: 1, text: t('common.refresh', '刷新'), loading: isFetching, disabled: isFetching, onClick: refresh},
@@ -98,6 +119,8 @@ export default function EffectiveScopePreview({isBlocked, onOpenChange}: {isBloc
             ]} />
         </>}
       </Spin>}
-    </Modal>}
-  </>;
-}
+    </Modal>
+  );
+});
+
+export default EffectiveScopePreview;

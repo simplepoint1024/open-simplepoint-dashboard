@@ -1,0 +1,53 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "typescript",
+    "react",
+    "unicorn"
+  ],
+  "categories": {
+    "correctness": "off",
+    "suspicious": "off",
+    "pedantic": "off",
+    "perf": "off",
+    "style": "off",
+    "restriction": "off",
+    "nursery": "off"
+  },
+  "rules": {
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": [
+      "error",
+      {
+        "checksVoidReturn": {
+          "attributes": false
+        }
+      }
+    ],
+    "typescript/await-thenable": "error",
+    "typescript/no-meaningless-void-operator": "error",
+    "typescript/no-for-in-array": "error",
+    "typescript/no-implied-eval": "error",
+    "typescript/no-unnecessary-type-assertion": "off",
+    "react-hooks/rules-of-hooks": "error",
+    "react/static-components": "error",
+    "react/purity": "error",
+    "eslint/no-unused-expressions": "error",
+    "eslint/no-useless-escape": "error"
+  },
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/.mf/**",
+    "**/@mf-types/**",
+    "**/.rsbuild/**",
+    "**/.test-dist/**",
+    "**/coverage/**",
+    "**/generated/**",
+    "**/mocks/**",
+    "**/*.test.*",
+    "**/*.spec.*",
+    "**/*.mjs",
+    "**/*.d.ts"
+  ]
+}

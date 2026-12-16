@@ -6,7 +6,7 @@ import type {EntitySelectSource} from '@simplepoint/components/EntitySelect';
 import {entitySearchParams} from '@simplepoint/components/EntitySelect/query';
 import {get, post, put} from '@simplepoint/shared/api/methods';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
-import {useSchema} from '@simplepoint/shared/hooks/useSchema';
+import {useSchema, type TableSchema} from '@simplepoint/shared/hooks/useSchema';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
 import {usePageActive, usePageRetention} from '@simplepoint/shared/page/hooks';
@@ -49,7 +49,7 @@ function ModelsSession() {
       return options;
     },
   }), [t, locale]);
-  const formSchemaTransform = useCallback((schema: any, record: ModelRow | null) => modelEditorSchema(schema, record,
+  const formSchemaTransform = useCallback((schema: TableSchema, record: ModelRow | null) => modelEditorSchema(schema, record,
     modelTypes.map(value => ({const: value, title: modelTypeLabel(t, value)}))), [t]);
   const formUiSchema = useCallback((draft: ModelRow) => ({
     providerId: typeof draft.providerId === 'string' && /^\*+$/.test(draft.providerId.trim())

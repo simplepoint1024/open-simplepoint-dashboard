@@ -1,10 +1,25 @@
 import type {SimpleTableSubmitAction} from '@simplepoint/components/SimpleTable/types';
 
+type EditableSchemaProperty = {
+  type?: string;
+  format?: string;
+  enum?: unknown[];
+  oneOf?: Array<{const: string; title: string}>;
+  allOf?: Array<Record<string, unknown>>;
+  [key: string]: unknown;
+};
+
+type EditableSchema = {
+  properties?: Record<string, EditableSchemaProperty>;
+  required?: string[];
+  [key: string]: unknown;
+};
+
 /** Enforces mandatory day-override fields and friendly enum labels for dayType. */
-export function workCalendarDayFormSchema(
-  schema: any,
+export function workCalendarDayFormSchema<T extends EditableSchema>(
+  schema: T,
   labels: {holiday: string; workday: string},
-) {
+): T {
   const next = structuredClone(schema);
   for (const field of ['calendarId', 'calendarDate', 'dayType', 'name']) {
     const property = next.properties?.[field];
@@ -39,8 +54,8 @@ export function workCalendarDayFormSchema(
 export function workCalendarDaySubmission(
   calendarId: string,
   action: SimpleTableSubmitAction,
-  formData: any,
-  editing: any,
+  formData: Record<string, unknown>,
+  editing: {id?: unknown} | null | undefined,
 ) {
   return {
     ...formData,

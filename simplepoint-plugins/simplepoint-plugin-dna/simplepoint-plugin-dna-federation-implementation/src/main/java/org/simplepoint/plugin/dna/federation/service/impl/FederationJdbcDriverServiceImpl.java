@@ -20,7 +20,9 @@ import org.simplepoint.core.RequestContextHolder;
 import org.simplepoint.plugin.dna.core.api.entity.JdbcDataSourceDefinition;
 import org.simplepoint.plugin.dna.core.api.service.JdbcDataSourceDefinitionService;
 import org.simplepoint.plugin.dna.federation.api.constants.FederationJdbcOperation;
+import org.simplepoint.plugin.dna.federation.api.entity.FederationJdbcAccessToken;
 import org.simplepoint.plugin.dna.federation.api.entity.FederationJdbcConnectionUser;
+import org.simplepoint.plugin.dna.federation.api.service.FederationJdbcAccessTokenService;
 import org.simplepoint.plugin.dna.federation.api.service.FederationJdbcConnectionUserService;
 import org.simplepoint.plugin.dna.federation.api.service.FederationJdbcDriverService;
 import org.simplepoint.plugin.dna.federation.api.service.FederationSqlConsoleService;
@@ -69,17 +71,10 @@ public class FederationJdbcDriverServiceImpl implements FederationJdbcDriverServ
 
   private final FederationMetadataCacheService metadataCacheService;
 
+  private final FederationJdbcAccessTokenService accessTokenService;
+
   /**
-   * Creates a JDBC driver gateway service.
-   *
-   * @param dataSourceService datasource service
-   * @param jdbcConnectionUserService jdbc grant service
-   * @param sqlConsoleService sql console service
-   * @param metadataQueryService jdbc metadata query service
-   * @param credentials identity-owned credential verification
-   * @param tenantService tenant service
-   * @param authorizationContextService authorization context service
-   * @param metadataCacheService global metadata cache service
+   * Creates a JDBC driver gateway service (backward-compatible 8-arg constructor for tests).
    */
   public FederationJdbcDriverServiceImpl(
       final JdbcDataSourceDefinitionService dataSourceService,
@@ -90,6 +85,32 @@ public class FederationJdbcDriverServiceImpl implements FederationJdbcDriverServ
       final TenantDirectory tenantService,
       final AuthorizationContextService authorizationContextService,
       final FederationMetadataCacheService metadataCacheService) {
+    this(
+        dataSourceService,
+        jdbcConnectionUserService,
+        sqlConsoleService,
+        metadataQueryService,
+        credentials,
+        tenantService,
+        authorizationContextService,
+        metadataCacheService,
+        null);
+  }
+
+  /**
+   * Creates a JDBC driver gateway service with optional personal access token support.
+   */
+  @org.springframework.beans.factory.annotation.Autowired
+  public FederationJdbcDriverServiceImpl(
+      final JdbcDataSourceDefinitionService dataSourceService,
+      final FederationJdbcConnectionUserService jdbcConnectionUserService,
+      final FederationSqlConsoleService sqlConsoleService,
+      final FederationJdbcMetadataQueryService metadataQueryService,
+      final CredentialAuthenticationService credentials,
+      final TenantDirectory tenantService,
+      final AuthorizationContextService authorizationContextService,
+      final FederationMetadataCacheService metadataCacheService,
+      final FederationJdbcAccessTokenService accessTokenService) {
     this.dataSourceService = dataSourceService;
     this.jdbcConnectionUserService = jdbcConnectionUserService;
     this.sqlConsoleService = sqlConsoleService;
@@ -98,6 +119,7 @@ public class FederationJdbcDriverServiceImpl implements FederationJdbcDriverServ
     this.tenantService = tenantService;
     this.authorizationContextService = authorizationContextService;
     this.metadataCacheService = metadataCacheService;
+    this.accessTokenService = accessTokenService;
   }
 
   @Override
@@ -565,7 +587,14 @@ public class FederationJdbcDriverServiceImpl implements FederationJdbcDriverServ
           return sqlConsoleService.execute(
               queryDataSource.dataSource().getId(),
               new FederationQueryModels.SqlConsoleRequest(
-                  queryDataSource.dataSource().getCode(), sql, defaultSchema, parameters, maxRows));
+                  queryDataSource.dataSource().getCode(),
+                  sql,
+                  defaultSchema,
+                  parameters,
+                  maxRows,
+                  queryRequest == null ? null : queryRequest.executionMode(),
+                  queryRequest == null ? null : queryRequest.executionId(),
+                  null));
         });
   }
 
@@ -584,6 +613,9 @@ public class FederationJdbcDriverServiceImpl implements FederationJdbcDriverServ
       final String contextId,
       final FederationJdbcDriverModels.QueryRequest queryRequest) {
     JdbcConnectionSession requiredSession = requireSession(session);
+    if (requiredSession.tokenReadOnly()) {
+      throw new AccessDeniedException("当前 JDBC 访问令牌处于只读模式，禁止执行 DML 写操作");
+    }
     AuthorizedDataSource dmlDataSource =
         requiredSession.requireDmlDataSource(
             queryRequest == null ? null : queryRequest.catalogCode());
@@ -599,7 +631,14 @@ public class FederationJdbcDriverServiceImpl implements FederationJdbcDriverServ
           return sqlConsoleService.executeUpdate(
               dmlDataSource.dataSource().getId(),
               new FederationQueryModels.SqlConsoleRequest(
-                  dmlDataSource.dataSource().getCode(), sql, defaultSchema, parameters));
+                  dmlDataSource.dataSource().getCode(),
+                  sql,
+                  defaultSchema,
+                  parameters,
+                  null,
+                  queryRequest == null ? null : queryRequest.executionMode(),
+                  queryRequest == null ? null : queryRequest.executionId(),
+                  null));
         });
   }
 
@@ -618,6 +657,9 @@ public class FederationJdbcDriverServiceImpl implements FederationJdbcDriverServ
       final String contextId,
       final FederationJdbcDriverModels.QueryRequest queryRequest) {
     JdbcConnectionSession requiredSession = requireSession(session);
+    if (requiredSession.tokenReadOnly()) {
+      throw new AccessDeniedException("当前 JDBC 访问令牌处于只读模式，禁止执行 DDL 操作");
+    }
     AuthorizedDataSource ddlDataSource =
         requiredSession.requireDdlDataSource(
             queryRequest == null ? null : queryRequest.catalogCode());
@@ -633,7 +675,14 @@ public class FederationJdbcDriverServiceImpl implements FederationJdbcDriverServ
           return sqlConsoleService.executeDdl(
               ddlDataSource.dataSource().getId(),
               new FederationQueryModels.SqlConsoleRequest(
-                  ddlDataSource.dataSource().getCode(), sql, defaultSchema, parameters));
+                  ddlDataSource.dataSource().getCode(),
+                  sql,
+                  defaultSchema,
+                  parameters,
+                  null,
+                  queryRequest == null ? null : queryRequest.executionMode(),
+                  queryRequest == null ? null : queryRequest.executionId(),
+                  null));
         });
   }
 
@@ -680,6 +729,10 @@ public class FederationJdbcDriverServiceImpl implements FederationJdbcDriverServ
   @Override
   public FederationJdbcDriverService.DriverSession openSession(
       final FederationJdbcDriverModels.DriverRequest request) {
+    String rawAccessToken = trimToNull(request == null ? null : request.accessToken());
+    if (rawAccessToken != null) {
+      return openTokenSession(rawAccessToken, request);
+    }
     // Do not normalize secrets or locally duplicate password/MFA policy.
     CredentialSession proof =
         credentials.open(
@@ -699,6 +752,8 @@ public class FederationJdbcDriverServiceImpl implements FederationJdbcDriverServ
       return new JdbcConnectionSession(
           this,
           proof,
+          null,
+          false,
           new AtomicBoolean(),
           trimToNull(request == null ? null : request.loginSubject()),
           catalogCode,
@@ -714,6 +769,61 @@ public class FederationJdbcDriverServiceImpl implements FederationJdbcDriverServ
       }
       throw failure;
     }
+  }
+
+  private FederationJdbcDriverService.DriverSession openTokenSession(
+      final String rawAccessToken, final FederationJdbcDriverModels.DriverRequest request) {
+    if (accessTokenService == null) {
+      throw new CredentialAuthenticationException(Code.UNAVAILABLE);
+    }
+    FederationJdbcAccessToken token =
+        accessTokenService
+            .authenticate(rawAccessToken)
+            .orElseThrow(() -> new CredentialAuthenticationException(Code.INVALID));
+    String requestedCatalog = trimToNull(request == null ? null : request.catalogCode());
+    String scopedCatalog = trimToNull(token.getCatalogCode());
+    if (scopedCatalog != null && requestedCatalog != null
+        && !scopedCatalog.equalsIgnoreCase(requestedCatalog)) {
+      throw new AccessDeniedException("当前访问令牌仅允许连接数据源: " + scopedCatalog);
+    }
+    String effectiveCatalog = requestedCatalog != null ? requestedCatalog : scopedCatalog;
+    Map<String, AuthorizedDataSource> sources = resolveAuthorizedDataSources(token.getUserId());
+    if (scopedCatalog != null) {
+      String scopedKey = normalizeCatalogKey(scopedCatalog);
+      AuthorizedDataSource scopedSource = sources.get(scopedKey);
+      sources = scopedSource == null ? Map.of() : Map.of(scopedKey, scopedSource);
+    }
+    requireGrants(sources, effectiveCatalog);
+    String requestedTenant = trimToNull(request == null ? null : request.tenantId());
+    String scopedTenant = trimToNull(token.getTenantId());
+    if (scopedTenant != null && requestedTenant != null && !scopedTenant.equals(requestedTenant)) {
+      throw new AccessDeniedException("当前访问令牌仅允许访问指定租户");
+    }
+    String tenantId =
+        resolveTenantId(
+            requestedTenant != null ? requestedTenant : scopedTenant, token.getUserId());
+    Instant expiry =
+        token.getExpiresAt() != null
+            ? token.getExpiresAt()
+            : Instant.now().plus(365, java.time.temporal.ChronoUnit.DAYS);
+    CredentialIdentity tokenIdentity =
+        new CredentialIdentity(token.getUserId(), 0L, false, expiry);
+    String subject =
+        trimToNull(token.getUserDisplayName()) != null
+            ? token.getUserDisplayName()
+            : token.getTokenPrefix();
+    return new JdbcConnectionSession(
+        this,
+        null,
+        token.getId(),
+        Boolean.TRUE.equals(token.getReadOnly()),
+        new AtomicBoolean(),
+        subject,
+        effectiveCatalog,
+        sources,
+        tenantId,
+        tokenIdentity,
+        new ConcurrentHashMap<>());
   }
 
   private static void requireIdentity(CredentialIdentity identity) {
@@ -857,6 +967,43 @@ public class FederationJdbcDriverServiceImpl implements FederationJdbcDriverServ
         || current.closed.get()) {
       throw new CredentialAuthenticationException(Code.SESSION_INVALID);
     }
+    if (current.tokenId != null) {
+      if (accessTokenService == null) {
+        throw new CredentialAuthenticationException(Code.SESSION_INVALID);
+      }
+      FederationJdbcAccessToken activeToken =
+          accessTokenService
+              .validateActive(current.tokenId)
+              .orElseThrow(() -> new CredentialAuthenticationException(Code.SESSION_INVALID));
+      Map<String, AuthorizedDataSource> sources =
+          resolveAuthorizedDataSources(activeToken.getUserId());
+      String scopedCatalog = trimToNull(activeToken.getCatalogCode());
+      if (scopedCatalog != null) {
+        String scopedKey = normalizeCatalogKey(scopedCatalog);
+        AuthorizedDataSource scopedSource = sources.get(scopedKey);
+        sources = scopedSource == null ? Map.of() : Map.of(scopedKey, scopedSource);
+      }
+      requireGrants(sources, current.selectedCatalogCode);
+      resolveTenantId(current.tenantId, activeToken.getUserId());
+      Instant expiry =
+          activeToken.getExpiresAt() != null
+              ? activeToken.getExpiresAt()
+              : Instant.now().plus(365, java.time.temporal.ChronoUnit.DAYS);
+      CredentialIdentity identity =
+          new CredentialIdentity(activeToken.getUserId(), 0L, false, expiry);
+      return new JdbcConnectionSession(
+          this,
+          null,
+          current.tokenId,
+          Boolean.TRUE.equals(activeToken.getReadOnly()),
+          current.closed,
+          current.loginSubject,
+          current.selectedCatalogCode,
+          sources,
+          current.tenantId,
+          identity,
+          current.metadataCache);
+    }
     CredentialIdentity identity = credentials.check(current.proof.handle());
     requireIdentity(identity);
     if (!current.userId.equals(identity.userId())
@@ -870,6 +1017,8 @@ public class FederationJdbcDriverServiceImpl implements FederationJdbcDriverServ
     return new JdbcConnectionSession(
         this,
         current.proof,
+        null,
+        false,
         current.closed,
         current.loginSubject,
         current.selectedCatalogCode,
@@ -899,12 +1048,16 @@ public class FederationJdbcDriverServiceImpl implements FederationJdbcDriverServ
 
     private final FederationJdbcDriverServiceImpl owner;
     private final CredentialSession proof;
+    private final String tokenId;
+    private final boolean tokenReadOnly;
     private final AtomicBoolean closed;
     private final ConcurrentMap<String, FederationJdbcDriverModels.TabularResult> metadataCache;
 
     private JdbcConnectionSession(
         FederationJdbcDriverServiceImpl owner,
         CredentialSession proof,
+        String tokenId,
+        boolean tokenReadOnly,
         AtomicBoolean closed,
         String loginSubject,
         String selectedCatalogCode,
@@ -914,6 +1067,8 @@ public class FederationJdbcDriverServiceImpl implements FederationJdbcDriverServ
         ConcurrentMap<String, FederationJdbcDriverModels.TabularResult> metadataCache) {
       this.owner = owner;
       this.proof = proof;
+      this.tokenId = tokenId;
+      this.tokenReadOnly = tokenReadOnly;
       this.closed = closed;
       this.metadataCache = metadataCache;
       this.loginSubject = loginSubject;
@@ -922,6 +1077,10 @@ public class FederationJdbcDriverServiceImpl implements FederationJdbcDriverServ
       this.authorizedDataSources = Map.copyOf(sources);
       this.tenantId = tenantId;
       this.authentication = createAuthentication(identity);
+    }
+
+    private boolean tokenReadOnly() {
+      return tokenReadOnly;
     }
 
     private FederationJdbcDriverModels.TabularResult cachedMetadata(
@@ -1045,7 +1204,9 @@ public class FederationJdbcDriverServiceImpl implements FederationJdbcDriverServ
     public void close() {
       if (closed.compareAndSet(false, true)) {
         metadataCache.clear();
-        owner.credentials.close(proof.handle());
+        if (proof != null) {
+          owner.credentials.close(proof.handle());
+        }
       }
     }
   }

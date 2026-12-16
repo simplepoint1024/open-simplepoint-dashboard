@@ -1,4 +1,8 @@
 org.simplepoint.plugin.dna.core.service.dialect.PostgresqlJdbcDatabaseDialect
+org.simplepoint.plugin.dna.core.service.dialect.KingbaseJdbcDatabaseDialect
+org.simplepoint.plugin.dna.core.service.dialect.GaussDbJdbcDatabaseDialect
+org.simplepoint.plugin.dna.core.service.dialect.OceanBaseJdbcDatabaseDialect
+org.simplepoint.plugin.dna.core.service.dialect.DorisJdbcDatabaseDialect
 org.simplepoint.plugin.dna.core.service.dialect.OracleJdbcDatabaseDialect
 org.simplepoint.plugin.dna.core.service.dialect.SqlServerJdbcDatabaseDialect
 org.simplepoint.plugin.dna.core.service.dialect.DamengJdbcDatabaseDialect
@@ -7,4 +11,6 @@ org.simplepoint.plugin.dna.core.service.dialect.PrestoJdbcDatabaseDialect
 org.simplepoint.plugin.dna.core.service.dialect.TrinoJdbcDatabaseDialect
 org.simplepoint.plugin.dna.core.service.dialect.HiveJdbcDatabaseDialect
 org.simplepoint.plugin.dna.core.service.dialect.MysqlJdbcDatabaseDialect
+org.simplepoint.plugin.dna.core.service.dialect.SqliteJdbcDatabaseDialect
+org.simplepoint.plugin.dna.core.service.dialect.DuckDbJdbcDatabaseDialect
 org.simplepoint.plugin.dna.core.service.dialect.GenericJdbcDatabaseDialect

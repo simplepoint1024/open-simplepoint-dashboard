@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import SimpleTable from '@simplepoint/components/SimpleTable';
-import type {SimpleTableColumnOverride} from '@simplepoint/components/SimpleTable/types';
+import type {SimpleTableColumnOverride, SimpleTableSchema} from '@simplepoint/components/SimpleTable/types';
 import api from '@/api';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {Tag, Typography} from 'antd';
@@ -40,10 +40,19 @@ const normalizeScopeTypes = (value: unknown): ResourceScopeType[] => {
   ));
 };
 
+type ResourceRow = {
+  id?: string;
+  parentId?: string;
+  path?: string;
+  scopeTypes?: ResourceScopeType[];
+  parentScopeTypes?: ResourceScopeType[];
+  [key: string]: unknown;
+};
+
 const App = () => {
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [editingRecord, setEditingRecord] = useState<any | null>(null);
-  const [initialValues, setInitialValues] = useState<any>({});
+  const [editingRecord, setEditingRecord] = useState<ResourceRow | null>(null);
+  const [initialValues, setInitialValues] = useState<Record<string, unknown>>({});
   const [scopeBoundary, setScopeBoundary] = useState<ResourceScopeType[] | null>(null);
   const {t, ensure, locale} = useI18n();
 
@@ -51,7 +60,7 @@ const App = () => {
     void ensure([...baseConfig.i18nNamespaces, 'table', 'common']);
   }, [ensure, locale]);
 
-  const columnOverrides = useMemo<Record<string, SimpleTableColumnOverride<any>>>(() => ({
+  const columnOverrides = useMemo<Record<string, SimpleTableColumnOverride<ResourceRow>>>(() => ({
     code: {
       width: 260,
       ellipsis: true,
@@ -118,15 +127,15 @@ const App = () => {
     },
   }), [t]);
 
-  const formSchemaTransform = useCallback((schema: any) => {
+  const formSchemaTransform = useCallback((schema: SimpleTableSchema) => {
     const next = structuredClone(schema);
     const properties = next?.properties ?? {};
     const setChoices = (
-      field: Record<string, any> | undefined,
+      field: SimpleTableSchema | undefined,
       choices: Array<{value: string; label: string}>
     ) => {
       if (!field) return;
-      const target = field.items && typeof field.items === 'object' ? field.items : field;
+      const target = field.items && typeof field.items === 'object' && !Array.isArray(field.items) ? field.items : field;
       target.oneOf = choices.map(({value, label}) => ({const: value, title: label}));
       delete target.enum;
     };
@@ -173,7 +182,7 @@ const App = () => {
   }, [scopeBoundary, t]);
 
   const customButtonEvents = {
-    add: (_keys: React.Key[], rows: any[]) => {
+    add: (_keys: React.Key[], rows: ResourceRow[]) => {
       const parent = rows?.[0];
       const parentId = parent?.id;
       const parentPath = parent?.path;
@@ -192,7 +201,7 @@ const App = () => {
       });
       setDrawerOpen(true);
     },
-    edit: (_keys: React.Key[], rows: any[]) => {
+    edit: (_keys: React.Key[], rows: ResourceRow[]) => {
       const record = rows?.[0] ?? null;
       const inheritedScopes = normalizeScopeTypes(record?.parentScopeTypes);
       const currentScopes = normalizeScopeTypes(record?.scopeTypes);

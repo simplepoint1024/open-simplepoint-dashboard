@@ -58,22 +58,31 @@ final class FormRelationConversion {
         throw invalid("Only an installed many-to-one relation can be converted");
       }
       if (!old.retired()) {
-        String newId = source.retiredByCollectionId();
-        var target = desired.get(newId);
-        if (starting
-            || old.cardinality() != FormRelationCardinality.MANY_TO_ONE
-            || !old.sourceField().equals(source.sourceField())
-            || !old.target().equals(source.target())
-            || former.containsKey(newId)
-            || target == null
-            || target.cardinality() != FormRelationCardinality.MANY_TO_MANY
-            || !source.target().applicationId().equals(target.target().applicationId())
-            || !source.target().formId().equals(target.target().formId())) {
-          throw invalid(
-              "Conversion requires one published root reference and a new collection on the same"
-                  + " form");
+        if (Boolean.TRUE.equals(source.deprecated())) {
+          if (old.cardinality() != FormRelationCardinality.MANY_TO_ONE
+              || !old.sourceField().equals(source.sourceField())
+              || !old.target().equals(source.target())) {
+            throw invalid(
+                "Standalone deprecation requires an unchanged published root many-to-one relation");
+          }
+        } else {
+          String newId = source.retiredByCollectionId();
+          var target = desired.get(newId);
+          if (starting
+              || old.cardinality() != FormRelationCardinality.MANY_TO_ONE
+              || !old.sourceField().equals(source.sourceField())
+              || !old.target().equals(source.target())
+              || former.containsKey(newId)
+              || target == null
+              || target.cardinality() != FormRelationCardinality.MANY_TO_MANY
+              || !source.target().applicationId().equals(target.target().applicationId())
+              || !source.target().formId().equals(target.target().formId())) {
+            throw invalid(
+                "Conversion requires one published root reference and a new collection on the same"
+                    + " form");
+          }
+          starting = true;
         }
-        starting = true;
       }
       var binding =
           previousBindings.stream()
@@ -92,7 +101,7 @@ final class FormRelationConversion {
       ApplicationFormDocument document, RecordCalculationDefinition previous) {
     RecordReferenceCollectionMigration migration = null;
     for (var source : document.relations()) {
-      if (!source.retired()) {
+      if (source.retiredByCollectionId() == null) {
         continue;
       }
       var installed =

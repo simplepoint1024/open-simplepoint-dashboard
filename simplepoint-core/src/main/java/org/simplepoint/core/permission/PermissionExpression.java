@@ -28,6 +28,7 @@ public final class PermissionExpression {
   private static final ObjectMapper JSON =
       new ObjectMapper()
           .enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
+  public static final String ORG_SUBTREE_IDS_ATTRIBUTE = "X-Org-Subtree-Ids";
   public static final Set<String> CONTEXTS =
       Set.of("user.id", "user.organizationId", "user.organizationIds", "tenant.id");
   private static final Map<String, Node> CACHE =
@@ -233,6 +234,18 @@ public final class PermissionExpression {
       case "user.organizationId" -> JSON.valueToTree(context.getAttribute("X-Org-Dept-Id"));
       // Context uses verified tenant membership; never client-provided organization headers.
       case "user.organizationIds" -> {
+        String subtree = context.getAttribute(ORG_SUBTREE_IDS_ATTRIBUTE);
+        if (subtree != null && !subtree.isBlank()) {
+          List<String> orgIds =
+              java.util.Arrays.stream(subtree.split(","))
+                  .map(String::trim)
+                  .filter(id -> !id.isEmpty())
+                  .distinct()
+                  .toList();
+          if (!orgIds.isEmpty()) {
+            yield JSON.valueToTree(orgIds);
+          }
+        }
         String department = context.getAttribute("X-Org-Dept-Id");
         yield JSON.valueToTree(department == null ? List.of() : List.of(department));
       }

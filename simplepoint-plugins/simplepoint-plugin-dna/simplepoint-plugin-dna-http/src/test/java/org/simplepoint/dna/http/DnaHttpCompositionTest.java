@@ -134,7 +134,7 @@ class DnaHttpCompositionTest {
               when(applications.schema())
                   .thenReturn(new DnaDataModelCatalog.TableSchema(Map.of(), List.of()));
               var policy = new AuthorizationContext();
-              policy.setScopeType(AuthorizationScopeType.PLATFORM);
+              policy.setScopeType(AuthorizationScopeType.SYSTEM);
               policy.setIsAdministrator(false);
               policy.setResources(Set.of("dna.models.data-models.view"));
               authenticate("dna.models.data-models.view");

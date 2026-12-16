@@ -1,7 +1,13 @@
 import com.github.gradle.node.pnpm.task.PnpmTask
+import com.github.spotbugs.snom.Confidence
+import com.github.spotbugs.snom.Effort
+import com.github.spotbugs.snom.SpotBugsExtension
+import com.github.spotbugs.snom.SpotBugsTask
 import org.gradle.api.JavaVersion
 import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.jvm.toolchain.JavaLanguageVersion
+import org.gradle.testing.jacoco.tasks.JacocoCoverageVerification
+import java.math.BigDecimal
 
 plugins {
     java
@@ -9,6 +15,7 @@ plugins {
     idea
     checkstyle
     jacoco
+    id("com.github.spotbugs") version "6.0.12" apply false
     id("com.github.node-gradle.node") version "7.1.0"
     id("org.springframework.boot") version libs.versions.spring.boot.get() apply false
     id("io.spring.dependency-management") version libs.versions.spring.dependency.management.get()
@@ -103,6 +110,25 @@ subprojects {
     }
     apply(plugin = "idea")
     apply(plugin = "jacoco")
+    apply(plugin = "com.github.spotbugs")
+    extensions.configure<SpotBugsExtension> {
+        toolVersion.set("4.8.6")
+        effort.set(Effort.DEFAULT)
+        reportLevel.set(Confidence.HIGH)
+        excludeFilter.set(rootProject.file("config/spotbugs/exclude.xml"))
+        ignoreFailures.set(false)
+    }
+    tasks.withType<SpotBugsTask>().configureEach {
+        if (name == "spotbugsTest") {
+            enabled = false
+        }
+        reports.create("xml") {
+            required.set(true)
+        }
+        reports.create("html") {
+            required.set(true)
+        }
+    }
     extensions.configure<JavaPluginExtension> {
         toolchain.languageVersion.set(JavaLanguageVersion.of(21))
         sourceCompatibility = JavaVersion.VERSION_21
@@ -136,7 +162,6 @@ subprojects {
             implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310")
 
             implementation("jakarta.persistence:jakarta.persistence-api")
-            implementation("cn.hutool:hutool-all:${rootProject.libs.versions.hutool.get()}")
 
             compileOnly("org.projectlombok:lombok:${rootProject.libs.versions.lombok.get()}")
             annotationProcessor("org.projectlombok:lombok:${rootProject.libs.versions.lombok.get()}")
@@ -160,20 +185,92 @@ subprojects {
         finalizedBy(tasks.named("jacocoTestReport"))
     }
 
+    val jacocoExcludes = listOf(
+        "**/grammar/**",
+        "**/*Lexer.class",
+        "**/*Lexer$*.class",
+        "**/*Parser.class",
+        "**/*Parser$*.class",
+        "**/*BaseListener.class",
+        "**/*BaseVisitor.class",
+        "**/*Application.class"
+    )
+
+    val filteredMainClasses = listOf("classes/java/main", "classes/kotlin/main").map { rel ->
+        fileTree(layout.buildDirectory.dir(rel)) { exclude(jacocoExcludes) }
+    }
+
     tasks.named<JacocoReport>("jacocoTestReport") {
         reports {
             xml.required.set(true)
             html.required.set(true)
         }
+        classDirectories.setFrom(filteredMainClasses)
         dependsOn(tasks.named("test"))
+    }
+
+    val domainCoverageFloors = mapOf(
+        "simplepoint-calculation" to "0.95",
+        "simplepoint-platform-composition" to "0.95",
+        "simplepoint-security-oauth2-resource" to "0.95",
+        "simplepoint-plugin-portal-implementation" to "0.85",
+        "simplepoint-plugin-attendance-implementation" to "0.85",
+        "simplepoint-plugin-contacts-implementation" to "0.85",
+        "simplepoint-plugin-workflow-implementation" to "0.78",
+        "simplepoint-plugin-app-form-implementation" to "0.68",
+        "simplepoint-plugin-dna-federation-implementation" to "0.62",
+        "simplepoint-plugin-rbac-core-implementation" to "0.62"
+    )
+    domainCoverageFloors[project.name]?.let { minLineRatio ->
+        tasks.named<JacocoCoverageVerification>("jacocoTestCoverageVerification") {
+            dependsOn(tasks.named("test"))
+            classDirectories.setFrom(filteredMainClasses)
+            violationRules {
+                rule {
+                    limit {
+                        counter = "LINE"
+                        value = "COVEREDRATIO"
+                        minimum = BigDecimal(minLineRatio)
+                    }
+                }
+            }
+        }
     }
 }
 
 apply(from = rootProject.file("gradle/module-boundaries.gradle.kts"))
 
+tasks.register("verifyDomainCoverage") {
+    group = "verification"
+    description = "Enforces minimum JaCoCo line coverage floors for Tier 1 engines and core business domain implementations"
+    dependsOn(
+        ":simplepoint-calculation:jacocoTestCoverageVerification",
+        ":simplepoint-platform:simplepoint-platform-composition:jacocoTestCoverageVerification",
+        ":simplepoint-security:simplepoint-security-oauth2-resource:jacocoTestCoverageVerification",
+        ":simplepoint-plugins:simplepoint-plugin-portal:simplepoint-plugin-portal-implementation:jacocoTestCoverageVerification",
+        ":simplepoint-plugins:simplepoint-plugin-attendance:simplepoint-plugin-attendance-implementation:jacocoTestCoverageVerification",
+        ":simplepoint-plugins:simplepoint-plugin-contacts:simplepoint-plugin-contacts-implementation:jacocoTestCoverageVerification",
+        ":simplepoint-plugins:simplepoint-plugin-workflow:simplepoint-plugin-workflow-implementation:jacocoTestCoverageVerification",
+        ":simplepoint-plugins:simplepoint-plugin-app:simplepoint-plugin-app-form-implementation:jacocoTestCoverageVerification",
+        ":simplepoint-plugins:simplepoint-plugin-dna:simplepoint-plugin-dna-federation-implementation:jacocoTestCoverageVerification",
+        ":simplepoint-plugins:simplepoint-plugins-rbac:simplepoint-plugin-rbac-core-implementation:jacocoTestCoverageVerification"
+    )
+}
+
 tasks.register<JacocoReport>("jacocoAggregatedReport") {
     group = "verification"
-    description = "Aggregated JaCoCo coverage report for all subprojects"
+    description = "Aggregated cross-module JaCoCo coverage report (excludes generated grammar/entrypoint classes)"
+
+    val aggregatedExcludes = listOf(
+        "**/grammar/**",
+        "**/*Lexer.class",
+        "**/*Lexer$*.class",
+        "**/*Parser.class",
+        "**/*Parser$*.class",
+        "**/*BaseListener.class",
+        "**/*BaseVisitor.class",
+        "**/*Application.class"
+    )
 
     val reportTasks = subprojects.mapNotNull { sub ->
         sub.tasks.findByName("jacocoTestReport") as? JacocoReport
@@ -181,26 +278,32 @@ tasks.register<JacocoReport>("jacocoAggregatedReport") {
     dependsOn(reportTasks)
 
     val javaProjects = subprojects.filter { it.plugins.hasPlugin("java") }
-    val execFiles = javaProjects.map { sub ->
-        sub.fileTree(sub.buildDir) { include("jacoco/*.exec") }
-    }
-    executionData.setFrom(execFiles)
+    executionData.setFrom(
+        javaProjects.map { sub ->
+            sub.fileTree(sub.layout.buildDirectory.dir("jacoco")) { include("*.exec") }
+        }
+    )
 
     val srcDirs = javaProjects.flatMap { sub ->
         listOf(sub.file("src/main/java"), sub.file("src/main/kotlin")).filter { it.exists() }
     }
     sourceDirectories.setFrom(files(srcDirs))
 
-    val classDirs = javaProjects.map { sub ->
-        sub.fileTree(sub.buildDir) {
-            include("classes/java/main/**", "classes/kotlin/main/**")
+    classDirectories.setFrom(
+        javaProjects.flatMap { sub ->
+            listOf("classes/java/main", "classes/kotlin/main").map { rel ->
+                sub.fileTree(sub.layout.buildDirectory.dir(rel)) {
+                    exclude(aggregatedExcludes)
+                }
+            }
         }
-    }
-    classDirectories.setFrom(classDirs)
+    )
 
     reports {
         xml.required.set(true)
-        html.required.set(true)
+        html.required.set(
+            providers.gradleProperty("simplepoint.jacoco.html").map(String::toBoolean).getOrElse(false)
+        )
         html.outputLocation.set(layout.buildDirectory.dir("reports/jacoco/aggregated/html"))
         xml.outputLocation.set(layout.buildDirectory.file("reports/jacoco/aggregated/jacocoAggregated.xml"))
     }

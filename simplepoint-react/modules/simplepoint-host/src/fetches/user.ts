@@ -2,14 +2,59 @@ import {useQuery} from '@tanstack/react-query';
 import {useEffect} from 'react';
 import {get} from '@simplepoint/shared/api/methods';
 
-export type UserInfo = any;
+export type UserRoleClaim = string | { name?: string | null; [key: string]: unknown };
+
+export type UserInfo = {
+    sub?: string;
+    id?: string;
+    username?: string | null;
+    preferred_username?: string | null;
+    nickname?: string | null;
+    name?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    email_verified?: boolean | null;
+    phone?: string | null;
+    phone_number?: string | null;
+    phoneNumber?: string | null;
+    phoneNumberVerified?: boolean | null;
+    phone_number_verified?: boolean | null;
+    picture?: string | null;
+    address?: string | null;
+    birthdate?: string | null;
+    familyName?: string | null;
+    givenName?: string | null;
+    middleName?: string | null;
+    family_name?: string | null;
+    given_name?: string | null;
+    middle_name?: string | null;
+    gender?: string | null;
+    profile?: string | null;
+    website?: string | null;
+    locale?: string | null;
+    zoneinfo?: string | null;
+    twoFactorEnabled?: boolean | null;
+    twoFactorEnforced?: boolean | null;
+    twoFactorSetupRequired?: boolean | null;
+    enabled?: boolean | null;
+    super_admin?: boolean | null;
+    roles?: UserRoleClaim[];
+    sessionIdleTimeoutSeconds?: number;
+    sessionAbsoluteExpiresAt?: string;
+    sessionPersistent?: boolean;
+    createdAt?: string | null;
+    updatedAt?: string | null;
+    [key: string]: unknown;
+};
 
 export type CurrentProfile = {
     id: string;
     nickname?: string | null;
     name?: string | null;
     email?: string | null;
+    emailVerified?: boolean | null;
     phoneNumber?: string | null;
+    phoneNumberVerified?: boolean | null;
     picture?: string | null;
     address?: string | null;
     birthdate?: string | null;
@@ -46,6 +91,14 @@ function normalizeUserInfo(data: UserInfo): UserInfo {
         normalized.phone = normalized.phoneNumber;
     }
 
+    if (normalized.emailVerified == null && typeof normalized.email_verified === 'boolean') {
+        normalized.emailVerified = normalized.email_verified;
+    }
+
+    if (normalized.phoneNumberVerified == null && typeof normalized.phone_number_verified === 'boolean') {
+        normalized.phoneNumberVerified = normalized.phone_number_verified;
+    }
+
     return normalized;
 }
 
@@ -58,7 +111,7 @@ export function useUserInfo() {
     let cached: UserInfo | undefined;
     try {
         const raw = sessionStorage.getItem('sp.userinfo');
-        cached = raw ? normalizeUserInfo(JSON.parse(raw)) : undefined;
+        cached = raw ? normalizeUserInfo(JSON.parse(raw) as UserInfo) : undefined;
     } catch (e) {
         console.warn('[user] Failed to read cached userinfo:', e);
     }

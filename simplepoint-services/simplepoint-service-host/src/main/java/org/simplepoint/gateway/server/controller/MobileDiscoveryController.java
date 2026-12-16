@@ -113,8 +113,12 @@ public class MobileDiscoveryController {
     endpoints.put("mobileDevices", "/common/notifications/devices");
     endpoints.put("attendance", "/common/attendance");
     endpoints.put("contacts", "/common/contacts");
+    endpoints.put("portal", "/common/portal");
     endpoints.put("accountSessions", "/common/oidc/account/sessions");
     endpoints.put("externalIdentities", "/common/oidc/account/external-identities");
+    endpoints.put("qrLogin", "/common/oidc/account/qr-login");
+    endpoints.put("mobileReleaseCheck", "/common/mobile-releases/check");
+    endpoints.put("authPolicy", "/common/system/settings/auth-policy");
     endpoints.put("workflowPending", "/workflow/tasks/pending");
     endpoints.put("workflowCompleted", "/workflow/tasks/completed");
     endpoints.put("analytics", "/app/analytics");
@@ -129,7 +133,9 @@ public class MobileDiscoveryController {
     capabilities.put("mobilePush", capProps.isMobilePush());
     capabilities.put("attendance", capProps.isAttendance());
     capabilities.put("contacts", capProps.isContacts());
+    capabilities.put("portal", capProps.isPortal());
     capabilities.put("accountSecurity", true);
+    capabilities.put("qrLogin", true);
 
     String serverId = StringUtils.hasText(properties.getServerId())
         ? properties.getServerId()

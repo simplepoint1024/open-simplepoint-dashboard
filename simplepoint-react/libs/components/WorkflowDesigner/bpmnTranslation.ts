@@ -1,4 +1,5 @@
 import type {TranslateFn} from '@simplepoint/shared/i18n/translator';
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn.ts';
 
 /** Translate supported native editor actions through the same platform bundles as the property panel. */
 const messages: Record<string, (t: TranslateFn, values: Record<string, unknown>) => string> = {
@@ -55,5 +56,5 @@ export function translateBpmn(t: TranslateFn, template: string, replacements: Re
   if (message) return message(t, replacements);
   // Unknown library diagnostics retain their original wording and standard placeholder substitution.
   return template.replace(/\{([^}]+)\}/g, (original, key: string) =>
-    Object.prototype.hasOwnProperty.call(replacements, key) ? String(replacements[key]) : original);
+    hasOwn(replacements, key) ? String(replacements[key]) : original);
 }

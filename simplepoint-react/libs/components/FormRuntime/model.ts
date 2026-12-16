@@ -1,3 +1,4 @@
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn.ts';
 import {matrixSize} from '../FormComponents/Matrix/model.ts';
 import type {
   ApplicationFormDocument,
@@ -23,8 +24,8 @@ export type RuntimeLayoutItem = LayoutBase & (
 );
 
 export type RuntimeFormModel = {
-  schema: Record<string, any>;
-  uiSchema: Record<string, any>;
+  schema: Record<string, unknown>;
+  uiSchema: Record<string, unknown>;
   layout: RuntimeLayoutItem[];
   sceneName: string;
   sceneType: 'MAIN' | 'DIALOG' | 'DRAWER';
@@ -74,10 +75,11 @@ export function runtimeFormModel(
   visit(scene.root);
   const states = componentStates(components, fields, document.rules, formData);
   inheritState(scene.root, states, false, false);
-  const properties: Record<string, any> = {};
+  const properties: Record<string, Record<string, unknown>> = {};
   const required: string[] = [], editableFieldIds: string[] = [];
   const actions: RuntimeFormAction[] = [];
-  const uiSchema: Record<string, any> = {'ui:order': []};
+  const uiOrder: string[] = [];
+  const uiSchema: Record<string, unknown> = {'ui:order': uiOrder};
   const compile = (component: FormComponentDefinition): RuntimeLayoutItem => {
     const renderer = registry.resolve(component);
     const state = states.get(component.componentId)!;
@@ -90,20 +92,20 @@ export function runtimeFormModel(
       uiSchema[detail.detailId] = {'ui:field': 'DetailRows', 'ui:disabled': state.disabled,
         'ui:readonly': state.disabled, 'ui:options': {detail, recordState: options.recordState, readOnly: state.disabled,
           showRowIdentifier: component.properties.showRowIdentifier?.value === 'true'}};
-      uiSchema['ui:order'].push(detail.detailId);
+      uiOrder.push(detail.detailId);
       if (!state.disabled) editableFieldIds.push(detail.detailId);
       return {...base, kind: 'field', fieldId: detail.detailId};
     }
     if (renderer.kind === 'field') {
       const field = component.fieldId && fields.get(component.fieldId);
-      if (!field || Object.prototype.hasOwnProperty.call(properties, field.fieldId)) throw new Error('Missing or repeated scene field');
+      if (!field || hasOwn(properties, field.fieldId)) throw new Error('Missing or repeated scene field');
       const serial = field.generatedSerialNumber || renderer.widget === 'SerialNumber';
       state.hidden ||= !options.readOnly && fieldOperationHidden(field, options.recordState);
       base.hidden = state.hidden;
       state.disabled ||= Boolean(options.readOnly) || Boolean(serial) || !fieldWriteAllowed(field, options.recordState);
       state.disabled ||= Boolean(document.constraints?.some(rule => rule.kind === 'DETAIL_SUM' && rule.fieldId === field.fieldId));
       properties[field.fieldId] = fieldSchema(field, component);
-      if (options.valueLabels && Object.prototype.hasOwnProperty.call(options.valueLabels, field.fieldId)) {
+      if (options.valueLabels && hasOwn(options.valueLabels, field.fieldId)) {
         properties[field.fieldId]['x-reference-label'] = options.valueLabels[field.fieldId];
       }
       if (state.disabled) Object.assign(properties[field.fieldId], {readOnly: true, 'x-display-only': true});
@@ -113,7 +115,7 @@ export function runtimeFormModel(
         && (requiredOnCreate || options.enforceRequired !== false && state.required && !state.hidden);
       properties[field.fieldId] = fieldNullability(properties[field.fieldId], !fieldRequired);
       if (fieldRequired) required.push(field.fieldId);
-      uiSchema['ui:order'].push(field.fieldId);
+      uiOrder.push(field.fieldId);
       const widget = serial ? 'SerialNumber' : field.reference ? 'FormReference'
         : (typeof renderer.widget === 'function' ? renderer.widget(field) : renderer.widget) ?? (field.choices.length ? 'select' : undefined);
       uiSchema[field.fieldId] = {...fieldUi(component, state, widget), 'ui:options': {componentProperties: component.properties,
@@ -137,7 +139,7 @@ export function runtimeFormModel(
   };
   const root = compile(scene.root);
   if (root.kind !== 'container') throw new Error('Form scene must have a container root');
-  uiSchema['ui:order'].push('*');
+  uiOrder.push('*');
   return {
     schema: {type: 'object', additionalProperties: false, properties, ...(required.length ? {required} : {})},
     uiSchema,
@@ -184,7 +186,7 @@ function componentStates(
 }
 
 function fieldUi(component: FormComponentDefinition, state: ComponentState, widget?: string) {
-  const result: Record<string, any> = {};
+  const result: Record<string, unknown> = {};
   if (widget) result['ui:widget'] = widget;
   if (component.placeholder) result['ui:placeholder'] = component.placeholder;
   if (state.hidden) result['ui:widget'] = 'hidden';

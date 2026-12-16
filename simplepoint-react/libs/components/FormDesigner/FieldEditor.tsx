@@ -81,6 +81,8 @@ export default function FieldEditor({initialTab = 'general', calculationScope, d
         {const: 'CREATE_ONLY', title: t('app.designer.writeCreateOnly', '仅新增时填写')},
         {const: 'UNTIL_SUBMITTED', title: t('app.designer.writeUntilSubmitted', '提交后不可修改')},
       ].filter(item => writePolicies.includes(item.const as FormFieldWritePolicy))};
+    if (!calculated) properties.readOnlyAccess = {type: 'boolean', title: t('app.designer.serverReadOnly', '服务端只读（禁止手工修改）'),
+      description: t('app.designer.serverReadOnlyHint', '开启后用户不可修改该字段，且服务端拒绝接口伪造。配合动态上下文默认值或关联“唯一候选自动选中”时，新增记录由系统自动填入。')};
   }
   const dynamicOptions = !reference && !value.choices.length && field.storageMode === 'STORED'
     ? dynamicDefaultsForType(value.type) : [];
@@ -115,7 +117,7 @@ export default function FieldEditor({initialTab = 'general', calculationScope, d
     for (const key of Object.keys(properties)) if (key !== 'storageCode' && key !== 'labelLocalization') delete properties[key];
     required.splice(0, required.length, 'labelLocalization');
   }
-  const fromEditor = (data: any): FieldEdit => {
+  const fromEditor = (data: Partial<FieldEdit> & Record<string, unknown>): FieldEdit => {
     const next = {...value, ...data} as FieldEdit;
     if (reference && next.storageRequired) next.defaultMode = 'NONE';
     next.labelLocalization = changedLocalizedDraft(value.label, value.labelLocalization, next.labelLocalization ?? undefined, locale);

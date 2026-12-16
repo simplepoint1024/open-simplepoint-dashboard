@@ -102,7 +102,8 @@ public class FormRecordPayloadCompiler {
       if (field == null || providers.managed().contains(field.fieldId())) {
         throw invalid("Form record contains an unknown or server-managed field");
       }
-      if (!field.allowsWrite(currentState)) {
+      if (!field.allowsWrite(currentState)
+          && !(currentState == null && providers.serverFilled().contains(field.fieldId()))) {
         throw invalid("Field is not writable in the current record state: " + field.fieldId());
       }
       validateChoice(field, entry.getValue());

@@ -186,3 +186,15 @@ test('calculated fields retain storage identity, validation and index capabiliti
   assert.equal(stored.fields[0].fieldId, base.fieldId);
   fails(() => apply(document, {calculationMode: 'calculated', expression: '1+'}), 'calculation');
 });
+
+test('server-enforced read-only access pairs cleanly with dynamic defaults and keeps legacy fields uncluttered', () => {
+  const document = source();
+  const locked = apply(document, {defaultMode: 'DYNAMIC', dynamicDefault: 'CURRENT_USER', readOnlyAccess: true});
+  assert.equal(locked.fields[0].dynamicDefault, 'CURRENT_USER');
+  assert.deepEqual(locked.fields[0].access, {readOnly: true, create: 'WRITE', edit: 'WRITE'});
+  assert.equal(fieldEdit(locked.fields[0]).readOnlyAccess, true);
+  const unlocked = apply(locked, {readOnlyAccess: false}, locked.fields[0]);
+  assert.equal(Object.hasOwn(unlocked.fields[0], 'access'), false);
+  const legacyClean = apply(document, {readOnlyAccess: false});
+  assert.equal(Object.hasOwn(legacyClean.fields[0], 'access'), false);
+});

@@ -365,6 +365,97 @@ const server = createServer(async (req, res) => {
       else notificationRead = true;
       return respond(null);
     }
+    if (pathname === '/common/portal/runtime/active') {
+      const smokeWidgets = [
+        {
+          instanceId: 'w_welcome',
+          widgetType: 'platform.welcome',
+          widgetVersion: '1',
+          title: '工作空间欢迎横幅',
+          layout: {span: 24, minHeight: 104, order: 0},
+          mobile: {visible: true, order: 0, displayMode: 'COMPACT'},
+          locked: true,
+          config: {showSearch: true},
+        },
+        {
+          instanceId: 'w_overview',
+          widgetType: 'personal.overview',
+          widgetVersion: '1',
+          title: '个人工作台',
+          layout: {span: 16, minHeight: 220, order: 1},
+          mobile: {visible: true, order: 1, displayMode: 'FULL'},
+          locked: false,
+          config: {},
+        },
+        {
+          instanceId: 'w_local_context',
+          widgetType: 'platform.local-context',
+          widgetVersion: '1',
+          title: '工作日历与本地时间',
+          layout: {span: 8, minHeight: 260, order: 2},
+          mobile: {visible: false, order: 2, displayMode: 'COMPACT'},
+          locked: false,
+          config: {},
+        },
+        {
+          instanceId: 'w_quick_apps',
+          widgetType: 'platform.quick-apps',
+          widgetVersion: '1',
+          title: '常用应用',
+          layout: {span: 16, minHeight: 220, order: 3},
+          mobile: {visible: true, order: 3, displayMode: 'FULL'},
+          locked: false,
+          config: {recommendedPaths: [], includePersonalGroups: true},
+        },
+        {
+          instanceId: 'w_notifications',
+          widgetType: 'personal.notifications',
+          widgetVersion: '1',
+          title: '通知与公告',
+          layout: {span: 8, minHeight: 220, order: 4},
+          mobile: {visible: true, order: 4, displayMode: 'FULL'},
+          locked: false,
+          config: {limit: 5},
+        },
+      ];
+      const doc = {version: 1, layout: {columns: 24, gap: 16}, widgets: smokeWidgets};
+      const portalSummary = {
+        id: 'smoke-default-portal',
+        code: 'default-home',
+        name: '工作台首页',
+        scopeType: 'TENANT',
+        clientType: 'WEB',
+        status: 'PUBLISHED',
+        isDefault: true,
+        priority: 100,
+      };
+      return respond({
+        activePortal: portalSummary,
+        availablePortals: [portalSummary],
+        baseDocument: doc,
+        effectiveDocument: doc,
+        personalOverlay: {hiddenInstanceIds: [], widgetOrder: [], widgetSpans: {}},
+        widgetCatalog: smokeWidgets.map(w => ({
+          widgetType: w.widgetType,
+          widgetVersion: '1',
+          category: 'COLLABORATION',
+          name: w.title,
+          supportedClients: ['WEB'],
+          supportedScopes: ['TENANT', 'PLATFORM', 'SYSTEM', 'PERSONAL'],
+          defaultSpan: w.layout.span,
+          minSpan: 6,
+          maxSpan: 24,
+          defaultMinHeight: w.layout.minHeight,
+          defaultConfig: w.config,
+          configSchema: {type: 'object', properties: {}},
+          hostSlot: w.widgetType,
+          multiInstance: false,
+        })),
+        canCustomize: true,
+        canManage: false,
+        capabilities: {runtimeSwitch: false, runtimeCustomize: true, runtimeReset: true, manageView: false},
+      });
+    }
     if (pathname === '/common/notifications/stream') {
       activeStreams++;
       res.once('close', () => activeStreams--);
@@ -1396,7 +1487,18 @@ try {
   assert.equal(sqlExecutions.length, 1, 'result filters and saved views never re-execute SQL');
   console.log('PASS: bounded result scope, local typed header/advanced filters before pagination, numeric sort, saved views and reset without SQL reexecution');
   await setSql('DELETE FROM should_not_run;', 0);
-  await evaluate(`[...document.querySelectorAll('.dna-sql-output button')].find(e=>e.textContent==='CSV').click()`);
+  await evaluate(`(() => {
+    const legacyCsv = [...document.querySelectorAll('.dna-sql-output button')].find(e => e.textContent?.trim() === 'CSV');
+    if (legacyCsv) { legacyCsv.click(); return 'direct'; }
+    const exportBtn = [...document.querySelectorAll('.dna-sql-output button')].find(e => e.textContent?.includes('导出'));
+    const trigger = exportBtn?.closest('.ant-dropdown-trigger') || exportBtn;
+    trigger.dispatchEvent(new MouseEvent('mouseenter', {bubbles: true}));
+    trigger.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+    trigger.click();
+    return 'dropdown';
+  })()`);
+  await poll(() => evaluate(`[...document.querySelectorAll('.ant-dropdown:not(.ant-dropdown-hidden) .ant-dropdown-menu-item')].some(e => e.textContent?.includes('CSV'))`), 'SQL export dropdown opens');
+  await evaluate(`[...document.querySelectorAll('.ant-dropdown:not(.ant-dropdown-hidden) .ant-dropdown-menu-item')].find(e => e.textContent?.includes('CSV')).click()`);
   assert.equal(sqlExecutions.length, 1);
   assert.equal(sqlExports, 0, 'export uses displayed snapshot without executing edited SQL');
   await setSql('SELECT 9; SELECT 8;', 0, 8);

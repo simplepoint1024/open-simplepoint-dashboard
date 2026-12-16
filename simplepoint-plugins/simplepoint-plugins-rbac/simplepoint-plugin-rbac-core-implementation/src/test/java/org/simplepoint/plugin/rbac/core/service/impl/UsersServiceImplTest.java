@@ -307,6 +307,57 @@ class UsersServiceImplTest {
     assertThat(result.getTwoFactorEnabled()).isTrue();
   }
 
+  @Test
+  void updateCurrentProfile_resetsVerificationFlagsWhenContactChangesAndPreservesWhenUnchanged() {
+    User user = new User();
+    user.setId("u1");
+    user.setEmail("alice@example.com");
+    user.setEmailVerified(true);
+    user.setPhoneNumber("+8613800138000");
+    user.setPhoneNumberVerified(true);
+    when(userRepository.findByIdForAuthorization("u1")).thenReturn(Optional.of(user));
+    when(userRepository.updateById(user)).thenReturn(user);
+
+    UserProfileUpdateCommand sameContact = new UserProfileUpdateCommand();
+    sameContact.setEmail("ALICE@example.com");
+    sameContact.setPhoneNumber("+8613800138000");
+    service.updateCurrentProfile("u1", sameContact);
+    assertThat(user.getEmailVerified()).isTrue();
+    assertThat(user.getPhoneNumberVerified()).isTrue();
+
+    UserProfileUpdateCommand changedContact = new UserProfileUpdateCommand();
+    changedContact.setEmail("bob@example.com");
+    changedContact.setPhoneNumber("+8613900139000");
+    service.updateCurrentProfile("u1", changedContact);
+    assertThat(user.getEmail()).isEqualTo("bob@example.com");
+    assertThat(user.getEmailVerified()).isFalse();
+    assertThat(user.getPhoneNumber()).isEqualTo("+8613900139000");
+    assertThat(user.getPhoneNumberVerified()).isFalse();
+  }
+
+  @Test
+  void markEmailAndPhoneVerified_validatesExactMatchAndPersistsFlag() {
+    User user = new User();
+    user.setId("u1");
+    user.setEmail("alice@example.com");
+    user.setEmailVerified(false);
+    user.setPhoneNumber("+8613800138000");
+    user.setPhoneNumberVerified(false);
+    when(userRepository.findByIdForAuthorization("u1")).thenReturn(Optional.of(user));
+    when(userRepository.updateById(user)).thenReturn(user);
+
+    assertThatThrownBy(() -> service.markEmailVerified("u1", "other@example.com"))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> service.markPhoneVerified("u1", "+8613900000000"))
+        .isInstanceOf(IllegalArgumentException.class);
+
+    User emailVerified = service.markEmailVerified("u1", "ALICE@example.com");
+    assertThat(emailVerified.getEmailVerified()).isTrue();
+
+    User phoneVerified = service.markPhoneVerified("u1", "+8613800138000");
+    assertThat(phoneVerified.getPhoneNumberVerified()).isTrue();
+  }
+
   private void stubExistingUserForModify(User user) {
     var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
     var schema = mapper.createObjectNode();

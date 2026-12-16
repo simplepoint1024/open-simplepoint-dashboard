@@ -214,6 +214,15 @@ public class FormApprovalWorker {
                 : ApplicationFormErrorCode.RUNTIME_UNAVAILABLE;
         LOG.warn(
             "Form approval operation deferred: id={}, kind={}, code={}", id, work.kind(), code);
+        boolean terminalRejection =
+            switch (code) {
+              case RECORD_INVALID, RECORD_OPERATION_REJECTED, RECORD_REFERENCE_CONFLICT -> true;
+              default -> false;
+            };
+        if (terminalRejection && hasStepFailedHandler(work)) {
+          executions.rejected(work, code.name());
+          continue;
+        }
         boolean hold =
             switch (code) {
               case RECORD_INVALID,
@@ -228,6 +237,26 @@ public class FormApprovalWorker {
             };
         executions.failed(work, code.name(), hold);
       }
+    }
+  }
+
+  private boolean hasStepFailedHandler(FormApprovalExecutionJournal.Work work) {
+    if (work.planStep() == null) {
+      return false;
+    }
+    try {
+      var snapshot = submissions.snapshot(work.submission(), work.tenant());
+      var plan = snapshot.accepted().executionPlan();
+      return plan != null
+          && plan.steps().stream()
+              .anyMatch(
+                  step ->
+                      step.trigger().kind()
+                              == org.simplepoint.plugin.app.form.api.model.FormExecutionPlan
+                                  .TriggerKind.STEP_FAILED
+                          && work.planStep().equals(step.trigger().reference()));
+    } catch (RuntimeException ignored) {
+      return false;
     }
   }
 

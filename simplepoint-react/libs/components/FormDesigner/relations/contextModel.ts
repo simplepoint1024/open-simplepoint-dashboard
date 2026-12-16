@@ -27,13 +27,14 @@ export function validContextFilters(document: DesignDocument, source: FormRelati
   const inputs = contextSourceFields(document, source), seen = new Set<string>();
   for (const filter of filters) {
     if (!filter || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(filter.targetFieldId)
-      || !['FORM', 'ROW', 'ORGANIZATION'].includes(filter.source)) return false;
+      || !['FORM', 'ROW', 'ORGANIZATION', 'CURRENT_USER'].includes(filter.source)) return false;
     const key = JSON.stringify([filter.targetFieldId, filter.operator, filter.source, filter.sourceFieldId ?? null]);
     if (seen.has(key)) return false;
     seen.add(key);
-    const input = filter.source === 'ORGANIZATION' ? undefined
+    const serverContext = filter.source === 'ORGANIZATION' || filter.source === 'CURRENT_USER';
+    const input = serverContext ? undefined
       : inputs.find(input => input.source === filter.source && input.field.fieldId === filter.sourceFieldId)?.field;
-    if (filter.source === 'ORGANIZATION' ? filter.sourceFieldId != null : !input) return false;
+    if (serverContext ? filter.sourceFieldId != null : !input) return false;
     const target = metadata?.fields.find(field => field.fieldId === filter.targetFieldId);
     if (metadata && (!target || target.type === 'JSON' || (input ? !contextTypesMatch(input.type, target.type)
       : !['STRING', 'TEXT', 'UUID'].includes(target.type)))) return false;

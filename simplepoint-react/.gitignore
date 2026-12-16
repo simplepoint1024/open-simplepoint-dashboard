@@ -2,3 +2,4 @@ node_modules
 modules/*/dist/
 modules/*/.mf/
 **/.test-dist/
+coverage/

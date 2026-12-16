@@ -646,7 +646,7 @@ class TenantResourceCatalogImplTest {
     schema
         .at("/schema/properties/origin/oneOf")
         .forEach(choice -> origins.add(choice.path("const").asText()));
-    assertEquals(Set.of("PLATFORM", "APP", "REPORT", "TENANT"), origins);
+    assertEquals(Set.of("PLATFORM", "APP", "REPORT", "PORTAL", "TENANT"), origins);
     assertTrue(schema.at("/schema/properties/availability/readOnly").asBoolean());
     assertTrue(schema.at("/schema/x-query/fields/availability").isMissingNode());
     assertThrows(
@@ -669,7 +669,7 @@ class TenantResourceCatalogImplTest {
   @Test
   void sourceFiltersMatchSerializedOriginsAndKeepTenantIsolation() {
     for (String tenantId : List.of(tenant.getId(), "another-tenant")) {
-      for (String owner : List.of("app", "report")) {
+      for (String owner : List.of("app", "report", "portal")) {
         var row = new TenantResource();
         row.setTenantId(tenantId);
         row.setId(owner);
@@ -683,7 +683,7 @@ class TenantResourceCatalogImplTest {
     }
     em.flush();
     em.clear();
-    for (String source : List.of("APP", "REPORT")) {
+    for (String source : List.of("APP", "REPORT", "PORTAL")) {
       var result =
           catalog.query(Map.of("origin", "equals:" + source), null, true, PageRequest.of(0, 1));
       assertEquals(1, result.getTotalElements());

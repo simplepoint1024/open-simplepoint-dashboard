@@ -13,6 +13,10 @@ test('read-only reference metadata survives projection while masked fields canno
   assert.equal(displayOnlyProjection({...source, 'x-field-access': 'MASKED'}).schema['x-form-reference'], undefined);
   const historical = {id: 'id', label: 'Original name'};
   assert.deepEqual(displayOnlyProjection({...source, 'x-reference-label': historical}).schema['x-reference-label'], historical);
+  const identity = {kind: 'user', directory: 'tenant', multiple: false};
+  const identitySource = {type: 'string', 'x-display-only': true, 'x-display-identity': identity};
+  assert.deepEqual(displayOnlyProjection(identitySource).schema['x-display-identity'], identity);
+  assert.equal(displayOnlyProjection({...identitySource, 'x-field-access': 'MASKED'}).schema['x-display-identity'], undefined);
 });
 
 test('explicit display values preserve data and bypass input constraints without weakening writable fields', () => {

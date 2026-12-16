@@ -1,6 +1,7 @@
 import {useMemo} from 'react';
 import {post} from '@simplepoint/shared/api/methods';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn.ts';
 import type {DesignDocument, DesignField} from '@simplepoint/components/FormDesigner/contracts';
 import type {CalculationPreviewLoader, CalculationPreviewResult} from '@simplepoint/components/FormRuntime/calculationPreview';
 import type {DesignerCalculationTrial} from '@simplepoint/components/FormDesigner/CalculationTrial';
@@ -20,7 +21,7 @@ export default function useDesignerCalculationPreview(applicationId: string, for
   return useMemo(() => {
     if (!enabled) return undefined;
     const inputs = (fields: DesignField[], values: Record<string, unknown>) => Object.fromEntries(fields
-      .filter(field => ['STORED', 'REFERENCE', 'ATTACHMENT'].includes(field.storageMode) && Object.prototype.hasOwnProperty.call(values, field.fieldId))
+      .filter(field => ['STORED', 'REFERENCE', 'ATTACHMENT'].includes(field.storageMode) && hasOwn(values, field.fieldId))
       .map(field => [field.fieldId, values[field.fieldId]]));
     return async (values, signal) => post<CalculationPreviewResult>(
       `/app/applications/${encodeURIComponent(applicationId)}/forms/${encodeURIComponent(formId)}/calculations/preview`,

@@ -255,16 +255,20 @@
     padding-bottom: 13px;
 }
 
-.sp-table-fill .sp-table-resize-handle.react-resizable-handle {
+.sp-table-fill.ant-table-wrapper .ant-table-thead > tr > th.sp-table-resizable-th:not(.ant-table-cell-fix-start):not(.ant-table-cell-fix-end) {
+    position: relative;
+}
+
+.sp-table-fill .sp-table-resize-handle {
     position: absolute;
     top: 0;
-    right: -5px;
+    right: 0;
     bottom: 0;
-    width: 10px;
+    width: 8px;
     height: 100%;
     cursor: col-resize;
-    z-index: 3;
-    background-image: none;
+    z-index: 6;
+    background: transparent;
     user-select: none;
     touch-action: none;
 }
@@ -272,18 +276,24 @@
 .sp-table-fill .sp-table-resize-handle::after {
     content: "";
     position: absolute;
-    top: 8px;
-    bottom: 8px;
-    left: 5px;
-    width: 1px;
+    top: 6px;
+    bottom: 6px;
+    right: 2px;
+    width: 2px;
+    border-radius: 1px;
     background: var(--ant-color-primary, #1677ff);
     opacity: 0;
-    transition: opacity 0.16s ease;
+    transition: opacity 0.16s ease, background-color 0.16s ease;
 }
 
 .sp-table-fill .ant-table-thead > tr > th:hover .sp-table-resize-handle::after,
-.sp-table-fill .sp-table-resize-handle:hover::after {
-    opacity: 0.8;
+.sp-table-fill .sp-table-resize-handle:hover::after,
+.sp-table-fill .sp-table-resize-handle.sp-table-resize-handle-active::after {
+    opacity: 0.85;
+}
+
+.sp-table-fill .ant-table-thead > tr > th.sp-table-resizable-th-dragging {
+    user-select: none;
 }
 
 .sp-table-fill.ant-table-wrapper .ant-table-tbody > tr > td {

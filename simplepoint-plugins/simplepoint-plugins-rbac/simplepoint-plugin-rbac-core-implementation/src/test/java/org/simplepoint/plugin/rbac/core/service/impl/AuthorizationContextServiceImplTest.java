@@ -241,7 +241,41 @@ class AuthorizationContextServiceImplTest {
     AuthorizationContext context = service.calculate(null, "admin", "ctx-admin", null);
 
     assertThat(context.getResources())
-        .containsExactlyInAnyOrder("system.settings", "platform.tenants", "platform.access");
+        .containsExactlyInAnyOrder(
+            "system.settings", "platform.tenants", "system.access", "platform.access");
+  }
+
+  @Test
+  void calculate_systemScope_isolatesSystemRolePermissionsAndRejectsUnauthorized() {
+    User ops = new User();
+    ops.setSuperAdmin(false);
+    when(usersService.findByIdForAuthorization("ops-1")).thenReturn(Optional.of(ops));
+    var sysRepo = mock(org.simplepoint.plugin.rbac.core.api.repository.SystemIdentityRepository.class);
+    var sysIdentity = new org.simplepoint.security.entity.SystemIdentity();
+    sysIdentity.setUserId("ops-1");
+    sysIdentity.setRoles(Set.of(org.simplepoint.security.entity.SystemRole.SRE_OPS));
+    when(sysRepo.findById("ops-1")).thenReturn(Optional.of(sysIdentity));
+    @SuppressWarnings("unchecked")
+    ObjectProvider<org.simplepoint.plugin.rbac.core.api.repository.SystemIdentityRepository> sysProvider =
+        mock(ObjectProvider.class);
+    when(sysProvider.getIfAvailable()).thenReturn(sysRepo);
+    service.setSystemIdentities(sysProvider);
+
+    ResourceService resourceService = mock(ResourceService.class);
+    when(resourceServiceProvider.getIfAvailable()).thenReturn(resourceService);
+    when(resourceService.findPublicAccessCodes()).thenReturn(Set.of("dashboard.view"));
+    allowAllScopes(resourceService);
+
+    AuthorizationContext ctx =
+        service.calculate(
+            org.simplepoint.plugin.rbac.tenant.api.constants.TenantContextIds.SYSTEM,
+            "ops-1",
+            "ctx-sys",
+            null);
+    assertThat(ctx.getScopeType()).isEqualTo(AuthorizationScopeType.SYSTEM);
+    assertThat(ctx.getActorRole()).isEqualTo(AuthorizationActorRole.SYSTEM_OPERATOR);
+    assertThat(ctx.getResources()).contains("dashboard.view", "monitoring.view", "system.access");
+    assertThat(ctx.getResources()).doesNotContain("platform.access", "platform.accounts.view");
   }
 
   @Test
@@ -403,7 +437,7 @@ class AuthorizationContextServiceImplTest {
     var context = service.calculate("tenant1", "admin", null, null);
     assertThat(context.getScopeType()).isEqualTo(AuthorizationScopeType.TENANT);
     assertThat(context.getResources())
-        .containsExactlyInAnyOrder("workspace.settings.view", "platform.access");
+        .containsExactlyInAnyOrder("workspace.settings.view", "system.access", "platform.access");
     assertThat(context.asAuthorities())
         .extracting(org.springframework.security.core.GrantedAuthority::getAuthority)
         .doesNotContain("ROLE_Administrator");

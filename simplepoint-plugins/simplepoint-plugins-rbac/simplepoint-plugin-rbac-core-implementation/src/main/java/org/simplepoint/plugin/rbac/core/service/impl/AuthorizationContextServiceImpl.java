@@ -69,7 +69,16 @@ public class AuthorizationContextServiceImpl implements AuthorizationContextServ
   private final ObjectProvider<
           org.simplepoint.plugin.rbac.tenant.api.repository.TenantUserRelevanceRepository>
       tenantMemberships;
+  private ObjectProvider<org.simplepoint.plugin.rbac.core.api.repository.SystemIdentityRepository>
+      systemIdentities;
   private TenantResourceCatalog tenantResourceCatalog;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setSystemIdentities(
+      ObjectProvider<org.simplepoint.plugin.rbac.core.api.repository.SystemIdentityRepository>
+          systemIdentities) {
+    this.systemIdentities = systemIdentities;
+  }
 
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   public void setTenantResourceCatalog(TenantResourceCatalog tenantResourceCatalog) {
@@ -164,6 +173,19 @@ public class AuthorizationContextServiceImpl implements AuthorizationContextServ
                 .findById(userId)
                 .map(identity -> Set.copyOf(identity.getRoles()))
                 .orElse(Set.of());
+    var systemRepository = systemIdentities == null ? null : systemIdentities.getIfAvailable();
+    Set<org.simplepoint.security.entity.SystemRole> systemRoles =
+        systemRepository == null
+            ? Set.of()
+            : systemRepository
+                .findById(userId)
+                .map(identity -> Set.copyOf(identity.getRoles()))
+                .orElse(Set.of());
+    boolean systemRequested = TenantContextIds.SYSTEM.equals(trimToNull(tenantId));
+    boolean systemAccess = administrator || !systemRoles.isEmpty();
+    if (systemRequested && !systemAccess) {
+      throw new AccessDeniedException("没有系统工作台访问权限");
+    }
     boolean platformRequested = TenantContextIds.PLATFORM.equals(trimToNull(tenantId));
     boolean platformAccess = administrator || !platformRoles.isEmpty();
     if (platformRequested && !platformAccess) {
@@ -171,6 +193,7 @@ public class AuthorizationContextServiceImpl implements AuthorizationContextServ
     }
     var tenantRepository = tenantRepositoryProvider.getIfAvailable();
     if (!administrator
+        && !systemRequested
         && !platformRequested
         && (resolvedTenantId == null || resolvedTenantId.isBlank())
         && tenantRepository != null) {
@@ -206,6 +229,24 @@ public class AuthorizationContextServiceImpl implements AuthorizationContextServ
     } else {
       effectiveAttributes.remove(ORG_DEPT_ID_ATTRIBUTE);
     }
+    effectiveAttributes.remove(
+        org.simplepoint.core.permission.PermissionExpression.ORG_SUBTREE_IDS_ATTRIBUTE);
+    if (userOrgId != null
+        && resolvedTenantId != null
+        && organizationRepositoryProvider.getIfAvailable() != null) {
+      User subtreeUser = new User();
+      subtreeUser.setOrgId(userOrgId);
+      Set<String> subtreeIds =
+          resolveDeptIds(DataScopeType.DEPT_AND_BELOW, resolvedTenantId, subtreeUser);
+      if (!subtreeIds.isEmpty()) {
+        java.util.LinkedHashSet<String> ordered = new java.util.LinkedHashSet<>();
+        ordered.add(userOrgId);
+        subtreeIds.stream().sorted().forEach(ordered::add);
+        effectiveAttributes.put(
+            org.simplepoint.core.permission.PermissionExpression.ORG_SUBTREE_IDS_ATTRIBUTE,
+            String.join(",", ordered));
+      }
+    }
     if (resolvedTenantId != null) {
       effectiveAttributes.put("X-Tenant-Id", resolvedTenantId);
     } else {
@@ -235,18 +276,23 @@ public class AuthorizationContextServiceImpl implements AuthorizationContextServ
       }
     }
     final AuthorizationScopeType scopeType =
-        platformRequested
-            ? AuthorizationScopeType.PLATFORM
-            : resolveScopeType(administrator, resolvedTenantId, resolvedTenant);
+        systemRequested
+            ? AuthorizationScopeType.SYSTEM
+            : platformRequested
+                ? AuthorizationScopeType.PLATFORM
+                : resolveScopeType(administrator, resolvedTenantId, resolvedTenant);
+    boolean globalScope =
+        scopeType == AuthorizationScopeType.SYSTEM || scopeType == AuthorizationScopeType.PLATFORM;
     String selectedRoleId = trimToNull(effectiveAttributes.get("X-Role-Id"));
-    if (scopeType == AuthorizationScopeType.PLATFORM && selectedRoleId != null) {
-      throw new AccessDeniedException("平台身份不能选择租户角色");
+    if (globalScope && selectedRoleId != null) {
+      throw new AccessDeniedException(
+          scopeType == AuthorizationScopeType.SYSTEM
+              ? "系统身份不能选择租户角色"
+              : "平台身份不能选择租户角色");
     }
     var roleAuthorityVos =
         filterSelectedRole(
-            scopeType == AuthorizationScopeType.PLATFORM
-                ? List.of()
-                : loadEffectiveRoles(resolvedTenantId, userId),
+            globalScope ? List.of() : loadEffectiveRoles(resolvedTenantId, userId),
             selectedRoleId);
     if (selectedRoleId != null) {
       effectiveAttributes.put("X-Role-Id", selectedRoleId);
@@ -254,10 +300,11 @@ public class AuthorizationContextServiceImpl implements AuthorizationContextServ
     var resources = new LinkedHashSet<String>();
     var roleIds = roleAuthorityVos.stream().map(RoleGrantedAuthority::getId).toList();
     java.time.Instant validUntil = null;
-    if (scopeType == AuthorizationScopeType.PLATFORM) {
+    if (globalScope) {
       var resourceService = resourceServiceProvider.getIfAvailable();
       if (resourceService == null) {
-        throw new AccessDeniedException("无法加载平台资源");
+        throw new AccessDeniedException(
+            scopeType == AuthorizationScopeType.SYSTEM ? "无法加载系统资源" : "无法加载平台资源");
       }
       Collection<String> publicCodes = resourceService.findPublicAccessCodes();
       if (publicCodes != null) {
@@ -266,7 +313,11 @@ public class AuthorizationContextServiceImpl implements AuthorizationContextServ
       if (administrator) {
         resources.addAll(resourceService.findAllAccessibleCodes(scopeType, true));
       }
-      platformRoles.forEach(role -> resources.addAll(role.permissions()));
+      if (scopeType == AuthorizationScopeType.SYSTEM) {
+        systemRoles.forEach(role -> resources.addAll(role.permissions()));
+      } else {
+        platformRoles.forEach(role -> resources.addAll(role.permissions()));
+      }
       resources.retainAll(
           resourceService.filterAccessibleCodes(resources, scopeType, administrator));
     } else {
@@ -287,10 +338,18 @@ public class AuthorizationContextServiceImpl implements AuthorizationContextServ
     boolean tenantAdmin = hasTenantAdminAuthority(roleAuthorityVos, resources);
     AuthorizationActorRole actorRole =
         resolveActorRole(administrator, resolvedTenantId, resolvedTenant, tenantOwner, tenantAdmin);
+    if (systemAccess) {
+      resources.add("system.access");
+    }
     if (platformAccess) {
       resources.add("platform.access");
     }
-    if (scopeType == AuthorizationScopeType.PLATFORM) {
+    if (scopeType == AuthorizationScopeType.SYSTEM) {
+      actorRole =
+          administrator
+              ? AuthorizationActorRole.SYSTEM_ADMIN
+              : AuthorizationActorRole.SYSTEM_OPERATOR;
+    } else if (scopeType == AuthorizationScopeType.PLATFORM) {
       actorRole = AuthorizationActorRole.PLATFORM_ADMIN;
     }
     effectiveAttributes.put("X-Scope-Type", scopeType.name());
@@ -341,6 +400,7 @@ public class AuthorizationContextServiceImpl implements AuthorizationContextServ
     String trimmed = tenantId.trim();
     if (trimmed.isEmpty()
         || "default".equals(trimmed)
+        || TenantContextIds.SYSTEM.equals(trimmed)
         || TenantContextIds.PLATFORM.equals(trimmed)) {
       return null;
     }
@@ -703,7 +763,13 @@ public class AuthorizationContextServiceImpl implements AuthorizationContextServ
         if (type != DataScopeType.DEPT_AND_BELOW) {
           descendantsOnly = false;
         }
-        departments.addAll(resolveDeptIds(type, tenantId, user));
+        Set<String> deptIdsForScope = resolveDeptIds(type, tenantId, user);
+        if (deptIdsForScope.isEmpty()) {
+          includeSelf = true;
+          descendantsOnly = false;
+        } else {
+          departments.addAll(deptIdsForScope);
+        }
       }
     }
     if (!departments.isEmpty()) {

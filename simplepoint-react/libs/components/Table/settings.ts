@@ -1,3 +1,5 @@
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn.ts';
+
 export type ColumnFixed = 'left' | 'right' | undefined;
 
 export type ColumnSetting = {
@@ -83,7 +85,7 @@ export const mergeColumnSettings = (
   const savedOrder = new Map((saved ?? []).map((item, index) => [item.key, index]));
   const merged = defaults.map((item, defaultIndex) => {
     const stored = savedByKey.get(item.key);
-    const hasStoredFixed = Boolean(stored && Object.prototype.hasOwnProperty.call(stored, 'fixed'));
+    const hasStoredFixed = Boolean(stored && hasOwn(stored, 'fixed'));
     const fixed = hasStoredFixed && (stored?.fixed === 'left' || stored?.fixed === 'right')
       ? stored.fixed
       : hasStoredFixed ? undefined : item.fixed;

@@ -6,6 +6,7 @@ dependencies {
     implementation("com.github.victools:jsonschema-module-jakarta-validation")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation(libs.swagger.annotations)
+    implementation(libs.zxing.core)
     api("org.springframework.boot:spring-boot-starter-security")
     implementation("commons-codec:commons-codec")
 

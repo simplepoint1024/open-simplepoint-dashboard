@@ -16,7 +16,7 @@ export function get<T>(url: string, params?: QueryParams, options?: RequestOptio
 /**
  * POST 请求封装
  */
-export function post<T>(url: string, data: any, options?: RequestOptions): Promise<T> {
+export function post<T>(url: string, data: unknown, options?: RequestOptions): Promise<T> {
     return request<T>(url, {
         ...options,
         method: 'POST',
@@ -27,7 +27,7 @@ export function post<T>(url: string, data: any, options?: RequestOptions): Promi
 /**
  * PUT 请求封装
  */
-export function put<T>(url: string, data: any, options?: RequestOptions): Promise<T> {
+export function put<T>(url: string, data: unknown, options?: RequestOptions): Promise<T> {
     return request<T>(url, {
         ...options,
         method: 'PUT',

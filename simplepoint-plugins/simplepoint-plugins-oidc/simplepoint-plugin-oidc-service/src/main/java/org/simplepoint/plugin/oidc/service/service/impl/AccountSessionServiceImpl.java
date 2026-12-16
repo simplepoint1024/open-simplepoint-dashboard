@@ -92,7 +92,7 @@ public class AccountSessionServiceImpl implements AccountSessionService {
       if (!isActiveUserAuthorization(entity, now, revocationService)) {
         continue;
       }
-      sessions.add(toOAuthSessionView(entity, currentAccessTokenValue, currentJwtId));
+      sessions.add(toOauthSessionView(entity, currentAccessTokenValue, currentJwtId));
     }
 
     // 2. Browser Cookie Sessions (Standalone PC Web & Issuer Sessions)
@@ -143,7 +143,7 @@ public class AccountSessionServiceImpl implements AccountSessionService {
               .findById(authId)
               .filter(a -> userId.equals(a.getPrincipalName()))
               .orElseThrow(() -> new NoSuchElementException("Session not found"));
-      revokeOAuthAuthorization(entity);
+      revokeOauthAuthorization(entity);
       return;
     }
     if (cleanKey.startsWith(PREFIX_BROWSER)) {
@@ -186,10 +186,10 @@ public class AccountSessionServiceImpl implements AccountSessionService {
       if (!isActiveUserAuthorization(entity, now, revocationService)) {
         continue;
       }
-      if (isCurrentOAuthAuthorization(entity, currentAccessTokenValue, currentJwtId)) {
+      if (isCurrentOauthAuthorization(entity, currentAccessTokenValue, currentJwtId)) {
         continue;
       }
-      revokeOAuthAuthorization(entity);
+      revokeOauthAuthorization(entity);
       revoked++;
     }
 
@@ -219,7 +219,7 @@ public class AccountSessionServiceImpl implements AccountSessionService {
     return revoked;
   }
 
-  private void revokeOAuthAuthorization(final Authorization entity) {
+  private void revokeOauthAuthorization(final Authorization entity) {
     TokenRevocationService revocationService =
         tokenRevocationServiceProvider == null
             ? null
@@ -265,7 +265,7 @@ public class AccountSessionServiceImpl implements AccountSessionService {
     return true;
   }
 
-  private OnlineDeviceSessionView toOAuthSessionView(
+  private OnlineDeviceSessionView toOauthSessionView(
       final Authorization entity,
       final String currentAccessTokenValue,
       final String currentJwtId) {
@@ -279,7 +279,7 @@ public class AccountSessionServiceImpl implements AccountSessionService {
     String clientType = stringAttr(attrs, OidcAuthorizationServiceImpl.ATTR_CLIENT_TYPE);
     String deviceName = stringAttr(attrs, OidcAuthorizationServiceImpl.ATTR_DEVICE_NAME);
     String osName = stringAttr(attrs, OidcAuthorizationServiceImpl.ATTR_OS_NAME);
-    String appVersion = stringAttr(attrs, OidcAuthorizationServiceImpl.ATTR_APP_VERSION);
+    final String appVersion = stringAttr(attrs, OidcAuthorizationServiceImpl.ATTR_APP_VERSION);
     String ipAddress = stringAttr(attrs, OidcAuthorizationServiceImpl.ATTR_IP_ADDRESS);
 
     if (!StringUtils.hasText(clientType) || !StringUtils.hasText(deviceName)) {
@@ -318,7 +318,7 @@ public class AccountSessionServiceImpl implements AccountSessionService {
             : entity.getAccessTokenExpiresAt();
 
     boolean current =
-        isCurrentOAuthAuthorization(entity, currentAccessTokenValue, currentJwtId);
+        isCurrentOauthAuthorization(entity, currentAccessTokenValue, currentJwtId);
 
     return new OnlineDeviceSessionView(
         PREFIX_OAUTH + entity.getId(),
@@ -335,7 +335,7 @@ public class AccountSessionServiceImpl implements AccountSessionService {
         current);
   }
 
-  private boolean isCurrentOAuthAuthorization(
+  private boolean isCurrentOauthAuthorization(
       final Authorization entity,
       final String currentAccessTokenValue,
       final String currentJwtId) {

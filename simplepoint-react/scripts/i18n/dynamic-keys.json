@@ -812,6 +812,20 @@
         "app.error.RECORD_OPERATION_REJECTED",
         "app.error.RECORD_REFERENCE_CONFLICT"
       ]
+    },
+    {
+      "file": "libs/components/Portal/PortalDesigner.tsx",
+      "expression": "serverPreview.ineligibleReason || 'portal.preview.portalAudienceMismatch'",
+      "expectedOccurrences": 1,
+      "mode": "runtime",
+      "reason": "Portal preview diagnostics return bounded server message keys with a localized audience mismatch fallback."
+    },
+    {
+      "file": "modules/simplepoint-common/src/views/portal/PortalManage/index.tsx",
+      "expression": "key",
+      "expectedOccurrences": 1,
+      "mode": "runtime",
+      "reason": "Portal API error envelopes provide bounded server messageKey values with a localized fallback."
     }
   ]
 }

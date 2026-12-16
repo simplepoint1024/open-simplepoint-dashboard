@@ -1,3 +1,4 @@
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn.ts';
 import type {ApplicationFormDocument, FormFieldDefinition, FormValue} from '../contracts.ts';
 import type {FormValues} from '../sceneState.ts';
 import {sameFormValues} from '../sceneState.ts';
@@ -66,10 +67,10 @@ export function mappingEntry(document: ApplicationFormDocument, location: Mappin
   const convert = (mode: 'SERVER_SNAPSHOT' | 'EDITABLE_DEFAULT', values: Record<string, FormValue>) => {
     const expected = mappings.filter(mapping => mapping.mode === mode && (mode !== 'EDITABLE_DEFAULT' || defaultIds.includes(mapping.mappingId)));
     if (!values || typeof values !== 'object' || Array.isArray(values) || Object.keys(values).length > expected.length
-      || expected.some(mapping => !Object.prototype.hasOwnProperty.call(values, mapping.destinationFieldId)
+      || expected.some(mapping => !hasOwn(values, mapping.destinationFieldId)
         && (mode !== 'EDITABLE_DEFAULT' || mapping.nullPolicy !== 'PRESERVE'))
       || Object.keys(values).some(id => !expected.some(mapping => mapping.destinationFieldId === id))) throw new Error('Invalid mapping projection');
-    return expected.filter(mapping => Object.prototype.hasOwnProperty.call(values, mapping.destinationFieldId)).map(mapping => {
+    return expected.filter(mapping => hasOwn(values, mapping.destinationFieldId)).map(mapping => {
       const field = fields.find(field => field.fieldId === mapping.destinationFieldId);
       const value = values[mapping.destinationFieldId];
       if (!field || !value || targetId === null && value.kind !== 'NULL') throw new Error('Invalid mapped value');
@@ -134,7 +135,7 @@ export function mappingValueLabels(draft: MappingDraft, values: FormValues): Rec
     if (entry.location.detailId || !entry.valueLabels) continue;
     const activeDefaults = new Set(entry.defaults.map(item => item.fieldId));
     for (const [fieldId, label] of Object.entries(entry.valueLabels)) {
-      if (Object.prototype.hasOwnProperty.call(entry.snapshots, fieldId) || activeDefaults.has(fieldId)) {
+      if (hasOwn(entry.snapshots, fieldId) || activeDefaults.has(fieldId)) {
         labels[fieldId] = label;
       }
     }

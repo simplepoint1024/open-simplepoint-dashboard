@@ -3,8 +3,17 @@
 val moduleDirectory = rootProject.relativePath(projectDir).replace(File.separatorChar, '/')
 val domainGroups = linkedMapOf(
     "simplepoint-plugins/simplepoint-plugin-ai/" to "org.simplepoint.plugins.ai",
+    "simplepoint-plugins/simplepoint-plugin-app/" to "org.simplepoint.plugins.app",
+    "simplepoint-plugins/simplepoint-plugin-attendance/" to "org.simplepoint.plugins.attendance",
+    "simplepoint-plugins/simplepoint-plugin-common-ui" to "org.simplepoint.plugins.common",
+    "simplepoint-plugins/simplepoint-plugin-contacts/" to "org.simplepoint.plugins.contacts",
     "simplepoint-plugins/simplepoint-plugin-dna/" to "org.simplepoint.plugins.dna",
     "simplepoint-plugins/simplepoint-plugin-notification/" to "org.simplepoint.plugins.notification",
+    "simplepoint-plugins/simplepoint-plugin-personal/" to "org.simplepoint.plugins.personal",
+    "simplepoint-plugins/simplepoint-plugin-portal/" to "org.simplepoint.plugins.portal",
+    "simplepoint-plugins/simplepoint-plugin-mail/" to "org.simplepoint.plugins.mail",
+    "simplepoint-plugins/simplepoint-plugin-settings/" to "org.simplepoint.plugins.settings",
+    "simplepoint-plugins/simplepoint-plugin-mobile-release/" to "org.simplepoint.plugins.mobile",
     "simplepoint-plugins/simplepoint-plugin-workflow/" to "org.simplepoint.plugins.workflow",
     "simplepoint-plugins/simplepoint-plugin-scheduler/" to "org.simplepoint.plugins.scheduler",
     "simplepoint-plugins/simplepoint-plugins-auditing/" to "org.simplepoint.plugins.audit",
@@ -28,7 +37,12 @@ val domainGroups = linkedMapOf(
 group = domainGroups.entries.firstOrNull { moduleDirectory.startsWith(it.key) }?.value
     ?: "org.simplepoint"
 
-if (moduleDirectory.startsWith("simplepoint-services/")) {
+val databaseFreeServices = setOf(
+    "simplepoint-service-host",
+    "simplepoint-service-mcp-gateway"
+)
+
+if (moduleDirectory.startsWith("simplepoint-services/") && project.name !in databaseFreeServices) {
     dependencies {
         add("implementation", "mysql:mysql-connector-java:8.0.33")
         add("implementation", "org.postgresql:postgresql:42.7.5")

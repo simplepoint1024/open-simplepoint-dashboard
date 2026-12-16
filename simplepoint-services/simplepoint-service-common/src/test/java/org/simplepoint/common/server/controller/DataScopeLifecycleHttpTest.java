@@ -173,7 +173,12 @@ class DataScopeLifecycleHttpTest {
     context.setDeptIds(Set.of(organization.getId()));
     context.setDataScopeIncludeSelf(false);
     context.setResources(
-        Set.of(resource.getCode(), "data-scope.view", "data-scope.edit", "data-scope.create"));
+        Set.of(
+            resource.getCode(),
+            "data-scope.view",
+            "data-scope.edit",
+            "data-scope.create",
+            "data-scope.effective"));
     context.setAttributes(Map.of("X-Tenant-Id", tenant.getId()));
     context.setResourceDataScopes(
         Map.of(

@@ -47,8 +47,17 @@ public class FormRecordInvariantValidator {
       Map<String, Object> values,
       FormRecordState target,
       org.simplepoint.plugin.app.form.api.model.relation.FormReferenceMappingIntent mappings) {
+    create(form, values, target, mappings, java.util.Set.of());
+  }
+
+  void create(
+      PublishedApplicationForm form,
+      Map<String, Object> values,
+      FormRecordState target,
+      org.simplepoint.plugin.app.form.api.model.relation.FormReferenceMappingIntent mappings,
+      java.util.Set<String> serverFilled) {
     var plan = invariants.resolve(form);
-    plan.validate(payloads, plan.createDefaults(), values, null, target, mappings);
+    plan.validate(payloads, plan.createDefaults(), values, null, target, mappings, serverFilled);
   }
 
   /**

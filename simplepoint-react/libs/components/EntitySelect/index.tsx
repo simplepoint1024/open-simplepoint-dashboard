@@ -204,7 +204,9 @@ function EntitySelectSession(props: EntitySelectProps) {
     }}
     notFoundContent={search.trim().length < (source?.minSearchLength ?? 0) && props.searchHint
       ? <Typography.Text type="secondary">{props.searchHint}</Typography.Text>
-      : pages.isFetching || search !== keyword ? <Spin size="small"/> : t('form.remoteSelect.empty', '没有匹配的数据')}
+      : pages.isFetching || search !== keyword ? <Spin size="small"/>
+      : failure ? <Typography.Text type="danger">{t('table.loadFail', '加载失败')}</Typography.Text>
+      : t('form.remoteSelect.empty', '没有匹配的数据')}
     popupRender={menu => <>{menu}<div style={{padding: 8}} onMouseDown={event => event.preventDefault()}>
       {pages.hasPreviousPage && !failure && <Button block loading={pages.isFetchingPreviousPage}
         disabled={pages.isFetching && !pages.isFetchingPreviousPage} onClick={loadPrevious}>

@@ -133,7 +133,7 @@ class AuditingHttpCompositionTest {
                   .thenReturn(
                       new org.simplepoint.plugin.auditing.redis.api.model.RedisEntryDetail());
               var policy = new AuthorizationContext();
-              policy.setScopeType(AuthorizationScopeType.PLATFORM);
+              policy.setScopeType(AuthorizationScopeType.SYSTEM);
               policy.setIsAdministrator(true);
               policy.setResources(Set.of("redis.entries.view"));
               authenticate("redis.entries.view");

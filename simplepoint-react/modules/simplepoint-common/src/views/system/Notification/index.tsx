@@ -8,7 +8,7 @@ import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {Alert, Modal, Tabs, Typography} from 'antd';
 import {useCallback, useMemo, useRef, useState} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
-import {useSchema} from '@simplepoint/shared/hooks/useSchema';
+import {useSchema, type TableSchema} from '@simplepoint/shared/hooks/useSchema';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
 import {usePageRetention} from '@simplepoint/shared/page/hooks';
@@ -145,7 +145,7 @@ const NotificationView = () => {
     }
   }, [operation.selected, operation.isBusy, permissions.error, permissions.data, rootLocked, pending]);
 
-  const formSchemaTransform = useCallback((schema: any) => {
+  const formSchemaTransform = useCallback((schema: TableSchema) => {
     const next = structuredClone(schema ?? {});
     const properties = next.properties ?? {};
     const readOnlyFields = [

@@ -2,6 +2,8 @@ package org.simplepoint.calculation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -11,7 +13,9 @@ import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -142,5 +146,89 @@ class WorkCalendarTest {
 
     assertTrue(WorkCalendar.STANDARD.isWorkday(LocalDate.of(2026, 12, 11)));
     assertFalse(WorkCalendar.STANDARD.isWorkday(LocalDate.of(2026, 12, 12)));
+  }
+
+  @Test
+  void validatesCalendarConstructionBoundsAndNullDefaults() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new WorkCalendar(null, EnumSet.of(DayOfWeek.SUNDAY), Set.of(), Set.of()));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new WorkCalendar("   ", EnumSet.of(DayOfWeek.SUNDAY), Set.of(), Set.of()));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new WorkCalendar("A".repeat(65), EnumSet.of(DayOfWeek.SUNDAY), Set.of(), Set.of()));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new WorkCalendar("ALL_OFF", EnumSet.allOf(DayOfWeek.class), Set.of(), Set.of()));
+
+    var tooManyOverrides = new HashSet<LocalDate>();
+    LocalDate cursor = LocalDate.of(2020, 1, 1);
+    for (int i = 0; i <= WorkCalendar.MAX_OVERRIDE_DATES; i++) {
+      tooManyOverrides.add(cursor.plusDays(i));
+    }
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new WorkCalendar("OVERSIZED", Set.of(), tooManyOverrides, Set.of()));
+
+    var sevenDay = new WorkCalendar("  SEVEN_DAY  ", null, null, null);
+    assertEquals("SEVEN_DAY", sevenDay.code());
+    assertTrue(sevenDay.weekendDays().isEmpty());
+    assertTrue(sevenDay.holidays().isEmpty());
+    assertTrue(sevenDay.workdays().isEmpty());
+    assertTrue(sevenDay.isWorkday(LocalDate.of(2026, 10, 18)));
+  }
+
+  @Test
+  void enforcesWorkdaySpanAndYearBoundariesAndHandlesZeroOffset() {
+    assertEquals(
+        LocalDate.of(2026, 10, 16), WorkCalendar.STANDARD.workday(LocalDate.of(2026, 10, 16), 0));
+
+    assertEquals(
+        "NUMBER_RANGE",
+        assertThrows(
+                FormulaException.class,
+                () ->
+                    WorkCalendar.STANDARD.workday(
+                        LocalDate.of(2026, 1, 1), WorkCalendar.MAX_SPAN_DAYS + 1))
+            .code());
+    assertEquals(
+        "NUMBER_RANGE",
+        assertThrows(
+                FormulaException.class,
+                () ->
+                    WorkCalendar.STANDARD.workday(
+                        LocalDate.of(2026, 1, 1), -(WorkCalendar.MAX_SPAN_DAYS + 1)))
+            .code());
+
+    assertEquals(
+        "DATE",
+        assertThrows(
+                FormulaException.class,
+                () -> WorkCalendar.STANDARD.workday(LocalDate.of(9999, 12, 31), 1))
+            .code());
+    assertEquals(
+        "DATE",
+        assertThrows(
+                FormulaException.class,
+                () -> WorkCalendar.STANDARD.workday(LocalDate.of(1, 1, 1), -1))
+            .code());
+  }
+
+  @Test
+  void lookupHandlesEmptyNullAndBlankCalendarCodesSafely() {
+    assertSame(WorkCalendarLookup.DEFAULT, WorkCalendarLookup.of(null));
+    assertSame(WorkCalendarLookup.DEFAULT, WorkCalendarLookup.of(List.of()));
+
+    var custom = cn2026NationalDay();
+    var lookup = WorkCalendarLookup.of(Arrays.asList(null, custom));
+    assertNull(lookup.find(null));
+    assertNull(lookup.find("   "));
+    assertSame(custom, lookup.find(" cn_legal "));
+    assertSame(WorkCalendar.STANDARD, lookup.resolve(null));
+    assertSame(WorkCalendar.STANDARD, lookup.resolve("   "));
+    assertSame(WorkCalendar.STANDARD, lookup.resolve("standard"));
+    assertSame(custom, lookup.resolve("CN_LEGAL"));
   }
 }

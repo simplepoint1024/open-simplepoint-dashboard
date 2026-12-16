@@ -1,5 +1,5 @@
 import './print.css';
-import {useMemo, type ReactNode} from 'react';
+import {useEffect, useMemo, useState, type ReactNode} from 'react';
 import {Tag} from 'antd';
 import ResourceDrawer from '../ResourceDrawer';
 import TableActions from '../Table/Actions';
@@ -71,7 +71,11 @@ export default function RecordPrintDrawer({
   onClose: () => void;
 }) {
   const {t, locale} = useI18n();
-  const printedAt = useMemo(() => formatDateTime(new Date().toISOString(), locale), [locale]);
+  const [openedAt, setOpenedAt] = useState(() => new Date().toISOString());
+  useEffect(() => {
+    if (open) setOpenedAt(new Date().toISOString());
+  }, [open, record.id]);
+  const printedAt = useMemo(() => formatDateTime(openedAt, locale), [openedAt, locale]);
   const yesLabel = t('app.print.yes', '是');
   const noLabel = t('app.print.no', '否');
 

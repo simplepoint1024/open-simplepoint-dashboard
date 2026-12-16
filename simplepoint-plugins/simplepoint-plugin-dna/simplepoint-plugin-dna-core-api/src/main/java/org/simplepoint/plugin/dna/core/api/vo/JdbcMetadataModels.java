@@ -158,6 +158,69 @@ public final class JdbcMetadataModels {
   }
 
   /**
+   * Index definition snapshot for a table.
+   *
+   * @param name index name
+   * @param unique whether the index enforces uniqueness
+   * @param columns ordered indexed columns
+   * @param type index type label (e.g. BTREE, HASH, OTHER)
+   */
+  public record IndexDefinition(
+      String name,
+      boolean unique,
+      List<String> columns,
+      String type
+  ) {
+    /** Copies indexed column names defensively. */
+    public IndexDefinition {
+      columns = columns == null ? List.of() : List.copyOf(columns);
+    }
+  }
+
+  /**
+   * Generated DDL representation for a table or view.
+   *
+   * @param tablePath table/view metadata path
+   * @param dialectCode resolved dialect code
+   * @param dialectName resolved dialect name
+   * @param ddl primary CREATE TABLE / CREATE VIEW DDL statement
+   * @param indexDdls optional secondary CREATE INDEX DDL statements
+   */
+  public record TableDdl(
+      List<PathSegment> tablePath,
+      String dialectCode,
+      String dialectName,
+      String ddl,
+      List<String> indexDdls
+  ) {
+    /** Copies table path and index DDL lists defensively. */
+    public TableDdl {
+      tablePath = tablePath == null ? List.of() : List.copyOf(tablePath);
+      indexDdls = indexDdls == null ? List.of() : List.copyOf(indexDdls);
+    }
+  }
+
+  /**
+   * Server-side metadata object search hit.
+   *
+   * @param path full metadata path
+   * @param type node type
+   * @param name object name
+   * @param remarks optional remarks/comment
+   */
+  public record MetadataSearchHit(
+      List<PathSegment> path,
+      NodeType type,
+      String name,
+      String remarks
+  ) {
+    /** Copies metadata path segments defensively. */
+    public MetadataSearchHit {
+      path = path == null ? List.of() : List.copyOf(path);
+    }
+  }
+
+  /**
    * Full table/view structure payload.
    *
    * @param tablePath table/view path
@@ -165,14 +228,34 @@ public final class JdbcMetadataModels {
    * @param dialectName resolved dialect name
    * @param columns columns
    * @param constraints constraints
+   * @param indexes table indexes
+   * @param remarks table or view remarks/comment
    */
   public record TableStructure(
       List<PathSegment> tablePath,
       String dialectCode,
       String dialectName,
       List<ColumnDefinition> columns,
-      List<ConstraintDefinition> constraints
+      List<ConstraintDefinition> constraints,
+      List<IndexDefinition> indexes,
+      String remarks
   ) {
+
+    /** Backward-compatible 5-arg constructor without indexes or remarks. */
+    public TableStructure(
+        final List<PathSegment> tablePath,
+        final String dialectCode,
+        final String dialectName,
+        final List<ColumnDefinition> columns,
+        final List<ConstraintDefinition> constraints
+    ) {
+      this(tablePath, dialectCode, dialectName, columns, constraints, List.of(), null);
+    }
+
+    /** Copies index definitions defensively. */
+    public TableStructure {
+      indexes = indexes == null ? List.of() : List.copyOf(indexes);
+    }
   }
 
   /**

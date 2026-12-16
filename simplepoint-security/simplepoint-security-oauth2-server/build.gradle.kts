@@ -8,6 +8,9 @@ dependencies {
     api(project(":simplepoint-plugins:simplepoint-plugins-oidc:simplepoint-plugin-oidc-module"))
     implementation(project(":simplepoint-events:simplepoint-events-api"))
     implementation(project(":simplepoint-plugins:simplepoint-plugins-auditing:simplepoint-plugin-auditing-logging-api"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-mail:simplepoint-plugin-mail-api"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-settings:simplepoint-plugin-settings-api"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-mobile-release:simplepoint-plugin-mobile-release-api"))
 
     api(project(":simplepoint-plugins:simplepoint-plugins-rbac:simplepoint-plugin-rbac-authentication"))
     implementation("org.springframework.boot:spring-boot-starter-data-redis")

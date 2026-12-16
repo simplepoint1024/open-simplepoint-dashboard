@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {scopeTableSchema, scopeFormSchema, scopeFormUiSchema, prepareScopeData} from './model.ts';
+import {policyEditable, scopeTableSchema, scopeFormSchema, scopeFormUiSchema, prepareScopeData} from './model.ts';
 import {effectiveScope} from './effectiveModel.ts';
 const contract = name => JSON.parse(readFileSync(new URL('../../../../../../scripts/data-scope-contracts/' + name + '.json', import.meta.url), 'utf8'));
 const pages = [{const: 'organizations.view', title: '组织管理'}];
@@ -50,4 +50,30 @@ test('effective preview accepts genuine contract and rejects truthy flags, unkno
     assert.equal(effectiveScope({...value, ...patch}), undefined);
   assert.equal(effectiveScope({}), undefined);
   assert.deepEqual(effectiveScope({...value, resourceDataScopes: null}).resourceDataScopes, {});
+});
+
+test('policyEditable, prepareScopeData, and scopeFormUiSchema handle expression and custom branches cleanly', () => {
+  assert.equal(policyEditable(undefined), false);
+  assert.equal(policyEditable({readOnly: true}), false);
+  assert.equal(policyEditable({'x-field-access': 'VISIBLE'}), false);
+  assert.equal(policyEditable({'x-field-access': 'EDITABLE'}), true);
+  assert.equal(policyEditable({type: 'string'}), true);
+
+  assert.deepEqual(
+    prepareScopeData({type: 'CUSTOM', customDeptIds: ['d1', 'd2'], resourceCode: 'org', expression: 'x = 1'}),
+    {type: 'CUSTOM', customDeptIds: ['d1', 'd2'], resourceCode: null, expression: null},
+  );
+  assert.deepEqual(
+    prepareScopeData({type: 'EXPRESSION', customDeptIds: ['d1'], resourceCode: 'organizations.view', expression: 'name = "A"'}),
+    {type: 'EXPRESSION', customDeptIds: [], resourceCode: 'organizations.view', expression: 'name = "A"'},
+  );
+  assert.equal(prepareScopeData(null), null);
+
+  const form = scopeFormSchema(contract('schema').schema, {type: 'EXPRESSION', resourceCode: pages[0].const}, pages);
+  const exprUi = scopeFormUiSchema({type: 'EXPRESSION'}, form);
+  assert.equal(exprUi.expression['ui:widget'], 'PermissionExpression');
+  assert.deepEqual(exprUi['ui:order'], ['name', 'type', 'resourceCode', 'expression', '*']);
+  const exprBranch = form.dependencies.type.oneOf[1];
+  assert.equal(exprBranch.properties.expression.minLength, 1);
+  assert.equal(exprBranch.properties.expression.maxLength, 8192);
 });

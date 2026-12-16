@@ -7,6 +7,8 @@ import java.util.Map;
 import org.simplepoint.cloud.oauth.server.configuration.BrowserSessionProperties;
 import org.simplepoint.cloud.oauth.server.service.LoginSession;
 import org.simplepoint.platform.composition.ModulePlan;
+import org.simplepoint.plugin.settings.api.model.SystemSettingModels.AuthSecurityPolicyView;
+import org.simplepoint.plugin.settings.api.service.SystemSettingContract;
 import org.simplepoint.security.entity.User;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,29 +30,42 @@ public final class BrowserSessionController {
   public static final String AUTHORIZE = "/simplepoint/authorize";
 
   private final BrowserSessionProperties sessionProperties;
+  private final ObjectProvider<SystemSettingContract> systemSettingContractProvider;
 
   /** Requires a modular host; enabling this feature in a legacy host is a configuration error. */
   public BrowserSessionController(final ModulePlan modules) {
-    this(modules, BrowserSessionProperties.defaults());
+    this(modules, BrowserSessionProperties.defaults(), null);
   }
 
   /** Creates the browser session controller with configured session lifetime metadata. */
-  @Autowired
   public BrowserSessionController(
       final ModulePlan modules,
       final ObjectProvider<BrowserSessionProperties> sessionPropertiesProvider) {
+    this(modules, sessionPropertiesProvider, null);
+  }
+
+  /** Creates the browser session controller with session lifetime metadata and auth policy access. */
+  @Autowired
+  public BrowserSessionController(
+      final ModulePlan modules,
+      final ObjectProvider<BrowserSessionProperties> sessionPropertiesProvider,
+      final ObjectProvider<SystemSettingContract> systemSettingContractProvider) {
     this(
         modules,
         sessionPropertiesProvider == null
             ? BrowserSessionProperties.defaults()
-            : sessionPropertiesProvider.getIfAvailable(BrowserSessionProperties::defaults));
+            : sessionPropertiesProvider.getIfAvailable(BrowserSessionProperties::defaults),
+        systemSettingContractProvider);
   }
 
   private BrowserSessionController(
-      final ModulePlan modules, final BrowserSessionProperties sessionProperties) {
+      final ModulePlan modules,
+      final BrowserSessionProperties sessionProperties,
+      final ObjectProvider<SystemSettingContract> systemSettingContractProvider) {
     java.util.Objects.requireNonNull(modules);
     this.sessionProperties =
         sessionProperties == null ? BrowserSessionProperties.defaults() : sessionProperties;
+    this.systemSettingContractProvider = systemSettingContractProvider;
   }
 
   /** Returns only the browser profile contract, never an entity or credentials. */
@@ -68,7 +83,12 @@ public final class BrowserSessionController {
     claims.put("email", user.getEmail());
     claims.put("email_verified", user.getEmailVerified());
     claims.put("phone_number", user.getPhoneNumber());
-    claims.put("twoFactorEnabled", Boolean.TRUE.equals(user.getTwoFactorEnabled()));
+    claims.put("phone_number_verified", user.getPhoneNumberVerified());
+    boolean twoFactorEnabled = Boolean.TRUE.equals(user.getTwoFactorEnabled());
+    boolean twoFactorEnforced = isTwoFactorEnforced();
+    claims.put("twoFactorEnabled", twoFactorEnabled);
+    claims.put("twoFactorEnforced", twoFactorEnforced);
+    claims.put("twoFactorSetupRequired", twoFactorEnforced && !twoFactorEnabled);
     var session = request == null ? null : request.getSession(false);
     if (session != null) {
       boolean persistent = LoginSession.isPersistent(session);
@@ -119,5 +139,19 @@ public final class BrowserSessionController {
         .location(java.net.URI.create(request.getContextPath() + "/login"))
         .cacheControl(CacheControl.noStore())
         .build();
+  }
+
+  private boolean isTwoFactorEnforced() {
+    SystemSettingContract contract =
+        systemSettingContractProvider == null ? null : systemSettingContractProvider.getIfAvailable();
+    if (contract == null) {
+      return false;
+    }
+    try {
+      AuthSecurityPolicyView policy = contract.getAuthSecurityPolicy();
+      return policy != null && policy.enforceTwoFactor();
+    } catch (RuntimeException ex) {
+      return false;
+    }
   }
 }

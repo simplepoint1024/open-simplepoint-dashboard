@@ -11,10 +11,10 @@ export function createSerialPoller() {
         await current;
       } finally {
         if (inFlight === current) inFlight = undefined;
-        if (!stopped) timer = setTimeout(tick, intervalMs);
+        if (!stopped) timer = setTimeout(() => { void tick(); }, intervalMs);
       }
     };
-    timer = setTimeout(tick, intervalMs);
+    timer = setTimeout(() => { void tick(); }, intervalMs);
     return () => { stopped = true; clearTimeout(timer); };
   };
 }

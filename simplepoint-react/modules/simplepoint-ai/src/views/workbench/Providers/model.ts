@@ -45,16 +45,18 @@ export function discoveredModels(value: unknown): DiscoveredModel[] | undefined 
   }
   return [...models.values()];
 }
-const writable = (field: any) => !!field && field.readOnly !== true && (field['x-field-access'] == null || field['x-field-access'] === 'EDITABLE');
-export function providerInput(schema: any, values: Record<string, unknown>, editing: boolean) {
+type SchemaField = Record<string, unknown>;
+type SchemaDocument = {properties?: Record<string, SchemaField>; required?: string[]; [key: string]: unknown};
+const writable = (field: SchemaField | undefined) => !!field && field.readOnly !== true && (field['x-field-access'] == null || field['x-field-access'] === 'EDITABLE');
+export function providerInput(schema: SchemaDocument | null | undefined, values: Record<string, unknown>, editing: boolean) {
   return Object.fromEntries(inputs.flatMap(field => {
-    if (!writable(schema?.properties?.[field]) || !Object.prototype.hasOwnProperty.call(values, field)) return [];
+    if (!writable(schema?.properties?.[field]) || !hasOwn(values, field)) return [];
     if (editing && field === 'apiKey' && (typeof values[field] !== 'string' || !(values[field] as string).trim())) return [];
     return [[field, values[field]]];
   }));
 }
-export function providerEditorSchema(schema: any, record: ProviderRow | null, vendors: Record<string, string>, secretDescription: string) {
-  const next = structuredClone(schema ?? {}), properties = next.properties ?? (next.properties = {});
+export function providerEditorSchema(schema: SchemaDocument | null | undefined, record: ProviderRow | null, vendors: Record<string, string>, secretDescription: string) {
+  const next: SchemaDocument = structuredClone(schema ?? {}), properties = next.properties ?? (next.properties = {});
   for (const field of Object.keys(properties)) if (!inputs.includes(field)) delete properties[field];
   if (properties.vendor) {properties.vendor.oneOf = Object.entries(vendors).map(([value, title]) => ({const: value, title})); delete properties.vendor.enum;}
   if (properties.apiKey) properties.apiKey.description = secretDescription;
@@ -63,10 +65,11 @@ export function providerEditorSchema(schema: any, record: ProviderRow | null, ve
   }
   next.required = ['name', 'code', 'vendor'].filter(field => writable(properties[field]));
   for (const field of ['name', 'code']) if (writable(properties[field])) properties[field] = {...properties[field], type: 'string', pattern: '\\S', minLength: 1};
-  for (const [field, property] of Object.entries(properties) as [string, any][]) {
+  for (const [field, property] of Object.entries(properties)) {
     if (property['x-field-access'] === 'MASKED' && record?.[field] === '***') properties[field] = {type: 'string',
       title: property.title, description: property.description, const: '***', readOnly: true, 'x-field-access': 'MASKED', 'x-ui': {widget: 'text'}};
   }
   return next;
 }
 import {exactDecimal} from '@simplepoint/shared/utils/decimal.ts';
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn.ts';

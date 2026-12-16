@@ -192,6 +192,14 @@ public class JdbcDataSourceDefinitionController
     return ok(stats);
   }
 
+  /** Returns live HikariCP connection pool metrics for all enabled datasources. */
+  @GetMapping("/pool-metrics")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('dna.data-sources.view')")
+  @Operation(summary = "数据源连接池实时指标", description = "查看各已启用数据源的活跃连接数、空闲连接数及等待线程数")
+  public Response<?> poolMetrics() {
+    return ok(service.poolMetrics());
+  }
+
   /**
    * Creates a bad-request response with plain-text payload.
    *

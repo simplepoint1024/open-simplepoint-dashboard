@@ -141,7 +141,28 @@ final class RecordReferenceCollectionConversion {
       promised.put(source.relationId(), source);
     }
     for (var rule : command.calculation().referencesOrEmpty()) {
-      if (rule.retired() && !rule.equals(promised.remove(rule.relationId()))) {
+      if (!rule.retired()) {
+        continue;
+      }
+      var expected = promised.remove(rule.relationId());
+      if (expected != null) {
+        if (!rule.equals(expected)) {
+          throw incompatible();
+        }
+        continue;
+      }
+      // Allow standalone deprecation of an installed root reference without altering its physical FK.
+      var original =
+          old.stream()
+              .filter(item -> item.relationId().equals(rule.relationId()) && !item.retired())
+              .findFirst()
+              .orElseThrow(RecordReferenceCollectionConversion::incompatible);
+      if (!"parent".equals(original.source().scope())
+          || !rule.source().equals(original.source())
+          || !rule.targetModelId().equals(original.targetModelId())
+          || !rule.targetAppId().equals(original.targetAppId())
+          || !rule.targetFormId().equals(original.targetFormId())
+          || !rule.targetResourceCode().equals(original.targetResourceCode())) {
         throw incompatible();
       }
     }

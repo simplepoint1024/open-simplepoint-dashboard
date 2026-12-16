@@ -1,5 +1,6 @@
 package org.simplepoint.plugin.dna.core.service.impl;
 
+import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
@@ -7,8 +8,11 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.simplepoint.plugin.dna.core.api.repository.JdbcDriverDefinitionRepository;
 import org.simplepoint.plugin.dna.core.api.service.JdbcDataSourceDefinitionService;
 import org.simplepoint.plugin.dna.core.api.service.JdbcDialectManagementService;
@@ -87,20 +91,141 @@ public class JdbcMetadataBrowserServiceImpl extends AbstractJdbcMetadataService
   ) {
     return withContext(dataSourceId, extractExplicitCatalog(request == null ? null : request.path()), context -> {
       ResolvedPath tablePath = requireRelationPath(request == null ? null : request.path(), context.supportContext());
-      return new JdbcMetadataModels.TableStructure(
-          tablePath.path(),
-          context.dialect().code(),
-          context.dialect().name(),
-          loadColumns(context, tablePath.catalog(), tablePath.schema(), tablePath.objectName()),
+      List<JdbcMetadataModels.ColumnDefinition> columns =
+          loadColumns(context, tablePath.catalog(), tablePath.schema(), tablePath.objectName());
+      List<JdbcMetadataModels.ConstraintDefinition> constraints =
           context.dialect().loadConstraints(
               context.connection(),
               context.supportContext(),
               tablePath.catalog(),
               tablePath.schema(),
               tablePath.objectName()
-          )
+          );
+      List<JdbcMetadataModels.IndexDefinition> indexes =
+          loadIndexes(context, tablePath.catalog(), tablePath.schema(), tablePath.objectName());
+      String remarks =
+          loadTableRemarks(context, tablePath.catalog(), tablePath.schema(), tablePath.objectName());
+      return new JdbcMetadataModels.TableStructure(
+          tablePath.path(),
+          context.dialect().code(),
+          context.dialect().name(),
+          columns,
+          constraints,
+          indexes,
+          remarks
       );
     });
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public List<String> schemas(final String dataSourceId) {
+    return withContext(dataSourceId, null, context -> {
+      Set<String> result = new LinkedHashSet<>();
+      List<String> schemas = extractStringValues(
+          context.dialect().loadSchemas(
+              context.connection(),
+              context.metaData(),
+              context.supportContext(),
+              context.supportContext().currentCatalog(),
+              null
+          ),
+          "TABLE_SCHEM"
+      );
+      result.addAll(schemas);
+      if (result.isEmpty()) {
+        List<String> catalogs = extractStringValues(
+            context.dialect().loadCatalogs(
+                context.connection(),
+                context.metaData(),
+                context.supportContext(),
+                null
+            ),
+            "TABLE_CAT"
+        );
+        result.addAll(catalogs);
+      }
+      return result.stream().sorted(String.CASE_INSENSITIVE_ORDER).toList();
+    });
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public JdbcMetadataModels.TableDdl ddl(
+      final String dataSourceId,
+      final JdbcMetadataRequests.PathRequest request
+  ) {
+    return withContext(dataSourceId, extractExplicitCatalog(request == null ? null : request.path()), context -> {
+      ResolvedPath tablePath = requireRelationPath(request == null ? null : request.path(), context.supportContext());
+      String qualifiedName = context.dialect().qualifyName(
+          tablePath.catalog(),
+          tablePath.schema(),
+          tablePath.objectName(),
+          context.supportContext()
+      );
+      List<JdbcMetadataModels.ColumnDefinition> columns =
+          loadColumns(context, tablePath.catalog(), tablePath.schema(), tablePath.objectName());
+      List<JdbcMetadataModels.ConstraintDefinition> constraints =
+          context.dialect().loadConstraints(
+              context.connection(),
+              context.supportContext(),
+              tablePath.catalog(),
+              tablePath.schema(),
+              tablePath.objectName()
+          );
+      List<JdbcMetadataModels.IndexDefinition> indexes =
+          loadIndexes(context, tablePath.catalog(), tablePath.schema(), tablePath.objectName());
+      String ddl = tablePath.leafType() == JdbcMetadataModels.NodeType.VIEW
+          ? buildViewDdl(context, tablePath, qualifiedName, columns)
+          : buildTableDdl(context, qualifiedName, columns, constraints);
+      List<String> indexDdls = tablePath.leafType() == JdbcMetadataModels.NodeType.TABLE
+          ? buildIndexDdls(context, qualifiedName, constraints, indexes)
+          : List.of();
+      return new JdbcMetadataModels.TableDdl(
+          tablePath.path(),
+          context.dialect().code(),
+          context.dialect().name(),
+          ddl,
+          indexDdls
+      );
+    });
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public List<JdbcMetadataModels.MetadataSearchHit> searchObjects(
+      final String dataSourceId,
+      final String keyword,
+      final int limit
+  ) {
+    String needle = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+    int bounded = Math.max(1, Math.min(limit <= 0 ? 50 : limit, 200));
+    JdbcMetadataModels.SqlCompletionCatalog catalog = completionCatalog(dataSourceId);
+    return catalog.relations().stream()
+        .filter(relation -> {
+          if (needle.isEmpty()) {
+            return true;
+          }
+          String joined = relation.path().stream()
+              .map(JdbcMetadataModels.PathSegment::name)
+              .reduce((a, b) -> a + "." + b)
+              .orElse("");
+          return joined.toLowerCase(Locale.ROOT).contains(needle)
+              || (relation.remarks() != null && relation.remarks().toLowerCase(Locale.ROOT).contains(needle));
+        })
+        .limit(bounded)
+        .map(relation -> {
+          String name = relation.path().isEmpty()
+              ? ""
+              : relation.path().get(relation.path().size() - 1).name();
+          return new JdbcMetadataModels.MetadataSearchHit(
+              relation.path(),
+              relation.type(),
+              name,
+              relation.remarks()
+          );
+        })
+        .toList();
   }
 
   /** {@inheritDoc} */
@@ -424,5 +549,239 @@ public class JdbcMetadataBrowserServiceImpl extends AbstractJdbcMetadataService
       ));
     }
     return columns;
+  }
+
+  private List<JdbcMetadataModels.IndexDefinition> loadIndexes(
+      final RuntimeContext context,
+      final String catalog,
+      final String schema,
+      final String tableName
+  ) {
+    Map<String, IndexAccumulator> accumulators = new LinkedHashMap<>();
+    try (ResultSet rs = context.metaData().getIndexInfo(
+        context.dialect().metadataCatalog(catalog, context.supportContext()),
+        context.dialect().metadataSchema(schema, context.supportContext()),
+        tableName,
+        false,
+        true
+    )) {
+      while (rs.next()) {
+        short indexType = rs.getShort("TYPE");
+        if (indexType == DatabaseMetaData.tableIndexStatistic) {
+          continue;
+        }
+        String indexName = rs.getString("INDEX_NAME");
+        String columnName = rs.getString("COLUMN_NAME");
+        if (indexName == null || indexName.isBlank() || columnName == null || columnName.isBlank()) {
+          continue;
+        }
+        boolean nonUnique = rs.getBoolean("NON_UNIQUE");
+        short ordinal = rs.getShort("ORDINAL_POSITION");
+        IndexAccumulator acc = accumulators.computeIfAbsent(
+            indexName,
+            key -> new IndexAccumulator(key, !nonUnique, mapIndexType(indexType))
+        );
+        acc.columns.add(new IndexedColumn(ordinal, columnName));
+      }
+    } catch (SQLException | RuntimeException ignored) {
+      return List.of();
+    }
+    return accumulators.values().stream()
+        .map(acc -> {
+          List<String> cols = acc.columns.stream()
+              .sorted(Comparator.comparingInt(IndexedColumn::ordinal))
+              .map(IndexedColumn::name)
+              .distinct()
+              .toList();
+          return new JdbcMetadataModels.IndexDefinition(acc.name, acc.unique, cols, acc.type);
+        })
+        .toList();
+  }
+
+  private String loadTableRemarks(
+      final RuntimeContext context,
+      final String catalog,
+      final String schema,
+      final String tableName
+  ) {
+    try {
+      JdbcDatabaseDialect.MetadataResult tables = context.dialect().loadTables(
+          context.connection(),
+          context.metaData(),
+          context.supportContext(),
+          catalog,
+          exactMetadataPattern(context, schema),
+          exactMetadataPattern(context, tableName),
+          List.of("TABLE", "VIEW")
+      );
+      if (!tables.rows().isEmpty()) {
+        return stringValue(tables, tables.rows().get(0), "REMARKS");
+      }
+    } catch (SQLException | RuntimeException ignored) {
+      // Optional metadata; never fail structure lookup on remarks.
+    }
+    return null;
+  }
+
+  private String buildTableDdl(
+      final RuntimeContext context,
+      final String qualifiedName,
+      final List<JdbcMetadataModels.ColumnDefinition> columns,
+      final List<JdbcMetadataModels.ConstraintDefinition> constraints
+  ) {
+    List<String> lines = new ArrayList<>();
+    for (JdbcMetadataModels.ColumnDefinition col : columns) {
+      StringBuilder line = new StringBuilder();
+      line.append("  ").append(context.dialect().quoteIdentifier(col.name(), context.supportContext()));
+      line.append(' ').append(displayType(col));
+      if (Boolean.FALSE.equals(col.nullable())) {
+        line.append(" NOT NULL");
+      }
+      if (col.defaultValue() != null && !col.defaultValue().isBlank()) {
+        line.append(" DEFAULT ").append(col.defaultValue().trim());
+      }
+      lines.add(line.toString());
+    }
+    for (JdbcMetadataModels.ConstraintDefinition constraint : constraints) {
+      if (constraint.type() == JdbcMetadataModels.ConstraintType.PRIMARY_KEY
+          && constraint.columns() != null && !constraint.columns().isEmpty()) {
+        String cols = constraint.columns().stream()
+            .map(c -> context.dialect().quoteIdentifier(c, context.supportContext()))
+            .reduce((a, b) -> a + ", " + b)
+            .orElse("");
+        String prefix = constraint.name() != null && !constraint.name().isBlank()
+            ? "  CONSTRAINT " + context.dialect().quoteIdentifier(constraint.name(), context.supportContext()) + " "
+            : "  ";
+        lines.add(prefix + "PRIMARY KEY (" + cols + ")");
+      } else if (constraint.type() == JdbcMetadataModels.ConstraintType.UNIQUE
+          && constraint.columns() != null && !constraint.columns().isEmpty()) {
+        String cols = constraint.columns().stream()
+            .map(c -> context.dialect().quoteIdentifier(c, context.supportContext()))
+            .reduce((a, b) -> a + ", " + b)
+            .orElse("");
+        String prefix = constraint.name() != null && !constraint.name().isBlank()
+            ? "  CONSTRAINT " + context.dialect().quoteIdentifier(constraint.name(), context.supportContext()) + " "
+            : "  ";
+        lines.add(prefix + "UNIQUE (" + cols + ")");
+      } else if (constraint.type() == JdbcMetadataModels.ConstraintType.FOREIGN_KEY
+          && constraint.columns() != null && !constraint.columns().isEmpty()
+          && constraint.reference() != null && constraint.reference().tablePath() != null
+          && !constraint.reference().tablePath().isEmpty()) {
+        String localCols = constraint.columns().stream()
+            .map(c -> context.dialect().quoteIdentifier(c, context.supportContext()))
+            .reduce((a, b) -> a + ", " + b)
+            .orElse("");
+        String refTable = constraint.reference().tablePath().stream()
+            .map(seg -> context.dialect().quoteIdentifier(seg.name(), context.supportContext()))
+            .reduce((a, b) -> a + "." + b)
+            .orElse("");
+        String refCols = constraint.reference().columns() == null ? ""
+            : constraint.reference().columns().stream()
+                .map(c -> context.dialect().quoteIdentifier(c, context.supportContext()))
+                .reduce((a, b) -> a + ", " + b)
+                .orElse("");
+        String prefix = constraint.name() != null && !constraint.name().isBlank()
+            ? "  CONSTRAINT " + context.dialect().quoteIdentifier(constraint.name(), context.supportContext()) + " "
+            : "  ";
+        lines.add(prefix + "FOREIGN KEY (" + localCols + ") REFERENCES " + refTable + " (" + refCols + ")");
+      } else if (constraint.type() == JdbcMetadataModels.ConstraintType.CHECK
+          && constraint.checkExpression() != null && !constraint.checkExpression().isBlank()) {
+        String prefix = constraint.name() != null && !constraint.name().isBlank()
+            ? "  CONSTRAINT " + context.dialect().quoteIdentifier(constraint.name(), context.supportContext()) + " "
+            : "  ";
+        lines.add(prefix + "CHECK (" + constraint.checkExpression().trim() + ")");
+      }
+    }
+    return "CREATE TABLE " + qualifiedName + " (\n" + String.join(",\n", lines) + "\n);";
+  }
+
+  private String buildViewDdl(
+      final RuntimeContext context,
+      final ResolvedPath tablePath,
+      final String qualifiedName,
+      final List<JdbcMetadataModels.ColumnDefinition> columns
+  ) {
+    String dialectCode = context.dialect().code() == null ? "" : context.dialect().code().toLowerCase(Locale.ROOT);
+    if (dialectCode.contains("postgres") || dialectCode.contains("kingbase") || dialectCode.contains("gauss")) {
+      try (var ps = context.connection().prepareStatement(
+          "SELECT pg_get_viewdef(c.oid, true) FROM pg_class c "
+              + "JOIN pg_namespace n ON n.oid = c.relnamespace "
+              + "WHERE c.relname = ? AND (? IS NULL OR n.nspname = ?)")) {
+        ps.setString(1, tablePath.objectName());
+        ps.setString(2, tablePath.schema());
+        ps.setString(3, tablePath.schema());
+        try (ResultSet rs = ps.executeQuery()) {
+          if (rs.next()) {
+            String def = rs.getString(1);
+            if (def != null && !def.isBlank()) {
+              return "CREATE OR REPLACE VIEW " + qualifiedName + " AS\n" + def.trim();
+            }
+          }
+        }
+      } catch (SQLException ignored) {
+        // Fall back to column projection below.
+      }
+    }
+    String colList = columns.stream()
+        .map(c -> context.dialect().quoteIdentifier(c.name(), context.supportContext()))
+        .reduce((a, b) -> a + ", " + b)
+        .orElse("*");
+    return "-- View definition reconstructed from metadata\nCREATE VIEW " + qualifiedName
+        + " (" + colList + ") AS\nSELECT " + colList + "\nFROM ...;";
+  }
+
+  private List<String> buildIndexDdls(
+      final RuntimeContext context,
+      final String qualifiedName,
+      final List<JdbcMetadataModels.ConstraintDefinition> constraints,
+      final List<JdbcMetadataModels.IndexDefinition> indexes
+  ) {
+    Set<String> constraintNames = new LinkedHashSet<>();
+    for (JdbcMetadataModels.ConstraintDefinition c : constraints) {
+      if (c.name() != null && !c.name().isBlank()) {
+        constraintNames.add(c.name().toLowerCase(Locale.ROOT));
+      }
+    }
+    List<String> ddls = new ArrayList<>();
+    for (JdbcMetadataModels.IndexDefinition idx : indexes) {
+      if (idx.name() == null || idx.columns().isEmpty()) {
+        continue;
+      }
+      if (constraintNames.contains(idx.name().toLowerCase(Locale.ROOT))) {
+        continue;
+      }
+      String cols = idx.columns().stream()
+          .map(c -> context.dialect().quoteIdentifier(c, context.supportContext()))
+          .reduce((a, b) -> a + ", " + b)
+          .orElse("");
+      ddls.add("CREATE " + (idx.unique() ? "UNIQUE " : "") + "INDEX "
+          + context.dialect().quoteIdentifier(idx.name(), context.supportContext())
+          + " ON " + qualifiedName + " (" + cols + ");");
+    }
+    return List.copyOf(ddls);
+  }
+
+  private static String mapIndexType(final short type) {
+    return switch (type) {
+      case DatabaseMetaData.tableIndexClustered -> "CLUSTERED";
+      case DatabaseMetaData.tableIndexHashed -> "HASH";
+      case DatabaseMetaData.tableIndexOther -> "BTREE/OTHER";
+      default -> "OTHER";
+    };
+  }
+
+  private record IndexedColumn(int ordinal, String name) {}
+
+  private static final class IndexAccumulator {
+    private final String name;
+    private final boolean unique;
+    private final String type;
+    private final List<IndexedColumn> columns = new ArrayList<>();
+
+    private IndexAccumulator(final String name, final boolean unique, final String type) {
+      this.name = name;
+      this.unique = unique;
+      this.type = type;
+    }
   }
 }

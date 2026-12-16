@@ -1,11 +1,11 @@
 import {Alert, Spin} from 'antd';
-import {createElement, forwardRef, useEffect, useState, type ComponentType, type ComponentProps, type ComponentPropsWithoutRef, type ComponentRef, type ReactNode} from 'react';
+import {createElement, forwardRef, useEffect, useState, type ComponentProps, type ComponentPropsWithoutRef, type ComponentRef, type ComponentType, type ElementType, type ReactNode} from 'react';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import TableActions from '../Table/Actions';
 import {componentResource} from './resource';
 
 /** A failed code download stays local and retryable, without discarding the owning business page. */
-export function asyncComponent<T extends ComponentType<any>>(
+export function asyncComponent<T extends Exclude<ElementType, string>>(
   loader: () => Promise<{default: T}>,
   renderFallback?: (content: ReactNode, props: ComponentPropsWithoutRef<T>) => ReactNode,
 ) {
@@ -21,7 +21,7 @@ export function asyncComponent<T extends ComponentType<any>>(
         cause => {if (current) {console.warn('[AsyncComponent] Component loading failed', cause); setState({failed: true});}});
       return () => {current = false;};
     }, [attempt]);
-    if (state.component) return createElement(state.component, {...props, ref});
+    if (state.component) return createElement(state.component as ComponentType<Record<string, unknown>>, {...(props as Record<string, unknown>), ref});
     const fallback = state.failed ? <Alert className="sp-async-component-error" type="error" showIcon
       title={t('table.loadFail', '加载失败')} action={<TableActions selectedKeys={[]} selectedRows={[]}
         buttons={[{key: 'retry', sort: 0, icon: 'ReloadOutlined', text: t('table.retry', '重试')}]}

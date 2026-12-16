@@ -538,8 +538,10 @@ public class DnaDataModelCatalog {
 
   private static void platformScope() {
     AuthorizationContext context = AuthorizationContextHolder.getContext();
-    if (context == null || context.getScopeType() != AuthorizationScopeType.PLATFORM) {
-      throw new AccessDeniedException("请切换到平台工作空间");
+    if (context == null
+        || (context.getScopeType() != AuthorizationScopeType.SYSTEM
+            && context.getScopeType() != AuthorizationScopeType.PLATFORM)) {
+      throw new AccessDeniedException("请切换到系统工作空间");
     }
   }
 

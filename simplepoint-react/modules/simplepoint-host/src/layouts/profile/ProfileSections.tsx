@@ -39,7 +39,8 @@ function ProfileAccessSession() {
     : t('profile.access.rootDirectory', '顶级页面');
   const scope = useQueryScope();
   const tenantId = scope[0] ?? undefined;
-  const roles = useCurrentRoles(tenantId === '__platform__' ? undefined : tenantId);
+  const isGlobalScope = tenantId === '__platform__' || tenantId === '__system__';
+  const roles = useCurrentRoles(isGlobalScope ? undefined : tenantId);
   const [roleId, setRoleId] = useState<string>();
   const [searchInput, setSearchInput] = useState('');
   const [keyword, setKeyword] = useState('');
@@ -68,13 +69,13 @@ function ProfileAccessSession() {
         onClick={() => {setRoleId(undefined); setPage(1); setSelectedCode(undefined);}}>
         <SafetyCertificateOutlined/> {t('profile.access.effective', '当前生效')}
       </button>
-      {tenantId !== '__platform__' && roles.data?.map(role => <button type="button" role="tab" aria-selected={roleId === role.roleId}
+      {!isGlobalScope && roles.data?.map(role => <button type="button" role="tab" aria-selected={roleId === role.roleId}
         key={role.roleId} className={roleId === role.roleId ? 'active' : ''}
         onClick={() => {setRoleId(role.roleId); setPage(1); setSelectedCode(undefined);}}>
         {resolveResourceLabel(role.roleName, t('permissions.unavailable', '名称暂不可用'), t)}
       </button>)}
     </div>
-    {tenantId !== '__platform__' && roles.isError && <Alert type="warning" showIcon title={t('profile.access.rolesFailed', '角色列表加载失败')}
+    {!isGlobalScope && roles.isError && <Alert type="warning" showIcon title={t('profile.access.rolesFailed', '角色列表加载失败')}
       action={retry(roles.refetch)}/>}
     <div className="profile-access-content">
       <div className="profile-access-toolbar">
@@ -171,11 +172,14 @@ export function ProfileOrganizationSection() {
     <div className="profile-organization-grid">
       <div className="profile-organization-group"><h3 className="profile-group-title"><ApartmentOutlined/> {t('profile.organization.current', '当前工作空间')}</h3>
         <Typography.Title level={4}>{activeTenant?.tenantName ||
-          (scope[0] === '__platform__' ? t('profile.organization.platform', '平台工作空间') : '-')}</Typography.Title>
-        <Typography.Text type="secondary">{activeTenant?.tenantType === 'PERSONAL'
-          ? t('profile.organization.personal', '个人工作空间')
-          : activeTenant?.tenantType === 'ORGANIZATION' ? t('profile.organization.tenant', '组织工作空间')
-            : t('profile.organization.platform', '平台工作空间')}</Typography.Text>
+          (scope[0] === '__system__' ? t('profile.organization.system', '系统工作台')
+            : scope[0] === '__platform__' ? t('profile.organization.platform', '平台工作空间') : '-')}</Typography.Title>
+        <Typography.Text type="secondary">{activeTenant?.tenantType === 'SYSTEM'
+          ? t('profile.organization.system', '系统工作台')
+          : activeTenant?.tenantType === 'PERSONAL'
+            ? t('profile.organization.personal', '个人工作空间')
+            : activeTenant?.tenantType === 'ORGANIZATION' ? t('profile.organization.tenant', '组织工作空间')
+              : t('profile.organization.platform', '平台工作空间')}</Typography.Text>
       </div>
       <div className="profile-organization-group"><h3 className="profile-group-title"><ApartmentOutlined/> {t('profile.organization.department', '所属部门')}</h3>
         {organization.isLoading ? <Spin/> : organization.isError
@@ -184,9 +188,11 @@ export function ProfileOrganizationSection() {
           : organization.data && (organization.data.name || organization.data.path.length > 0) ? <>
             <Typography.Title level={4}>{organizationLabel(organization.data.name)}</Typography.Title>
             <Typography.Text type="secondary">{organization.data.path.map(organizationLabel).join(' / ')}</Typography.Text>
-          </> : <Typography.Text type="secondary">{scope[0] === '__platform__'
-            ? t('profile.organization.noPlatformDepartment', '平台工作空间不关联租户部门')
-            : t('profile.organization.unassigned', '当前工作空间尚未分配部门')}</Typography.Text>}
+          </> : <Typography.Text type="secondary">{scope[0] === '__system__'
+            ? t('profile.organization.noSystemDepartment', '系统工作台不关联租户部门')
+            : scope[0] === '__platform__'
+              ? t('profile.organization.noPlatformDepartment', '平台工作空间不关联租户部门')
+              : t('profile.organization.unassigned', '当前工作空间尚未分配部门')}</Typography.Text>}
       </div>
     </div>
     <div className="profile-workspaces-group"><h3 className="profile-group-title">{t('profile.organization.workspaces', '可访问工作空间')}</h3>
@@ -197,10 +203,12 @@ export function ProfileOrganizationSection() {
           : <div className="profile-workspace-list">{tenants.data.map(tenant =>
             <div className="profile-workspace-item" key={tenant.tenantId}>
               <span className="profile-workspace-icon"><ApartmentOutlined/></span>
-              <span><strong>{tenant.tenantName}</strong><small>{tenant.tenantType === 'PERSONAL'
-                ? t('profile.organization.personal', '个人工作空间')
-                : tenant.tenantType === 'PLATFORM' ? t('profile.organization.platform', '平台工作空间')
-                  : t('profile.organization.tenant', '组织工作空间')}</small></span>
+              <span><strong>{tenant.tenantName}</strong><small>{tenant.tenantType === 'SYSTEM'
+                ? t('profile.organization.system', '系统工作台')
+                : tenant.tenantType === 'PERSONAL'
+                  ? t('profile.organization.personal', '个人工作空间')
+                  : tenant.tenantType === 'PLATFORM' ? t('profile.organization.platform', '平台工作空间')
+                    : t('profile.organization.tenant', '组织工作空间')}</small></span>
               {tenant.tenantId === scope[0] && <Tag color="blue">{t('profile.organization.active', '当前')}</Tag>}
             </div>)}</div>}
     </div>

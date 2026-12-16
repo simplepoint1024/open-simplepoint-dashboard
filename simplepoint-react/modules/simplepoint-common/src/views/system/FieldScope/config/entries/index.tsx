@@ -29,7 +29,7 @@ function ResourceBranch({parentId, selected, choose, disabled, canInteract, dept
   const current = () => !disabled && active && operation.current() && operation.isSelected() && pageRef.current === page && canInteract();
   const expand = (id: string) => {
     if (!current()) return;
-    setExpanded(previous => {const next = new Set(previous); next.has(id) ? next.delete(id) : next.add(id); return next;});
+    setExpanded(previous => {const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next;});
   };
   useEffect(() => {
     const titles = query.data?.content.map(row => row.title) ?? [];

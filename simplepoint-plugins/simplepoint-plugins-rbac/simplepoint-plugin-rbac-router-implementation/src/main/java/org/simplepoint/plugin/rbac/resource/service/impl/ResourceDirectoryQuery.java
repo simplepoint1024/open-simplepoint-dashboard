@@ -104,7 +104,7 @@ final class ResourceDirectoryQuery {
     PlatformResourceBoundary.read(context);
     this.em = em;
     this.context = context;
-    this.administrator = AuthorizationScopeGuards.isPlatformAdministrator(context);
+    this.administrator = AuthorizationScopeGuards.isGlobalAdministrator(context);
     this.distribution = distribution;
     if (distribution && !administrator) {
       throw new org.springframework.security.access.AccessDeniedException("平台管理员才可编排分发资源");

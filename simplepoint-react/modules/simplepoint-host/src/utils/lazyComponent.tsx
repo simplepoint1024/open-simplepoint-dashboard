@@ -7,10 +7,11 @@ import { loadRemote } from '@module-federation/runtime';
 import {preloadRemoteComponentAssets} from './mfPreload';
 import {createPrefetchScheduler, permitsSpeculation} from './prefetchScheduler';
 
-type LazyModule = {default: React.ComponentType<any>};
+type LazyComponent = React.ComponentType;
+type LazyModule = {default: LazyComponent};
 
 // 简单缓存，避免重复创建 React.lazy
-const lazyCache = new Map<string, React.LazyExoticComponent<React.ComponentType<any>>>();
+const lazyCache = new Map<string, React.LazyExoticComponent<LazyComponent>>();
 const moduleCache = new Map<string, Promise<LazyModule>>();
 const LAZY_CACHE_MAX = 50;
 const prefetchScheduler = createPrefetchScheduler();
@@ -100,38 +101,51 @@ export function cancelPrefetchLazyComponent(spec?: string, remoteRegistryKey?: s
   if (spec) prefetchScheduler.cancel(cacheKey(spec, remoteRegistryKey));
 }
 
+function RemoteLoadFallback({
+  t,
+  spec,
+  remoteRegistryKey,
+}: {
+  t: (k: string, d?: string) => string;
+  spec?: string;
+  remoteRegistryKey?: string;
+}) {
+  const selected = usePageSelected();
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <Result
+      status="error"
+      title={t('error.remoteLoadFail', '远程资源加载失败，请稍后再试。')}
+      subTitle={t('error.remoteLoadFailSub', '远程模块可能正在升级或网络暂不可用。')}
+      extra={
+        spec ? (
+          <Space>
+            <TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'reload', sort: 0, type: 'primary',
+              text: t('error.reload', '重新加载'), onClick: () => retryRouteLoad(spec, remoteRegistryKey)}]}/>
+            <Popconfirm
+              title={t('error.refreshPageConfirm', '刷新会丢失未保存的内容，确定继续吗？')}
+              open={selected && confirming} onOpenChange={setConfirming}
+              onConfirm={() => window.location.reload()}
+            >
+              <span style={{display: 'inline-flex'}}><TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'refresh', sort: 0,
+                text: t('error.refreshPage', '刷新页面获取最新版本'), onClick: () => setConfirming(true)}]}/></span>
+            </Popconfirm>
+          </Space>
+        ) : undefined
+      }
+    />
+  );
+}
+
 export function getLazyComponent(
   t: (k: string, d?: string) => string,
   spec?: string,
   remoteRegistryKey?: string,
-): React.LazyExoticComponent<React.ComponentType<any>> {
-  const fallback: { default: React.ComponentType<any> } = {
-    default: () => {
-      const selected = usePageSelected(), [confirming, setConfirming] = useState(false);
-      return (
-      <Result
-        status="error"
-        title={t('error.remoteLoadFail', '远程资源加载失败，请稍后再试。')}
-        subTitle={t('error.remoteLoadFailSub', '远程模块可能正在升级或网络暂不可用。')}
-        extra={
-          spec ? (
-            <Space>
-              <TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'reload', sort: 0, type: 'primary',
-                text: t('error.reload', '重新加载'), onClick: () => retryRouteLoad(spec, remoteRegistryKey)}]}/>
-              <Popconfirm
-                title={t('error.refreshPageConfirm', '刷新会丢失未保存的内容，确定继续吗？')}
-                open={selected && confirming} onOpenChange={setConfirming}
-                onConfirm={() => window.location.reload()}
-              >
-                <span style={{display: 'inline-flex'}}><TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'refresh', sort: 0,
-                  text: t('error.refreshPage', '刷新页面获取最新版本'), onClick: () => setConfirming(true)}]}/></span>
-              </Popconfirm>
-            </Space>
-          ) : undefined
-        }
-      />
-    );}
-  };
+): React.LazyExoticComponent<LazyComponent> {
+  function LazyFallback() {
+    return <RemoteLoadFallback t={t} spec={spec} remoteRegistryKey={remoteRegistryKey}/>;
+  }
+  const fallback: LazyModule = {default: LazyFallback};
   if (!spec) return React.lazy(async () => fallback);
   const key = cacheKey(spec, remoteRegistryKey);
   const cached = lazyCache.get(key);

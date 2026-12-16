@@ -20,7 +20,9 @@ export function setRoleId(roleId: RoleId | undefined, tenantId?: string) {
   try {
     const detail: RoleChangeDetail = { tenantId: resolvedTenantId, roleId };
     window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail }));
-  } catch {}
+  } catch {
+    // Best-effort cross-module event notification.
+  }
 }
 
 export function onRoleIdChange(handler: (roleId?: RoleId, tenantId?: string) => void) {

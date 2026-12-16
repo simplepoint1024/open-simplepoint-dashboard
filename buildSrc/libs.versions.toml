@@ -18,6 +18,8 @@ calcite = "1.40.0"
 mcp = "2.0.0"
 flowable = "8.0.0"
 db-scheduler = "15.6.0"
+zxing = "3.5.3"
+jsoup = "1.21.2"
 
 [libraries]
 swagger-annotations = { module = "io.swagger.core.v3:swagger-annotations", version.ref = "swagger" }
@@ -28,6 +30,8 @@ mcp-bom = { module = "io.modelcontextprotocol.sdk:mcp-bom", version.ref = "mcp" 
 mcp-core = { module = "io.modelcontextprotocol.sdk:mcp-core" }
 mcp-json-jackson2 = { module = "io.modelcontextprotocol.sdk:mcp-json-jackson2" }
 db-scheduler = { module = "com.github.kagkarlsson:db-scheduler", version.ref = "db-scheduler" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
 
 [bundles]
 

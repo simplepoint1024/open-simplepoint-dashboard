@@ -67,10 +67,19 @@ final class FormWritePolicyProjection {
                           ? policy.storageMode()
                           : field.storageMode();
                   var calculation = mode == FormStorageMode.COMPUTED ? policy.calculation() : null;
+                  var effectiveDynamicDefault =
+                      calculation != null
+                          ? null
+                          : field.dynamicDefault() != null
+                              ? field.dynamicDefault()
+                              : (policy.access() != null && !policy.access().allows(null)
+                                  ? policy.dynamicDefault()
+                                  : null);
                   if (effective == field.effectiveWritePolicy()
                       && java.util.Objects.equals(access, field.access())
                       && mode == field.storageMode()
-                      && java.util.Objects.equals(calculation, field.calculation())) {
+                      && java.util.Objects.equals(calculation, field.calculation())
+                      && java.util.Objects.equals(effectiveDynamicDefault, field.dynamicDefault())) {
                     return field;
                   }
                   return new FormFieldDefinition(
@@ -93,7 +102,7 @@ final class FormWritePolicyProjection {
                       calculation,
                       field.labelLocalization(),
                       field.serialNumber(),
-                      calculation == null ? field.dynamicDefault() : null);
+                      effectiveDynamicDefault);
                 })
             .toList(),
         page.indexes(),

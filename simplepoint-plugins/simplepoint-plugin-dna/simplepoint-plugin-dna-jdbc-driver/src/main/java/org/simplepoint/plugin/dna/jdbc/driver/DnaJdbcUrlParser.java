@@ -36,6 +36,14 @@ final class DnaJdbcUrlParser {
     }
     final URI baseUri = normalizeBaseUri(endpointUri);
     Map<String, String> queryValues = parseQuery(endpointUri.getRawQuery());
+    Properties mergedProperties = mergeUrlProperties(properties, queryValues);
+
+    String accessToken =
+        firstSecret(
+            properties == null ? null : properties.getProperty("token"),
+            properties == null ? null : properties.getProperty("accessToken"),
+            queryValues.get("token"),
+            queryValues.get("accessToken"));
     String loginSubject =
         firstNonBlank(
             properties == null ? null : properties.getProperty("user"),
@@ -61,29 +69,36 @@ final class DnaJdbcUrlParser {
         firstNonBlank(
             properties == null ? null : properties.getProperty("schema"),
             queryValues.get("schema"));
-    if (isBlank(loginSubject)) {
-      throw new SQLException("DNA JDBC 连接缺少 user");
+
+    if (isBlank(accessToken)) {
+      if (isBlank(loginSubject)) {
+        throw new SQLException("DNA JDBC 连接缺少 user 或 token");
+      }
+      if (password == null || password.isEmpty()) {
+        throw new SQLException("DNA JDBC 连接缺少 password 或 token");
+      }
     }
-    if (password == null || password.isEmpty()) {
-      throw new SQLException("DNA JDBC 连接缺少 password");
-    }
-    Properties mergedProperties = mergeUrlProperties(properties, queryValues);
+    boolean allowWrite = parseBoolean(mergedProperties.getProperty("allowWrite"), false);
+    String executionMode = trimToNull(mergedProperties.getProperty("executionMode"));
+    int defaultFetchSize = parseInt(mergedProperties.getProperty("fetchSize"), 0);
+    boolean autoReconnect = parseBoolean(mergedProperties.getProperty("autoReconnect"), false);
     return new DnaJdbcModels.ConnectionConfig(
         baseUri,
         url,
-        loginSubject.trim(),
+        loginSubject == null ? null : loginSubject.trim(),
         password,
         trimToNull(catalogCode),
         trimToNull(tenantId),
         trimToNull(contextId),
         trimToNull(schema),
-        mergedProperties);
+        mergedProperties,
+        trimToNull(accessToken),
+        allowWrite,
+        executionMode,
+        defaultFetchSize,
+        autoReconnect);
   }
 
-  /**
-   * Merges URL query parameters into the connection properties. Properties passed explicitly via
-   * {@link java.sql.DriverManager} take precedence over URL values.
-   */
   private static Properties mergeUrlProperties(
       final Properties driverProperties, final Map<String, String> queryValues) {
     Properties merged = new Properties();
@@ -103,7 +118,6 @@ final class DnaJdbcUrlParser {
     if (!"tcp".equalsIgnoreCase(scheme)) {
       throw new SQLException("DNA JDBC URL 仅支持 tcp 协议");
     }
-    String path = uri.getPath();
     try {
       return new URI(
           uri.getScheme(), uri.getUserInfo(), uri.getHost(), uri.getPort(), null, null, null);
@@ -136,9 +150,28 @@ final class DnaJdbcUrlParser {
     return URLDecoder.decode(value, java.nio.charset.StandardCharsets.UTF_8);
   }
 
+  private static boolean parseBoolean(final String value, final boolean fallback) {
+    if (value == null || value.isBlank()) {
+      return fallback;
+    }
+    return "true".equalsIgnoreCase(value.trim());
+  }
+
+  private static int parseInt(final String value, final int fallback) {
+    if (value == null || value.isBlank()) {
+      return fallback;
+    }
+    try {
+      int parsed = Integer.parseInt(value.trim());
+      return parsed >= 0 ? parsed : fallback;
+    } catch (NumberFormatException ex) {
+      return fallback;
+    }
+  }
+
   private static String firstSecret(final String... values) {
     for (String value : values) {
-      if (value != null) {
+      if (value != null && !value.isEmpty()) {
         return value;
       }
     }

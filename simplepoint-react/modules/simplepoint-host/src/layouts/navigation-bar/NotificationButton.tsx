@@ -37,7 +37,7 @@ function NotificationButtonSession() {
             text: t('personal.retry', '重试'), onClick: () => void personal.refetch()}]}/>}/>}
         <TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'messages', sort: 0, type: 'link',
           text: `${t('personal.messages', '我的消息')}${!personal.isError && personal.data ? ` (${personalUnread})` : ''}`,
-          onClick: () => {setOpen(false); navigate('/my/messages');}}]}/>
+          onClick: () => {setOpen(false); void navigate('/my/messages');}}]}/>
         <p>{t('nav.personalMessagesHint', '工作流提醒和审批结果统一在我的消息中查看。')}</p>
       </section>
       <Divider>{t('nav.systemNotifications', '系统通知')}</Divider>

@@ -8,10 +8,17 @@ import {usePageSelected} from '@simplepoint/shared/page/hooks';
 import ConditionEditor from './ConditionEditor';
 import {encodeDocument, operatorLabels, readDocument, filterNode, summarizeNode, validateNode, validateView,
   type QueryContract, type QueryNode, type SavedView} from './query';
+import type {SchemaPropertyDef} from './schemaProperties';
 
-type Props = {contract: QueryContract; properties: Record<string, any>; filters: Record<string, string>;
+type Props = {contract: QueryContract; properties: Record<string, SchemaPropertyDef>; filters: Record<string, string>;
   sort?: string | string[]; storageKey?: string; scopeHint?: string;
   onApply: (filters: Record<string, string>, sort?: string | string[]) => void};
+
+const isSavedView = (value: unknown): value is SavedView => {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Partial<SavedView>;
+  return typeof candidate.name === 'string' && candidate.name.length <= 40 && Boolean(candidate.filters);
+};
 
 /** On-demand preference loading: no extra request in the menu's critical loading path. */
 export default function QueryTools({contract, properties, filters, sort, storageKey, scopeHint, onApply}: Props) {
@@ -45,10 +52,12 @@ export default function QueryTools({contract, properties, filters, sort, storage
       setUrl(target);
       const raw = await get<string | undefined>(target, undefined, {signal: abort.signal});
       if (abort.signal.aborted) return;
-      const document = raw ? JSON.parse(raw) : {version: 1, views: []};
-      if (document.version !== 1 || !Array.isArray(document.views) || document.views.length > 10
-        || document.views.some((v: any) => !v || typeof v.name !== 'string' || v.name.length > 40 || !v.filters)) throw Error('invalid');
-      setViews(document.views); setLoaded(true);
+      const document: unknown = raw ? JSON.parse(raw) : {version: 1, views: []};
+      if (!document || typeof document !== 'object') throw Error('invalid');
+      const parsed = document as {version?: unknown; views?: unknown};
+      if (parsed.version !== 1 || !Array.isArray(parsed.views) || parsed.views.length > 10
+        || parsed.views.some(v => !isSavedView(v))) throw Error('invalid');
+      setViews(parsed.views as SavedView[]); setLoaded(true);
     };
     void load().catch(() => {if (!abort.signal.aborted) setError(t('table.query.loadViewsFailed', '视图加载失败，请重试；为避免覆盖已有设置，暂时不能保存。'));});
     return () => abort.abort();
@@ -100,7 +109,7 @@ export default function QueryTools({contract, properties, filters, sort, storage
         return <Space key={index} style={{display: 'flex', marginBottom: 8}}>
           <Select style={{width: 240}} value={field} options={Object.entries(contract.fields)
             .filter(([key, cap]) => cap.sortable && properties[key] && (key === field || !sorts.some(s => s.split(',')[0] === key)))
-            .map(([value]) => ({value, label: properties[value]?.title ?? value}))}
+            .map(([value]) => ({value, label: typeof properties[value]?.title === 'string' ? properties[value].title : value}))}
             onChange={value => setSorts(sorts.map((s, i) => i === index ? `${value},${direction}` : s))} />
           <Select value={direction} options={[{value: 'asc', label: t('table.query.asc', '升序')}, {value: 'desc', label: t('table.query.desc', '降序')}]}
             onChange={value => setSorts(sorts.map((s, i) => i === index ? `${field},${value}` : s))} />

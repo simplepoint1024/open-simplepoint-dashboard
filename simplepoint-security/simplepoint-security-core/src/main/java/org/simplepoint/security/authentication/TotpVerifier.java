@@ -3,6 +3,7 @@ package org.simplepoint.security.authentication;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.SecureRandom;
 import java.time.Instant;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -18,13 +19,14 @@ public class TotpVerifier {
   private static final int TIME_STEP_SECONDS = 30;
   private static final int DIGITS = 6;
   private static final Base32 BASE32 = new Base32();
+  private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
   /**
    * Generate a random secret encoded with Base32 for use with TOTP apps.
    */
   public String generateSecret() {
     byte[] randomBytes = new byte[20];
-    new java.security.SecureRandom().nextBytes(randomBytes);
+    SECURE_RANDOM.nextBytes(randomBytes);
     // Remove padding '=' for nicer secrets; Authy/GA handle this fine
     return BASE32.encodeToString(randomBytes).replace("=", "");
   }

@@ -101,7 +101,8 @@ public class NotificationSseBroker implements DisposableBean {
       return true;
     }
     if (audienceType == NotificationAudienceType.PLATFORM) {
-      return audience.scopeType() == org.simplepoint.core.AuthorizationScopeType.PLATFORM;
+      return audience.scopeType() == org.simplepoint.core.AuthorizationScopeType.PLATFORM
+          || audience.scopeType() == org.simplepoint.core.AuthorizationScopeType.SYSTEM;
     }
     if (audienceType == NotificationAudienceType.TENANT) {
       return audience.scopeType() == org.simplepoint.core.AuthorizationScopeType.TENANT

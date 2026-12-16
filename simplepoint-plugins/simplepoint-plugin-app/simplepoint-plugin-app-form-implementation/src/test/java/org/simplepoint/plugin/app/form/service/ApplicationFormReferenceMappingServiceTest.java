@@ -20,6 +20,7 @@ import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormDocument;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeIdentity;
+import org.simplepoint.plugin.app.form.api.model.FormConditionOperator;
 import org.simplepoint.plugin.app.form.api.model.FormDetailDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldAccess;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
@@ -28,9 +29,11 @@ import org.simplepoint.plugin.app.form.api.model.FormFieldWritePolicy;
 import org.simplepoint.plugin.app.form.api.model.FormRecordState;
 import org.simplepoint.plugin.app.form.api.model.FormStorageMode;
 import org.simplepoint.plugin.app.form.api.model.FormValueKind;
+import org.simplepoint.plugin.app.form.api.model.relation.FormReferenceContextFilter;
 import org.simplepoint.plugin.app.form.api.model.relation.FormReferenceMapping;
 import org.simplepoint.plugin.app.form.api.model.relation.FormReferenceMappingQuery;
 import org.simplepoint.plugin.app.form.api.model.relation.FormReferenceMappingView;
+import org.simplepoint.plugin.app.form.api.model.relation.FormReferenceView;
 import org.simplepoint.plugin.app.form.api.model.relation.FormRelationCardinality;
 import org.simplepoint.plugin.app.form.api.model.relation.FormRelationDefinition;
 import org.simplepoint.plugin.app.form.api.model.relation.FormRelationField;
@@ -312,6 +315,98 @@ class ApplicationFormReferenceMappingServiceTest {
     var view = svc.observe("app", "page", "customer-relation", f.query(null, null, TARGET));
     assertThat(view.valueLabels().get("amount").label()).isEqualTo("平台部");
     assertThat(view.valueLabels().get("memo").label()).isEqualTo("张三");
+  }
+
+  @Test
+  void readOnlyAutoSelectSingleReferenceAllowsCreateMappingObservationForUniqueTargetAndRejectsSpoofingAndEdits() {
+    var f = new Fixture(null, false);
+    var autoSelect = mock(FormReferenceAutoSelect.class);
+    var readOnlyRef =
+        new FormFieldDefinition(
+            "customer",
+            "stored_customer",
+            "请假员工",
+            "请假员工",
+            FormFieldType.STRING,
+            FormStorageMode.REFERENCE,
+            true,
+            false,
+            100,
+            null,
+            null,
+            null,
+            List.of(),
+            null,
+            null,
+            new FormFieldAccess(
+                true, FormFieldAccess.CreateMode.WRITE, FormFieldAccess.EditMode.READ));
+    var originalRel = f.form.document().relations().getFirst();
+    var autoRel =
+        new FormRelationDefinition(
+            originalRel.contractVersion(),
+            originalRel.relationId(),
+            originalRel.cardinality(),
+            originalRel.sourceField(),
+            originalRel.target(),
+            originalRel.qualification(),
+            new FormReferenceView(
+                "name",
+                List.of("name"),
+                List.of("name"),
+                null,
+                false,
+                List.of(
+                    new FormReferenceContextFilter(
+                        "user_id",
+                        FormConditionOperator.EQUALS,
+                        FormReferenceContextFilter.Source.CURRENT_USER,
+                        null)),
+                Boolean.TRUE),
+            originalRel.mappings());
+    var doc =
+        new ApplicationFormDocument(
+            "1",
+            List.of(
+                readOnlyRef,
+                field("amount", FormStorageMode.STORED, false),
+                field("memo", FormStorageMode.STORED, false)),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            null,
+            null,
+            List.of(autoRel));
+    when(f.form.document()).thenReturn(doc);
+    when(autoSelect.resolveUniqueCandidateForCreate(f.form, autoRel)).thenReturn(TARGET);
+    var svc =
+        new ApplicationFormReferenceMappingServiceImpl(
+            f.forms, f.records, f.dna, f.mappingAuthority, null, autoSelect);
+
+    // 1. Unique server-verified target succeeds on create even when source field is readOnly.
+    var observed = svc.observe("app", "page", "customer-relation", f.query(null, null, TARGET));
+    assertThat(observed.snapshots().get("amount").value()).isEqualTo("9007199254740993.12");
+
+    // 2. Spoofed other target ID is rejected fail-closed with RESOURCE_ACCESS_DENIED.
+    String spoofed = "99999999-9999-9999-9999-999999999999";
+    assertThatThrownBy(() -> svc.observe("app", "page", "customer-relation", f.query(null, null, spoofed)))
+        .isInstanceOfSatisfying(
+            ApplicationFormException.class,
+            e -> assertThat(e.errorCode()).isEqualTo(ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED));
+
+    // 3. Clearing a read-only autoSelectSingle field is rejected.
+    assertThatThrownBy(() -> svc.observe("app", "page", "customer-relation", f.query(null, null, null)))
+        .isInstanceOfSatisfying(
+            ApplicationFormException.class,
+            e -> assertThat(e.errorCode()).isEqualTo(ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED));
+
+    // 4. Editing an existing record is still rejected because autoSelectSingle only applies on create.
+    when(f.records.get(f.form, SOURCE))
+        .thenReturn(new ApplicationFormRecordView(SOURCE, 1L, FormRecordState.DRAFT, Map.of()));
+    assertThatThrownBy(() -> svc.observe("app", "page", "customer-relation", f.query(SOURCE, 1L, TARGET)))
+        .isInstanceOfSatisfying(
+            ApplicationFormException.class,
+            e -> assertThat(e.errorCode()).isEqualTo(ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED));
   }
 
   private static final class Fixture {

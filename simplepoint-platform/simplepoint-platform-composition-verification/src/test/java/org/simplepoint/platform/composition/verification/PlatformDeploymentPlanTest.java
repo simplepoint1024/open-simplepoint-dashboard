@@ -40,7 +40,11 @@ class PlatformDeploymentPlanTest {
           "personal-http",
           "attendance-http",
           "contacts-http",
+          "portal-http",
           "notification-http",
+          "mail-http",
+          "settings-http",
+          "mobile-release-http",
           "bootstrap-registry");
   private static final List<String> AI = List.of("ai-http");
   private static final List<String> AUDIT = List.of("auditing-http");
@@ -91,7 +95,11 @@ class PlatformDeploymentPlanTest {
                 "personal-http",
                 "attendance-http",
                 "contacts-http",
-                "notification-http"));
+                "portal-http",
+                "notification-http",
+                "mail-http",
+                "settings-http",
+                "mobile-release-http"));
     var paths = ModuleHttpPlan.from(adapter).routes();
     assertEquals(
         Set.of("/common/oidc/clients", "/common/oidc/external-providers", "/common/oidc/account"),
@@ -100,9 +108,17 @@ class PlatformDeploymentPlanTest {
     assertEquals(Set.of("/common/personal"), paths.get("personal-http"));
     assertEquals(Set.of("/common/attendance"), paths.get("attendance-http"));
     assertEquals(Set.of("/common/contacts"), paths.get("contacts-http"));
+    assertEquals(Set.of("/common/portal"), paths.get("portal-http"));
     assertEquals(
         Set.of("/common/notifications", "/common/system/notifications"),
         paths.get("notification-http"));
+    assertEquals(
+        Set.of("/common/system/mail/accounts", "/common/mail/templates", "/common/mail/messages"),
+        paths.get("mail-http"));
+    assertEquals(Set.of("/common/system/settings"), paths.get("settings-http"));
+    assertEquals(
+        Set.of("/common/system/mobile-releases", "/common/mobile-releases"),
+        paths.get("mobile-release-http"));
     assertTrue(
         paths
             .get("identity-http")
@@ -119,10 +135,14 @@ class PlatformDeploymentPlanTest {
                 "oidc-host", List.of("oidc-http"),
                 "inbox-host", List.of("personal-http", "notification-http"),
                 "audit-host", List.of("audit-logging"),
-                "identity-host", List.of("identity-http", "bootstrap-registry", "i18n-http")));
+                "support-host", List.of("mail-http", "settings-http", "mobile-release-http"),
+                "identity-host", List.of("identity-http", "storage-http", "bootstrap-registry", "i18n-http")));
     assertEquals("inbox-host", split.httpRoutes().get("/common/notifications"));
     assertEquals("inbox-host", split.httpRoutes().get("/common/personal"));
     assertEquals("oidc-host", split.httpRoutes().get("/common/oidc/clients"));
+    assertEquals("support-host", split.httpRoutes().get("/common/system/mail/accounts"));
+    assertEquals("support-host", split.httpRoutes().get("/common/system/settings"));
+    assertEquals("support-host", split.httpRoutes().get("/common/mobile-releases"));
     assertEquals("identity-host", split.httpRoutes().get("/common/i18n/languages"));
   }
 
@@ -164,7 +184,7 @@ class PlatformDeploymentPlanTest {
             .flatMap(d -> d.dictionaries().stream())
             .mapToInt(d -> d.items().size())
             .sum());
-    assertEquals(41, all.size());
+    assertEquals(49, all.size());
     assertEquals(
         all.size(),
         distributed.hosts().values().stream().mapToInt(plan -> plan.modules().size()).sum());
@@ -267,7 +287,7 @@ class PlatformDeploymentPlanTest {
       actual.add(contract);
     }
     assertEquals(actual, declared);
-    assertEquals(30, actual.size());
+    assertEquals(33, actual.size());
   }
 
   @Test
@@ -317,8 +337,16 @@ class PlatformDeploymentPlanTest {
             "attendance-http",
             "contacts",
             "contacts-http",
+            "portal",
+            "portal-http",
             "notification",
             "notification-http",
+            "mail",
+            "mail-http",
+            "settings",
+            "settings-http",
+            "mobile-release",
+            "mobile-release-http",
             "bootstrap-registry"),
         catalog.plan(COMMON).modules().stream()
             .map(ModuleDescriptor::id)

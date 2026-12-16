@@ -63,6 +63,8 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
   private final @Nullable FormCrossRecordConstraintValidator crossRecordValidator;
   private final @Nullable FormRoleValueValidator roleValidator;
   private final @Nullable FormScheduleExecutor scheduleExecutor;
+  private final @Nullable FormReferenceAutoSelect referenceAutoSelect;
+  private final @Nullable FormAutomatedReferenceMappingResolver automatedMappings;
 
   /** Creates the runtime record facade. */
   public ApplicationFormRecordServiceImpl(
@@ -182,6 +184,76 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
   }
 
   /** Creates the runtime record facade with automation, cross-record, role, and schedule hooks. */
+  public ApplicationFormRecordServiceImpl(
+      final PublishedApplicationFormResolver resolver,
+      final FormRecordPayloadCompiler payloads,
+      final DnaFormRuntimeService dna,
+      final DnaInvocationContextFactory contexts,
+      final FormRecordInvariantValidator invariants,
+      final FormDetailRecordCoordinator details,
+      final FormRecordQueries queries,
+      final FormRecordPreview previews,
+      final FormRecordReadAuthority readAuthority,
+      final FormReferenceMappingAuthority mappingAuthority,
+      @Nullable final FormRecordAutomationDispatcher automation,
+      @Nullable final FormCrossRecordConstraintValidator crossRecordValidator,
+      @Nullable final FormRoleValueValidator roleValidator,
+      @Nullable final FormScheduleExecutor scheduleExecutor) {
+    this(
+        resolver,
+        payloads,
+        dna,
+        contexts,
+        invariants,
+        details,
+        queries,
+        previews,
+        readAuthority,
+        mappingAuthority,
+        automation,
+        crossRecordValidator,
+        roleValidator,
+        scheduleExecutor,
+        null);
+  }
+
+  /** Creates the runtime record facade with optional unique-reference create auto-fill. */
+  public ApplicationFormRecordServiceImpl(
+      final PublishedApplicationFormResolver resolver,
+      final FormRecordPayloadCompiler payloads,
+      final DnaFormRuntimeService dna,
+      final DnaInvocationContextFactory contexts,
+      final FormRecordInvariantValidator invariants,
+      final FormDetailRecordCoordinator details,
+      final FormRecordQueries queries,
+      final FormRecordPreview previews,
+      final FormRecordReadAuthority readAuthority,
+      final FormReferenceMappingAuthority mappingAuthority,
+      @Nullable final FormRecordAutomationDispatcher automation,
+      @Nullable final FormCrossRecordConstraintValidator crossRecordValidator,
+      @Nullable final FormRoleValueValidator roleValidator,
+      @Nullable final FormScheduleExecutor scheduleExecutor,
+      @Nullable final FormReferenceAutoSelect referenceAutoSelect) {
+    this(
+        resolver,
+        payloads,
+        dna,
+        contexts,
+        invariants,
+        details,
+        queries,
+        previews,
+        readAuthority,
+        mappingAuthority,
+        automation,
+        crossRecordValidator,
+        roleValidator,
+        scheduleExecutor,
+        referenceAutoSelect,
+        null);
+  }
+
+  /** Creates the runtime record facade with all optional extension hooks. */
   @Autowired
   public ApplicationFormRecordServiceImpl(
       final PublishedApplicationFormResolver resolver,
@@ -198,7 +270,10 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
       @Autowired(required = false) @Nullable
           final FormCrossRecordConstraintValidator crossRecordValidator,
       @Autowired(required = false) @Nullable final FormRoleValueValidator roleValidator,
-      @Autowired(required = false) @Nullable final FormScheduleExecutor scheduleExecutor) {
+      @Autowired(required = false) @Nullable final FormScheduleExecutor scheduleExecutor,
+      @Autowired(required = false) @Nullable final FormReferenceAutoSelect referenceAutoSelect,
+      @Autowired(required = false) @Nullable
+          final FormAutomatedReferenceMappingResolver automatedMappings) {
     this.resolver = resolver;
     this.payloads = payloads;
     this.dna = dna;
@@ -213,6 +288,8 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
     this.crossRecordValidator = crossRecordValidator;
     this.roleValidator = roleValidator;
     this.scheduleExecutor = scheduleExecutor;
+    this.referenceAutoSelect = referenceAutoSelect;
+    this.automatedMappings = automatedMappings;
   }
 
   @Override
@@ -332,22 +409,45 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
     IMPORT
   }
 
-  private static CreateApplicationFormRecordCommand withDynamicDefaults(
+  private record AutoFilledCreateCommand(
+      CreateApplicationFormRecordCommand command, java.util.Set<String> serverFilled) {}
+
+  private AutoFilledCreateCommand withAutoFill(
       final PublishedApplicationForm form,
       final CreateApplicationFormRecordCommand command,
-      final DnaInvocationContext context) {
-    Map<String, Object> filled =
-        FormDynamicDefaults.fillMissingForCreate(
-            form.document(), command.values(), context.actorId(), context.organizationId());
-    if (filled == command.values()) {
-      return command;
+      final DnaInvocationContext context,
+      final boolean trustedAcceptedSnapshot) {
+    FormDynamicDefaults.FillResult filled =
+        FormDynamicDefaults.fillForCreate(
+            form.document(),
+            command.values(),
+            context.actorId(),
+            context.organizationId(),
+            trustedAcceptedSnapshot);
+    if (referenceAutoSelect != null) {
+      filled =
+          referenceAutoSelect.resolveForCreate(
+              form, command.values(), filled, context, trustedAcceptedSnapshot);
     }
-    return new CreateApplicationFormRecordCommand(
-        command.runtime(),
-        command.idempotencyKey(),
-        command.state(),
-        filled,
-        command.referenceMappings());
+    var values = filled.values();
+    var referenceMappings = command.referenceMappings();
+    if (automatedMappings != null && !filled.serverFilled().isEmpty()) {
+      var supplemented =
+          automatedMappings.supplementForAutoFilled(
+              form, values, filled.serverFilled(), referenceMappings);
+      values = supplemented.values();
+      referenceMappings = supplemented.referenceMappings();
+    }
+    CreateApplicationFormRecordCommand effective =
+        values == command.values() && referenceMappings == command.referenceMappings()
+            ? command
+            : new CreateApplicationFormRecordCommand(
+                command.runtime(),
+                command.idempotencyKey(),
+                command.state(),
+                values,
+                referenceMappings);
+    return new AutoFilledCreateCommand(effective, filled.serverFilled());
   }
 
   private OwnedRecordCommand ownedCreateIntent(
@@ -385,7 +485,10 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
     try {
       FieldMapping mapping = mapping(form);
       var context = contexts.forWrite(form);
-      CreateApplicationFormRecordCommand effective = withDynamicDefaults(form, command, context);
+      AutoFilledCreateCommand autoFilled =
+          withAutoFill(form, command, context, mode == CreateMode.SNAPSHOT);
+      CreateApplicationFormRecordCommand effective = autoFilled.command();
+      var serverFilled = autoFilled.serverFilled();
       var intent = createIntent(form, effective);
       var owned =
           effective.referenceMappings() == null
@@ -427,14 +530,21 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
             null,
             effective.state(),
             FormRecordValueProviders.forRow(
-                form.document(), null, null, effective.referenceMappings()));
+                form.document(), null, null, effective.referenceMappings(), serverFilled));
         details.validate(
-            form, Map.of(), effective.values(), null, effective.state(), effective.referenceMappings());
+            form,
+            Map.of(),
+            effective.values(),
+            null,
+            effective.state(),
+            effective.referenceMappings(),
+            serverFilled);
         invariants.create(
             form,
             details.parentValues(form, effective.values()),
             effective.state(),
-            effective.referenceMappings());
+            effective.referenceMappings(),
+            serverFilled);
         if (crossRecordValidator != null) {
           crossRecordValidator.validate(
               form, null, Map.of(), effective.values(), null, effective.state());
@@ -771,6 +881,14 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
       SubmitApplicationFormCommand command,
       RelatedRecordScope relatedScope) {
     return previews.previewSubmission(form, command, relatedScope);
+  }
+
+  Map<String, Object> previewSubmission(
+      PublishedApplicationForm form,
+      SubmitApplicationFormCommand command,
+      RelatedRecordScope relatedScope,
+      java.util.Set<String> serverFilled) {
+    return previews.previewSubmission(form, command, relatedScope, serverFilled);
   }
 
   @Override

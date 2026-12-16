@@ -1,0 +1,17 @@
+{
+  "system-accounts.account": "System Operations Account",
+  "system-accounts.title": "System Operations Accounts",
+  "system-accounts.boundary": "Manage operations and security roles for the System Workbench (monitoring, storage, auth infrastructure, localization, data engine, and global scheduler). System roles do not grant platform commerce or tenant business data access.",
+  "system-accounts.loadFailed": "Unable to load system operations accounts. Switch to the System Workbench and check your access.",
+  "system-accounts.identity": "System Identity",
+  "system-accounts.roles": "System Operations Roles",
+  "system-accounts.assign": "Grant / Revoke System Identity",
+  "system-accounts.saved": "System roles updated. Changes take effect on subsequent requests.",
+  "system-accounts.warning": "SYSTEM_ADMIN holds full system operations management access; SRE_OPS manages monitoring, storage, scheduling, and data engines; SECURITY_AUDITOR has read-only security audit and diagnostics access.",
+  "system-accounts.role.SYSTEM_ADMIN": "System Administrator",
+  "system-accounts.role.SRE_OPS": "SRE Operations Engineer",
+  "system-accounts.role.SECURITY_AUDITOR": "Security Auditor",
+  "system-accounts.menu.accounts": "System Accounts",
+  "system-accounts.menu.audit": "System Ops Audit",
+  "system-accounts.audit": "System Operations Audit"
+}

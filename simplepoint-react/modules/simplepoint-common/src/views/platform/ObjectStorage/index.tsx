@@ -18,7 +18,9 @@ import {useQueryClient} from '@tanstack/react-query';
 import {providerCanCreate, providerFormSchema, providerPayload, quotaFormSchema, quotaPayload, writable} from './forms';
 import api from '@/api';
 
-type StorageRow = {id: string; [key: string]: any};
+type StorageRow = {id: string; originalFileName?: string; quotaBytes?: number | null; [key: string]: unknown};
+type StorageSchemaProp = Record<string, unknown> & {'x-ui'?: Record<string, unknown>; 'x-order'?: number};
+type StorageSchemaDoc = {properties?: Record<string, StorageSchemaProp>; required?: string[]; [key: string]: unknown};
 type Section = 'provider-configs' | 'objects' | 'quotas';
 const base = api['platform.object-storage'];
 const uploadBase = api['object-storage'].baseUrl;
@@ -76,9 +78,9 @@ function StorageSession({section}: {section: Section}) {
     : section === 'quotas' ? ['tenantName', 'tenantId', 'quotaBytes', 'usedBytes', 'remainingBytes', 'enabled', 'description']
       : ['providerCode', 'originalFileName', 'bucket', 'objectKey', 'contentLength', 'sourceServiceName', 'createdAt'],
   [section]);
-  const tableSchema = useCallback((source: any) => {
+  const tableSchema = useCallback((source: StorageSchemaDoc) => {
     const copy = structuredClone(source);
-    for (const [field, property] of Object.entries(copy.properties ?? {}) as [string, any][]) {
+    for (const [field, property] of Object.entries(copy.properties ?? {})) {
       property['x-ui'] = {...property['x-ui'], 'x-list-visible': visible.includes(field)};
       if (visible.includes(field)) property['x-order'] = visible.indexOf(field);
     }
@@ -171,11 +173,11 @@ function StorageSession({section}: {section: Section}) {
       if (mounted.current) setUploadError(resolveApiErrorMessage(error, t('form.file.uploadFailed', '文件上传或保存失败，请重试')));
     } finally {mutationLock.current = false; if (mounted.current) setUploading(false);}
   };
-  const renderFormSchema = (source: any, editing: StorageRow | null) => section === 'provider-configs'
+  const renderFormSchema = (source: StorageSchemaDoc, editing: StorageRow | null) => section === 'provider-configs'
     ? providerFormSchema(source, editing, t) : section === 'quotas' ? quotaFormSchema(source, editing, t) : source;
-  const beforeSubmit = ({formData, currentEditing}: {formData: any; currentEditing: StorageRow | null}) =>
-    section === 'provider-configs' ? providerPayload(schema!, formData, currentEditing)
-      : quotaPayload(schema!, formData, currentEditing);
+  const beforeSubmit = ({formData, currentEditing}: {formData: Record<string, unknown>; currentEditing: StorageRow | null}) =>
+    section === 'provider-configs' ? providerPayload(schema as StorageSchemaDoc, formData, currentEditing)
+      : quotaPayload(schema as StorageSchemaDoc, formData, currentEditing);
   const detailLabels: Record<string, string> = {contentType: t('storage.contentType', '内容类型'),
     eTag: t('storage.eTag', 'ETag'), accessUrl: t('storage.accessUrl', '访问地址')};
 
@@ -192,7 +194,8 @@ function StorageSession({section}: {section: Section}) {
       formUiSchema={section === 'quotas' ? {tenantId: {'ui:widget': 'TenantSelect',
         'ui:options': {directory: 'platform'}}} : undefined}
       formCustomValidate={section === 'provider-configs' ? ((data, errors) => {
-        if (data.type !== 'S3' && !data.endpoint?.trim() && (!data.id || writable(schema, 'endpoint'))) {
+        const endpointVal = typeof data.endpoint === 'string' ? data.endpoint : '';
+        if (data.type !== 'S3' && !endpointVal.trim() && (!data.id || writable(schema as StorageSchemaDoc | undefined, 'endpoint'))) {
           (errors.endpoint ?? errors).addError(t('storage.provider.endpointRequired', '当前平台必须配置 Endpoint'));
         }
         return errors;

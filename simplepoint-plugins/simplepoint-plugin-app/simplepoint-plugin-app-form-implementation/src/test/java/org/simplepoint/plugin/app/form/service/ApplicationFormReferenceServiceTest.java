@@ -682,6 +682,84 @@ class ApplicationFormReferenceServiceTest {
     }
   }
 
+  @Test
+  void currentUserContextFilterUsesTrustedActorAndProjectsAutoSelectSingle() throws Exception {
+    var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+    assertThat(
+            mapper.writeValueAsString(
+                FormReferenceInputProjection.project(source, relation, Map.of())))
+        .doesNotContain("autoSelectSingle");
+    var previous = relation.referenceView();
+    var userRelation =
+        new FormRelationDefinition(
+            "1",
+            "customer",
+            relation.cardinality(),
+            relation.sourceField(),
+            relation.target(),
+            relation.qualification(),
+            new FormReferenceView(
+                previous.labelFieldId(),
+                previous.searchFieldIds(),
+                previous.displayFieldIds(),
+                previous.candidateFilter(),
+                previous.allowDrillThrough(),
+                List.of(
+                    new FormReferenceContextFilter(
+                        "phone",
+                        FormConditionOperator.EQUALS,
+                        FormReferenceContextFilter.Source.CURRENT_USER,
+                        null)),
+                Boolean.TRUE));
+    var userSource =
+        form(
+            "trades",
+            new ApplicationFormDocument(
+                "1",
+                List.of(field("customer", FormFieldType.UUID)),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                null,
+                List.of(userRelation)));
+    var projected = FormReferenceInputProjection.project(userSource, userRelation, Map.of());
+    assertThat(projected.contextual()).isTrue();
+    assertThat(projected.autoSelectSingle()).isTrue();
+    assertThat(projected.contextInputs()).isEmpty();
+    assertThat(mapper.writeValueAsString(projected)).contains("\"autoSelectSingle\":true");
+
+    // Current user filter resolves from trusted actor without requiring client input
+    var targetFields =
+        target.document().fields().stream()
+            .collect(java.util.stream.Collectors.toMap(FormFieldDefinition::fieldId, f -> f));
+    var missingActor =
+        FormReferenceContextPolicy.resolve(
+            userSource.document(), userRelation, targetFields, null, null, null, (s, f) -> {});
+    assertThat(missingActor.ready()).isFalse();
+    var withActor =
+        FormReferenceContextPolicy.resolve(
+            userSource.document(), userRelation, targetFields, null, null, "user-42", (s, f) -> {});
+    assertThat(withActor.ready()).isTrue();
+    assertThat(withActor.condition()).isNotNull();
+    var userPredicate =
+        withActor.condition().children().isEmpty()
+            ? withActor.condition()
+            : withActor.condition().children().getFirst();
+    assertThat(userPredicate.values().getFirst().canonicalValue()).isEqualTo("user-42");
+
+    // Rejects client-supplied sourceFieldId on CURRENT_USER
+    assertThatThrownBy(
+            () ->
+                new FormReferenceContextFilter(
+                    "phone",
+                    FormConditionOperator.EQUALS,
+                    FormReferenceContextFilter.Source.CURRENT_USER,
+                    "forged"))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
   private void contextualSource() {
     var previous = relation.referenceView();
     relation =

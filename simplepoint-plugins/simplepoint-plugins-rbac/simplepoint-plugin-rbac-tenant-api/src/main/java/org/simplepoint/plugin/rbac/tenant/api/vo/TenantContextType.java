@@ -2,8 +2,9 @@ package org.simplepoint.plugin.rbac.tenant.api.vo;
 
 import org.simplepoint.plugin.rbac.tenant.api.entity.TenantType;
 
-/** Type of workspace exposed by the context selector, including the synthetic platform entry. */
+/** Type of workspace exposed by the context selector, including synthetic system/platform entries. */
 public enum TenantContextType {
+  SYSTEM,
   PLATFORM,
   PERSONAL,
   ORGANIZATION;

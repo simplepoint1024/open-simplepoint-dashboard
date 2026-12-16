@@ -489,6 +489,47 @@ public class ManagedTenantResourceServiceImpl implements ManagedTenantResourceSe
   }
 
   @Override
+  @Transactional
+  public ManagedTenantResourceView offlineGeneration(
+      final String tenantId, final String managedKey, final long generation) {
+    if (generation < 1) {
+      throw failure(
+          ManagedTenantResourceErrorCode.INVALID_REQUEST, "Publication generation is required");
+    }
+    String owner = callerGuard.requireOwner();
+    String tenant = required(tenantId, 36, "tenantId");
+    String key = requiredKey(managedKey);
+    lockTenant(tenant);
+    TenantResource root = find(owner, tenant, key, true);
+    if (root == null) {
+      throw failure(
+          ManagedTenantResourceErrorCode.RESOURCE_NOT_FOUND,
+          "Managed tenant resource does not exist");
+    }
+    if (generation < root.getLifecycleGeneration()) {
+      return view(root);
+    }
+    if (generation == root.getLifecycleGeneration() && root.isFormallyOffline() && !root.isEnabled()) {
+      return view(root);
+    }
+    List<TenantResource> resources = subtree(tenant, owner, root);
+    Instant now = Instant.now();
+    for (TenantResource item : resources) {
+      item.setEnabled(false);
+      item.setFormallyOffline(true);
+      item.setLifecycleGeneration(generation);
+      item.setUpdatedAt(now);
+    }
+    List<String> codes = resources.stream().map(TenantResource::getCode).toList();
+    for (int start = 0; start < codes.size(); start += 100) {
+      emRevoke(tenant, codes.subList(start, Math.min(start + 100, codes.size())), now);
+    }
+    entityManager.flush();
+    authorizationVersions.refreshTenant(tenant);
+    return view(root);
+  }
+
+  @Override
   @Transactional(readOnly = true)
   public ManagedTenantResourceView get(final String tenantId, final String managedKey) {
     String owner = callerGuard.requireOwner();

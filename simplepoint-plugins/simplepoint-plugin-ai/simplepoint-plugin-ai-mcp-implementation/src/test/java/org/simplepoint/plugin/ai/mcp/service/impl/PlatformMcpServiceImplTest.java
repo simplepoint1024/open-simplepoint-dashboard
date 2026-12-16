@@ -37,7 +37,7 @@ class PlatformMcpServiceImplTest {
     AiModelDefinitionService models = mock(AiModelDefinitionService.class);
     when(quotas.listQuotas()).thenReturn(List.of());
 
-    PlatformMcpServiceImpl mcp =
+    final PlatformMcpServiceImpl mcp =
         new PlatformMcpServiceImpl(
             billing, quotas, models, new ObjectMapper(), List.of());
 

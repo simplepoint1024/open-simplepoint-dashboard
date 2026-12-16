@@ -271,7 +271,9 @@ const App = () => {
                     sort: 10,
                     size: "small",
                     text: t("dna.dashboard.button.viewAll", "查看全部"),
-                    onClick: () => navigate("/dna/federation/query-audits"),
+                    onClick: () => {
+                      void navigate("/dna/federation/query-audits");
+                    },
                   },
                 ]}
               />
@@ -299,7 +301,9 @@ const App = () => {
                     sort: 10,
                     size: "small",
                     text: t("dna.dashboard.button.detail", "详情"),
-                    onClick: () => navigate("/dna/health"),
+                    onClick: () => {
+                      void navigate("/dna/health");
+                    },
                   },
                 ]}
               />
@@ -345,7 +349,9 @@ const App = () => {
                     sort: 10,
                     size: "small",
                     text: t("dna.dashboard.button.detail", "详情"),
-                    onClick: () => navigate("/dna/data-quality"),
+                    onClick: () => {
+                      void navigate("/dna/data-quality");
+                    },
                   },
                 ]}
               />
@@ -395,7 +401,9 @@ const App = () => {
                 sort: 10,
                 size: "small",
                 text: t("dna.dashboard.button.fullMonitor", "完整监控"),
-                onClick: () => navigate("/dna/health"),
+                onClick: () => {
+                  void navigate("/dna/health");
+                },
               },
             ]}
           />
@@ -434,7 +442,9 @@ const App = () => {
                   "dna.dashboard.button.openSqlConsole",
                   "打开 SQL 控制台",
                 ),
-                onClick: () => navigate("/dna/federation/sql-console"),
+                onClick: () => {
+                  void navigate("/dna/federation/sql-console");
+                },
               },
             ]}
           />

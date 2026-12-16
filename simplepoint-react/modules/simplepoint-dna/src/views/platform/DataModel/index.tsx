@@ -4,6 +4,7 @@ import type {SimpleTablePageRequest} from '@simplepoint/components/SimpleTable/t
 import {request} from '@simplepoint/shared/api/client';
 import {get, post, put} from '@simplepoint/shared/api/methods';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import type {TableSchema} from '@simplepoint/shared/hooks/useSchema';
 import {normalizePage, type RawPage} from '@simplepoint/shared/types/request';
 import {Alert, App, Descriptions, Drawer, Input, Modal, Tag} from 'antd';
 import type {Key} from 'react';
@@ -74,7 +75,7 @@ export default function DataModel() {
     } finally {operation.finish(command);}
   };
 
-  const formSchemaTransform = useCallback((schema: any) => {
+  const formSchemaTransform = useCallback((schema: TableSchema) => {
     const next = structuredClone(schema);
     const properties = next.properties ?? {};
     for (const key of ['id', 'dataSourceName', 'status', 'createdAt', 'updatedAt']) delete properties[key];
@@ -120,7 +121,7 @@ export default function DataModel() {
       editingRecord={editingRecord} onEditingRecordChange={setEditingRecord}
       initialValues={{modelType: 'DNA_SQL'}}
       formSchemaTransform={formSchemaTransform} formUiSchema={formUiSchema}
-      formCustomValidate={(values: Values, errors: any) => {
+      formCustomValidate={(values: Values, errors) => {
         if (values.modelType === 'NATIVE_SQL' && !values.dataSourceId) {
           errors.dataSourceId?.addError(t('dna.models.selectDataSource', '选择已启用的数据源'));
         }
@@ -143,7 +144,7 @@ export default function DataModel() {
         return {...value.model, dataSourceId: value.dataSourceId, sqlText: value.sqlText};
       }}
       customButtonEvents={{
-        view: (_keys, rows) => {if (rows[0]) void openDetail(rows[0]);},
+        view: (_keys, rows) => {if (rows[0]) openDetail(rows[0]);},
         delete: (_keys, rows) => {if (rows[0]) setDeleting(rows[0]);},
       }}/>
 

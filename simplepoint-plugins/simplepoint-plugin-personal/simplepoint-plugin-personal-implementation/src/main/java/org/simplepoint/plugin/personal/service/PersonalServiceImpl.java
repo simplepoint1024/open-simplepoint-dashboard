@@ -72,9 +72,11 @@ public class PersonalServiceImpl implements PersonalService, PersonalInboxGatewa
       throw new AccessDeniedException("缺少当前用户或工作空间上下文");
     }
     String tenant =
-        context.getScopeType() == AuthorizationScopeType.PLATFORM
-            ? "__platform__"
-            : required(context.getAttribute("X-Tenant-Id"), 100, "工作空间");
+        context.getScopeType() == AuthorizationScopeType.SYSTEM
+            ? "__system__"
+            : context.getScopeType() == AuthorizationScopeType.PLATFORM
+                ? "__platform__"
+                : required(context.getAttribute("X-Tenant-Id"), 100, "工作空间");
     return new DeliveryTarget(context.getUserId(), context.getScopeType().name() + ":" + tenant);
   }
 

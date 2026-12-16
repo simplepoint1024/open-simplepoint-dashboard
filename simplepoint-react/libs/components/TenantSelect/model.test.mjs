@@ -14,6 +14,8 @@ test('labels never expose raw or masked identities and virtual platform labels a
     {value: 'tenant', label: 'Unnamed', metadata: {type: undefined, logo: undefined}});
   assert.deepEqual(tenantOption({id: '__platform__', name: '平台工作台', type: 'PLATFORM'}, 'Unnamed', 'Platform'),
     {value: '__platform__', label: 'Platform', metadata: {type: 'PLATFORM', logo: undefined}});
+  assert.deepEqual(tenantOption({id: '__system__', name: '系统工作台', type: 'SYSTEM'}, 'Unnamed', 'Platform', 'My Workspace', 'System'),
+    {value: '__system__', label: 'System', metadata: {type: 'SYSTEM', logo: undefined}});
 });
 
 test('current personal workspace has a short localized label without changing its persisted identity', () => {

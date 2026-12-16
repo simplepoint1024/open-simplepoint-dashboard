@@ -228,7 +228,7 @@ const McpDeploymentStatusDialog = ({
 
   useEffect(() => {
     if (
-      !open || !operation.selected || !!confirmation ||
+      !open || !operation.selected || confirmation ||
       currentPool.readyReplicas < 1 ||
       discoveryAttempted.current ||
       (!discoverAfterReady && currentServer.status === "READY")

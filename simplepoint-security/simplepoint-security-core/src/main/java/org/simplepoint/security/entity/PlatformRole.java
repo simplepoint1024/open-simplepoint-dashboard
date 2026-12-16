@@ -4,9 +4,43 @@ import java.util.Set;
 
 /** Platform-only capabilities. These roles never imply the super-administrator bypass. */
 public enum PlatformRole {
-  PLATFORM_ADMIN(Set.of("platform.accounts.view", "platform.accounts.create", "platform.accounts.edit", "platform.audit.view")),
-  ACCOUNT_ADMIN(Set.of("platform.accounts.view", "platform.accounts.create", "platform.accounts.edit")),
-  AUDITOR(Set.of("platform.audit.view"));
+  PLATFORM_ADMIN(
+      Set.of(
+          "platform.accounts.view",
+          "platform.accounts.create",
+          "platform.accounts.edit",
+          "platform.audit.view",
+          "portal.manage",
+          "portal.manage.view",
+          "portal.manage.create",
+          "portal.manage.edit",
+          "portal.manage.publish",
+          "portal.manage.archive",
+          "portal.manage.delete",
+          "portal.manage.duplicate",
+          "portal.manage.preview",
+          "portal.manage.revisions",
+          "portal.manage.navigation",
+          "portal.runtime.view",
+          "portal.runtime.switch",
+          "portal.runtime.customize",
+          "portal.runtime.reset")),
+  ACCOUNT_ADMIN(
+      Set.of(
+          "platform.accounts.view",
+          "platform.accounts.create",
+          "platform.accounts.edit",
+          "portal.runtime.view",
+          "portal.runtime.switch",
+          "portal.runtime.customize",
+          "portal.runtime.reset")),
+  AUDITOR(
+      Set.of(
+          "platform.audit.view",
+          "portal.runtime.view",
+          "portal.runtime.switch",
+          "portal.runtime.customize",
+          "portal.runtime.reset"));
 
   private final Set<String> permissions;
 

@@ -93,7 +93,8 @@ public class ResourceScopeHandlerInterceptor implements AsyncHandlerInterceptor 
       }
       knownAuthority = true;
       if (ResourceScopePolicy.isAccessible(scopes.get(), context)
-          && (context.getScopeType() == org.simplepoint.core.AuthorizationScopeType.PLATFORM
+          && (context.getScopeType() == org.simplepoint.core.AuthorizationScopeType.SYSTEM
+              || context.getScopeType() == org.simplepoint.core.AuthorizationScopeType.PLATFORM
               || context.getResources() != null && context.getResources().contains(authority))) {
         if (!domainAuthorization) {
           selectPage(declaredAuthorities, context, handlerMethod.getBeanType());
@@ -136,7 +137,7 @@ public class ResourceScopeHandlerInterceptor implements AsyncHandlerInterceptor 
                     code ->
                         page.equals(code)
                             || registry.findPage(code).filter(page::equals).isPresent());
-    if (!org.simplepoint.core.AuthorizationScopeGuards.isPlatformAdministrator(context)
+    if (!org.simplepoint.core.AuthorizationScopeGuards.isGlobalAdministrator(context)
         && !granted) {
       throw new AccessDeniedException("缺少页面资源权限");
     }

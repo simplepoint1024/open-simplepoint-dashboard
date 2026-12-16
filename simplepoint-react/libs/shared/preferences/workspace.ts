@@ -1,3 +1,4 @@
+import {hasOwn} from '../utils/hasOwn.ts';
 import {appearanceCaches} from './appearance.ts';
 import {cachedPreferenceUser} from './cache.ts';
 
@@ -22,7 +23,7 @@ function choices(): Record<string, string> {
 
 export function rememberedWorkspace(userId: string): string | undefined {
   const values = choices();
-  return Object.prototype.hasOwnProperty.call(values, userId) ? values[userId] : undefined;
+  return hasOwn(values, userId) ? values[userId] : undefined;
 }
 
 export function rememberWorkspace(userId: string | undefined, tenantId: string | undefined) {

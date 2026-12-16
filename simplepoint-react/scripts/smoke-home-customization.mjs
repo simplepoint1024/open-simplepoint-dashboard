@@ -9,7 +9,7 @@ export async function smokeHomeCustomization({clickMenu, clickReady, clickText, 
   await clickMenu('首页');
   const root = '.nb-tab-panel-active', editor = '.host-home-editor .ant-modal', confirmation = '.host-home-confirmation .ant-modal';
   await poll(() => evaluate(`document.querySelector('${root} .sp-home')?.textContent.includes('实际分组')`), 'persisted workspace home');
-  await clickText(`${root} .sp-home-welcome button`, '自定义首页');
+  await clickText(`${root} .sp-home button`, '自定义首页');
   await poll(() => evaluate(`!!document.querySelector('${editor} form.rjsf input#root_groups_0_name')`), 'typed home SForm');
   assert.equal(await evaluate(`document.querySelector('${editor} input#root_groups_0_name').value`), '实际分组');
   assert.ok(await evaluate(`document.querySelector('${editor}').textContent.includes('保留 1 个')`), 'inaccessible paths remain visible as a preserved count');
@@ -54,12 +54,12 @@ export async function smokeHomeCustomization({clickMenu, clickReady, clickText, 
   const detail = '.ant-modal .sp-notification-detail';
   await poll(() => evaluate(`!!document.querySelector('${detail}')`), 'own notification detail');
   await clickText('.ant-modal-footer button', '关闭'); await poll(() => evaluate(`!document.querySelector('${detail}')`), 'notification detail closed');
-  await clickText(`${root} .sp-home-welcome button`, '自定义首页');
+  await clickText(`${root} .sp-home button`, '自定义首页');
   await poll(() => evaluate(`!!document.querySelector('${editor} input#root_groups_0_name')`), 'draft before workspace switch');
   await fill(`${editor} input#root_groups_0_name`, '不属于新工作空间的草稿');
   await evaluate(`localStorage.setItem('sp.tenantId',${JSON.stringify(fixture.tenantId)});window.dispatchEvent(new CustomEvent('sp-set-tenant',{detail:${JSON.stringify(fixture.tenantId)}}));`);
   await poll(() => evaluate(`!document.querySelector('${editor}') && document.querySelector('${root} .sp-home')?.textContent.includes('Workspace test')`), 'old draft cleared on workspace change');
-  await clickText(`${root} .sp-home-welcome button`, '自定义首页');
+  await clickText(`${root} .sp-home button`, '自定义首页');
   await poll(() => evaluate(`!!document.querySelector('${editor} form.rjsf')`), 'new workspace preferences loaded');
   assert.equal(await evaluate(`document.querySelectorAll('${editor} .sp-home-edit-group').length`), 0);
   await clickReady(`${editor} .ant-modal-close`); await poll(() => evaluate(`!document.querySelector('${editor}')`), 'clean new workspace editor closes');

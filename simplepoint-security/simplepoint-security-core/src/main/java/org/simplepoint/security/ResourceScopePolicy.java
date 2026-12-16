@@ -38,12 +38,11 @@ public final class ResourceScopePolicy {
       return false;
     }
     Set<ResourceScopeType> effectiveScopes = effectiveScopes(scopes);
+    if (context.getScopeType() == AuthorizationScopeType.SYSTEM) {
+      return effectiveScopes.contains(ResourceScopeType.SYSTEM);
+    }
     if (context.getScopeType() == AuthorizationScopeType.PLATFORM) {
-      if (effectiveScopes.contains(ResourceScopeType.PLATFORM)) {
-        return true;
-      }
-      return effectiveScopes.contains(ResourceScopeType.SYSTEM)
-          && Boolean.TRUE.equals(context.getIsAdministrator());
+      return effectiveScopes.contains(ResourceScopeType.PLATFORM);
     }
     if (context.getScopeType() == AuthorizationScopeType.TENANT) {
       return effectiveScopes.contains(ResourceScopeType.TENANT);

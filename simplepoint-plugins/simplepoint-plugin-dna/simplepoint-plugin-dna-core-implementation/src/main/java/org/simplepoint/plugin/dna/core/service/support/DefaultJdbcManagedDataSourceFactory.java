@@ -69,16 +69,50 @@ public class DefaultJdbcManagedDataSourceFactory implements JdbcManagedDataSourc
     try {
       delegate = withContextClassLoader(classLoader,
           () -> properties.initializeDataSourceBuilder().type(HikariDataSource.class).build());
-      delegate.setMaximumPoolSize(poolProperties.getMaximumPoolSize());
-      delegate.setMinimumIdle(poolProperties.getMinimumIdle());
-      delegate.setConnectionTimeout(poolProperties.getConnectionTimeoutMs());
-      delegate.setIdleTimeout(poolProperties.getIdleTimeoutMs());
+      int effectiveMaxPool = resolveBoundedInt(
+          dataSource.getMaxPoolSize(), 1, poolProperties.getMaximumPoolSize(),
+          poolProperties.getMaximumPoolSize());
+      int effectiveMinIdle = resolveBoundedInt(
+          dataSource.getMinIdle(), 0, effectiveMaxPool,
+          Math.min(poolProperties.getMinimumIdle(), effectiveMaxPool));
+      long effectiveConnectTimeout = resolveBoundedLong(
+          dataSource.getConnectionTimeoutMs(), 250L, poolProperties.getConnectionTimeoutMs(),
+          poolProperties.getConnectionTimeoutMs());
+      long effectiveIdleTimeout = resolveBoundedLong(
+          dataSource.getIdleTimeoutMs(), 10_000L, poolProperties.getIdleTimeoutMs(),
+          poolProperties.getIdleTimeoutMs());
+      delegate.setMaximumPoolSize(effectiveMaxPool);
+      delegate.setMinimumIdle(effectiveMinIdle);
+      delegate.setConnectionTimeout(effectiveConnectTimeout);
+      delegate.setIdleTimeout(effectiveIdleTimeout);
+      if (Boolean.TRUE.equals(dataSource.getReadOnly())) {
+        delegate.setReadOnly(true);
+      }
+      if (dataSource.getCode() != null && !dataSource.getCode().isBlank()) {
+        delegate.setPoolName("dna-" + dataSource.getCode().trim());
+      }
       applyConnectionProperties(delegate, dataSource.getConnectionProperties());
       return new SimpleDataSource(new ClassLoaderAwareDataSource(delegate, classLoader));
     } catch (RuntimeException | Error failure) {
       closeResources(delegate, classLoader, failure);
       throw failure;
     }
+  }
+
+  private static int resolveBoundedInt(
+      final Integer requested, final int min, final int max, final int fallback) {
+    if (requested == null) {
+      return fallback;
+    }
+    return Math.max(min, Math.min(max, requested));
+  }
+
+  private static long resolveBoundedLong(
+      final Long requested, final long min, final long max, final long fallback) {
+    if (requested == null) {
+      return fallback;
+    }
+    return Math.max(min, Math.min(max, requested));
   }
 
   private static void closeResources(final HikariDataSource source,

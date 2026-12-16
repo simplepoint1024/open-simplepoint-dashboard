@@ -32,8 +32,8 @@ export function useSessionKeepAlive(enabled: boolean, userInfo: UserInfo | undef
   const queryClient = useQueryClient();
   const [warning, setWarning] = useState<SessionExpiryWarning | null>(null);
   const [extending, setExtending] = useState(false);
-  const lastActivityRef = useRef(Date.now());
-  const lastTouchRef = useRef(Date.now());
+  const lastActivityRef = useRef(0);
+  const lastTouchRef = useRef(0);
   const inFlightRef = useRef(false);
   const policyRef = useRef<SessionTimingPolicy>({});
   policyRef.current = extractPolicy(userInfo);

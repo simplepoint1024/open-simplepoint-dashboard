@@ -9,8 +9,23 @@ import { getStoredContextId, getStoredRoleId, getStoredTenantId, shouldUseTenant
 import { resolveClientI18nFallback } from '../i18n/fallbacks';
 import { useI18n } from './useI18n';
 
+export type TableSchema = Omit<
+  RJSFSchema,
+  'properties' | 'items' | 'allOf' | 'oneOf' | 'anyOf' | '$defs' | 'definitions' | 'type' | 'enum'
+> & {
+  type?: 'string' | 'number' | 'integer' | 'boolean' | 'object' | 'array' | 'null';
+  enum?: string[];
+  oneOf?: Array<{const: string; title: string} & TableSchema>;
+  allOf?: TableSchema[];
+  anyOf?: TableSchema[];
+  items?: TableSchema | TableSchema[];
+  properties?: Record<string, TableSchema>;
+  $defs?: Record<string, TableSchema>;
+  definitions?: Record<string, TableSchema>;
+};
+
 export type TableSchemaProps = {
-  schema: RJSFSchema;
+  schema: TableSchema;
   buttons: TableButtonProps[];
 };
 
@@ -19,8 +34,17 @@ type DictionaryOptionVo = {
   label: string;
 };
 
+type GlobalI18nWindow = Window & {
+  spI18n?: {
+    t?: (key: string, fallback?: string) => string;
+  };
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 const getGlobalT = () =>
-  typeof window !== "undefined" ? (window as any)?.spI18n?.t : undefined;
+  typeof window !== "undefined" ? (window as GlobalI18nWindow).spI18n?.t : undefined;
 
 const resolveI18nStr = (v: unknown): string => {
   if (typeof v !== "string" || !v.startsWith("i18n:")) return String(v);
@@ -29,23 +53,26 @@ const resolveI18nStr = (v: unknown): string => {
   return getGlobalT()?.(key, fallback ?? key) ?? fallback ?? key;
 };
 
-const normalizeSchemaI18n = (node: any): any => {
+const normalizeSchemaI18n = <T,>(node: T): T => {
   if (!node || typeof node !== "object") return node;
-  if (Array.isArray(node)) return node.map(normalizeSchemaI18n);
+  if (Array.isArray(node)) return node.map(normalizeSchemaI18n) as unknown as T;
 
+  const record = node as Record<string, unknown>;
   ["title", "description"].forEach((k) => {
-    if (typeof node[k] === "string") node[k] = resolveI18nStr(node[k]);
+    if (typeof record[k] === "string") record[k] = resolveI18nStr(record[k]);
   });
 
-  if (typeof node.schema === "string" && !node.title)
-    node.title = resolveI18nStr(node.schema);
+  if (typeof record.schema === "string" && !record.title)
+    record.title = resolveI18nStr(record.schema);
 
-  if (node.properties)
-    Object.values(node.properties).forEach(normalizeSchemaI18n);
+  if (isRecord(record.properties))
+    Object.values(record.properties).forEach(normalizeSchemaI18n);
 
-  if (node.items) normalizeSchemaI18n(node.items);
+  if (record.items) normalizeSchemaI18n(record.items);
   for (const key of ['oneOf', 'anyOf', 'allOf', '$defs', 'definitions']) {
-    if (node[key]) Object.values(node[key]).forEach(normalizeSchemaI18n);
+    const child = record[key];
+    if (Array.isArray(child)) child.forEach(normalizeSchemaI18n);
+    else if (isRecord(child)) Object.values(child).forEach(normalizeSchemaI18n);
   }
   return node;
 };
@@ -76,13 +103,13 @@ const castDictionaryOptionValue = (value: unknown, schemaType: unknown) => {
   return typeof value === 'string' ? value : String(value);
 };
 
-const applyDictionaryOptions = async (schema: any, signal?: AbortSignal) => {
+const applyDictionaryOptions = async <T,>(schema: T, signal?: AbortSignal): Promise<T> => {
   const cache = new Map<string, Promise<DictionaryOptionVo[]>>();
 
-  const walk = async (node: any): Promise<void> => {
-    if (!node || typeof node !== 'object') return;
+  const walk = async (node: unknown): Promise<void> => {
+    if (!isRecord(node)) return;
 
-    const xui = node['x-ui'];
+    const xui = isRecord(node['x-ui']) ? node['x-ui'] : undefined;
     const dictCode = typeof node['x-dictionary-code'] === 'string'
       ? node['x-dictionary-code']
       : typeof xui?.dictCode === 'string'
@@ -100,9 +127,7 @@ const applyDictionaryOptions = async (schema: any, signal?: AbortSignal) => {
       const options = await optionsPromise;
       if (Array.isArray(options) && options.length > 0) {
         const isArrayDictionary = getSchemaScalarType(node.type) === 'array';
-        const optionTarget = isArrayDictionary
-          && node.items
-          && !Array.isArray(node.items)
+        const optionTarget = isArrayDictionary && isRecord(node.items)
           ? node.items
           : node;
         optionTarget.oneOf = options.map((option) => ({
@@ -114,13 +139,13 @@ const applyDictionaryOptions = async (schema: any, signal?: AbortSignal) => {
         // Without it, checkbox widgets receive no enumOptions and render blank.
         if (isArrayDictionary) node.uniqueItems = true;
         node['x-ui'] = {
-          ...(xui || {}),
+          ...(xui ?? {}),
           widget: xui?.widget ?? xui?.['ui:widget'] ?? 'select',
         };
       }
     }
 
-    if (node.properties && typeof node.properties === 'object') {
+    if (isRecord(node.properties)) {
       await Promise.all(Object.values(node.properties).map(walk));
     }
 
@@ -135,15 +160,17 @@ const applyDictionaryOptions = async (schema: any, signal?: AbortSignal) => {
   return schema;
 };
 
+const compareOrder = (left: unknown, right: unknown): number => {
+  const leftOrder = isRecord(left) && typeof left["x-order"] === "number" ? left["x-order"] : Infinity;
+  const rightOrder = isRecord(right) && typeof right["x-order"] === "number" ? right["x-order"] : Infinity;
+  if (leftOrder < rightOrder) return -1;
+  if (leftOrder > rightOrder) return 1;
+  return 0; // stable sort preserves original order
+};
+
 // Only sort by x-order; keep original relative order for ties or when x-order is undefined.
-const sortByOrder = <T extends Record<string, any>>(items: T[]) =>
-  [...items].sort((a, b) => {
-    const o1 = typeof a["x-order"] === "number" ? a["x-order"] : Infinity;
-    const o2 = typeof b["x-order"] === "number" ? b["x-order"] : Infinity;
-    if (o1 < o2) return -1;
-    if (o1 > o2) return 1;
-    return 0; // stable sort preserves original order
-  });
+const sortByOrder = <T extends object>(items: T[]): T[] =>
+  [...items].sort(compareOrder);
 
 /**
  * Return a schema whose properties follow their x-order metadata.
@@ -152,22 +179,18 @@ const sortByOrder = <T extends Record<string, any>>(items: T[]) =>
  * form transform. Page transforms can inject fields (for example OAuth token settings),
  * and those fields must participate in the same ordering contract as backend fields.
  */
-export const sortSchemaProperties = (schema: any): any => {
+export const sortSchemaProperties = <T,>(schema: T): T => {
   if (Array.isArray(schema)) {
-    return sortByOrder(schema).map(sortSchemaProperties);
+    return [...schema].sort(compareOrder).map(sortSchemaProperties) as unknown as T;
   }
-  if (!schema || typeof schema !== 'object') {
+  if (!isRecord(schema)) {
     return schema;
   }
 
-  const result = {...schema};
-  if (schema.properties && typeof schema.properties === 'object') {
-    const entries = Object.entries(schema.properties) as Array<[string, Record<string, any>]>;
-    entries.sort(([, left], [, right]) => {
-      const leftOrder = typeof left?.['x-order'] === 'number' ? left['x-order'] : Infinity;
-      const rightOrder = typeof right?.['x-order'] === 'number' ? right['x-order'] : Infinity;
-      return leftOrder - rightOrder;
-    });
+  const result: Record<string, unknown> = {...schema};
+  if (isRecord(schema.properties)) {
+    const entries = Object.entries(schema.properties);
+    entries.sort(([, left], [, right]) => compareOrder(left, right));
     result.properties = Object.fromEntries(
       entries.map(([key, value]) => [key, sortSchemaProperties(value)])
     );
@@ -175,7 +198,7 @@ export const sortSchemaProperties = (schema: any): any => {
   if (schema.items) {
     result.items = sortSchemaProperties(schema.items);
   }
-  return result;
+  return result as T;
 };
 
 const normalizeButtonI18n = (btn: TableButtonProps): TableButtonProps => ({
@@ -256,15 +279,16 @@ export function useSchema(
   const rawSchema = query.data?.schema;
   // Dictionary enrichment is independently scoped/cancellable through useData.
   // It must not keep a readable table behind the page's skeleton.
-  const dictionaries = useData([...queryKey, 'dictionaries', rawSchema], async ({signal}) => {
+  const dictionaries = useData<TableSchema | undefined>([...queryKey, 'dictionaries', rawSchema], async ({signal}) => {
+    if (!rawSchema) return undefined;
     const schema = structuredClone(rawSchema);
-    return Array.isArray(schema) ? schema : applyDictionaryOptions(schema, signal);
+    return Array.isArray(schema) ? (schema as unknown as TableSchema) : applyDictionaryOptions(schema, signal);
   }, {enabled: !!rawSchema});
   const data = useMemo(() => query.data ? {
     ...query.data,
-    schema: localizeSchemaTitles(normalizeSchemaI18n(sortSchemaProperties(structuredClone(dictionaries.data ?? rawSchema))), locale),
+    schema: localizeSchemaTitles(normalizeSchemaI18n(sortSchemaProperties(structuredClone(dictionaries.data ?? query.data.schema))), locale),
     buttons: sortByOrder(query.data.buttons ?? []).map(normalizeButtonI18n),
-  } : undefined, [query.data, rawSchema, dictionaries.data, locale, messages]);
+  } : undefined, [query.data, dictionaries.data, locale, messages]);
 
   return {
     ...query,

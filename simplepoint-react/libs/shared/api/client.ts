@@ -79,7 +79,7 @@ export class HttpError extends Error {
     this.__notified = meta?.__notified;
     this.sessionActive = meta?.sessionActive;
     if (meta?.cause) {
-      (this as any).cause = meta.cause;
+      (this as Error & { cause?: unknown }).cause = meta.cause;
     }
   }
 }
@@ -98,7 +98,9 @@ export function isHttpError(error: unknown): error is HttpError {
 
 const getI18nT = () =>
   typeof window !== 'undefined'
-    ? (window as any)?.spI18n?.t as ((key: string, fallback?: string, params?: Record<string, unknown>) => string) | undefined
+    ? (window as Window & {
+        spI18n?: { t?: (key: string, fallback?: string, params?: Record<string, unknown>) => string };
+      })?.spI18n?.t
     : undefined;
 
 const t = (key: string, fallback: string, params?: Record<string, unknown>) => {
@@ -328,7 +330,9 @@ function describeError(error: HttpError) {
 function logApiError(error: HttpError) {
   try {
     console.warn('[API]', error.userMessage || error.message, describeError(error));
-  } catch {}
+  } catch {
+    // Console logging is advisory and must not disrupt error handling.
+  }
 }
 
 const SESSION_PROBE_URL = '/userinfo';
@@ -362,7 +366,9 @@ async function notifyError(error: HttpError) {
       contextualMessage.error(error.userMessage || error.message);
       error.__notified = true;
       return;
-    } catch {}
+    } catch {
+      // UI feedback bridge errors must not shadow the original HTTP error.
+    }
   }
 }
 
@@ -494,8 +500,9 @@ async function sendRequest(
       body,
       signal,
     });
-  } catch (error: any) {
-    const aborted = signal?.aborted || error?.name === 'AbortError';
+  } catch (error: unknown) {
+    const errorName = error && typeof error === 'object' && 'name' in error ? (error as { name?: unknown }).name : undefined;
+    const aborted = signal?.aborted || errorName === 'AbortError';
     const kind: ApiErrorKind = isTimeout() ? 'timeout' : aborted ? 'abort' : 'network';
     if (
       kind === 'network'

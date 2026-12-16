@@ -42,6 +42,8 @@ class DnaJdbcStatement implements Statement {
 
   private boolean closeOnCompletion;
 
+  private volatile String activeExecutionId;
+
   private final java.util.List<String> batchSqls = new java.util.ArrayList<>();
 
   protected ResultSet currentResultSet;
@@ -60,6 +62,7 @@ class DnaJdbcStatement implements Statement {
     this.resultSetType = resultSetType;
     this.resultSetConcurrency = resultSetConcurrency;
     this.resultSetHoldability = resultSetHoldability;
+    this.fetchSize = connection.defaultFetchSize();
   }
 
   // ------------------------------------------------------------------
@@ -83,51 +86,106 @@ class DnaJdbcStatement implements Statement {
   protected ResultSet doExecuteQuery(final String sql, final List<Object> parameters) throws SQLException {
     closeCurrentResultSet();
     Integer effectiveMaxRows = maxRows > 0 ? maxRows : null;
-    return withTimeoutGuard("查询", () -> {
-      DnaJdbcModels.QueryResult result =
-          connection.client().query(connection.currentCatalog(), sql, connection.currentSchema(), parameters, effectiveMaxRows);
-      currentResultSet = ResultSetBuilder.fromQueryResult(result, maxRows);
-      return currentResultSet;
-    });
+    String executionId = java.util.UUID.randomUUID().toString();
+    activeExecutionId = executionId;
+    try {
+      return withTimeoutGuard("查询", () -> {
+        if (fetchSize > 0) {
+          DnaJdbcModels.CursorPage firstPage =
+              connection.client().queryOpen(
+                  connection.currentCatalog(),
+                  sql,
+                  connection.currentSchema(),
+                  parameters,
+                  effectiveMaxRows,
+                  connection.executionMode(),
+                  executionId,
+                  fetchSize);
+          currentResultSet = ResultSetBuilder.fromCursorPage(
+              firstPage, maxRows, fetchSize, connection.client());
+          return currentResultSet;
+        }
+        DnaJdbcModels.QueryResult result =
+            connection.client().query(
+                connection.currentCatalog(),
+                sql,
+                connection.currentSchema(),
+                parameters,
+                effectiveMaxRows,
+                connection.executionMode(),
+                executionId);
+        currentResultSet = ResultSetBuilder.fromQueryResult(result, maxRows);
+        return currentResultSet;
+      });
+    } finally {
+      activeExecutionId = null;
+    }
   }
 
   protected int doExecuteUpdate(final String sql) throws SQLException {
     return doExecuteUpdate(sql, null);
   }
 
-  /**
-   * Executes the given DML SQL against the DNA gateway and returns the
-   * affected row count.
-   *
-   * @param sql the DML SQL to execute (INSERT / UPDATE / DELETE / MERGE)
-   * @param parameters bind parameters for server-side prepared execution (may be {@code null})
-   * @return affected row count
-   * @throws SQLException if a database access error occurs
-   */
   protected int doExecuteUpdate(final String sql, final List<Object> parameters) throws SQLException {
     closeCurrentResultSet();
-    throw new SQLFeatureNotSupportedException(
-        "DNA JDBC write statements are disabled; use the DNA Runtime Record API"
-    );
+    if (!connection.allowWrite()) {
+      throw new SQLFeatureNotSupportedException(
+          "DNA JDBC write statements are disabled; use the DNA Runtime Record API"
+      );
+    }
+    String executionId = java.util.UUID.randomUUID().toString();
+    activeExecutionId = executionId;
+    try {
+      return withTimeoutGuard("更新", () -> {
+        DnaJdbcModels.UpdateResult result =
+            connection.client().executeUpdate(
+                connection.currentCatalog(),
+                sql,
+                connection.currentSchema(),
+                parameters,
+                connection.executionMode(),
+                executionId);
+        int affected = result != null && result.affectedRows() != null
+            ? result.affectedRows().intValue() : 0;
+        lastUpdateCount = affected;
+        return affected;
+      });
+    } finally {
+      activeExecutionId = null;
+    }
   }
 
   protected int doExecuteDdl(final String sql) throws SQLException {
     return doExecuteDdl(sql, null);
   }
 
-  /**
-   * Rejects direct DDL and guides callers to the versioned Runtime publication API.
-   *
-   * @param sql the rejected DDL SQL statement
-   * @param parameters unused bind parameters
-   * @return never returns normally
-   * @throws SQLException always, because the federation JDBC contract is read-only
-   */
   protected int doExecuteDdl(final String sql, final List<Object> parameters) throws SQLException {
     closeCurrentResultSet();
-    throw new SQLFeatureNotSupportedException(
-        "DNA JDBC DDL is disabled; use the DNA Runtime schema publication API"
-    );
+    if (!connection.allowWrite()) {
+      throw new SQLFeatureNotSupportedException(
+          "DNA JDBC DDL is disabled; use the DNA Runtime schema publication API"
+      );
+    }
+    String executionId = java.util.UUID.randomUUID().toString();
+    activeExecutionId = executionId;
+    try {
+      return withTimeoutGuard("DDL", () -> {
+        DnaJdbcModels.UpdateResult result =
+            connection.client().executeDdl(
+                connection.currentCatalog(),
+                sql,
+                connection.currentSchema(),
+                parameters,
+                connection.executionMode(),
+                executionId);
+        int affected = result != null && result.affectedRows() != null
+            ? result.affectedRows().intValue() : 0;
+        lastUpdateCount = affected;
+        return affected;
+      });
+    } finally {
+      activeExecutionId = null;
+    }
   }
 
   /**
@@ -349,6 +407,12 @@ class DnaJdbcStatement implements Statement {
   @Override
   public int[] executeBatch() throws SQLException {
     ensureOpen();
+    if (!connection.allowWrite()) {
+      batchSqls.clear();
+      throw new SQLFeatureNotSupportedException(
+          "DNA JDBC write statements are disabled; use the DNA Runtime Record API"
+      );
+    }
     if (batchSqls.isEmpty()) {
       return new int[0];
     }
@@ -566,7 +630,10 @@ class DnaJdbcStatement implements Statement {
 
   @Override
   public void cancel() throws SQLException {
-    // no-op
+    String execId = activeExecutionId;
+    if (execId != null && !execId.isBlank()) {
+      connection.client().cancelExecution(execId);
+    }
   }
 
   @Override

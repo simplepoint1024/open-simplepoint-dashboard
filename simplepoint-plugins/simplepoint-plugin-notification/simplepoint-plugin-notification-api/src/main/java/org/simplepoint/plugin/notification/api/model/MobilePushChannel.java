@@ -1,6 +1,6 @@
 package org.simplepoint.plugin.notification.api.model;
 
-/** Supported mobile push delivery channels, including Apple, FCM, and Chinese OEM vendors. */
+/** Supported mobile push delivery channels, including Apple, FCM, Chinese OEM vendors, and SSE. */
 public enum MobilePushChannel {
   APNS,
   FCM,
@@ -8,5 +8,6 @@ public enum MobilePushChannel {
   XIAOMI,
   OPPO,
   VIVO,
-  HONOR
+  HONOR,
+  SSE
 }

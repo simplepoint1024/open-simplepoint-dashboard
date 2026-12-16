@@ -1,3 +1,5 @@
+import {hasOwn} from '../utils/hasOwn.ts';
+
 export type Messages = Record<string, string>;
 
 export type TranslateFn = (
@@ -28,7 +30,7 @@ const parseTranslateArgs = (
 };
 
 const getParamValue = (params: Record<string, unknown>, key: string): unknown => {
-  if (Object.prototype.hasOwnProperty.call(params, key)) {
+  if (hasOwn(params, key)) {
     return params[key];
   }
 
@@ -52,7 +54,7 @@ export const createTranslator = (
   options: TranslatorOptions = {}
 ): TranslateFn => (key, fallbackOrParams, maybeParams) => {
   const { fallback, params } = parseTranslateArgs(fallbackOrParams, maybeParams);
-  const hasMessage = Object.prototype.hasOwnProperty.call(messages, key);
+  const hasMessage = hasOwn(messages, key);
 
   if (!hasMessage) {
     options.onMissing?.(key);

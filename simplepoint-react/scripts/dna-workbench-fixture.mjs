@@ -46,6 +46,7 @@ export function createDnaWorkbenchFixture() {
       const [, id, operation] = metadata;
       if (operation === 'completion-catalog') return respond({dataSourceId: id, dialectCode: 'postgresql',
         defaultSchema: 'public', relations: [{type: 'TABLE', path}]}), true;
+      if (operation === 'schemas') return respond(['public']), true;
       const payload = await read(req);
       if (operation === 'children') {
         const parts = payload.path ?? [];

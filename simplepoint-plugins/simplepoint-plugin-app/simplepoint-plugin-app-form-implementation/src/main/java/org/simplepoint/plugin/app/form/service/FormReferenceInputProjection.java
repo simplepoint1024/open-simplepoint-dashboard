@@ -26,12 +26,21 @@ final class FormReferenceInputProjection {
       FormRelationDefinition relation,
       Map<String, String> permissions) {
     var view = relation.referenceView();
+    Boolean autoSelectSingle = Boolean.TRUE.equals(view.autoSelectSingle()) ? Boolean.TRUE : null;
     if (view.contextFilters().isEmpty()) {
-      return new FormRuntimeReference(relation.relationId(), view.allowDrillThrough());
+      return new FormRuntimeReference(
+          relation.relationId(),
+          view.allowDrillThrough(),
+          null,
+          null,
+          List.of(),
+          List.of(),
+          null,
+          autoSelectSingle);
     }
     var inputs = new LinkedHashSet<FormRuntimeReference.ContextInput>();
     for (var filter : view.contextFilters()) {
-      if (filter.source() == Source.ORGANIZATION) {
+      if (filter.source() == Source.ORGANIZATION || filter.source() == Source.CURRENT_USER) {
         continue;
       }
       var field = FormReferenceContextPolicy.sourceField(form.document(), relation, filter);
@@ -48,12 +57,26 @@ final class FormReferenceInputProjection {
           RecordPermissionModel.access(permissions, model, field.fieldId(), field.storageCode());
       if ("HIDDEN".equals(access) || "MASKED".equals(access)) {
         return new FormRuntimeReference(
-            relation.relationId(), view.allowDrillThrough(), true, false, List.of());
+            relation.relationId(),
+            view.allowDrillThrough(),
+            true,
+            false,
+            List.of(),
+            List.of(),
+            null,
+            autoSelectSingle);
       }
       inputs.add(
           new FormRuntimeReference.ContextInput(filter.source(), field.fieldId(), field.type()));
     }
     return new FormRuntimeReference(
-        relation.relationId(), view.allowDrillThrough(), true, null, List.copyOf(inputs));
+        relation.relationId(),
+        view.allowDrillThrough(),
+        true,
+        null,
+        List.copyOf(inputs),
+        List.of(),
+        null,
+        autoSelectSingle);
   }
 }

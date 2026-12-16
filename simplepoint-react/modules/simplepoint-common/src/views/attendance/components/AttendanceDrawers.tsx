@@ -2,7 +2,7 @@ import {Alert} from 'antd';
 import type {RJSFSchema} from '@rjsf/utils';
 import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import SForm from '@simplepoint/components/SForm';
-import {useMemo} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import type {
   AdjustmentInput,
   AttendanceGroupInput,
@@ -13,6 +13,16 @@ import type {
   ShiftInput,
   ShiftView,
 } from '@/api/attendance';
+
+import {
+  ALL_USERS_SCOPE,
+  REST_SHIFT_SENTINEL,
+  buildAdjustmentInput,
+  buildBatchRosterCommand,
+  buildGroupInput,
+  buildRosterCellCommand,
+  buildShiftInput,
+} from './model';
 
 export type AttendanceDrawerMode =
   | {kind: 'shift'; editing: ShiftView | null}
@@ -36,29 +46,6 @@ type Props = {
   onApplyAdjustment: (input: AdjustmentInput) => Promise<void>;
 };
 
-const parseIdList = (raw?: string | null): string[] =>
-  String(raw ?? '')
-    .split(/[\s,，]+/)
-    .map(item => item.trim())
-    .filter(Boolean);
-
-const enumerateDates = (start: string, end: string): string[] => {
-  const result: string[] = [];
-  const startDate = new Date(`${start}T00:00:00Z`);
-  const endDate = new Date(`${end}T00:00:00Z`);
-  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || endDate < startDate) {
-    return result;
-  }
-  const cursor = new Date(startDate);
-  let guard = 0;
-  while (cursor <= endDate && guard < 62) {
-    result.push(cursor.toISOString().slice(0, 10));
-    cursor.setUTCDate(cursor.getUTCDate() + 1);
-    guard += 1;
-  }
-  return result;
-};
-
 export default function AttendanceDrawers({
   mode,
   shifts,
@@ -71,9 +58,16 @@ export default function AttendanceDrawers({
   onUnlockPeriod,
   onApplyAdjustment,
 }: Props) {
+  const [todayDate, setTodayDate] = useState(() => new Date().toISOString().slice(0, 10));
+  useEffect(() => {
+    if (mode?.kind === 'adjustment') {
+      const current = new Date().toISOString().slice(0, 10);
+      setTodayDate(prev => (prev === current ? prev : current));
+    }
+  }, [mode]);
   const shiftOneOf = useMemo(
     () => [
-      {const: '__REST__', title: '公休（不排班）'},
+      {const: REST_SHIFT_SENTINEL, title: '公休（不排班）'},
       ...shifts.map(s => ({
         const: s.id,
         title: `${s.name} (${s.startTime}-${s.endTime}${s.crossDay ? '+1d' : ''})`,
@@ -204,9 +198,9 @@ export default function AttendanceDrawers({
           targetUserScope: {
             type: 'string',
             title: '排班对象',
-            default: '__ALL__',
+            default: ALL_USERS_SCOPE,
             oneOf: [
-              {const: '__ALL__', title: `当前视图全部人员 (${mode.rows.length} 人)`},
+              {const: ALL_USERS_SCOPE, title: `当前视图全部人员 (${mode.rows.length} 人)`},
               ...mode.rows.map(r => ({
                 const: r.userId,
                 title: `${r.userName || r.userId}${r.orgName ? ` (${r.orgName})` : ''}`,
@@ -351,16 +345,18 @@ export default function AttendanceDrawers({
     }
     if (mode.kind === 'rosterCell') {
       return {
-        shiftSelection: mode.cell.restDay ? '__REST__' : mode.cell.shiftId || '__REST__',
+        shiftSelection: mode.cell.restDay
+          ? REST_SHIFT_SENTINEL
+          : mode.cell.shiftId || REST_SHIFT_SENTINEL,
         remark: mode.cell.remark ?? '',
       };
     }
     if (mode.kind === 'batchRoster') {
       return {
-        targetUserScope: '__ALL__',
+        targetUserScope: ALL_USERS_SCOPE,
         startDate: `${mode.yearMonth}-01`,
         endDate: `${mode.yearMonth}-07`,
-        shiftSelection: shifts[0]?.id ?? '__REST__',
+        shiftSelection: shifts[0]?.id ?? REST_SHIFT_SENTINEL,
         groupId: '',
         remark: '',
       };
@@ -371,10 +367,10 @@ export default function AttendanceDrawers({
     return {
       userId: mode.defaultUserId ?? '',
       adjustmentType: 'MAKEUP_IN',
-      startDate: mode.defaultDate ?? new Date().toISOString().slice(0, 10),
+      startDate: mode.defaultDate ?? todayDate,
       effectiveTime: '09:00',
     };
-  }, [mode, shifts]);
+  }, [mode, shifts, todayDate]);
 
   const drawerKey = useMemo(() => {
     if (!mode) return 'closed';
@@ -423,114 +419,22 @@ export default function AttendanceDrawers({
             submitLoading={submitting}
             submitDisabled={submitting}
             onSubmit={async ({formData: submitted}) => {
-              const p = (submitted ?? {}) as Record<string, any>;
+              const p: Record<string, unknown> =
+                submitted && typeof submitted === 'object'
+                  ? (submitted as Record<string, unknown>)
+                  : {};
               if (mode.kind === 'shift') {
-                await onSaveShift({
-                  id: mode.editing?.id ?? undefined,
-                  code: String(p.code).trim(),
-                  name: String(p.name).trim(),
-                  shiftType: p.shiftType ?? 'FIXED',
-                  startTime: String(p.startTime).trim(),
-                  endTime: String(p.endTime).trim(),
-                  crossDay: Boolean(p.crossDay),
-                  breakStartTime: p.breakStartTime ? String(p.breakStartTime).trim() : null,
-                  breakEndTime: p.breakEndTime ? String(p.breakEndTime).trim() : null,
-                  breakMinutes: Number(p.breakMinutes ?? 0),
-                  standardWorkMinutes: Number(p.standardWorkMinutes ?? 480),
-                  graceMinutes: Number(p.graceMinutes ?? 5),
-                  earlyGraceMinutes: Number(p.earlyGraceMinutes ?? 0),
-                  flexMinutes: Number(p.flexMinutes ?? 0),
-                  color: p.color ? String(p.color).trim() : '#1677ff',
-                  enabled: p.enabled !== false,
-                });
+                await onSaveShift(buildShiftInput(p, mode.editing));
               } else if (mode.kind === 'group') {
-                const geofences =
-                  p.siteName && p.siteLatitude != null && p.siteLongitude != null
-                    ? [
-                        {
-                          siteId: mode.editing?.geofences?.[0]?.siteId ?? 'site-primary',
-                          name: String(p.siteName).trim(),
-                          latitude: Number(p.siteLatitude),
-                          longitude: Number(p.siteLongitude),
-                          radiusMeters: Number(p.siteRadiusMeters ?? 300),
-                          coordinateSystem: 'GCJ02' as const,
-                        },
-                      ]
-                    : mode.editing?.geofences ?? [];
-                const wifiWhitelist =
-                  p.wifiSsid && p.wifiBssidHash
-                    ? [{ssid: String(p.wifiSsid).trim(), bssidHash: String(p.wifiBssidHash).trim()}]
-                    : mode.editing?.wifiWhitelist ?? [];
-                await onSaveGroup({
-                  id: mode.editing?.id ?? undefined,
-                  name: String(p.name).trim(),
-                  schedulingMode: p.schedulingMode ?? 'FIXED',
-                  defaultShiftId: p.defaultShiftId ? String(p.defaultShiftId) : null,
-                  workCalendarCode: p.workCalendarCode ? String(p.workCalendarCode).trim() : null,
-                  timeZone: p.timeZone ? String(p.timeZone).trim() : 'Asia/Shanghai',
-                  shiftStartTime: p.shiftStartTime ? String(p.shiftStartTime).trim() : '09:00',
-                  shiftEndTime: p.shiftEndTime ? String(p.shiftEndTime).trim() : '18:00',
-                  graceMinutes: Number(p.graceMinutes ?? 5),
-                  defaultGroup: Boolean(p.defaultGroup),
-                  allowFieldWork: Boolean(p.allowFieldWork),
-                  requireFieldWorkPhoto: Boolean(p.requireFieldWorkPhoto),
-                  rejectMockLocation: Boolean(p.rejectMockLocation),
-                  geofences,
-                  wifiWhitelist,
-                  departmentIds: parseIdList(p.departmentIdsText),
-                  memberUserIds: parseIdList(p.memberUserIdsText),
-                  excludedUserIds: mode.editing?.excludedUserIds ?? [],
-                  reminderBeforeMinutes: Number(p.reminderBeforeMinutes ?? 10),
-                  reminderAfterMinutes: Number(p.reminderAfterMinutes ?? 15),
-                });
+                await onSaveGroup(buildGroupInput(p, mode.editing));
               } else if (mode.kind === 'rosterCell') {
-                const isRest = p.shiftSelection === '__REST__';
-                await onSaveRosters({
-                  groupId: mode.row.groupId ?? undefined,
-                  assignments: [
-                    {
-                      userId: mode.row.userId,
-                      workDate: mode.cell.workDate,
-                      shiftId: isRest ? null : String(p.shiftSelection),
-                      restDay: isRest,
-                      remark: p.remark ? String(p.remark).trim() : null,
-                    },
-                  ],
-                });
+                await onSaveRosters(buildRosterCellCommand(p, mode.row, mode.cell));
               } else if (mode.kind === 'batchRoster') {
-                const isRest = p.shiftSelection === '__REST__';
-                const dates = enumerateDates(String(p.startDate).trim(), String(p.endDate).trim());
-                const userIds =
-                  p.targetUserScope === '__ALL__'
-                    ? mode.rows.map(r => r.userId)
-                    : [String(p.targetUserScope)];
-                await onSaveRosters({
-                  groupId: p.groupId ? String(p.groupId) : undefined,
-                  assignments: userIds.flatMap(uid =>
-                    dates.map(workDate => ({
-                      userId: uid,
-                      workDate,
-                      shiftId: isRest ? null : String(p.shiftSelection),
-                      restDay: isRest,
-                      remark: p.remark ? String(p.remark).trim() : null,
-                    })),
-                  ),
-                });
+                await onSaveRosters(buildBatchRosterCommand(p, mode.rows));
               } else if (mode.kind === 'unlock') {
-                await onUnlockPeriod(mode.yearMonth, String(p.reason).trim());
+                await onUnlockPeriod(mode.yearMonth, String(p.reason ?? '').trim());
               } else if (mode.kind === 'adjustment') {
-                await onApplyAdjustment({
-                  userId: String(p.userId).trim(),
-                  adjustmentType: p.adjustmentType,
-                  startDate: String(p.startDate).trim(),
-                  endDate: p.endDate ? String(p.endDate).trim() : String(p.startDate).trim(),
-                  effectiveTime: p.effectiveTime ? String(p.effectiveTime).trim() : null,
-                  durationDays: p.durationDays != null ? Number(p.durationDays) : null,
-                  durationHours: p.durationHours != null ? Number(p.durationHours) : null,
-                  leaveType: p.leaveType ? String(p.leaveType).trim() : null,
-                  sourceType: 'MANUAL',
-                  remark: p.remark ? String(p.remark).trim() : null,
-                });
+                await onApplyAdjustment(buildAdjustmentInput(p));
               }
             }}
           />

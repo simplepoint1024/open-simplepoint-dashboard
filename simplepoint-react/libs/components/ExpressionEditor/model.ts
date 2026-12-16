@@ -168,7 +168,7 @@ export function expressionIssue(value: string): string | undefined {
   if (value && !/^\$\{[\s\S]+\}$/.test(value.trim())) return '表达式必须使用 ${…} 格式';
   let code: string;
   try {code = maskExpressionStrings(value);} catch (reason) {return (reason as Error).message;}
-  if (/(?:@|\bnew\s|\bclass\b|\bT\s*\(|\bRuntime\b|\bProcessBuilder\b|\bgetClass\b|\bforName\b|[A-Za-z_$][A-Za-z0-9_$]*\s*\(|[\]\)]\s*\(|\b(?:execution|task|processEngine|processEngineConfiguration|delegateTask)\b)/i.test(code)
+  if (/(?:@|\bnew\s|\bclass\b|\bT\s*\(|\bRuntime\b|\bProcessBuilder\b|\bgetClass\b|\bforName\b|[A-Za-z_$][A-Za-z0-9_$]*\s*\(|[\])]\s*\(|\b(?:execution|task|processEngine|processEngineConfiguration|delegateTask)\b)/i.test(code)
     || /\[\s*['"](?:class|getClass|forName)['"]\s*\]/i.test(code)) {
     return '表达式不允许函数、方法或对象调用';
   }

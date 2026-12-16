@@ -6,6 +6,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView;
@@ -64,8 +67,7 @@ class FormAutomatedReferenceMappingResolver {
           continue;
         }
         var defaults =
-            prepareMappings(
-                target.document().fields(), relation, mutableValues, null, targetRecordId != null);
+            prepareMappings(target.document().fields(), relation, mutableValues, null, true);
         var observation = observe(target, relation, targetRecordId, defaults);
         confirmations.add(
             new FormReferenceMappingConfirmation(
@@ -99,6 +101,70 @@ class FormAutomatedReferenceMappingResolver {
     return new ResolvedWrite(
         Collections.unmodifiableMap(mutableValues),
         new FormReferenceMappingIntent("1", confirmations));
+  }
+
+  /**
+   * Observes missing parent reference mappings for server-populated {@code autoSelectSingle} fields
+   * so direct API / submission / preview calls succeed with valid DNA mapping confirmations while
+   * preserving any confirmations already supplied by the client.
+   */
+  ResolvedWrite supplementForAutoFilled(
+      final PublishedApplicationForm form,
+      final Map<String, Object> values,
+      final Set<String> autoFilledFields,
+      final @Nullable FormReferenceMappingIntent existingIntent) {
+    if (form == null
+        || values == null
+        || values.isEmpty()
+        || autoFilledFields == null
+        || autoFilledFields.isEmpty()) {
+      return new ResolvedWrite(values, existingIntent);
+    }
+    Set<String> confirmedRelations =
+        existingIntent == null
+            ? Set.of()
+            : existingIntent.confirmations().stream()
+                .filter(c -> c.detailId() == null)
+                .map(FormReferenceMappingConfirmation::relationId)
+                .collect(Collectors.toSet());
+    var candidates =
+        form.document().relations().stream()
+            .filter(
+                relation ->
+                    !relation.retired()
+                        && relation.sourceField() != null
+                        && relation.sourceField().detailId() == null
+                        && autoFilledFields.contains(relation.sourceField().fieldId())
+                        && !confirmedRelations.contains(relation.relationId())
+                        && hasWriteMappings(relation))
+            .toList();
+    if (candidates.isEmpty()) {
+      return new ResolvedWrite(values, existingIntent);
+    }
+    var mutableValues = new LinkedHashMap<>(values);
+    var added = new ArrayList<FormReferenceMappingConfirmation>();
+    for (var relation : candidates) {
+      String targetRecordId = normalizeId(mutableValues.get(relation.sourceField().fieldId()));
+      if (targetRecordId == null) {
+        continue;
+      }
+      var defaults = prepareMappings(form.document().fields(), relation, mutableValues, null, true);
+      var observation = observe(form, relation, targetRecordId, defaults);
+      added.add(
+          new FormReferenceMappingConfirmation(
+              relation.relationId(), null, null, null, observation, defaults));
+    }
+    if (added.isEmpty()) {
+      return new ResolvedWrite(values, existingIntent);
+    }
+    var merged = new ArrayList<FormReferenceMappingConfirmation>();
+    if (existingIntent != null) {
+      merged.addAll(existingIntent.confirmations());
+    }
+    merged.addAll(added);
+    return new ResolvedWrite(
+        Collections.unmodifiableMap(mutableValues),
+        new FormReferenceMappingIntent("1", List.copyOf(merged)));
   }
 
   ResolvedWrite resolveForUpdate(

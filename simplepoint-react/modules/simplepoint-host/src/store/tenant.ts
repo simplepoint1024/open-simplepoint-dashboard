@@ -11,11 +11,17 @@ export function getTenantId(): TenantId | undefined {
 
 export function setTenantId(tenantId: TenantId | undefined) {
   setStoredTenantId(tenantId);
-  try {rememberWorkspace(workspaceUserId(JSON.parse(sessionStorage.getItem('sp.userinfo') ?? 'null')), tenantId);} catch {}
+  try {
+    rememberWorkspace(workspaceUserId(JSON.parse(sessionStorage.getItem('sp.userinfo') ?? 'null')), tenantId);
+  } catch {
+    // Persisting workspace choice is best-effort when sessionStorage is unavailable.
+  }
 
   try {
     window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: tenantId }));
-  } catch {}
+  } catch {
+    // Best-effort cross-module event notification.
+  }
 }
 
 export function onTenantIdChange(handler: (tenantId?: TenantId) => void) {

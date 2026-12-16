@@ -209,8 +209,9 @@ public class CurrentUserAccessServiceImpl implements CurrentUserAccessService {
     if (roleId == null || roleId.isBlank()) {
       return normalize(context.getResources());
     }
-    if (context.getScopeType() == AuthorizationScopeType.PLATFORM) {
-      throw new AccessDeniedException("平台工作空间不提供租户角色授权清单");
+    if (context.getScopeType() == AuthorizationScopeType.SYSTEM
+        || context.getScopeType() == AuthorizationScopeType.PLATFORM) {
+      throw new AccessDeniedException("系统/平台工作空间不提供租户角色授权清单");
     }
     String ownRoleId = roleId.trim();
     boolean owned =
@@ -406,7 +407,8 @@ public class CurrentUserAccessServiceImpl implements CurrentUserAccessService {
   }
 
   private boolean tenantCatalog(AuthorizationContext context) {
-    if (context.getScopeType() == AuthorizationScopeType.PLATFORM) {
+    if (context.getScopeType() == AuthorizationScopeType.SYSTEM
+        || context.getScopeType() == AuthorizationScopeType.PLATFORM) {
       return false;
     }
     if (tenantResourceCatalog == null
@@ -455,6 +457,7 @@ public class CurrentUserAccessServiceImpl implements CurrentUserAccessService {
     String tenantId = tenantId(context);
     if (tenantId == null
         || tenantId.isBlank()
+        || context.getScopeType() == AuthorizationScopeType.SYSTEM
         || context.getScopeType() == AuthorizationScopeType.PLATFORM) {
       return new OrganizationInfo(null, null, List.of());
     }

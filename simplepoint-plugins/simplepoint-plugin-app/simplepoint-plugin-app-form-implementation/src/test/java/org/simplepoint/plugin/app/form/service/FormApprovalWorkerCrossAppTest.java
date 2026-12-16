@@ -45,20 +45,20 @@ class FormApprovalWorkerCrossAppTest {
 
   @Test
   void createsCrossApplicationReceiptUnderTargetResourceAuthorizationAndAutoReferenceMapping() {
-    var executions = mock(FormApprovalExecutionJournal.class);
-    var submissions = mock(FormSubmissionJournal.class);
-    var authorization = mock(AuthorizationContextService.class);
-    var forms = mock(PublishedApplicationFormResolver.class);
-    var contexts = mock(DnaInvocationContextFactory.class);
-    var history = mock(FormSubmissionHistory.class);
-    var records = mock(ApplicationFormRecordServiceImpl.class);
-    var external = mock(FormExternalResultService.class);
-    var writebacks = mock(FormWritebackExecutor.class);
-    var refMappings = mock(FormAutomatedReferenceMappingResolver.class);
-    var codec = new FormSubmissionCodec(new ObjectMapper().findAndRegisterModules());
+    final var executions = mock(FormApprovalExecutionJournal.class);
+    final var submissions = mock(FormSubmissionJournal.class);
+    final var authorization = mock(AuthorizationContextService.class);
+    final var forms = mock(PublishedApplicationFormResolver.class);
+    final var contexts = mock(DnaInvocationContextFactory.class);
+    final var history = mock(FormSubmissionHistory.class);
+    final var records = mock(ApplicationFormRecordServiceImpl.class);
+    final var external = mock(FormExternalResultService.class);
+    final var writebacks = mock(FormWritebackExecutor.class);
+    final var refMappings = mock(FormAutomatedReferenceMappingResolver.class);
+    final var codec = new FormSubmissionCodec(new ObjectMapper().findAndRegisterModules());
 
     var poForm = form("app-proc", "page-po", "form-po", "app.runtime.page.po", "orderTitle", null);
-    var stockInForm =
+    final var stockInForm =
         form("app-scm", "page-in", "form-in", "app.runtime.page.in", "title", "purchaseOrderId");
 
     var receiptSpec =
@@ -137,7 +137,7 @@ class FormApprovalWorkerCrossAppTest {
     var poRecord =
         new ApplicationFormRecordView(
             poRecId, 1L, FormRecordState.SUBMITTED, Map.of("orderTitle", "华东交付采购单"));
-    var snapshot =
+    final var snapshot =
         new FormSubmissionJournal.Snapshot(
             new ApplicationFormSubmissionView(
                 "sub-po-1",
@@ -162,7 +162,7 @@ class FormApprovalWorkerCrossAppTest {
             accepted,
             poRecord);
 
-    var work =
+    final var work =
         new FormApprovalExecutionJournal.Work(
             "work-po-1",
             "tok-1",

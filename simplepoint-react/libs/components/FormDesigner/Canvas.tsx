@@ -1,6 +1,6 @@
 import {platformComponentBehaviors} from '../FormComponents/modelRegistry';
 import {designerPreviews} from './extensions';
-import type {ComponentProps} from 'react';
+import {createElement, type ComponentProps} from 'react';
 import {createIcon} from '@simplepoint/shared/types/icon';
 import HelpTip from '../HelpTip';
 import {componentIcon} from './presentation';
@@ -45,7 +45,7 @@ export default function CanvasNode({node, document, components, selectedId, disa
   onSelect: (id: string) => void; actions: (id: string) => NodeActions; root?: boolean;
 }) {
   const behavior = platformComponentBehaviors.get(node), cells = behavior?.cells?.(node);
-  const Preview = designerPreviews.get(`${node.componentType}@${node.componentVersion}`);
+  const preview = designerPreviews.get(`${node.componentType}@${node.componentVersion}`);
   const {setNodeRef, attributes, listeners, isDragging} = useDraggable({id: `node:${node.componentId}`,
     disabled: disabled || root || behavior?.structural, data: {source: 'node', componentId: node.componentId} satisfies DragSource});
   const descriptor = components.find(item => item.type === node.componentType && item.version === node.componentVersion);
@@ -66,7 +66,7 @@ export default function CanvasNode({node, document, components, selectedId, disa
       <span className="sp-form-component-icon">{createIcon(componentIcon(node.componentType))}</span>
       <span className="sp-form-control-label" title={label}>{label}{field?.submitRequired && <em> *</em>}</span>
       {node.description && <HelpTip>{node.description}</HelpTip>}
-      {!descriptor?.container && !Preview && <div className={`sp-form-canvas-placeholder${node.componentType.startsWith('action.') ? ' is-action' : ''}`}>
+      {!descriptor?.container && !preview && <div className={`sp-form-canvas-placeholder${node.componentType.startsWith('action.') ? ' is-action' : ''}`}>
         <span>{node.placeholder || (node.componentType.startsWith('action.') || node.componentType === 'display.text' ? label : '')}</span>
         {['field.select', 'field.date', 'field.time', 'field.datetime'].includes(node.componentType) && createIcon(componentIcon(node.componentType))}
         {node.componentType === 'field.switch' && <span className="sp-form-switch-preview"/>}
@@ -75,7 +75,7 @@ export default function CanvasNode({node, document, components, selectedId, disa
         <TableActions {...nodeActions} selectedKeys={[]} selectedRows={[]} menu={{trigger: 'click', label}}/>
       </span>
     </div>
-    {Preview && <Preview node={node} document={document}/>}
+    {preview && createElement(preview, {node, document})}
     {descriptor?.container ? <div className={cells?.managed ? 'sp-form-canvas-matrix' : 'sp-form-canvas-children'}
       style={cells?.managed ? {gridTemplateColumns: `repeat(${cells?.columns}, minmax(0, 1fr))`} : undefined}>
       {node.children.map((child, index) => <div key={child.componentId} className="sp-form-canvas-cell"

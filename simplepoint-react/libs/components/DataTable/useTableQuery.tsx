@@ -95,8 +95,9 @@ export function useTableQuery<T extends object>(query: DataTableQuery | undefine
         filterIcon: () => node ? <FilterFilled style={{color: '#1677ff'}} /> : <FilterOutlined />,
         filterDropdown: ({close}) => <ColumnFilter columnLabel={property?.title ?? alias} columnType={type}
           javaType={capability.javaType} format={property?.format} operators={capability.operators}
-          options={property?.oneOf?.filter((option: {const?: unknown}) => option.const != null)
-            .map((option: {const: unknown; title?: string}) => ({value: String(option.const), label: option.title ?? String(option.const)}))
+          options={property?.oneOf
+            ?.filter((option): option is {const: unknown; title?: string} => option.const != null)
+            .map(option => ({value: String(option.const), label: option.title ?? String(option.const)}))
             ?? property?.enum?.map((value: unknown) => ({value: String(value), label: String(value)}))}
           initialOp={node?.op} initialValue={node?.value}
           onChange={(op, text, value) => {

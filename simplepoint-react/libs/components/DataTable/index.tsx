@@ -30,11 +30,15 @@ import {
   type ColumnSetting,
   DEFAULT_FIXED_COLUMN_WIDTH,
   DEFAULT_TABLE_DISPLAY_SETTINGS,
+  MAX_TABLE_COLUMN_WIDTH,
+  MIN_TABLE_COLUMN_WIDTH,
   type TableDisplaySettings,
   mergeColumnSettings,
   normalizeColumnSettings,
   normalizeTableDisplaySettings,
 } from '../Table/settings';
+import {ResizableHeaderCell} from '../Table/ResizableHeaderCell';
+import {applyColumnWidth, clampColumnWidth, estimateTableScrollX, parseColumnPixelWidth} from '../Table/resizable';
 
 const ColumnSettings = React.lazy(() => import('../Table/ColumnSettings'));
 
@@ -134,6 +138,7 @@ const DataTable = <T extends object = Record<string, unknown>>(
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [localSelectedKeys, setLocalSelectedKeys] = useState<Key[]>([]);
+  const [draftWidths, setDraftWidths] = useState<Record<string, number>>({});
 
   const configuredColumns = useMemo<ConfiguredColumn<T>[]>(() => (
     (sourceColumns as ColumnType<T>[]).map((column, index) => {
@@ -200,6 +205,48 @@ const DataTable = <T extends object = Record<string, unknown>>(
     }
   }, []);
 
+  const handleResizePreview = useCallback((key: string, nextWidth: number) => {
+    const clamped = clampColumnWidth(nextWidth);
+    setDraftWidths(prev => (prev[key] === clamped ? prev : {...prev, [key]: clamped}));
+  }, []);
+
+  const handleResizeCommit = useCallback((key: string, nextWidth: number) => {
+    const clamped = clampColumnWidth(nextWidth);
+    setDraftWidths(prev => {
+      if (!(key in prev)) return prev;
+      const next = {...prev};
+      delete next[key];
+      return next;
+    });
+    preferences.setValue(previous => ({
+      ...previous,
+      columns: applyColumnWidth(mergeColumnSettings(defaultColumnSettings, previous.columns), key, clamped)
+        .map(item => ({...item, fixed: item.fixed ?? null})) as ColumnSetting[],
+    }));
+  }, [defaultColumnSettings, preferences]);
+
+  const handleResizeReset = useCallback((key: string) => {
+    setDraftWidths(prev => {
+      if (!(key in prev)) return prev;
+      const next = {...prev};
+      delete next[key];
+      return next;
+    });
+    const defaultWidth = defaultColumnSettings.find(item => item.key === key)?.width;
+    preferences.setValue(previous => ({
+      ...previous,
+      columns: mergeColumnSettings(defaultColumnSettings, previous.columns).map(item => {
+        if (item.key !== key) return {...item, fixed: item.fixed ?? null};
+        const {width: _old, ...restItem} = item;
+        return {
+          ...restItem,
+          ...(defaultWidth !== undefined ? {width: defaultWidth} : {}),
+          fixed: item.fixed ?? null,
+        };
+      }) as ColumnSetting[],
+    }));
+  }, [defaultColumnSettings, preferences]);
+
   const columns = useMemo<ColumnsType<T>>(() => {
     const sourceByKey = new Map(configuredColumns.map(item => [item.key, item]));
     return normalizeColumnSettings(columnSettings)
@@ -207,10 +254,16 @@ const DataTable = <T extends object = Record<string, unknown>>(
       .map(setting => {
         const source = sourceByKey.get(setting.key);
         if (!source) return undefined;
+        const isGroup = 'children' in source.column && Array.isArray((source.column as {children?: unknown}).children);
+        const resolvedWidth = draftWidths[setting.key]
+          ?? setting.width
+          ?? parseColumnPixelWidth(source.column.width)
+          ?? (setting.fixed ? DEFAULT_FIXED_COLUMN_WIDTH : undefined);
+        const callerOnHeaderCell = source.column.onHeaderCell;
         return {
           ...source.column,
           ...(['actions', 'action', 'operations', 'operation'].includes(source.key) && source.column.render ? {
-            render: (value: any, record: T, index: number) => {
+            render: (value: unknown, record: T, index: number) => {
               const rendered = source.column.render!(value, record, index);
               const wrap = (content: React.ReactNode) => <RowActionContext.Provider value={true}>{content}</RowActionContext.Provider>;
               if (rendered && typeof rendered === 'object' && !React.isValidElement(rendered)
@@ -222,12 +275,24 @@ const DataTable = <T extends object = Record<string, unknown>>(
           } : {}),
           key: setting.key,
           fixed: setting.fixed,
-          width: setting.width ?? source.column.width ?? (setting.fixed ? DEFAULT_FIXED_COLUMN_WIDTH : undefined),
+          width: resolvedWidth ?? source.column.width,
+          ...(!isGroup ? {
+            onHeaderCell: (col: Parameters<NonNullable<ColumnType<T>['onHeaderCell']>>[0]) => ({
+              ...(callerOnHeaderCell?.(col) ?? {}),
+              resizable: true,
+              resizeWidth: resolvedWidth,
+              minWidth: MIN_TABLE_COLUMN_WIDTH,
+              maxWidth: MAX_TABLE_COLUMN_WIDTH,
+              onResizePreview: (nextWidth: number) => handleResizePreview(setting.key, nextWidth),
+              onResizeCommit: (nextWidth: number) => handleResizeCommit(setting.key, nextWidth),
+              onResizeReset: () => handleResizeReset(setting.key),
+            }),
+          } : {}),
           ...(displaySettings.wrapText ? {ellipsis: false} : {}),
         } as ColumnType<T>;
       })
       .filter((column): column is ColumnType<T> => Boolean(column));
-  }, [columnSettings, configuredColumns, displaySettings.wrapText]);
+  }, [columnSettings, configuredColumns, displaySettings.wrapText, draftWidths, handleResizePreview, handleResizeCommit, handleResizeReset]);
 
   const emptyText = useMemo(() => (
     <div className="sp-table-empty">
@@ -298,8 +363,11 @@ const DataTable = <T extends object = Record<string, unknown>>(
     query, queryController.size, queryController.data.length, queryController.page, localPage]);
 
   const cardsSupported = cards !== false && !props.expandable && !props.components
-    && !sourceColumns.some(column => 'children' in column || (!query && (column.sorter || column.filters || column.filterDropdown)))
-    && !dataSource.some(record => Array.isArray((record as any).children) && (record as any).children.length);
+    && !sourceColumns.some(column => 'children' in column || (!query && Boolean(column.sorter || column.filters || column.filterDropdown)))
+    && !dataSource.some(record => {
+      const children = (record as {children?: unknown}).children;
+      return Array.isArray(children) && children.length > 0;
+    });
   const viewMode = cardsSupported ? displaySettings.viewMode : 'table';
   const currentPage = normalizedPagination ? normalizedPagination.current ?? 1 : 1;
   const currentSize = normalizedPagination ? normalizedPagination.pageSize ?? DEFAULT_TABLE_PAGE_SIZE : dataSource.length;
@@ -323,6 +391,8 @@ const DataTable = <T extends object = Record<string, unknown>>(
     cards ? cards.minWidth : undefined);
 
   const hasFixedColumns = columnSettings.some(item => item.visible && item.fixed);
+  const hasExplicitColumnWidths = Object.keys(draftWidths).length > 0
+    || columnSettings.some(item => item.visible && typeof item.width === 'number');
   const showToolbar = cardsSupported || settings || Boolean(refresh) || Boolean(toolbarExtra) || Boolean(queryController.tools);
   useEffect(() => {
     const toolbar = toolbarRef.current;
@@ -334,13 +404,30 @@ const DataTable = <T extends object = Record<string, unknown>>(
     observer.observe(toolbar);
     return () => observer.disconnect();
   }, [includeToolbarInScroll, showToolbar]);
+  const computedScrollX = useMemo(() => {
+    if (!hasExplicitColumnWidths && !hasFixedColumns) return scroll?.x;
+    const estimated = estimateTableScrollX(queryController.columns as ReadonlyArray<{width?: number | string}>, 150, selectable ? 48 : 0);
+    if (typeof scroll?.x === 'number') {
+      return Object.keys(draftWidths).length > 0 || preferences.value.columns.some(item => typeof item.width === 'number')
+        ? estimated
+        : Math.max(scroll.x, estimated);
+    }
+    return estimated;
+  }, [draftWidths, hasExplicitColumnWidths, hasFixedColumns, preferences.value.columns, queryController.columns, scroll?.x, selectable]);
   const effectiveScroll = {
     ...scroll,
     ...(isFullscreen || fitContainer && scroll?.y == null ? {y: '100%'} : {}),
-    ...(hasFixedColumns ? {x: scroll?.x ?? 'max-content'} : {}),
+    ...(computedScrollX !== undefined ? {x: computedScrollX} : {}),
     ...(!isFullscreen && includeToolbarInScroll && showToolbar && typeof scroll?.y === 'number'
       ? {y: Math.max(40, scroll.y - toolbarHeight)} : {}),
   };
+  const mergedComponents = useMemo(() => ({
+    ...rest.components,
+    header: {
+      ...rest.components?.header,
+      cell: rest.components?.header?.cell ?? ResizableHeaderCell,
+    },
+  }), [rest.components]);
 
   return (
     <div ref={rootRef} style={{'--sp-table-body-height': fitContainer || effectiveScroll.y == null ? 'auto'
@@ -448,6 +535,8 @@ const DataTable = <T extends object = Record<string, unknown>>(
         locale={{...locale, emptyText: locale?.emptyText ?? emptyText}}
         pagination={normalizedPagination}
         scroll={effectiveScroll}
+        tableLayout={hasExplicitColumnWidths ? 'fixed' : rest.tableLayout}
+        components={mergedComponents}
         size={displaySettings.size}
         sticky={displaySettings.stickyHeader ? sticky : false}
       />}

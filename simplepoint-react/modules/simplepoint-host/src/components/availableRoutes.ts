@@ -28,7 +28,7 @@ function normalizeRoutePath(path: string): string {
 /** Collects every internal route path currently resolvable by RouteRenderer without hitting 404. */
 export function collectAvailablePaths(
   leafRoutes: readonly RoutableNode[],
-  tenantType?: 'PLATFORM' | 'PERSONAL' | 'ORGANIZATION',
+  tenantType?: 'SYSTEM' | 'PLATFORM' | 'PERSONAL' | 'ORGANIZATION',
 ): ReadonlySet<string> {
   const paths = new Set<string>(STATIC_AVAILABLE_PATHS);
   const workflowTargets = resolveWorkflowTargets(leafRoutes);

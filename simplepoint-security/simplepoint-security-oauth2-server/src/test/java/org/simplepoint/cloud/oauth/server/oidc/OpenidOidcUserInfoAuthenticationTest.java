@@ -99,6 +99,20 @@ class OpenidOidcUserInfoAuthenticationTest {
         .doesNotContainKey("name");
   }
 
+  @Test
+  void profileScopeExposesPictureWhenPresentAndOmitsWithoutProfileScope() {
+    User user = user("u1", "avatar@example.test");
+    user.setPicture("/common/object-storage/images/avatar-123");
+    UserManagementService usersService = org.mockito.Mockito.mock(UserManagementService.class);
+    when(usersService.findByIdForAuthorization("u1")).thenReturn(Optional.of(user));
+    var mapper = new OpenidOidcUserInfoAuthentication(usersService);
+
+    assertThat(mapper.apply(context("u1", OidcScopes.OPENID, OidcScopes.PROFILE)).getClaims())
+        .containsEntry("picture", "/common/object-storage/images/avatar-123");
+    assertThat(mapper.apply(context("u1", OidcScopes.OPENID, OidcScopes.EMAIL)).getClaims())
+        .doesNotContainKey("picture");
+  }
+
   private static User user(String id, String email) {
     User user = new User();
     user.setId(id);

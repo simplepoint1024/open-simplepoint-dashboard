@@ -109,6 +109,83 @@ class FormAggregateValidationTest {
         .isInstanceOf(IllegalArgumentException.class);
   }
 
+  @Test
+  void compareSupportsTemporalOrderingAndIdentityInequalityWithNullSkipping() {
+    var startDate =
+        new FormFieldDefinition(
+            "startDate", "start_date", "开始日期", "开始日期", FormFieldType.DATE, FormStorageMode.STORED,
+            true, false, null, null, null, null, List.of());
+    var endDate =
+        new FormFieldDefinition(
+            "endDate", "end_date", "结束日期", "结束日期", FormFieldType.DATE, FormStorageMode.STORED,
+            false, false, null, null, null, null, List.of());
+    var fromWh =
+        new FormFieldDefinition(
+            "fromWarehouseId", "from_wh", "调出仓", "调出仓", FormFieldType.UUID, FormStorageMode.STORED,
+            true, false, null, null, null, null, List.of());
+    var toWh =
+        new FormFieldDefinition(
+            "toWarehouseId", "to_wh", "调入仓", "调入仓", FormFieldType.UUID, FormStorageMode.STORED,
+            true, false, null, null, null, null, List.of());
+    var dateCompare =
+        new FormValidationConstraint(
+            "end_ge_start", FormValidationConstraint.Kind.COMPARE, "endDate", "startDate",
+            null, null, null, null, "结束日期不能早于开始日期", "GE",
+            null, null, null, null, null, null, null, null);
+    var whDiff =
+        new FormValidationConstraint(
+            "wh_ne", FormValidationConstraint.Kind.COMPARE, "toWarehouseId", "fromWarehouseId",
+            null, null, null, null, "调入仓库不能与调出仓库相同", "NE",
+            null, null, null, null, null, null, null, null);
+    var doc =
+        new ApplicationFormDocument(
+            "1",
+            List.of(startDate, endDate, fromWh, toWh),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(dateCompare, whDiff));
+    FormAggregateValidation.validateDefinition(doc);
+    String whA = "11111111-1111-1111-1111-111111111111";
+    String whB = "22222222-2222-2222-2222-222222222222";
+    // Same-day range and null optional endDate both pass
+    FormAggregateValidation.validate(
+        doc, Map.of("startDate", "2026-12-20", "endDate", "2026-12-20", "fromWarehouseId", whA, "toWarehouseId", whB), Map.of());
+    FormAggregateValidation.validate(
+        doc, Map.of("startDate", "2026-12-20", "fromWarehouseId", whA, "toWarehouseId", whB), Map.of());
+    // End date before start date fails
+    assertThatThrownBy(
+            () ->
+                FormAggregateValidation.validate(
+                    doc, Map.of("startDate", "2026-12-20", "endDate", "2026-12-19", "fromWarehouseId", whA, "toWarehouseId", whB), Map.of()))
+        .isInstanceOf(ApplicationFormException.class);
+    // Same warehouse UUID (case-insensitive) fails NE check
+    assertThatThrownBy(
+            () ->
+                FormAggregateValidation.validate(
+                    doc,
+                    Map.of(
+                        "startDate", "2026-12-20",
+                        "endDate", "2026-12-20",
+                        "fromWarehouseId", whA,
+                        "toWarehouseId", whA.toUpperCase()),
+                    Map.of()))
+        .isInstanceOf(ApplicationFormException.class);
+    // Ordered operators on UUID are rejected at definition time
+    var badOp =
+        new FormValidationConstraint(
+            "wh_lt", FormValidationConstraint.Kind.COMPARE, "toWarehouseId", "fromWarehouseId",
+            null, null, null, null, "invalid", "LT",
+            null, null, null, null, null, null, null, null);
+    assertThatThrownBy(
+            () ->
+                FormAggregateValidation.validateDefinition(
+                    new ApplicationFormDocument(
+                        "1", List.of(fromWh, toWh), List.of(), List.of(), List.of(), List.of(), List.of(badOp))))
+        .isInstanceOf(ApplicationFormException.class);
+  }
+
   private static FormValidationConstraint rule(
       FormValidationConstraint.Kind kind, String field, String min, String max) {
     return new FormValidationConstraint(

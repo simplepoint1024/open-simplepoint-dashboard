@@ -54,7 +54,10 @@ final class FormRelationPublicationProjection {
               || !binding.snapshotLabelFieldId().equals(relation.referenceView().labelFieldId()))) {
         throw invalid();
       }
-      var successor = relation.retired() ? byId.get(relation.retiredByCollectionId()) : null;
+      var successor =
+          relation.retiredByCollectionId() != null
+              ? byId.get(relation.retiredByCollectionId())
+              : null;
       if (successor != null && !binding.targetPhysicalModelId().equals(successor.targetPhysicalModelId())) {
         throw invalid();
       }

@@ -38,6 +38,19 @@ class PermissionExpressionTest {
     var resolved = PermissionExpression.resolve(ast, context);
     assertThat(resolved.children().get(1).children().get(1).value().get(0).asText())
         .isEqualTo("tenant-dept");
+
+    var subtreeContext = new AuthorizationContext();
+    subtreeContext.setUserId("u1");
+    subtreeContext.setAttributes(
+        Map.of(
+            "X-Org-Dept-Id", "dept-sales",
+            PermissionExpression.ORG_SUBTREE_IDS_ATTRIBUTE, "dept-sales,dept-east,dept-south"));
+    var subtreeResolved = PermissionExpression.resolve(ast, subtreeContext);
+    var orgArray = subtreeResolved.children().get(1).children().get(1).value();
+    assertThat(orgArray.size()).isEqualTo(3);
+    assertThat(orgArray.get(0).asText()).isEqualTo("dept-sales");
+    assertThat(orgArray.get(1).asText()).isEqualTo("dept-east");
+    assertThat(orgArray.get(2).asText()).isEqualTo("dept-south");
   }
 
   @Test

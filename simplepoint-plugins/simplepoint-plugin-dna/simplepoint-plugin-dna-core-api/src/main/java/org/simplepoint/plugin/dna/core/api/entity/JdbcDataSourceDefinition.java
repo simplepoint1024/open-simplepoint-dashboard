@@ -81,6 +81,8 @@ import org.springframework.core.annotation.Order;
     @org.simplepoint.core.query.QueryField("jdbcUrl"),
     @org.simplepoint.core.query.QueryField("username"),
     @org.simplepoint.core.query.QueryField("enabled"),
+    @org.simplepoint.core.query.QueryField("environment"),
+    @org.simplepoint.core.query.QueryField("readOnly"),
     @org.simplepoint.core.query.QueryField("description"),
     @org.simplepoint.core.query.QueryField("lastConnectStatus"),
     @org.simplepoint.core.query.QueryField("lastConnectMessage"),
@@ -225,4 +227,58 @@ public class JdbcDataSourceDefinition extends BaseEntityImpl<String> {
       maxLength = 256)
   @Column(length = 256)
   private String databaseProductVersion;
+
+  @Order(14)
+  @Schema(
+      title = "i18n:dna.dataSources.title.environment",
+      description = "i18n:dna.dataSources.description.environment",
+      allowableValues = {"DEV", "TEST", "STAGING", "PROD"},
+      maxLength = 32,
+      extensions = {
+          @Extension(name = "x-ui", properties = {
+              @ExtensionProperty(name = "x-list-visible", value = "true")
+          })
+      })
+  @Column(name = "environment", length = 32)
+  private String environment;
+
+  @Order(15)
+  @Schema(
+      title = "i18n:dna.dataSources.title.readOnly",
+      description = "i18n:dna.dataSources.description.readOnly",
+      extensions = {
+          @Extension(name = "x-ui", properties = {
+              @ExtensionProperty(name = "x-list-visible", value = "true")
+          })
+      })
+  @Column(name = "read_only")
+  private Boolean readOnly;
+
+  @Order(16)
+  @Schema(
+      title = "i18n:dna.dataSources.title.maxPoolSize",
+      description = "i18n:dna.dataSources.description.maxPoolSize")
+  @Column(name = "max_pool_size")
+  private Integer maxPoolSize;
+
+  @Order(17)
+  @Schema(
+      title = "i18n:dna.dataSources.title.minIdle",
+      description = "i18n:dna.dataSources.description.minIdle")
+  @Column(name = "min_idle")
+  private Integer minIdle;
+
+  @Order(18)
+  @Schema(
+      title = "i18n:dna.dataSources.title.connectionTimeoutMs",
+      description = "i18n:dna.dataSources.description.connectionTimeoutMs")
+  @Column(name = "connection_timeout_ms")
+  private Long connectionTimeoutMs;
+
+  @Order(19)
+  @Schema(
+      title = "i18n:dna.dataSources.title.idleTimeoutMs",
+      description = "i18n:dna.dataSources.description.idleTimeoutMs")
+  @Column(name = "idle_timeout_ms")
+  private Long idleTimeoutMs;
 }

@@ -21,9 +21,12 @@ function TenantPageSession({capability, children}: {capability?: Capability; chi
   const {t} = useI18n(), scope = useQueryScope(), tenantId = scope[0];
   const tenants = useCurrentTenants();
   const tenant = tenants.data?.find(item => item.tenantId === tenantId);
+  const isGlobal = tenant?.tenantType === 'PLATFORM' || tenant?.tenantType === 'SYSTEM';
   const profile = useOwnedData(['common', 'tenants', 'current-profile', tenantId],
     ({signal}) => fetchCurrentTenantProfile(tenantId!, signal),
-    {enabled: !!tenantId && !!tenant && tenant.tenantType !== 'PLATFORM', retry: false, staleTime: 30_000});
+    {enabled: !!tenantId && !!tenant && !isGlobal, retry: false, staleTime: 30_000});
+  if (tenant?.tenantType === 'SYSTEM') return <div className="tenant-page-state"><Empty
+    description={t('tenant.profile.systemUnavailable', '系统工作台不提供租户资料，请切换到具体租户')}/></div>;
   if (tenant?.tenantType === 'PLATFORM') return <div className="tenant-page-state"><Empty
     description={t('tenant.profile.platformUnavailable', '平台工作空间不提供租户资料，请切换到具体租户')}/></div>;
   if (tenants.isError || profile.isError || !tenants.isPending && !tenant) return <div className="tenant-page-state">

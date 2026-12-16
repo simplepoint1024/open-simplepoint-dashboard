@@ -9,6 +9,7 @@ type Props = {
   open: boolean;
   title: ReactNode;
   children: ReactNode;
+  footer?: ReactNode;
   rootClassName?: string;
   /** A nested form, confirmation, or write must finish/close before its owner can close. */
   locked?: boolean;
@@ -30,7 +31,7 @@ type Props = {
 const viewportSize = (right: boolean) => typeof window === 'undefined' ? 900 : right ? window.innerWidth : window.innerHeight;
 
 /** Shared configuration drawer: retained-page ownership, bounded resize and optional inspector collapse. */
-export default function ResourceDrawer({open, title, children, rootClassName, locked = false, onClose,
+export default function ResourceDrawer({open, title, children, footer, rootClassName, locked = false, onClose,
   defaultHeight = 480, minHeight = 240, placement = 'bottom', defaultWidth = 880, minWidth = 320, collapsible = false, bodyPadding, push, preserveContents = false}: Props) {
   const selected = usePageSelected();
   const right = placement === 'right';
@@ -79,12 +80,15 @@ export default function ResourceDrawer({open, title, children, rootClassName, lo
       style={{position: 'absolute', pointerEvents: locked ? 'none' : 'auto', top: 0, left: 0, ...(right ? {bottom: 0, width: 8, cursor: 'ew-resize'} : {right: 0, height: 8, cursor: 'ns-resize'}), zIndex: 10}}
       onMouseDown={startResize} onKeyDown={resizeWithKeyboard}/>
   );
-  return <Drawer rootClassName={rootClassName} title={title} placement={placement} size={size} push={push}
+  return <Drawer rootClassName={rootClassName} title={title} footer={footer} placement={placement} size={size} push={push}
     open={open && selected} destroyOnHidden={!preserveContents && !collapsible && !open} closable={!locked} keyboard={!locked} mask={{closable: false}}
     closeIcon={collapsible ? <Tooltip title={t('table.collapseConfiguration', '收起面板')}>{createIcon(right ? 'RightOutlined' : 'DownOutlined')}</Tooltip> : undefined}
     onClose={() => {if (selected && !locked) onClose();}}
     drawerRender={panel => <>{resizeHandle}{panel}</>}
-    styles={{body: {position: 'relative', paddingTop: 12, ...(bodyPadding === undefined ? {} : {padding: bodyPadding}), minHeight: 0, display: 'flex', flexDirection: 'column'}}}>
+    styles={{
+      body: {position: 'relative', paddingTop: 12, ...(bodyPadding === undefined ? {} : {padding: bodyPadding}), minHeight: 0, display: 'flex', flexDirection: 'column'},
+      ...(footer ? {footer: {display: 'flex', justifyContent: 'flex-end', alignItems: 'center'}} : {}),
+    }}>
     {children}
   </Drawer>;
 }

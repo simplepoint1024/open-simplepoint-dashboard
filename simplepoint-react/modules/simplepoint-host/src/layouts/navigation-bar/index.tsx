@@ -19,7 +19,7 @@ import type {DragEndEvent} from '@dnd-kit/core';
 import {SortableContext, horizontalListSortingStrategy, useSortable, arrayMove} from '@dnd-kit/sortable';
 import {CSS} from '@dnd-kit/utilities';
 import {createIcon} from '@simplepoint/shared/types/icon';
-import {useSideNavigation} from "@/hooks/routes";
+import {buildSideNavigation} from "@/hooks/routes";
 import {useLocation, useNavigate} from "react-router";
 import {findRouteChainByPath, flattenRoutes, getRouteKey, RouteInfo} from "@/store/routes";
 import {menuSyncIdentity} from '@/store/routes/identity';
@@ -43,6 +43,7 @@ import {isWorkflowEntryLocation, migrateWorkflowLocation, migrateWorkflowTabs, r
 
 const {Header, Content, Footer, Sider} = Layout;
 const MAX_VISIBLE_TABS = 10;
+const CURRENT_YEAR = new Date().getFullYear();
 
 import {pageRoutePath as normalizeRoutePath, pageTabIdentity, pageViewSelection} from '@simplepoint/shared/page/viewIdentity';
 
@@ -79,6 +80,9 @@ const NavigateBar: React.FC<{
 }> = ({children, data, availablePaths, remoteRegistryKey}) => {
   const [collapsed, setCollapsed, narrow] = useResponsiveSider();
   const navigate = useNavigate();
+  const navigatePath = useCallback((path: string) => {
+    void navigate(path);
+  }, [navigate]);
   const location = useLocation();
   const {t} = useI18n();
   const {modal} = AntApp.useApp();
@@ -90,12 +94,14 @@ const NavigateBar: React.FC<{
   }, []);
   const confirmDiscard = useCallback((keys: string[]) => {
     if (!keys.some(key => guardedTabs.current.has(key))) return Promise.resolve(true);
-    return new Promise<boolean>(resolve => modal.confirm({
-      title: t('nav.unsavedTitle', '确认离开编辑页面'),
-      content: t('nav.unsavedContent', '页面中有打开的编辑器或未完成的操作，继续可能丢失未保存内容。是否继续？'),
-      onOk: () => resolve(true),
-      onCancel: () => resolve(false),
-    }));
+    return new Promise<boolean>(resolve => {
+      modal.confirm({
+        title: t('nav.unsavedTitle', '确认离开编辑页面'),
+        content: t('nav.unsavedContent', '页面中有打开的编辑器或未完成的操作，继续可能丢失未保存内容。是否继续？'),
+        onOk: () => resolve(true),
+        onCancel: () => resolve(false),
+      });
+    });
   }, [modal, t]);
   const confirmWorkspaceChange = useCallback(() => confirmDiscard([...guardedTabs.current]), [confirmDiscard]);
   useEffect(() => {
@@ -110,7 +116,7 @@ const NavigateBar: React.FC<{
   const [activeTenantId, setActiveTenantId] = useState<string | undefined>(() => getTenantId());
   const {data: currentTenants} = useCurrentTenants();
   const activeTenant = currentTenants?.find(tenant => tenant.tenantId === activeTenantId);
-  const tenantMenuEnabled = !!activeTenant && activeTenant.tenantType !== 'PLATFORM';
+  const tenantMenuEnabled = !!activeTenant && activeTenant.tenantType !== 'PLATFORM' && activeTenant.tenantType !== 'SYSTEM';
   const {data: currentTenantProfile} = useCurrentTenantProfile(activeTenantId, tenantMenuEnabled);
 
   useEffect(() => {
@@ -423,7 +429,7 @@ const NavigateBar: React.FC<{
     const requested = normalizeRoutePath(location.pathname || '/');
     const current = getCurrentPath();
     if (requested !== normalizeRoutePath(current)) {
-      navigate(getCurrentLocation(), {replace: true});
+      void navigate(getCurrentLocation(), {replace: true});
       initialSynced.current = true;
       return;
     }
@@ -432,7 +438,7 @@ const NavigateBar: React.FC<{
     const shellEntry = extraTabs.some(tab => tab.path === requested);
     if (!exists && !shellEntry && !menuEntry && !isWorkflowEntryLocation(getCurrentLocation(), workflowTargets)) {
       const target = tabs[0]?.key || DASHBOARD_PATH;
-      if (target && target !== current) navigate(target, {replace: true});
+      if (target && target !== current) void navigate(target, {replace: true});
     }
     initialSynced.current = true;
   }, [tabs, getCurrentPath, getCurrentLocation, workflowTargets, leafNodes, extraTabs, location.pathname, navigate, routesReady]);
@@ -520,13 +526,12 @@ const NavigateBar: React.FC<{
     });
   }, [persistTabs]);
 
-  const renderTabBar: TabsProps['renderTabBar'] = useCallback(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (tabBarProps: any, DefaultTabBar: any) => (
+  const renderTabBar = useCallback<NonNullable<TabsProps['renderTabBar']>>(
+    (tabBarProps, DefaultTabBar) => (
       <DndContext sensors={[tabDndSensor]} onDragEnd={handleTabDragEnd} collisionDetection={closestCenter}>
         <SortableContext items={visibleTabs.map(t => t.key)} strategy={horizontalListSortingStrategy}>
           <DefaultTabBar {...tabBarProps}>
-            {(node: React.ReactElement) => (
+            {(node) => (
               <DraggableTabNode {...(node.props as DraggableTabNodeProps)} key={node.key ?? undefined} />
             )}
           </DefaultTabBar>
@@ -543,8 +548,8 @@ const NavigateBar: React.FC<{
 
   // 侧边菜单 items（must be declared before onMenuOpenChange which references it）
   const sideMenuItems = useMemo(
-    () => useSideNavigation(navigate, routeData, remoteRegistryKey).items,
-    [navigate, remoteRegistryKey, routeData],
+    () => buildSideNavigation(navigatePath, routeData, remoteRegistryKey).items,
+    [navigatePath, remoteRegistryKey, routeData],
   );
 
   // Menu open keys: fully user-controlled after initial sync from active route
@@ -577,28 +582,30 @@ const NavigateBar: React.FC<{
   const onTabChange = useCallback((key: string) => {
     if (key) {
       const tab = tabs.find(item => item.key === key);
-      navigate(tab?.location || key);
+      void navigate(tab?.location || key);
     }
   }, [navigate, tabs]);
 
-  const onTabEdit = useCallback(async (targetKey: React.MouseEvent | React.KeyboardEvent | string, action: 'add' | 'remove') => {
-    if (action !== 'remove') return;
-    if (typeof targetKey !== 'string' || !await confirmDiscard([targetKey])) return;
-    // 基于当前 tabs 计算下一状态与应跳转的 fallbackKey，避免在 setState 回调内直接 navigate
-    const prevTabs = tabs;
-    const idx = prevTabs.findIndex(t => t.key === targetKey);
-    if (idx === -1) return;
-    const nextTabs = prevTabs.filter(t => t.key !== targetKey);
-    const fallbackKey = targetKey === activeKey
-      ? (nextTabs[idx - 1]?.key || nextTabs[idx]?.key || nextTabs[0]?.key || DASHBOARD_PATH)
-      : undefined;
-    const normalized = normalizeTabs(nextTabs);
-    setTabs(normalized);
-    persistTabs(normalized);
-    if (fallbackKey) {
-      // 延后到提交后再跳转，避免在渲染其他组件时更新 HashRouter
-      window.setTimeout(() => navigate(nextTabs.find(tab => tab.key === fallbackKey)?.location || fallbackKey), 0);
-    }
+  const onTabEdit = useCallback((targetKey: React.MouseEvent | React.KeyboardEvent | string, action: 'add' | 'remove') => {
+    if (action !== 'remove' || typeof targetKey !== 'string') return;
+    void (async () => {
+      if (!await confirmDiscard([targetKey])) return;
+      // 基于当前 tabs 计算下一状态与应跳转的 fallbackKey，避免在 setState 回调内直接 navigate
+      const prevTabs = tabs;
+      const idx = prevTabs.findIndex(t => t.key === targetKey);
+      if (idx === -1) return;
+      const nextTabs = prevTabs.filter(t => t.key !== targetKey);
+      const fallbackKey = targetKey === activeKey
+        ? (nextTabs[idx - 1]?.key || nextTabs[idx]?.key || nextTabs[0]?.key || DASHBOARD_PATH)
+        : undefined;
+      const normalized = normalizeTabs(nextTabs);
+      setTabs(normalized);
+      persistTabs(normalized);
+      if (fallbackKey) {
+        // 延后到提交后再跳转，避免在渲染其他组件时更新 HashRouter
+        window.setTimeout(() => void navigate(nextTabs.find(tab => tab.key === fallbackKey)?.location || fallbackKey), 0);
+      }
+    })();
   }, [tabs, activeKey, navigate, normalizeTabs, persistTabs, confirmDiscard]);
 
   // 右键菜单：刷新、批量关闭和清除缓存
@@ -610,9 +617,14 @@ const NavigateBar: React.FC<{
       try {
         // 异步派发，避免同步事件引起的链式更新
         window.setTimeout(() => {
-          try { window.dispatchEvent(new CustomEvent('sp-refresh-route', {detail: {path}})); } catch {}
+          try {
+            window.dispatchEvent(new CustomEvent('sp-refresh-route', {detail: {path}}));
+          } catch {
+            // Route refresh broadcast is advisory.
+          }
         }, 0);
-      } catch (_) {
+      } catch {
+        // Scheduling refresh is best-effort.
       }
       return;
     }
@@ -656,7 +668,7 @@ const NavigateBar: React.FC<{
     }
   }, [getCurrentPath, normalizeTabs, persistTabs, getDashboardTab, navigate, confirmDiscard, tabs]);
 
-  const contextMenu = useMemo(() => ({
+  const contextMenu = useMemo<MenuProps>(() => ({
     items: [
       {key: 'refresh', label: t('nav.refresh', '刷新当前页'), icon: <ReloadOutlined/>},
       {key: 'closeLeft', label: t('nav.closeLeft', '关闭左侧全部'), icon: <VerticalLeftOutlined/>},
@@ -666,7 +678,9 @@ const NavigateBar: React.FC<{
       {key: 'clear', label: t('nav.clear', '清除缓存'), icon: <DeleteOutlined/>},
       {key: 'closeAll', label: t('nav.closeAll', '关闭全部'), icon: <CloseCircleOutlined/>},
     ],
-    onClick: onContextMenuClick,
+    onClick: info => {
+      void onContextMenuClick(info);
+    },
   }), [onContextMenuClick, t]);
 
   const overflowTabMenu = useMemo<MenuProps>(() => ({
@@ -725,19 +739,19 @@ const NavigateBar: React.FC<{
 
   const onSearchNavigate = useCallback((path: string) => {
     const openedTab = tabs.find(tab => tab.key === pageTabIdentity(path));
-    navigate(openedTab?.location || path);
+    void navigate(openedTab?.location || path);
   }, [navigate, tabs]);
 
   // 顶部菜单 items 缓存（右：工具+头像）
   const topRightItems = useMemo(() => [
     ...(workspaceStyle ? [] : [toolsSwitcherGroupItem()]),
-    aboutMeItem(navigate, {
+    aboutMeItem(navigatePath, {
       enabled: tenantMenuEnabled,
       editable: currentTenantProfile?.profileEditable === true,
       resourceManageable: currentTenantProfile?.resourceManageable === true,
       packageManageable: currentTenantProfile?.packageManageable === true,
     }),
-  ], [currentTenantProfile?.profileEditable, currentTenantProfile?.resourceManageable, currentTenantProfile?.packageManageable, navigate, tenantMenuEnabled, workspaceStyle]);
+  ], [currentTenantProfile?.profileEditable, currentTenantProfile?.resourceManageable, currentTenantProfile?.packageManageable, navigatePath, tenantMenuEnabled, workspaceStyle]);
 
   const search = <div className="nb-header-search"><HeaderSearchBar onOpen={() => setSearchOpen(true)}/></div>;
   const navigationLabel = t('menu.search.hint.navigate', '导航');
@@ -799,7 +813,7 @@ const NavigateBar: React.FC<{
         </Sider>}
         <Layout className="nb-inner-layout">
           <Content className="nb-content-wrapper">
-            <Dropdown trigger={["contextMenu"]} menu={contextMenu as any}>
+            <Dropdown trigger={["contextMenu"]} menu={contextMenu}>
               <div className="nb-tabs-bar">
                 <Tabs
                   hideAdd
@@ -808,7 +822,7 @@ const NavigateBar: React.FC<{
                   items={visibleTabs}
                   activeKey={activeKey}
                   onChange={onTabChange}
-                  onEdit={onTabEdit as any}
+                  onEdit={onTabEdit}
                   tabBarGutter={6}
                   tabBarExtraContent={overflowTabTrigger}
                   renderTabBar={renderTabBar}
@@ -824,7 +838,7 @@ const NavigateBar: React.FC<{
             </div>
           </Content>
           <Footer className="nb-footer">
-            Simplepoint ©{new Date().getFullYear()} Created by Ymsl UED
+            Simplepoint ©{CURRENT_YEAR} Created by Ymsl UED
           </Footer>
         </Layout>
       </Layout>
@@ -841,8 +855,10 @@ const NavigateBar: React.FC<{
         type="info" showIcon closable title={t('nav.updateAvailable', '有新版本可用')}
         description={t('nav.updateHint', '可以继续使用当前页面，完成编辑后再刷新更新。')}
         action={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'update', sort: 0,
-          text: t('nav.updateNow', '刷新更新'), onClick: async () => {
-          if (await confirmWorkspaceChange()) window.location.reload();
+          text: t('nav.updateNow', '刷新更新'), onClick: () => {
+          void confirmWorkspaceChange().then(confirmed => {
+            if (confirmed) window.location.reload();
+          });
         }}]}/>}
       />}
     </Layout>

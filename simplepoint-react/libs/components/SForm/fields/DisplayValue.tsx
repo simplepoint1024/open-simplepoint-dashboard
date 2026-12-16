@@ -7,6 +7,7 @@ import {displaySelection, displayValue} from '../displayOnly';
 import ReferenceLabel from '../../ReferenceLabel';
 import {projectedReference} from '../../ReferenceLabel/model.ts';
 import FormReferenceValue from '../../FormComponents/Reference/Value';
+import IdentityDisplayValue from './IdentityDisplayValue';
 
 /** Static projections take precedence; live business labels require an explicit owning runtime adapter. */
 export default function DisplayValue({fieldPathId, formData, schema}: FieldProps) {
@@ -17,6 +18,7 @@ export default function DisplayValue({fieldPathId, formData, schema}: FieldProps
   return <span id={fieldPathId[ID_KEY]} className="sp-form-display-value">
     {reference ? <ReferenceLabel value={formData} projection={reference}/>
       : schema['x-form-reference']?.relationId ? <FormReferenceValue value={formData} relationId={schema['x-form-reference'].relationId}/>
+      : schema['x-display-identity'] ? <IdentityDisplayValue value={formData} identity={schema['x-display-identity']}/>
       : format === 'phone' && !schema['x-display-choices']?.length ? formatPhoneDisplay(formData, locale)
       : format && !schema['x-display-choices']?.length ? formatTemporal(formData, {locale,
       kind: format === 'date' ? 'date' : format === 'time' ? 'time' : 'datetime'}) : selection ?? (

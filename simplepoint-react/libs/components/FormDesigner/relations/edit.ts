@@ -11,6 +11,7 @@ import {validContextFilters, type ContextFilterDraft} from './contextModel.ts';
 export type RelationDraft = {
   relationId: string; target?: FormRelationTarget; cardinality: 'MANY_TO_ONE' | 'ONE_TO_ONE';
   labelFieldId: string; searchFieldIds: string[]; displayFieldIds: string[]; allowDrillThrough: boolean;
+  autoSelectSingle: boolean;
   candidate?: QueryNode; qualification?: QueryNode; recheck: 'ON_CHANGE' | 'ON_SUBMIT' | 'ALWAYS';
   contextFilters: ContextFilterDraft[];
   mappings?: FormReferenceMapping[];
@@ -20,6 +21,7 @@ export function relationDraft(base?: FormRelationDefinition, identity: () => str
   return {...(base?.mappings?.length ? {mappings: structuredClone(base.mappings)} : {}), relationId: base?.relationId ?? identity(), target: base?.target && {...base.target}, cardinality: base?.cardinality ?? 'MANY_TO_ONE',
     labelFieldId: base?.referenceView?.labelFieldId ?? '', searchFieldIds: [...(base?.referenceView?.searchFieldIds ?? [])],
     displayFieldIds: [...(base?.referenceView?.displayFieldIds ?? [])], allowDrillThrough: base?.referenceView?.allowDrillThrough ?? false,
+    autoSelectSingle: base?.referenceView?.autoSelectSingle === true,
     candidate: base?.referenceView?.candidateFilter ? ruleCondition(base.referenceView.candidateFilter) : undefined,
     contextFilters: (base?.referenceView?.contextFilters ?? []).map(value => ({key: identity(), value: structuredClone(value)})),
     qualification: base?.qualification ? ruleCondition(base.qualification.condition) : undefined, recheck: base?.qualification?.recheck ?? 'ON_CHANGE'};
@@ -52,6 +54,7 @@ export function compileRelationDraft(draft: RelationDraft, sourceField: FormRela
   return {...(draft.mappings?.length ? {mappings: structuredClone(draft.mappings)} : {}), contractVersion: '1', relationId: draft.relationId, cardinality: draft.cardinality, sourceField: {...sourceField}, target: {...draft.target},
     referenceView: {labelFieldId: draft.labelFieldId, searchFieldIds: [...draft.searchFieldIds], displayFieldIds: [...draft.displayFieldIds],
       allowDrillThrough: draft.allowDrillThrough, ...(draft.candidate ? {candidateFilter: condition(draft.candidate)} : {}),
-      ...(contextFilters.length ? {contextFilters: structuredClone(contextFilters)} : {})},
+      ...(contextFilters.length ? {contextFilters: structuredClone(contextFilters)} : {}),
+      ...(draft.autoSelectSingle ? {autoSelectSingle: true} : {})},
     ...(draft.qualification ? {qualification: {condition: condition(draft.qualification), recheck: draft.recheck}} : {})};
 }

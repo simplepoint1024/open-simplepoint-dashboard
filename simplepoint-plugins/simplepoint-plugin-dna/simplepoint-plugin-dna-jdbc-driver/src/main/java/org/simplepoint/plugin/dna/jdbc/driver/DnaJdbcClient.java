@@ -33,6 +33,10 @@ final class DnaJdbcClient implements AutoCloseable {
     return transport.ping();
   }
 
+  DnaJdbcModels.PingResult ping(final int timeoutSeconds) throws SQLException {
+    return transport.ping(timeoutSeconds);
+  }
+
   DnaJdbcModels.TabularResult catalogs() throws SQLException {
     return cachedMetadata("catalogs", () -> transport.catalogs());
   }
@@ -118,25 +122,71 @@ final class DnaJdbcClient implements AutoCloseable {
       final List<Object> parameters,
       final Integer maxRows
   ) throws SQLException {
-    return transport.query(catalogCode, sql, defaultSchema, parameters, maxRows);
+    return query(catalogCode, sql, defaultSchema, parameters, maxRows, null, null);
+  }
+
+  DnaJdbcModels.QueryResult query(
+      final String catalogCode,
+      final String sql,
+      final String defaultSchema,
+      final List<Object> parameters,
+      final Integer maxRows,
+      final String executionMode,
+      final String executionId
+  ) throws SQLException {
+    return transport.query(
+        catalogCode, sql, defaultSchema, parameters, maxRows, executionMode, executionId);
+  }
+
+  DnaJdbcModels.CursorPage queryOpen(
+      final String catalogCode,
+      final String sql,
+      final String defaultSchema,
+      final List<Object> parameters,
+      final Integer maxRows,
+      final String executionMode,
+      final String executionId,
+      final int fetchSize
+  ) throws SQLException {
+    return transport.queryOpen(
+        catalogCode, sql, defaultSchema, parameters, maxRows, executionMode, executionId, fetchSize);
+  }
+
+  DnaJdbcModels.CursorPage queryFetch(final String cursorId, final int fetchSize)
+      throws SQLException {
+    return transport.queryFetch(cursorId, fetchSize);
+  }
+
+  void queryClose(final String cursorId) throws SQLException {
+    transport.queryClose(cursorId);
+  }
+
+  void cancelExecution(final String executionId) throws SQLException {
+    transport.cancelExecution(executionId);
   }
 
   DnaJdbcModels.UpdateResult executeUpdate(
       final String catalogCode,
       final String sql,
       final String defaultSchema,
-      final List<Object> parameters
+      final List<Object> parameters,
+      final String executionMode,
+      final String executionId
   ) throws SQLException {
-    return transport.executeUpdate(catalogCode, sql, defaultSchema, parameters);
+    return transport.executeUpdate(
+        catalogCode, sql, defaultSchema, parameters, executionMode, executionId);
   }
 
   DnaJdbcModels.UpdateResult executeDdl(
       final String catalogCode,
       final String sql,
       final String defaultSchema,
-      final List<Object> parameters
+      final List<Object> parameters,
+      final String executionMode,
+      final String executionId
   ) throws SQLException {
-    return transport.executeDdl(catalogCode, sql, defaultSchema, parameters);
+    return transport.executeDdl(
+        catalogCode, sql, defaultSchema, parameters, executionMode, executionId);
   }
 
   java.util.List<DnaJdbcModels.SocketResponse> batch(

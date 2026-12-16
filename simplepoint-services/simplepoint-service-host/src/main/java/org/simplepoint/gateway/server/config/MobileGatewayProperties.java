@@ -142,6 +142,8 @@ public class MobileGatewayProperties {
 
     private boolean contacts = true;
 
+    private boolean portal = true;
+
     public boolean isWorkflow() {
       return workflow;
     }
@@ -196,6 +198,14 @@ public class MobileGatewayProperties {
 
     public void setContacts(final boolean contacts) {
       this.contacts = contacts;
+    }
+
+    public boolean isPortal() {
+      return portal;
+    }
+
+    public void setPortal(final boolean portal) {
+      this.portal = portal;
     }
   }
 

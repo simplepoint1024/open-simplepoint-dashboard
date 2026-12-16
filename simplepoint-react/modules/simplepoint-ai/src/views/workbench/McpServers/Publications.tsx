@@ -116,9 +116,9 @@ const McpPublications = () => {
       upstreamServerName: names.get(row.upstreamServerId ?? '')}))};
   }, [config.baseUrl, config.publicationsUrl]);
 
-  const formSchemaTransform = useCallback((schema: any) => {
+  const formSchemaTransform = useCallback((schema: {properties?: Record<string, Record<string, unknown>>}) => {
     const nextSchema = structuredClone(schema ?? {});
-    const properties = nextSchema?.properties ?? {};
+    const properties = nextSchema.properties ?? {};
     if (properties.upstreamServerId) {
       delete properties.upstreamServerId.oneOf;
       delete properties.upstreamServerId.enum;

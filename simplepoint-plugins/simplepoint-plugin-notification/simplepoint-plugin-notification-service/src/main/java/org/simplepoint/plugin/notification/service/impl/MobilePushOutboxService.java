@@ -12,6 +12,7 @@ import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.simplepoint.plugin.notification.api.entity.MobilePushDevice;
 import org.simplepoint.plugin.notification.api.entity.MobilePushOutbox;
+import org.simplepoint.plugin.notification.api.model.MobilePushChannel;
 import org.simplepoint.plugin.notification.api.model.MobilePushOutboxStatus;
 import org.simplepoint.plugin.notification.api.model.NotificationPriority;
 import org.simplepoint.plugin.notification.api.push.MobilePushMode;
@@ -150,7 +151,10 @@ public class MobilePushOutboxService implements MobilePushDispatcher {
       recordFailure(entry, true, "No MobilePushTransport registered for mode " + activeMode, now);
       return;
     }
-    List<MobilePushDevice> devices = deviceRepository.findActiveByUserId(entry.getUserId());
+    List<MobilePushDevice> devices = deviceRepository.findActiveByUserId(entry.getUserId())
+        .stream()
+        .filter(device -> device.getPushChannel() != MobilePushChannel.SSE)
+        .toList();
     if (devices.isEmpty()) {
       entry.setStatus(MobilePushOutboxStatus.SENT);
       entry.setSentAt(now);

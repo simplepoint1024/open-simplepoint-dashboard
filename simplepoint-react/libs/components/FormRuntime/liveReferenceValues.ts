@@ -1,3 +1,4 @@
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn.ts';
 import type {ApplicationFormDocument, FormFieldDefinition, FormValue} from './contracts.ts';
 import type {FormValues} from './sceneState.ts';
 
@@ -108,7 +109,7 @@ export function mergeLiveReferenceLabels(plan: LiveReferencePlan,
     const sourceLabels = found?.valueLabels;
     if (!sourceLabels || typeof sourceLabels !== 'object' || Array.isArray(sourceLabels)) continue;
     for (const field of placement.fields) {
-      if (Object.prototype.hasOwnProperty.call(sourceLabels, field.fieldId)) {
+      if (hasOwn(sourceLabels, field.fieldId)) {
         labels[field.fieldId] = sourceLabels[field.fieldId];
       }
     }

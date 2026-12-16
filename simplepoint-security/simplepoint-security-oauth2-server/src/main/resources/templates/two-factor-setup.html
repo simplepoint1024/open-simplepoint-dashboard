@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title>配置两步验证 · Simple·Point</title>
     <link rel="stylesheet" th:href="${twoFactorCssUrl}" href="/two-factor.css"/>
-    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 </head>
 <body>
 <main class="security-shell">
@@ -26,7 +25,7 @@
             </div>
 
             <div class="qr-section">
-                <div class="qr-frame"><div id="qrcode" aria-label="身份验证器二维码"></div></div>
+                <div class="qr-frame"><div id="qrcode" aria-label="身份验证器二维码" th:utext="${qrCodeSvg}"></div></div>
                 <div class="setup-copy">
                     <h2>使用身份验证器扫码</h2>
                     <p>打开身份验证器应用，选择添加账号并扫描左侧二维码。</p>
@@ -51,12 +50,7 @@
         </div>
     </section>
 </main>
-<script th:inline="javascript">
-    /*<![CDATA[*/
-    var otpauthUrl = /*[[${otpauthUrl}]]*/ '';
-    if (otpauthUrl && window.QRCode) {
-        new QRCode(document.getElementById('qrcode'), {text: otpauthUrl, width: 200, height: 200});
-    }
+<script>
     function copySecret(button) {
         var text = document.getElementById('secret').textContent || '';
         navigator.clipboard.writeText(text).then(function () {
@@ -64,7 +58,6 @@
             window.setTimeout(function () { button.textContent = '复制'; }, 1500);
         });
     }
-    /*]]>*/
 </script>
 </body>
 </html>

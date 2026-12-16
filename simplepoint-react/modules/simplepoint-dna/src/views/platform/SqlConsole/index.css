@@ -140,3 +140,133 @@
 .dna-sql-symbol-tooltip-action:hover {
   text-decoration: underline;
 }
+
+.dna-sql-worksheet-bar {
+  flex: 0 0 auto;
+  background: var(--sql-panel);
+  border-bottom: 1px solid var(--sql-border);
+  padding: 4px 8px 0;
+}
+
+.dna-sql-worksheet-bar .ant-tabs {
+  margin-bottom: 0;
+}
+
+.dna-sql-worksheet-bar .ant-tabs-nav {
+  margin-bottom: 0 !important;
+}
+
+.dna-sql-schema-select {
+  width: 130px;
+}
+
+.dna-sql-diag-banner {
+  margin: 6px 0;
+  max-height: 48%;
+  overflow: auto;
+}
+
+.dna-sql-diag-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(250, 173, 20, 0.1);
+  border: 1px solid rgba(250, 173, 20, 0.3);
+  font-size: 12px;
+}
+
+.dna-sql-diag-pre,
+.dna-sql-inspector-pre {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--sql-panel, #f8fafc);
+  border: 1px solid var(--sql-border, #e5e7eb);
+  font-family: var(--sql-font, monospace);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 420px;
+  overflow: auto;
+}
+
+.dna-sql-cell-clickable {
+  display: block;
+  cursor: pointer;
+}
+
+.dna-sql-cell-clickable:hover {
+  text-decoration: underline dotted;
+}
+
+.dna-sql-search-hits {
+  margin: 0 8px 6px;
+  border: 1px solid var(--sql-border);
+  border-radius: 6px;
+  background: var(--sql-bg);
+  max-height: 180px;
+  overflow: auto;
+}
+
+.dna-sql-search-hits-title {
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--sql-muted);
+  border-bottom: 1px solid var(--sql-border);
+}
+
+.dna-sql-search-hit-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.dna-sql-search-hit-item:hover {
+  background: var(--sql-panel);
+}
+
+.dna-sql-param-row,
+.dna-sql-field-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dna-sql-chart-canvas {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.dna-sql-chart-pie-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+}
+
+.dna-sql-chart-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 200px;
+}
+
+.dna-sql-chart-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.dna-sql-chart-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex: 0 0 auto;
+}

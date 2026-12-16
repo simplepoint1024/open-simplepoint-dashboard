@@ -5,6 +5,7 @@ public enum TenantResourceOrigin {
   PLATFORM("platform", null),
   TENANT("tenant", null),
   APP("app", "app"),
+  PORTAL("portal", "portal"),
   REPORT("report", "report");
 
   private final String label;

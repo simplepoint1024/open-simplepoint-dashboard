@@ -32,7 +32,7 @@ public class AuthorizationContext implements Serializable {
 
   private Map<String, String> attributes;
 
-  /** Runtime scope for the current request: PLATFORM, TENANT, or PERSONAL. */
+  /** Runtime scope for the current request: SYSTEM, PLATFORM, TENANT, or PERSONAL. */
   private AuthorizationScopeType scopeType;
 
   /** Actor role within the active scope. */
@@ -390,7 +390,8 @@ public class AuthorizationContext implements Serializable {
   public Collection<GrantedAuthority> asAuthorities() {
     var authorities = new java.util.HashSet<GrantedAuthority>();
     if (Boolean.TRUE.equals(this.isAdministrator)
-        && this.scopeType == AuthorizationScopeType.PLATFORM) {
+        && (this.scopeType == AuthorizationScopeType.SYSTEM
+            || this.scopeType == AuthorizationScopeType.PLATFORM)) {
       authorities.add(new SimpleGrantedAuthority("ROLE_Administrator"));
     }
     if (this.resources != null) {

@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "maxFileLines": 1000,
+  "maxFileLineExemptions": [],
+  "explicitAnyByFile": {},
+  "tsSuppressionsByFile": {}
+}

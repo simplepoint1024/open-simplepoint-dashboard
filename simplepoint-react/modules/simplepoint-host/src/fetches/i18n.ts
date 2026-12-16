@@ -10,6 +10,13 @@ export type Language = {
 
 export type Messages = Record<string, string>;
 type LanguageMapping = Record<string, string>;
+type RawLanguageItem = {
+  code?: unknown;
+  locale?: unknown;
+  name?: unknown;
+  nameNative?: unknown;
+  nameEnglish?: unknown;
+};
 
 const FALLBACK_LANGUAGES: Language[] = [
   { code: 'zh-CN', name: 'Chinese (Simplified)' },
@@ -25,10 +32,18 @@ const normalizeLanguageCode = (code: string) => {
 const toLanguageList = (data: unknown): Language[] => {
   if (Array.isArray(data)) {
     return data
-      .map((item: any) => ({
-        code: normalizeLanguageCode(item?.code ?? item?.locale ?? ''),
-        name: String(item?.name ?? item?.nameNative ?? item?.nameEnglish ?? item?.code ?? item?.locale ?? ''),
-      }))
+      .map((entry: unknown) => {
+        if (!entry || typeof entry !== 'object') {
+          return { code: '', name: '' };
+        }
+        const item = entry as RawLanguageItem;
+        const rawCode = item.code ?? item.locale ?? '';
+        const rawName = item.name ?? item.nameNative ?? item.nameEnglish ?? item.code ?? item.locale ?? '';
+        return {
+          code: normalizeLanguageCode(typeof rawCode === 'string' ? rawCode : String(rawCode)),
+          name: String(rawName),
+        };
+      })
       .filter(item => item.code && item.name);
   }
 

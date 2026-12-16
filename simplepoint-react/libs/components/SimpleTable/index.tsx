@@ -1,4 +1,5 @@
-import {emptyPage} from "@simplepoint/shared/types/request"
+import {emptyPage, type Page} from '@simplepoint/shared/types/request';
+import type {IChangeEvent} from '@rjsf/core';
 import Table from '../Table';
 import DeleteConfirmation from '../Table/DeleteConfirmation';
 import type {TableButtonProps} from '../Table';
@@ -6,7 +7,8 @@ import TreeTable from '../TreeTable';
 import {Alert, Button, Drawer, Empty, Modal, Space} from 'antd';
 import {LoadingBoundary, LoadingPlaceholder} from '../LoadingFeedback';
 import {createIcon} from '@simplepoint/shared/types/icon';
-import type {ControlledSimpleTableProps, SimpleTableProps} from './types';
+import type {TableSchema} from '@simplepoint/shared/hooks/useSchema';
+import type {ControlledSimpleTableProps, SimpleTableFormData, SimpleTableProps, SimpleTableRecord} from './types';
 import {useSimpleTableController} from './useSimpleTableController';
 import {hasRecordIdentity} from './recordIdentity';
 import {projectedFormData} from './formSchema';
@@ -17,28 +19,34 @@ import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 
 const SForm = lazy(() => import('../SForm'));
 
-const SchemaTable = (props: SimpleTableProps<any>) => {
+function SchemaTable<
+  T extends object = SimpleTableRecord,
+  TFormData = SimpleTableFormData,
+  TEditing = T,
+>(props: SimpleTableProps<T, TFormData, TEditing>) {
   const selected = usePageSelected();
-  const controller = useSimpleTableController(props);
-  const { t } = controller;
-  const { data: schemaData, formSchema, error: schemaError, retry: retrySchema, dictionariesError, retryDictionaries } = controller.schema;
-  const { bootLoading, tableLoading, submitLoading, submitError, deleteOpen, drawerSchemaLoading, hasSchemaError, hasPageError, showPageWarning } = controller.status;
-  const { data: pageData, filters, buttons } = controller.table;
-  const { open: drawerOpen, editingRecord, setOpen: setDrawerOpen } = controller.drawer;
+  const controller = useSimpleTableController<T, TFormData, TEditing>(props);
+  const {t} = controller;
+  const {data: schemaData, formSchema, error: schemaError, retry: retrySchema, dictionariesError, retryDictionaries} = controller.schema;
+  const {bootLoading, tableLoading, submitLoading, submitError, deleteOpen, drawerSchemaLoading, hasSchemaError, hasPageError, showPageWarning} = controller.status;
+  const {data: pageData, filters, buttons} = controller.table;
+  const {open: drawerOpen, editingRecord, setOpen: setDrawerOpen} = controller.drawer;
   const formErrors = useMemo(() => serverErrorSchema(controller.status.submitViolations, formSchema ?? schemaData?.schema, t),
     [controller.status.submitViolations, formSchema, schemaData?.schema, t]);
-  const { defaultEvents, handleFormSubmit, retryPage } = controller.actions;
+  const {defaultEvents, handleFormSubmit, retryPage} = controller.actions;
   const drawerWasOpenRef = useRef(false);
   const [dirty, setDirty] = useState(false);
   const [discard, setDiscard] = useState(false);
   const discardRef = useRef(false);
   const changeDiscard = (next: boolean) => {discardRef.current = next; setDiscard(next);};
-  const [formDraft, setFormDraft] = useState<any>(() => (
-    editingRecord ?? props.initialValues ?? {}
-  ));
+  const [formDraft, setFormDraft] = useState<TFormData>(() =>
+    ((editingRecord ?? props.initialValues ?? {}) as TFormData),
+  );
 
-  const formInput = useMemo(() => projectedFormData(schemaData?.schema, formSchema ?? schemaData?.schema, formDraft),
-    [schemaData?.schema, formSchema, formDraft]);
+  const formInput = useMemo(
+    () => projectedFormData(schemaData?.schema, formSchema ?? schemaData?.schema, formDraft),
+    [schemaData?.schema, formSchema, formDraft],
+  );
 
   // RJSF treats formData as controlled state. Recreating an empty object while a
   // request is in flight makes it discard the user's input when server-side
@@ -46,7 +54,7 @@ const SchemaTable = (props: SimpleTableProps<any>) => {
   // loading/error rerenders then keep the same draft intact.
   useEffect(() => {
     if (drawerOpen && !drawerWasOpenRef.current) {
-      setFormDraft(editingRecord ?? props.initialValues ?? {});
+      setFormDraft((editingRecord ?? props.initialValues ?? {}) as TFormData);
       setDirty(false);
     }
     if (!drawerOpen) {setDirty(false); changeDiscard(false);}
@@ -101,13 +109,13 @@ const SchemaTable = (props: SimpleTableProps<any>) => {
       {bootLoading ? (
         <LoadingPlaceholder />
       ) : hasSchemaError ? (
-        <div style={{ padding: 16 }}>
+        <div style={{padding: 16}}>
           {renderSchemaError()}
         </div>
       ) : (
         <div style={{flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column'}}>
           {hasPageError || showPageWarning ? (
-            <div style={{ padding: '0 0 16px 0', flexShrink: 0 }}>
+            <div style={{padding: '0 0 16px 0', flexShrink: 0}}>
               {renderPageError()}
             </div>
           ) : null}
@@ -118,7 +126,7 @@ const SchemaTable = (props: SimpleTableProps<any>) => {
               cards: props.cards,
               rowActions: props.rowActions,
               refresh: controller.table.refresh,
-              pageable: pageData ?? emptyPage,
+              pageable: (pageData ?? emptyPage) as Page<T>,
               schema: schemaData?.schema ?? [],
               columnOverrides: props.columnOverrides,
               filters,
@@ -130,10 +138,10 @@ const SchemaTable = (props: SimpleTableProps<any>) => {
               storageKey: props.storageKey ?? `${props.baseUrl}:${props.name}`,
               onButtonEvents: buttonEvents,
               isButtonVisible: props.isButtonVisible,
-              isButtonDisabled: (button: TableButtonProps, keys: React.Key[], rows: any[]) =>
+              isButtonDisabled: (button: TableButtonProps, keys: React.Key[], rows: T[]) =>
                 tableLoading || submitLoading || deleteOpen || props.isButtonVisible?.(button, rows) === false || !!props.isButtonDisabled?.(button, keys, rows),
               onRowDoubleClick: props.onRowDoubleClick ?? (editButton && buttonEvents[editButton.key]
-                ? (record: any, key: React.Key) => {
+                ? (record: T, key: React.Key) => {
                   if (props.isButtonVisible?.(editButton, [record]) === false || props.isButtonDisabled?.(editButton, [key], [record])) return;
                   if (tableLoading || submitLoading || deleteOpen) return;
                   buttonEvents[editButton.key]([key], [record], editButton);
@@ -142,7 +150,7 @@ const SchemaTable = (props: SimpleTableProps<any>) => {
               onRowClick: props.onRowClick,
               rowSelection: {
                 ...props.rowSelection,
-                isRowSelectable: (record: any) => !submitLoading && !deleteOpen && hasRecordIdentity(record)
+                isRowSelectable: (record: T) => !submitLoading && !deleteOpen && hasRecordIdentity(record)
                   && props.rowSelection?.isRowSelectable?.(record) !== false,
               },
               onSelectionChange: props.onSelectionChange,
@@ -157,8 +165,8 @@ const SchemaTable = (props: SimpleTableProps<any>) => {
               loading: tableLoading || submitLoading, failed: hasPageError || showPageWarning,
             });
             return props.tree
-              ? <TreeTable<any> {...tableProps} {...props.tree} />
-              : <Table<any> {...tableProps} />;
+              ? <TreeTable<T> {...tableProps} {...props.tree} />
+              : <Table<T> {...tableProps} />;
           })()}
         </div>
       )}
@@ -167,7 +175,7 @@ const SchemaTable = (props: SimpleTableProps<any>) => {
         rootClassName="sp-simple-table-drawer"
         closable={!submitLoading && !props.formCloseDisabled}
         title={props.drawerTitle ?? (
-          <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32 }}>
+          <span style={{display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32}}>
             {createIcon(editingRecord ? 'EditOutlined' : 'PlusOutlined')}
           </span>
         )}
@@ -212,17 +220,19 @@ const SchemaTable = (props: SimpleTableProps<any>) => {
                 if (options?.dirty !== false) setDirty(true);
               },
               onSubmit: async formData => {
-                if (!discardRef.current && controller.actions.beginFormSubmit()) await handleFormSubmit({formData} as any);
+                if (!discardRef.current && controller.actions.beginFormSubmit()) {
+                  await handleFormSubmit({formData} as IChangeEvent);
+                }
               },
             }) : <SForm
               fields={props.formFields}
               schema={formSchema ?? schemaData.schema}
-              uiSchema={typeof props.formUiSchema === 'function' ? props.formUiSchema(formDraft, formSchema ?? schemaData.schema, editingRecord) : props.formUiSchema}
+              uiSchema={typeof props.formUiSchema === 'function' ? props.formUiSchema(formDraft, (formSchema ?? schemaData.schema) as TableSchema, editingRecord) : props.formUiSchema}
               formData={formInput}
               extraErrors={formErrors}
               onChange={(event, id) => {
                 if (controller.status.isSubmitting() || discardRef.current) return;
-                const next = event.formData ?? {};
+                const next = (event.formData ?? {}) as TFormData;
                 controller.actions.clearFormViolations();
                 setFormDraft(props.formDataTransform ? props.formDataTransform(next, formDraft) : next);
                 // RJSF fires onChange without an id during initial/schema default hydration;
@@ -256,20 +266,24 @@ const SchemaTable = (props: SimpleTableProps<any>) => {
       </DeleteConfirmation>
     </div>
   );
-};
+}
 
-function ControlledTable<T extends object>({mode: _mode, ...props}: ControlledSimpleTableProps<T>) {
+function ControlledTable<T extends object = SimpleTableRecord>({mode: _mode, ...props}: ControlledSimpleTableProps<T>) {
   const {ensure, locale} = useI18n();
   useEffect(() => { void ensure(['table']); }, [ensure, locale]);
   return <Table<T> {...props} />;
 }
 
 /** Keep the schema-driven and externally controlled lifecycles in separate components. */
-const App = <T extends object = any>(props: SimpleTableProps<T> | ControlledSimpleTableProps<T>) => {
+const App = <
+  T extends object = SimpleTableRecord,
+  TFormData = SimpleTableFormData,
+  TEditing = T,
+>(props: SimpleTableProps<T, TFormData, TEditing> | ControlledSimpleTableProps<T>) => {
   if ('mode' in props) {
     return <ControlledTable<T> {...props} />;
   }
-  return <SchemaTable {...props} />;
+  return <SchemaTable<T, TFormData, TEditing> {...props} />;
 };
 
 export default App;

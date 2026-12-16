@@ -6,7 +6,7 @@ import {editableFieldIds, type RecordRow} from './recordTableModel.ts';
 export function recordEditorUiSchema(
   descriptor: ApplicationFormRuntimeView,
   formData: Record<string, unknown>,
-  schema: any,
+  schema: {properties?: Record<string, unknown>} | null | undefined,
   current: RecordRow | null,
 ) {
   const runtime = runtimeFormModel(

@@ -320,6 +320,17 @@ public class FormApprovalExecutionJournal {
     plans.advance(row);
   }
 
+  /** Records a deterministically rejected plan step and advances declared STEP_FAILED handlers. */
+  public void rejected(Work work, String code) {
+    var row = locked(work);
+    if (row == null) {
+      return;
+    }
+    finish(row, "REJECTED");
+    row.setErrorCode(code);
+    completed(row, clock.instant());
+  }
+
   /** Records a failed execution attempt and schedules retry backoff or attention hold. */
   public void failed(Work work, String code, boolean needsAttention) {
     var row = locked(work);

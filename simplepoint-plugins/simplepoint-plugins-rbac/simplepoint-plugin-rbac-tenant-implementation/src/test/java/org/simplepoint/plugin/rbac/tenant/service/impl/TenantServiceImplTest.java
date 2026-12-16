@@ -133,7 +133,7 @@ class TenantServiceImplTest {
   }
 
   @Test
-  void getCurrentUserTenants_addsSyntheticPlatformContextForAdministrator() {
+  void getCurrentUserTenants_addsSyntheticSystemAndPlatformContextsForAdministrator() {
     setAdminRole();
     Tenant personalTenant = new Tenant();
     personalTenant.setId("personal-admin");
@@ -146,8 +146,20 @@ class TenantServiceImplTest {
 
     assertThat(result)
         .containsExactly(
+            new NamedTenantVo("__system__", "系统工作台", TenantContextType.SYSTEM),
             new NamedTenantVo("__platform__", "平台工作台", TenantContextType.PLATFORM),
             new NamedTenantVo("personal-admin", "admin 的个人空间", TenantType.PERSONAL));
+  }
+
+  @Test
+  void calculateAuthorizationContextId_systemAndPlatformHashesAreDistinct() {
+    setAdminRole();
+    String systemId = service.calculateAuthorizationContextId("__system__");
+    String platformId = service.calculateAuthorizationContextId("__platform__");
+
+    assertThat(systemId).isNotBlank().hasSize(64);
+    assertThat(platformId).isNotBlank().hasSize(64);
+    assertThat(systemId).isNotEqualTo(platformId);
   }
 
   // ── calculateAuthorizationContextId ──────────────────────────────────────────

@@ -32,6 +32,8 @@ import {asyncComponent} from '../AsyncComponent';
 import ResourceDrawer from '../ResourceDrawer';
 import {LoadingPlaceholder} from '../LoadingFeedback';
 import TableActions from '../Table/Actions';
+import type {TableButtonProps} from '../Table';
+import DeleteConfirmation from '../Table/DeleteConfirmation';
 import {recordCards} from './recordCards';
 import {useRecordReferences} from './useRecordReferences';
 import {referenceColumns} from './referenceColumns';
@@ -115,12 +117,20 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
     [descriptor.document.fields, isRootList],
   );
   const showTopBar = hasNumericSummary || kanbanChoiceFields.length > 0;
+  const canStartProcess = Boolean(descriptor.capabilities.canStartProcess);
+  const canViewProcessHistory = descriptor.capabilities.canViewProcessHistory
+    ?? (descriptor.capabilities.workflowBound ?? true);
   const [detail, setDetail] = useState<FormRecord>();
   const [printRecord, setPrintRecord] = useState<FormRecord>();
   const [recordContent, setRecordContent] = useState<FormRecord>();
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingRecord, setEditingRecord] = useState<RecordRow | null>(null);
+  const [detailDeleteTarget, setDetailDeleteTarget] = useState<FormRecord>();
+  const [detailDeleting, setDetailDeleting] = useState(false);
+  const [detailDeleteError, setDetailDeleteError] = useState<string>();
   const [inverseLocked, setInverseLocked] = useState(false);
   const [collectionLocked, setCollectionLocked] = useState(false);
-  const detailLocked = inverseLocked || collectionLocked;
+  const detailLocked = inverseLocked || collectionLocked || !!detailDeleteTarget || detailDeleting;
   const [history, setHistory] = useState<string>(), [historyLocked, setHistoryLocked] = useState(false);
   const [tableLocked, setTableLocked] = useState(false);
   const listActionsDisabled = !available || !!extended || importOpen || exportOpen || !!printRecord || operation.busy || tableLocked || detailLocked || !!submission || !!detail || !!history || !!unlink;
@@ -140,6 +150,95 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
       + `/pages/${encodeURIComponent(descriptor.pageId)}/records`,
   [descriptor.applicationId, descriptor.pageId, endpoint?.baseUrl]);
   const recordUrl = (suffix = '') => appendQueryParams(baseUrl + suffix, endpoint?.params);
+  const performDeleteRows = async (rows: RecordRow[], signal: AbortSignal) => {
+    const record = rows[0];
+    if (!record) throw new Error('A selected record is required');
+    const records = rows.map(row => ({id: row.id, expectedVersion: row.version}))
+      .sort((a, b) => a.id.localeCompare(b.id));
+    const runtime = runtimeIdentity(descriptor);
+    const identity = JSON.stringify([scope, recordUrl(), runtime, records]);
+    const idempotencyKey = deletes.current.get(identity) ?? crypto.randomUUID();
+    deletes.current.set(identity, idempotencyKey);
+    const batch = records.length > 1;
+    const url = batch ? recordUrl() : appendQueryParams(recordUrl(`/${encodeURIComponent(record.id)}`), {
+      expectedVersion: String(record.version), formId: descriptor.formId,
+      formVersion: String(descriptor.formVersion), idempotencyKey,
+    });
+    try {
+      await request<void>(url, {method: 'DELETE', signal, notifyOnError: false,
+        ...(batch ? {json: {records, runtime, idempotencyKey}} : {})});
+      deletes.current.delete(identity);
+      setSummaryRefresh(current => current + 1);
+    } catch (error) {
+      if (isHttpError(error) && error.status > 0 && error.status < 500) deletes.current.delete(identity);
+      throw error;
+    }
+  };
+  const openDetailForEdit = (current: FormRecord) => {
+    if (!available || !descriptor.capabilities.canEdit || detailLocked || operation.busy) return;
+    setDetail(undefined);
+    setEditingRecord({...current.values, id: current.id, version: current.version, recordState: current.state});
+    setEditorOpen(true);
+  };
+  const confirmDetailDelete = async () => {
+    if (!detailDeleteTarget || detailDeleting || !descriptor.capabilities.canDelete) return;
+    const req = operation.begin();
+    if (!req) return;
+    setDetailDeleting(true);
+    setDetailDeleteError(undefined);
+    try {
+      await performDeleteRows([{
+        ...detailDeleteTarget.values,
+        id: detailDeleteTarget.id,
+        version: detailDeleteTarget.version,
+        recordState: detailDeleteTarget.state,
+      }], req.signal);
+      if (!operation.current(req.signal)) return;
+      setDetailDeleteTarget(undefined);
+      setDetail(undefined);
+      if (operation.isSelected()) message.success(t('table.deleteSuccess', '删除成功'));
+      await queries.invalidateQueries({queryKey: scopedQueryKey(scope, [baseUrl])});
+    } catch (error) {
+      if (operation.current(req.signal)) {
+        setDetailDeleteError(resolveApiErrorMessage(error, t('error.operationFailed', '操作失败，请重试')));
+      }
+    } finally {
+      operation.finish(req);
+      setDetailDeleting(false);
+    }
+  };
+  const detailFooterButtons = useMemo<TableButtonProps[]>(() => {
+    if (!detail) return [];
+    const items: TableButtonProps[] = [];
+    if (descriptor.capabilities.canEdit) {
+      items.push({
+        key: 'edit',
+        sort: 0,
+        type: 'primary',
+        icon: 'EditOutlined',
+        text: t('table.button.edit', '编辑'),
+        disabled: !available || detailLocked || operation.busy,
+      });
+    }
+    if (descriptor.capabilities.canDelete) {
+      items.push({
+        key: 'delete',
+        sort: 1,
+        danger: true,
+        icon: 'DeleteOutlined',
+        text: t('table.button.delete', '删除'),
+        disabled: !available || detailLocked || operation.busy,
+      });
+    }
+    items.push({
+      key: 'print',
+      sort: 2,
+      icon: 'PrinterOutlined',
+      text: t('app.print.button', '打印'),
+      disabled: detailLocked || operation.busy,
+    });
+    return items;
+  }, [available, descriptor.capabilities.canDelete, descriptor.capabilities.canEdit, detail, detailLocked, operation.busy, t]);
   const loadPage = async (page: SimpleTablePageRequest) => {
     if (recordId) {
       const record = await get<FormRecord>(recordUrl(`/${encodeURIComponent(recordId)}`), undefined,
@@ -157,7 +256,7 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
   };
 
   const openRecord = async (row: RecordRow | undefined, kind: 'view' | 'submit' | 'unlink' | 'print') => {
-    if (!available || !row || tableLocked || detailLocked || submission || detail || !!printRecord || !!history || unlink) return;
+    if (!available || !row || tableLocked || detailLocked || submission || detail || printRecord || history || unlink) return;
     const request = operation.beginRead(); if (!request) return;
     try {
       const record = await get<FormRecord>(recordUrl(`/${encodeURIComponent(row.id)}`), undefined, {signal: request.signal, notifyOnError: false});
@@ -210,41 +309,82 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
     columnOverrides={columns}
     confirmDiscard
     drawerWidth="min(1100px, 94vw)"
-    isButtonVisible={button => !['importRecords', 'exportRecords'].includes(button.key) || !endpoint && !recordId}
+    isButtonVisible={button => {
+      if (['importRecords', 'exportRecords'].includes(button.key)) return !endpoint && !recordId;
+      if (button.key === 'startProcess') return canStartProcess;
+      if (button.key === 'history') return canViewProcessHistory;
+      return true;
+    }}
     isButtonDisabled={(button, _keys, rows) => !!extended || importOpen || exportOpen || !!printRecord || !available || detailLocked || operation.busy || !!submission || !!detail || !!history || !!unlink
       || button.key === 'unlink' && !canUnlinkRecord(endpoint?.unlink, rows[0]?.recordState)
-      || button.key === 'startProcess' && rows[0]?.recordState !== 'DRAFT'}
+      || button.key === 'startProcess' && (!canStartProcess || rows[0]?.recordState !== 'DRAFT')}
     customButtonEvents={{...Object.fromEntries(Object.keys(customActions ?? {}).map(key => [key, (_keys: unknown[], rows: RecordRow[]) => {
       if (!listActionsDisabled && !endpoint && rows[0]) setExtended({key, record: rows[0]});
     }])), importRecords: () => {if (!listActionsDisabled && !endpoint && !recordId) setImportOpen(true);},
       exportRecords: () => {if (!listActionsDisabled && !endpoint && !recordId) setExportOpen(true);},
       print: (_keys, rows) => void openRecord(rows[0], 'print'),
-      unlink: (_keys, rows) => {if (canUnlinkRecord(endpoint?.unlink, rows[0]?.recordState)) void openRecord(rows[0], 'unlink');}, startProcess: (_keys, rows) => void openRecord(rows[0], 'submit'),
-      view: (_keys, rows) => void openRecord(rows[0], 'view'), history: (_keys, rows) => {if (rows[0]) setHistory(rows[0].id);}}}
+      unlink: (_keys, rows) => {if (canUnlinkRecord(endpoint?.unlink, rows[0]?.recordState)) void openRecord(rows[0], 'unlink');},
+      startProcess: (_keys, rows) => {if (canStartProcess) void openRecord(rows[0], 'submit');},
+      view: (_keys, rows) => void openRecord(rows[0], 'view'),
+      history: (_keys, rows) => {if (canViewProcessHistory && rows[0]) setHistory(rows[0].id);}}}
     formReadOnly={Boolean(pending)}
     formCloseDisabled={Boolean(pending)}
+    drawerOpen={editorOpen}
+    editingRecord={editingRecord}
+    onEditingRecordChange={rec => setEditingRecord(rec)}
     onInteractionLockChange={interaction}
-    onDrawerOpenChange={open => {if (!open) {writeState.current = 'DRAFT'; writeMappings.current = undefined;}}}
+    onDrawerOpenChange={open => {
+      setEditorOpen(open);
+      if (!open) {
+        setEditingRecord(null);
+        writeState.current = 'DRAFT';
+        writeMappings.current = undefined;
+      }
+    }}
     onReadAccessDenied={onReadAccessDenied}
     loadPage={loadPage}
-    renderContent={recordId ? content => <div style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
-      {content.loading && <LoadingPlaceholder/>}
-      <PageSection selected={available && !content.loading && !content.failed && !tableLocked && !submission && !history && !unlink}>
-        <div hidden={content.loading || content.failed}>
-          <TableActions {...content} selectedKeys={content.data?.content.map(row => row.id) ?? []}
-            selectedRows={content.data?.content ?? []}
-            buttons={content.buttons?.filter(button => button.key !== 'add' && button.key !== 'view')}/>
-          {recordContent && <>
-            <PublishedFormRuntime descriptor={descriptor} record={recordContent} value={recordContent.values}
-              systemValues={recordContent.systemValues} systemLabels={recordContent.systemLabels}
-              disabled={listActionsDisabled} readOnly/>
-            <Suspense fallback={null}><RecordScheduledJobs baseUrl={baseUrl} recordId={recordContent.id}/></Suspense>
-            {showRelations && <Suspense fallback={null}><CollectionRecords parent={descriptor} recordId={recordContent.id} onInteractionLockChange={setCollectionLocked}/>
-              <InverseRecords parent={descriptor} recordId={recordContent.id} onInteractionLockChange={setInverseLocked}/></Suspense>}
-          </>}
+    renderContent={recordId ? content => {
+      const footerKeys = new Set(['edit', 'delete', 'print']);
+      const allButtons = content.buttons?.filter(button => button.key !== 'add' && button.key !== 'view') ?? [];
+      const topButtons = allButtons.filter(button => !footerKeys.has(button.key));
+      const bottomButtons = allButtons
+        .filter(button => footerKeys.has(button.key))
+        .sort((a, b) => ['edit', 'delete', 'print'].indexOf(a.key) - ['edit', 'delete', 'print'].indexOf(b.key));
+      const selectedKeys = content.data?.content.map(row => row.id) ?? [];
+      const selectedRows = content.data?.content ?? [];
+      return <div style={{flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column'}}>
+        <div style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
+          {content.loading && <LoadingPlaceholder/>}
+          <PageSection selected={available && !content.loading && !content.failed && !tableLocked && !submission && !history && !unlink}>
+            <div hidden={content.loading || content.failed}>
+              {topButtons.length > 0 && <div style={{marginBottom: 12}}>
+                <TableActions {...content} selectedKeys={selectedKeys} selectedRows={selectedRows} buttons={topButtons}/>
+              </div>}
+              {recordContent && <>
+                <PublishedFormRuntime descriptor={descriptor} record={recordContent} value={recordContent.values}
+                  systemValues={recordContent.systemValues} systemLabels={recordContent.systemLabels}
+                  disabled={listActionsDisabled} readOnly/>
+                <Suspense fallback={null}><RecordScheduledJobs baseUrl={baseUrl} recordId={recordContent.id}/></Suspense>
+                {showRelations && <Suspense fallback={null}><CollectionRecords parent={descriptor} recordId={recordContent.id} onInteractionLockChange={setCollectionLocked}/>
+                  <InverseRecords parent={descriptor} recordId={recordContent.id} onInteractionLockChange={setInverseLocked}/></Suspense>}
+              </>}
+            </div>
+          </PageSection>
         </div>
-      </PageSection>
-    </div> : undefined}
+        {!content.loading && !content.failed && bottomButtons.length > 0 && (
+          <div style={{
+            flexShrink: 0,
+            display: 'flex',
+            justifyContent: 'flex-end',
+            paddingTop: 12,
+            marginTop: 12,
+            borderTop: '1px solid var(--ant-color-border-secondary, rgba(5, 5, 5, 0.06))',
+          }}>
+            <TableActions {...content} selectedKeys={selectedKeys} selectedRows={selectedRows} buttons={bottomButtons}/>
+          </div>
+        )}
+      </div>;
+    } : undefined}
     loadEditingRecord={async (row, signal) => {
       const record = await get<FormRecord>(recordUrl(`/${encodeURIComponent(row.id)}`), undefined, {signal, notifyOnError: false});
       return {...record.values, id: record.id, version: record.version, recordState: record.state};
@@ -294,30 +434,7 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
         ? t('app.runtime.record.created', '记录已新增')
         : t('app.runtime.record.updated', '记录已更新'));
     }}
-    deleteRows={async (rows, signal) => {
-      const record = rows[0];
-      if (!record) throw new Error('A selected record is required');
-      const records = rows.map(row => ({id: row.id, expectedVersion: row.version}))
-        .sort((a, b) => a.id.localeCompare(b.id));
-      const runtime = runtimeIdentity(descriptor);
-      const identity = JSON.stringify([scope, recordUrl(), runtime, records]);
-      const idempotencyKey = deletes.current.get(identity) ?? crypto.randomUUID();
-      deletes.current.set(identity, idempotencyKey);
-      const batch = records.length > 1;
-      const url = batch ? recordUrl() : appendQueryParams(recordUrl(`/${encodeURIComponent(record.id)}`), {
-          expectedVersion: String(record.version), formId: descriptor.formId,
-          formVersion: String(descriptor.formVersion), idempotencyKey,
-      });
-      try {
-        await request<void>(url, {method: 'DELETE', signal, notifyOnError: false,
-          ...(batch ? {json: {records, runtime, idempotencyKey}} : {})});
-        deletes.current.delete(identity);
-        setSummaryRefresh(current => current + 1);
-      } catch (error) {
-        if (isHttpError(error) && error.status > 0 && error.status < 500) deletes.current.delete(identity);
-        throw error;
-      }
-    }}
+    deleteRows={performDeleteRows}
   />
       </div>
       {viewMode === 'kanban' && kanbanChoiceFields.length > 0 && (
@@ -341,14 +458,22 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
     </div>
     <ResourceDrawer rootClassName="app-record-detail" title={t('app.runtime.record.detail', '详情')}
       placement="right" defaultWidth={1100} open={!!detail && operation.selected} locked={detailLocked}
-      onClose={() => {if (!detailLocked) setDetail(undefined);}}>
+      onClose={() => {if (!detailLocked) setDetail(undefined);}}
+      footer={detail && detailFooterButtons.length > 0 ? (
+        <TableActions selectedKeys={[]} selectedRows={[]} buttons={detailFooterButtons}
+          onButtonEvents={{
+            edit: () => {if (detail) openDetailForEdit(detail);},
+            delete: () => {
+              if (detail && descriptor.capabilities.canDelete && !detailLocked && !operation.busy) {
+                setDetailDeleteError(undefined);
+                setDetailDeleteTarget(detail);
+              }
+            },
+            print: () => {if (detail) {const current = detail; setDetail(undefined); setPrintRecord(current);}},
+          }}/>
+      ) : undefined}>
       <PageSection selected={!!detail && operation.selected && available}>
         {detail && <>
-          <div style={{display: 'flex', justifyContent: 'flex-end', marginBottom: 8}}>
-            <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
-              {key: 'print', sort: 0, icon: 'PrinterOutlined', text: t('app.print.button', '打印')},
-            ]} onButtonEvents={{print: () => {const current = detail; setDetail(undefined); setPrintRecord(current);}}}/>
-          </div>
           <PublishedFormRuntime descriptor={descriptor} record={detail} value={detail.values}
           systemValues={detail.systemValues} systemLabels={detail.systemLabels} readOnly/>
           <Suspense fallback={null}><RecordScheduledJobs baseUrl={baseUrl} recordId={detail.id}/></Suspense>
@@ -357,12 +482,20 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
         </>}
       </PageSection>
     </ResourceDrawer>
+    <DeleteConfirmation className="app-record-detail-delete"
+      open={!!detailDeleteTarget && operation.selected}
+      pending={detailDeleting}
+      error={detailDeleteError}
+      onConfirm={() => void confirmDetailDelete()}
+      onCancel={() => {if (!detailDeleting) {setDetailDeleteTarget(undefined); setDetailDeleteError(undefined);}}}>
+      {t('table.confirmDeleteContent', '确定要删除选中的 {count} 条数据吗？', {count: 1})}
+    </DeleteConfirmation>
     {printRecord && <RecordPrintDrawer descriptor={descriptor} record={printRecord}
       open={!!printRecord && operation.selected} onClose={() => setPrintRecord(undefined)}/>}
-    <ResourceDrawer rootClassName="app-record-history" title={t('app.runtime.approvalHistory', '审批记录')}
+    {canViewProcessHistory && <ResourceDrawer rootClassName="app-record-history" title={t('app.runtime.approvalHistory', '审批记录')}
       open={!!history} defaultHeight={520} locked={historyLocked} onClose={() => setHistory(undefined)}>
       {history && <SubmissionHistory key={history} recordId={history} applicationId={descriptor.applicationId} pageId={descriptor.pageId} onInteractionLockChange={setHistoryLocked}/>}
-    </ResourceDrawer>
+    </ResourceDrawer>}
     {importOpen && <RecordImportDrawer url={baseUrl + '/import'} descriptor={descriptor} available={available}
       onClose={() => {setImportOpen(false); setSummaryRefresh(current => current + 1); void queries.invalidateQueries({queryKey: scopedQueryKey(scope, [baseUrl])});}} onSaved={() => {setSummaryRefresh(current => current + 1); void queries.invalidateQueries({queryKey: scopedQueryKey(scope, [baseUrl])});}}/>}
     {exportOpen && <RecordExportModal url={baseUrl + '/export'} descriptor={descriptor} query={lastQuery}
@@ -371,7 +504,7 @@ function RecordTableSession({descriptor: sourceDescriptor, recordId, available =
       url={recordUrl(`/${encodeURIComponent(unlink.id)}/unlink`)} onClose={() => setUnlink(undefined)}
       onCompleted={() => {setUnlink(undefined); message.success(t('app.runtime.relation.unlinked', '已解除关联'));
         void queries.invalidateQueries({queryKey: scopedQueryKey(scope, [baseUrl])});}}/>}
-    {submission && <SubmissionDialog endpoint={endpoint?.submission} applicationId={descriptor.applicationId} pageId={descriptor.pageId}
+    {canStartProcess && submission && <SubmissionDialog endpoint={endpoint?.submission} applicationId={descriptor.applicationId} pageId={descriptor.pageId}
       expectedForm={descriptor} initialRecord={submission} initialValues={submission.values}
       onAccepted={() => void queries.invalidateQueries({queryKey: scopedQueryKey(scope, [baseUrl])})}
       onClose={() => {setSubmission(undefined); void queries.invalidateQueries({queryKey: scopedQueryKey(scope, [baseUrl])});}}/>}

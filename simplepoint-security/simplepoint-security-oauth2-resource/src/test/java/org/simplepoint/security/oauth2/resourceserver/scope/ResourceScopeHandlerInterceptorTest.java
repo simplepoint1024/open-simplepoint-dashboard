@@ -252,6 +252,141 @@ class ResourceScopeHandlerInterceptorTest {
     assertThat(personal.preHandle(request, response, handler("tenantOnly"))).isTrue();
   }
 
+  @Test
+  void handlesNonHandlerMethodMissingContextBlankExpressionsAndControllerPageSelection()
+      throws Exception {
+    assertThat(ResourceScopeHandlerInterceptor.extractAuthorities(null)).isEmpty();
+    assertThat(ResourceScopeHandlerInterceptor.extractAuthorities("   ")).isEmpty();
+
+    ResourcePolicyContext.set("stale.page");
+    assertThat(interceptor.preHandle(request, response, new Object())).isTrue();
+    assertThat(ResourcePolicyContext.get()).isNull();
+
+    // No declared authorities and no @PermissionPage returns true with null policy context
+    bindContext(AuthorizationScopeType.TENANT, false, Set.of("tenant.read"));
+    assertThat(interceptor.preHandle(request, response, handler("authenticatedOnly"))).isTrue();
+    assertThat(ResourcePolicyContext.get()).isNull();
+
+    // Missing AuthorizationContext skips scope enforcement for normal annotated handlers
+    org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+    assertThat(interceptor.preHandle(request, response, handler("tenantOnly"))).isTrue();
+
+    // BaseController list() sets ResourcePolicyContext via findControllerPage
+    bindContext(AuthorizationScopeType.TENANT, false, Set.of("tenant.read"));
+    assertThat(
+            interceptor.preHandle(
+                request, response, new HandlerMethod(new AuthenticatedOrders(), "list")))
+        .isTrue();
+    assertThat(ResourcePolicyContext.get()).isEqualTo("tenant.page.view");
+
+    // BaseController without a root GET falls back to authority-derived page on non-schema methods
+    // and fails closed on inherited schema().
+    var unmapped = new UnmappedOrders();
+    assertThat(
+            interceptor.preHandle(
+                request, response, new HandlerMethod(unmapped, "subList")))
+        .isTrue();
+    assertThat(ResourcePolicyContext.get()).isEqualTo("tenant.page.view");
+    assertThatThrownBy(
+            () ->
+                interceptor.preHandle(
+                    request, response, new HandlerMethod(unmapped, "schema")))
+        .isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test
+  void enforcesSystemPlatformNullResourcesDomainUnknownAuthorityAndSchemaEdgeCases()
+      throws Exception {
+    var expandedRegistry =
+        new ClasspathResourceScopeRegistry(
+            Map.of(
+                "system.read", Set.of(ResourceScopeType.SYSTEM),
+                "system.page.view", Set.of(ResourceScopeType.SYSTEM),
+                "platform.read", Set.of(ResourceScopeType.PLATFORM),
+                "tenant.read", Set.of(ResourceScopeType.TENANT),
+                "tenant.page.view", Set.of(ResourceScopeType.TENANT)),
+            Map.of(
+                "system.read", "system.page.view",
+                "tenant.read", "tenant.page.view"));
+    var expanded = new ResourceScopeHandlerInterceptor(expandedRegistry);
+
+    // SYSTEM and PLATFORM workspaces pass scope-compatible authorities without explicit resource list
+    bindContext(AuthorizationScopeType.SYSTEM, true, null);
+    assertThat(expanded.preHandle(request, response, handler("mixed"))).isTrue();
+    bindContext(AuthorizationScopeType.PLATFORM, true, null);
+    assertThat(expanded.preHandle(request, response, handler("platformOnly"))).isTrue();
+
+    // TENANT with null resources is denied for both known and unknown authorities
+    bindContext(AuthorizationScopeType.TENANT, false, null);
+    assertThatThrownBy(() -> expanded.preHandle(request, response, handler("tenantOnly")))
+        .isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> expanded.preHandle(request, response, handler("unknown")))
+        .isInstanceOf(AccessDeniedException.class);
+
+    // Unknown authority on a @DomainDataAuthorization endpoint bypasses selectPage when granted
+    bindContext(AuthorizationScopeType.TENANT, false, Set.of("legacy.unknown"));
+    assertThat(expanded.preHandle(request, response, handler("domainUnknown"))).isTrue();
+    assertThat(ResourcePolicyContext.get()).isNull();
+
+    // Inherited schema: null context -> denied
+    org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+    var tenantSchema = new HandlerMethod(new AuthenticatedOrders(), "schema");
+    assertThatThrownBy(() -> expanded.preHandle(request, response, tenantSchema))
+        .isInstanceOf(AccessDeniedException.class);
+
+    // Inherited schema: null resources in TENANT -> denied; direct page grant -> allowed
+    bindContext(AuthorizationScopeType.TENANT, false, null);
+    assertThatThrownBy(() -> expanded.preHandle(request, response, tenantSchema))
+        .isInstanceOf(AccessDeniedException.class);
+    bindContext(AuthorizationScopeType.TENANT, false, Set.of("tenant.page.view"));
+    assertThat(expanded.preHandle(request, response, tenantSchema)).isTrue();
+    assertThat(ResourcePolicyContext.get()).isEqualTo("tenant.page.view");
+
+    // Inherited schema: SYSTEM global administrator passes without explicit resource grant
+    var systemSchema = new HandlerMethod(new SystemOrders(), "schema");
+    bindContext(AuthorizationScopeType.SYSTEM, true, null);
+    assertThat(expanded.preHandle(request, response, systemSchema)).isTrue();
+    assertThat(ResourcePolicyContext.get()).isEqualTo("system.page.view");
+
+    // Inherited schema: page missing from scope catalog fails closed
+    var missingScopeInterceptor =
+        new ResourceScopeHandlerInterceptor(
+            new ClasspathResourceScopeRegistry(
+                Map.of("tenant.read", Set.of(ResourceScopeType.TENANT)),
+                Map.of("tenant.read", "unscoped.page")));
+    bindContext(AuthorizationScopeType.TENANT, false, Set.of("tenant.read"));
+    assertThatThrownBy(() -> missingScopeInterceptor.preHandle(request, response, tenantSchema))
+        .isInstanceOf(AccessDeniedException.class);
+  }
+
+  private static class UnmappedOrders
+      extends org.simplepoint.core.base.controller.BaseController<
+          org.simplepoint.api.base.BaseService<org.simplepoint.security.entity.Role, String>,
+          org.simplepoint.security.entity.Role,
+          String> {
+    UnmappedOrders() {
+      super(org.mockito.Mockito.mock(org.simplepoint.api.base.BaseService.class));
+    }
+
+    @org.springframework.web.bind.annotation.GetMapping("/sub")
+    @PreAuthorize("hasAuthority('tenant.read')")
+    public void subList() {}
+  }
+
+  private static class SystemOrders
+      extends org.simplepoint.core.base.controller.BaseController<
+          org.simplepoint.api.base.BaseService<org.simplepoint.security.entity.Role, String>,
+          org.simplepoint.security.entity.Role,
+          String> {
+    SystemOrders() {
+      super(org.mockito.Mockito.mock(org.simplepoint.api.base.BaseService.class));
+    }
+
+    @org.springframework.web.bind.annotation.GetMapping
+    @PreAuthorize("hasAuthority('system.read')")
+    public void list() {}
+  }
+
   private void bindContext(AuthorizationScopeType scopeType, boolean administrator) {
     bindContext(scopeType, administrator, Set.of());
   }
@@ -289,5 +424,15 @@ class ResourceScopeHandlerInterceptorTest {
 
     @PreAuthorize("hasAuthority('legacy.unknown')")
     public void unknown() {}
+
+    @PreAuthorize("isAuthenticated()")
+    public void authenticatedOnly() {}
+
+    @PreAuthorize("hasAuthority('platform.read')")
+    public void platformOnly() {}
+
+    @org.simplepoint.core.permission.DomainDataAuthorization
+    @PreAuthorize("hasAuthority('legacy.unknown')")
+    public void domainUnknown() {}
   }
 }

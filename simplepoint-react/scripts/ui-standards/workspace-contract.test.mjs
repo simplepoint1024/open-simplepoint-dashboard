@@ -17,8 +17,13 @@ test('tenant workflow and form storage entries never register unsupported platfo
       assert.deepEqual(row.scopes, ['TENANT'], code); assert.equal(row.requireOrgTenant, true, code);
     }
   }
+  assert.equal(common.get('dashboard.view').scopes.includes('SYSTEM'), true);
   assert.equal(common.get('dashboard.view').scopes.includes('PLATFORM'), true);
+  assert.equal(common.get('personal.messages.view').scopes.includes('SYSTEM'), true);
   assert.equal(common.get('personal.messages.view').scopes.includes('PLATFORM'), true);
+  assert.deepEqual(common.get('system.accounts.view').scopes, ['SYSTEM']);
+  assert.deepEqual(common.get('system.audit.view').scopes, ['SYSTEM']);
+  assert.deepEqual(common.get('portal.manage').scopes, ['SYSTEM', 'PLATFORM', 'TENANT']);
 });
 test('workspace administration has independent authorized component identities', () => {
   for (const [code, component, path] of [['settings','host/TenantSettings','/tenant/settings'],['resources','host/TenantResources','/tenant/resources'],['packages','host/TenantPackages','/tenant/packages']]) {

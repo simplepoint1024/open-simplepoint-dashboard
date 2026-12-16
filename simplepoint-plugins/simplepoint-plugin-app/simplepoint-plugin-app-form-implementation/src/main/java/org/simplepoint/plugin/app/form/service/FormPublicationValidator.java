@@ -62,7 +62,12 @@ final class FormPublicationValidator {
                                     .allows(
                                         org.simplepoint.plugin.app.form.api.model.FormRecordState
                                             .DRAFT)))
-            .filter(field -> !hasDefault(field.defaultValue()))
+            .filter(
+                field ->
+                    !hasDefault(field.defaultValue())
+                        && field.dynamicDefault() == null
+                        && !FormReferenceAutoSelect.isAutoSelectSingleField(
+                            document, null, field.fieldId()))
             .map(
                 field ->
                     new FormViolation(

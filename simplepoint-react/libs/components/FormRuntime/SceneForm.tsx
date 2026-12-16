@@ -4,6 +4,7 @@ import {mappingDisplay, mappingIntent, mappingValueLabels, reconcileMappings, ty
 import {requiredValueIssues} from './requiredValues';
 import {useCalculationPreview} from './useCalculationPreview';
 import {useLiveReferenceValues} from './useLiveReferenceValues';
+import {useAutoSelectReferences} from './useAutoSelectReferences';
 import {calculationInputs, type CalculationPreviewLoader} from './calculationPreview';
 import {formRuntimeFields, formRuntimeWidgets} from '../FormComponents/runtimeFields';
 import {detailFormValues} from '../FormComponents/Detail/payload';
@@ -60,6 +61,8 @@ export default function SceneForm(props: SceneFormProps) {
   const {t} = useI18n();
   const selected = usePageSelected();
   const localForm = useRef<SFormHandle | null>(null), actionLock = useRef(false);
+  const latestValueRef = useRef(value);
+  latestValueRef.current = value;
   const [intent, setIntent] = useState<'save' | 'submit' | 'apply'>();
   const [validationAction, setValidationAction] = useState<'save' | 'submit' | 'apply'>('save');
   const draftValueLabels = useMemo(() => mappingValueLabels(mappingDraft, value), [mappingDraft, value]);
@@ -76,6 +79,18 @@ export default function SceneForm(props: SceneFormProps) {
     valueLabels: mappingLabelsForEditor,
     disabled: readOnly || disabled || submitting || !onMappingChange,
     onChange: (values, draft) => onMappingChange?.(deriveFormTotals(document, values), draft)});
+  useAutoSelectReferences({
+    document,
+    values: value,
+    recordState,
+    enabled: !readOnly && !disabled && !submitting,
+    mapping: onMappingChange ? mapping.editor : undefined,
+    onSelect: (fieldId, targetId) => {
+      const next = deriveFormTotals(document, {...latestValueRef.current, [fieldId]: targetId});
+      latestValueRef.current = next;
+      onChange?.(next, {dirty: false});
+    },
+  });
   const confirmation = mappingIntent(mappingDraft, value);
   const fixedField = document.fields.find(field => field.fieldId === props.fixedReferenceField);
   const fixedMapping = fixedField?.reference?.mappingWritable !== false && fixedField?.reference?.mappings;
@@ -177,9 +192,14 @@ export default function SceneForm(props: SceneFormProps) {
     ]} onButtonEvents={{refreshLive: live.refresh}}/>}
     <ReferenceInputContext.Provider value={{fields: displayValues}}><SForm customValidate={(data, errors) => {
       if (!readOnly) for (const issue of requiredValueIssues(document, model.schema, data ?? {})) {
-        let target: any = errors;
-        for (const part of issue.path) target = target?.[part];
-        (target ?? errors).addError(t('app.runtime.requiredValue', '{field}不能为空', {field: issue.label}));
+        let target: unknown = errors;
+        for (const part of issue.path) {
+          target = target && typeof target === 'object' ? (target as Record<string | number, unknown>)[part] : undefined;
+        }
+        const bucket = target && typeof target === 'object' && 'addError' in target && typeof (target as {addError?: unknown}).addError === 'function'
+          ? target as {addError: (message: string) => void}
+          : errors;
+        bucket.addError(t('app.runtime.requiredValue', '{field}不能为空', {field: issue.label}));
       }
       if (!readOnly && (!onAction && !onApply || recordState === 'SUBMITTED' || validationAction === 'submit')) {
         for (const issue of aggregateIssues(document, mergeInput(data ?? {}))) {
@@ -191,7 +211,7 @@ export default function SceneForm(props: SceneFormProps) {
       idPrefix={`form_${sceneId}`} formData={sceneValues(detailFormValues(document, displayValues), model.fieldIds)}
       disabled={disabled || readOnly || !selected || submitting || mapping.editor.busy} submitLoading={submitting}
       hideSubmit={externalSubmit || Boolean(onAction) || Boolean(onApply) || !onSubmit} templates={templates}
-      formContext={{labelCol: {flex: `${document.presentation?.labelWidth ?? 140}px`}, wrapperCol: {flex: '1 1 0'}, descriptionLocation: 'tooltip', runtimeLayout: {layout: model.layout, renderAction: (action: RuntimeFormAction) => renderActions([action]), errorFields}}}
+      formContext={{creating: !readOnly && recordState === undefined, labelCol: {flex: `${document.presentation?.labelWidth ?? 140}px`}, wrapperCol: {flex: '1 1 0'}, descriptionLocation: 'tooltip', runtimeLayout: {layout: model.layout, renderAction: (action: RuntimeFormAction) => renderActions([action]), errorFields}}}
       onChange={(event, id) => {
         if (selected && !disabled && !readOnly && !submitting && !actionLock.current) {
           onChange?.(deriveFormTotals(document, mergeInput(event.formData ?? {})), {dirty: id !== undefined});
@@ -200,7 +220,7 @@ export default function SceneForm(props: SceneFormProps) {
       onError={errors => {
         setValidationAttempt(value => value + 1);
         setValidationNotice(t('app.runtime.validationFailed', '请检查标记的字段和明细，修正校验错误后重试。'));
-        setErrorFields(errors.map(error => (error.property ?? '').replace(/^\./, '').split(/[.\[]/)[0]));
+        setErrorFields(errors.map(error => (error.property ?? '').replace(/^\./, '').split(/[.[]/)[0]));
         clearIntent();
       }}
       onSubmit={event => {

@@ -11,11 +11,18 @@ package org.simplepoint.plugin.rbac.core.rest.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.simplepoint.core.base.controller.BaseController;
 import org.simplepoint.core.http.Response;
 import org.simplepoint.core.utils.StringUtil;
+import org.simplepoint.plugin.mail.api.model.MailMessageStatus;
+import org.simplepoint.plugin.mail.api.model.MailModels.MailSendResult;
+import org.simplepoint.plugin.mail.api.model.MailModels.SystemMailDispatchRequest;
+import org.simplepoint.plugin.mail.api.model.MailPriority;
+import org.simplepoint.plugin.mail.api.service.MailDispatchContract;
+import org.simplepoint.plugin.rbac.authentication.mfa.TwoFactorSetupService;
 import org.simplepoint.plugin.rbac.core.api.pojo.command.ChangePasswordCommand;
 import org.simplepoint.plugin.rbac.core.api.pojo.command.UserPictureUpdateCommand;
 import org.simplepoint.plugin.rbac.core.api.pojo.command.UserProfileUpdateCommand;
@@ -23,11 +30,18 @@ import org.simplepoint.plugin.rbac.core.api.pojo.dto.UserRoleRelevanceDto;
 import org.simplepoint.plugin.rbac.core.api.pojo.vo.RoleRelevanceVo;
 import org.simplepoint.plugin.rbac.core.api.pojo.vo.UserPickerItem;
 import org.simplepoint.plugin.rbac.core.api.service.UserManagementService;
+import org.simplepoint.plugin.settings.api.model.SystemSettingModels.AuthSecurityPolicyView;
+import org.simplepoint.plugin.settings.api.service.SystemSettingContract;
 import org.simplepoint.security.entity.User;
 import org.simplepoint.security.entity.UserRoleRelevance;
+import org.simplepoint.security.token.QrCodeSvgGenerator;
+import org.simplepoint.security.token.VerificationCodeStore;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -39,6 +53,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * REST controller for managing User entities in the RBAC (Role-Based Access Control) system. This
@@ -51,17 +66,54 @@ public class UsersController extends BaseController<UserManagementService, User,
 
   private static final int USER_PICKER_MAX_PAGE_SIZE = 50;
 
+  private static final int TWO_FACTOR_QR_SIZE = 240;
+
+  private static final long TWO_FACTOR_PENDING_TTL_SECONDS = 300L;
+
+  private static final String EMAIL_VERIFY_TEMPLATE_CODE = "user.email_verification_code";
+
   private static final String USER_PICKER_ACCESS =
       "hasRole('Administrator') or hasAnyAuthority('tenants.create', 'tenants.edit', 'users.view',"
           + " 'users.create', 'users.edit')";
 
+  private final ObjectProvider<VerificationCodeStore> verificationCodeStoreProvider;
+
+  private final ObjectProvider<MailDispatchContract> mailDispatchContractProvider;
+
+  private final ObjectProvider<SystemSettingContract> systemSettingContractProvider;
+
+  private final ObjectProvider<TwoFactorSetupService> twoFactorSetupServiceProvider;
+
   /**
-   * Constructs a UsersController with the specified service.
+   * Constructs a UsersController with the specified service and optional security/mail providers.
+   *
+   * @param service The UserManagementService instance to be used.
+   * @param verificationCodeStoreProvider optional verification-code store provider
+   * @param mailDispatchContractProvider optional outbound mail contract provider
+   * @param systemSettingContractProvider optional system settings contract provider
+   * @param twoFactorSetupServiceProvider optional 2FA setup service provider
+   */
+  @Autowired
+  public UsersController(
+      final UserManagementService service,
+      final ObjectProvider<VerificationCodeStore> verificationCodeStoreProvider,
+      final ObjectProvider<MailDispatchContract> mailDispatchContractProvider,
+      final ObjectProvider<SystemSettingContract> systemSettingContractProvider,
+      final ObjectProvider<TwoFactorSetupService> twoFactorSetupServiceProvider) {
+    super(service);
+    this.verificationCodeStoreProvider = verificationCodeStoreProvider;
+    this.mailDispatchContractProvider = mailDispatchContractProvider;
+    this.systemSettingContractProvider = systemSettingContractProvider;
+    this.twoFactorSetupServiceProvider = twoFactorSetupServiceProvider;
+  }
+
+  /**
+   * Constructs a UsersController with only the core user management service.
    *
    * @param service The UserManagementService instance to be used.
    */
   public UsersController(final UserManagementService service) {
-    super(service);
+    this(service, null, null, null, null);
   }
 
   /**
@@ -266,6 +318,233 @@ public class UsersController extends BaseController<UserManagementService, User,
   public Response<User> updateCurrentPicture(@RequestBody UserPictureUpdateCommand command) {
     return ok(service.updateCurrentPicture(currentUserId(), command.picture()));
   }
+
+  /** Returns the current user's email verification status and whether outbound mail is ready. */
+  @GetMapping("/me/email-verification/status")
+  @Operation(summary = "查询当前用户邮箱验证状态", description = "返回当前用户的邮箱地址、是否已验证及系统发信服务就绪状态")
+  @PreAuthorize("isAuthenticated()")
+  public Response<EmailVerificationStatusResponse> emailVerificationStatus() {
+    User user = requireCurrentUser();
+    return ok(
+        new EmailVerificationStatusResponse(
+            user.getEmail(),
+            Boolean.TRUE.equals(user.getEmailVerified()),
+            isMailConfigured()));
+  }
+
+  /** Issues and emails a 6-digit verification code to the authenticated user's configured email. */
+  @PostMapping("/me/email-verification/send")
+  @Operation(summary = "发送当前用户邮箱验证码", description = "向当前用户已绑定的邮箱发送 6 位数字验证码")
+  @PreAuthorize("isAuthenticated()")
+  public Response<EmailVerificationSendResponse> sendEmailVerificationCode() {
+    User user = requireCurrentUser();
+    String email = user.getEmail();
+    if (email == null || email.isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请先在个人资料中填写邮箱地址");
+    }
+    if (Boolean.TRUE.equals(user.getEmailVerified())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "当前邮箱已完成验证，无需重复验证");
+    }
+    VerificationCodeStore codeStore =
+        verificationCodeStoreProvider == null ? null : verificationCodeStoreProvider.getIfAvailable();
+    MailDispatchContract mailContract =
+        mailDispatchContractProvider == null ? null : mailDispatchContractProvider.getIfAvailable();
+    if (codeStore == null || mailContract == null || !safeIsMailConfigured(mailContract)) {
+      throw new ResponseStatusException(
+          HttpStatus.SERVICE_UNAVAILABLE, "邮件服务尚未配置，请联系系统管理员配置发信邮箱");
+    }
+    VerificationCodeStore.IssuedCode issued;
+    try {
+      issued = codeStore.issue(VerificationCodeStore.Purpose.USER_EMAIL_VERIFY, email);
+    } catch (VerificationCodeStore.CooldownActiveException ex) {
+      throw new ResponseStatusException(
+          HttpStatus.TOO_MANY_REQUESTS,
+          "验证码发送过于频繁，请 " + ex.remainingSeconds() + " 秒后再试");
+    }
+    long expiresMinutes = Math.max(1L, issued.expiresInSeconds() / 60L);
+    MailSendResult result;
+    try {
+      result =
+          mailContract.sendSystemMail(
+              new SystemMailDispatchRequest(
+                  null,
+                  EMAIL_VERIFY_TEMPLATE_CODE,
+                  Map.of(
+                      "code", issued.code(),
+                      "expiresMinutes", String.valueOf(expiresMinutes),
+                      "appName", "SimplePoint"),
+                  List.of(email.trim()),
+                  List.of(),
+                  List.of(),
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  MailPriority.HIGH,
+                  "user.email_verification",
+                  user.getId(),
+                  null));
+    } catch (RuntimeException ex) {
+      codeStore.clear(VerificationCodeStore.Purpose.USER_EMAIL_VERIFY, email);
+      throw new ResponseStatusException(
+          HttpStatus.SERVICE_UNAVAILABLE, "邮箱验证码发送失败，请稍后重试或联系系统管理员");
+    }
+    if (result == null || result.status() == MailMessageStatus.FAILED) {
+      codeStore.clear(VerificationCodeStore.Purpose.USER_EMAIL_VERIFY, email);
+      throw new ResponseStatusException(
+          HttpStatus.SERVICE_UNAVAILABLE, "邮箱验证码发送失败，请稍后重试或联系系统管理员");
+    }
+    return ok(
+        new EmailVerificationSendResponse(
+            VerificationCodeStore.maskEmail(email),
+            issued.expiresInSeconds(),
+            issued.cooldownSeconds()));
+  }
+
+  /** Verifies the 6-digit email verification code and marks the current user's email verified. */
+  @PostMapping("/me/email-verification/confirm")
+  @Operation(summary = "确认验证当前用户邮箱", description = "校验邮箱验证码并将用户邮箱标记为已验证")
+  @PreAuthorize("isAuthenticated()")
+  public Response<User> confirmEmailVerification(
+      @RequestBody final VerificationCodeConfirmRequest request) {
+    User user = requireCurrentUser();
+    String email = user.getEmail();
+    if (email == null || email.isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "当前账号尚未绑定邮箱");
+    }
+    if (request == null || request.code() == null || request.code().isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请输入 6 位邮箱验证码");
+    }
+    VerificationCodeStore codeStore =
+        verificationCodeStoreProvider == null ? null : verificationCodeStoreProvider.getIfAvailable();
+    if (codeStore == null) {
+      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "验证码服务暂不可用");
+    }
+    boolean verified =
+        codeStore.verifyAndConsume(
+            VerificationCodeStore.Purpose.USER_EMAIL_VERIFY, email, request.code().trim());
+    if (!verified) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "验证码错误或已过期，请检查后重试");
+    }
+    return ok(service.markEmailVerified(user.getId(), email));
+  }
+
+  /** Returns current user 2FA enrollment state combined with platform-wide enforcement policy. */
+  @GetMapping("/me/2fa/status")
+  @Operation(summary = "查询当前用户 2FA 状态与强制策略", description = "返回用户是否已启用 2FA 及平台是否强制要求开启")
+  @PreAuthorize("isAuthenticated()")
+  public Response<TwoFactorStatusResponse> twoFactorStatus() {
+    User user = requireCurrentUser();
+    boolean enabled = Boolean.TRUE.equals(user.getTwoFactorEnabled());
+    boolean enforced = isTwoFactorEnforced();
+    TwoFactorSetupService setupService =
+        twoFactorSetupServiceProvider == null ? null : twoFactorSetupServiceProvider.getIfAvailable();
+    boolean pending = !enabled && setupService != null && setupService.currentPending(user) != null;
+    return ok(new TwoFactorStatusResponse(enabled, enforced, enforced && !enabled, pending));
+  }
+
+  /** Initializes an inline TOTP 2FA setup challenge with a server-rendered SVG QR code. */
+  @PostMapping("/me/2fa/setup")
+  @Operation(summary = "初始化当前用户 2FA 绑定", description = "生成 TOTP 密钥、otpauth URI 与内联 SVG 二维码")
+  @PreAuthorize("isAuthenticated()")
+  public Response<TwoFactorSetupResponse> setupTwoFactor() {
+    User user = requireCurrentUser();
+    TwoFactorSetupService setupService =
+        twoFactorSetupServiceProvider == null ? null : twoFactorSetupServiceProvider.getIfAvailable();
+    if (setupService == null) {
+      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "两步验证配置服务暂不可用");
+    }
+    TwoFactorSetupService.EnableResult result = setupService.enable(user);
+    String qrSvg = QrCodeSvgGenerator.generateSvg(result.otpauthUrl(), TWO_FACTOR_QR_SIZE);
+    return ok(
+        new TwoFactorSetupResponse(
+            result.secret(), result.otpauthUrl(), qrSvg, TWO_FACTOR_PENDING_TTL_SECONDS));
+  }
+
+  /** Verifies the first TOTP code and enables 2FA for the authenticated user. */
+  @PostMapping("/me/2fa/confirm")
+  @Operation(summary = "确认启用当前用户 2FA", description = "校验 6 位动态口令并激活两步验证")
+  @PreAuthorize("isAuthenticated()")
+  public Response<TwoFactorConfirmResponse> confirmTwoFactor(
+      @RequestBody final VerificationCodeConfirmRequest request) {
+    User user = requireCurrentUser();
+    if (request == null || request.code() == null || request.code().isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请输入 6 位动态验证码");
+    }
+    TwoFactorSetupService setupService =
+        twoFactorSetupServiceProvider == null ? null : twoFactorSetupServiceProvider.getIfAvailable();
+    if (setupService == null) {
+      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "两步验证配置服务暂不可用");
+    }
+    boolean confirmed = setupService.confirm(user, request.code().trim());
+    if (!confirmed) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "两步验证码错误或绑定已过期，请重试");
+    }
+    return ok(new TwoFactorConfirmResponse(true, false));
+  }
+
+  private User requireCurrentUser() {
+    return service
+        .findByIdForAuthorization(currentUserId())
+        .orElseThrow(() -> new IllegalArgumentException("用户不存在"));
+  }
+
+  private boolean isMailConfigured() {
+    MailDispatchContract contract =
+        mailDispatchContractProvider == null ? null : mailDispatchContractProvider.getIfAvailable();
+    return safeIsMailConfigured(contract);
+  }
+
+  private boolean safeIsMailConfigured(final MailDispatchContract contract) {
+    if (contract == null) {
+      return false;
+    }
+    try {
+      return contract.isMailConfigured();
+    } catch (RuntimeException ex) {
+      return false;
+    }
+  }
+
+  private boolean isTwoFactorEnforced() {
+    SystemSettingContract contract =
+        systemSettingContractProvider == null ? null : systemSettingContractProvider.getIfAvailable();
+    if (contract == null) {
+      return false;
+    }
+    try {
+      AuthSecurityPolicyView policy = contract.getAuthSecurityPolicy();
+      return policy != null && policy.enforceTwoFactor();
+    } catch (RuntimeException ex) {
+      return false;
+    }
+  }
+
+  /** Status payload for the authenticated user's email verification card. */
+  public record EmailVerificationStatusResponse(
+      String email, boolean emailVerified, boolean mailConfigured) {}
+
+  /** Metadata returned after issuing and emailing an email verification code. */
+  public record EmailVerificationSendResponse(
+      String maskedEmail, long expiresInSeconds, long cooldownSeconds) {}
+
+  /** Single 6-digit verification code confirmation request body. */
+  public record VerificationCodeConfirmRequest(String code) {}
+
+  /** Combined 2FA enrollment and enforcement status for the authenticated user. */
+  public record TwoFactorStatusResponse(
+      boolean twoFactorEnabled,
+      boolean twoFactorEnforced,
+      boolean twoFactorSetupRequired,
+      boolean pending) {}
+
+  /** Inline TOTP setup challenge payload including server-rendered SVG QR code. */
+  public record TwoFactorSetupResponse(
+      String secret, String otpauthUrl, String qrCodeSvg, long expiresInSeconds) {}
+
+  /** Confirmation result after enabling 2FA inline. */
+  public record TwoFactorConfirmResponse(boolean twoFactorEnabled, boolean requiresRelogin) {}
 
   private String currentUserId() {
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();

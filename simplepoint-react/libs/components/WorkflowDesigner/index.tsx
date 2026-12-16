@@ -20,6 +20,7 @@ import {nonTemporalDueDateLiteral} from './dueDate';
 import type {ConditionExpressionDraft} from '../ExpressionEditor/ConditionExpression';
 import type {ExpressionVariable} from '../ExpressionEditor/model';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn.ts';
 import BindingEditor from '../WorkflowForms/BindingEditor';
 import type {WorkflowFormContract} from './contracts';
 export type {WorkflowFormAdapter, WorkflowFormBinding} from './contracts';
@@ -57,6 +58,54 @@ type BpmnElement = {
     documentation?: Array<{text?: string}>;
     conditionExpression?: {body?: string};
   };
+};
+
+type BpmnServiceMap = {
+  commandStack: {
+    canUndo?: () => boolean;
+    canRedo?: () => boolean;
+    undo?: () => void;
+    redo?: () => void;
+  };
+  elementRegistry: {
+    get: (id: string) => BpmnElement | undefined;
+  };
+  selection: {
+    select: (element: BpmnElement) => void;
+    get: () => BpmnElement[];
+  };
+  canvas: {
+    scrollToElement: (element: BpmnElement) => void;
+    zoom: (value?: number | 'fit-viewport') => number;
+  };
+  eventBus: {
+    on: <E = unknown>(event: string, listener: (event: E) => void) => void;
+    fire: (event: string) => void;
+  };
+  popupMenu: {
+    close: () => void;
+  };
+  contextPad: {
+    isOpen: () => boolean;
+    open: (target: BpmnElement | BpmnElement[], force?: boolean) => void;
+  };
+  modeling: {
+    updateProperties: (element: BpmnElement, properties: Record<string, unknown>) => void;
+    updateModdleProperties: (element: BpmnElement, moddleElement: unknown, properties: Record<string, unknown>) => void;
+    updateLabel: (element: BpmnElement, newLabel: string) => void;
+  };
+  moddle: {
+    create: (type: string, properties?: Record<string, unknown>) => unknown;
+  };
+};
+
+type BpmnModelerInstance = {
+  get<K extends keyof BpmnServiceMap>(name: K): BpmnServiceMap[K];
+  get<K extends keyof BpmnServiceMap>(name: K, strict: false): BpmnServiceMap[K] | undefined;
+  saveXML(options?: {format?: boolean}): Promise<{xml?: string}>;
+  importXML(xml: string): Promise<{warnings: unknown[]}>;
+  clear(): void;
+  destroy(): void;
 };
 
 export type WorkflowDesignerValidation = {
@@ -213,7 +262,7 @@ const WorkflowDesigner = forwardRef<WorkflowDesignerHandle, WorkflowDesignerProp
   const validationContextRef = useRef({variables: variableDeclarations ?? [], t});
   validationContextRef.current = {variables: variableDeclarations ?? [], t};
   const canvasRef = useRef<HTMLDivElement>(null);
-  const modelerRef = useRef<any>(undefined);
+  const modelerRef = useRef<BpmnModelerInstance | undefined>(undefined);
   const onChangeRef = useRef(onChange);
   const onDirtyChangeRef = useRef(onDirtyChange);
   const importedXmlRef = useRef('');
@@ -248,7 +297,8 @@ const WorkflowDesigner = forwardRef<WorkflowDesignerHandle, WorkflowDesignerProp
   }, [onChange, onDirtyChange]);
 
   // NavigatedViewer deliberately has no modeling/command-stack services.
-  const service = useCallback((name: string) => modelerRef.current?.get(name, false), []);
+  const service = useCallback(<K extends keyof BpmnServiceMap>(name: K): BpmnServiceMap[K] | undefined =>
+    modelerRef.current?.get(name, false), []);
   const commandStack = service('commandStack');
   const canUndo = Boolean(commandStack?.canUndo?.());
   const canRedo = Boolean(commandStack?.canRedo?.());
@@ -315,14 +365,14 @@ const WorkflowDesigner = forwardRef<WorkflowDesignerHandle, WorkflowDesignerProp
         get receiptWait() {return validationContextRef.current.t('workflow.designer.receiptWait', '等待业务回执');},
       }],
     }];
-    const modeler = new Viewer(options);
+    const modeler = new Viewer(options) as unknown as BpmnModelerInstance;
     modelerRef.current = modeler;
-    const eventBus = modeler.get('eventBus') as any;
+    const eventBus = modeler.get('eventBus');
     const selectionChanged = (event: {newSelection?: BpmnElement[]}) => {
       setSelected(event.newSelection?.length === 1 ? event.newSelection[0] : undefined);
     };
     const commandChanged = () => {
-      const registry = modeler.get('elementRegistry') as {get: (id: string) => BpmnElement | undefined};
+      const registry = modeler.get('elementRegistry');
       for (const key of propertyErrorsRef.current) {
         if (!registry.get(key.slice(0, key.lastIndexOf(':')))) propertyErrorsRef.current.delete(key);
       }
@@ -441,6 +491,7 @@ const WorkflowDesigner = forwardRef<WorkflowDesignerHandle, WorkflowDesignerProp
 
   const updateDocumentation = useCallback((value: string) => {
     const moddle = service('moddle');
+    if (!moddle) return;
     updateProperties({
       documentation: value ? [moddle.create('bpmn:Documentation', {text: value})] : [],
     });
@@ -448,6 +499,7 @@ const WorkflowDesigner = forwardRef<WorkflowDesignerHandle, WorkflowDesignerProp
 
   const updateCondition = useCallback((value: string) => {
     const moddle = service('moddle');
+    if (!moddle) return;
     updateProperties({
       conditionExpression: value ? moddle.create('bpmn:FormalExpression', {body: value}) : undefined,
     });
@@ -458,22 +510,27 @@ const WorkflowDesigner = forwardRef<WorkflowDesignerHandle, WorkflowDesignerProp
     const loop = selected.businessObject?.loopCharacteristics;
     if (mode === 'none') updateProperties({loopCharacteristics: undefined});
     else if (mode === 'standard') {
-      if (loop?.$type !== STANDARD_LOOP_TYPE) updateProperties({loopCharacteristics: service('moddle').create(STANDARD_LOOP_TYPE, {
+      const moddle = service('moddle');
+      if (loop?.$type !== STANDARD_LOOP_TYPE && moddle) updateProperties({loopCharacteristics: moddle.create(STANDARD_LOOP_TYPE, {
         testBefore: false, loopMaximum: 1,
       })});
     } else if (loop?.$type === MULTI_INSTANCE_TYPE) service('modeling')?.updateModdleProperties(selected, loop, {isSequential: mode === 'sequential'});
-    else updateProperties({loopCharacteristics: service('moddle').create(MULTI_INSTANCE_TYPE, {
-      isSequential: mode === 'sequential',
-      loopCardinality: service('moddle').create('bpmn:FormalExpression', {body: '1'}),
-    })});
+    else {
+      const moddle = service('moddle');
+      if (moddle) updateProperties({loopCharacteristics: moddle.create(MULTI_INSTANCE_TYPE, {
+        isSequential: mode === 'sequential',
+        loopCardinality: moddle.create('bpmn:FormalExpression', {body: '1'}),
+      })});
+    }
   };
   const updateExecution = (patch: Partial<ActivityLoop>) => {
     const loop = selected?.businessObject?.loopCharacteristics;
     if (!selected || !loop || ![MULTI_INSTANCE_TYPE, STANDARD_LOOP_TYPE].includes(loop.$type) || readOnly || disabled) return;
+    const moddle = service('moddle');
     const properties: Record<string, unknown> = {...patch};
     for (const key of ['loopCardinality', 'completionCondition', 'loopCondition'] as const) {
-      if (Object.prototype.hasOwnProperty.call(patch, key)) properties[key] = patch[key]
-        ? service('moddle').create('bpmn:FormalExpression', {body: patch[key]?.body ?? ''}) : undefined;
+      if (hasOwn(patch, key)) properties[key] = patch[key]
+        ? moddle?.create('bpmn:FormalExpression', {body: patch[key]?.body ?? ''}) : undefined;
     }
     // Update the existing moddle object: unedited extension attributes and the undo stack survive.
     service('modeling')?.updateModdleProperties(selected, loop, properties);

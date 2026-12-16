@@ -287,7 +287,7 @@ public class AiBillingQuotaServiceImpl implements AiBillingQuotaService {
     if (req == null) {
       throw new IllegalArgumentException("配额配置不能为空");
     }
-    String name = requireText(req.name(), "配额名称不能为空", 128);
+    final String name = requireText(req.name(), "配额名称不能为空", 128);
     QuotaTargetType targetType =
         req.targetType() == null ? QuotaTargetType.WORKSPACE : req.targetType();
     String targetRef = normalizeOptional(req.targetRef(), 256);
@@ -296,7 +296,7 @@ public class AiBillingQuotaServiceImpl implements AiBillingQuotaService {
     } else if (targetRef == null) {
       throw new IllegalArgumentException("当配额目标为 API Key 或模型时，必须指定目标标识");
     }
-    QuotaPeriod period = req.period() == null ? QuotaPeriod.MONTHLY : req.period();
+    final QuotaPeriod period = req.period() == null ? QuotaPeriod.MONTHLY : req.period();
     if (req.tokenLimit() == null && req.costLimit() == null) {
       throw new IllegalArgumentException("Token 上限与费用上限至少填写一项");
     }

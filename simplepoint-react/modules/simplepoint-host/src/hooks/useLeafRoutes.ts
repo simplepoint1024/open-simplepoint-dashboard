@@ -14,6 +14,6 @@ export function useLeafRoutes(routes?: RouteInfo[]) {
         const flat = flattenLeafRoutes(routes);
 
         // 过滤掉没有 path 或 component 的节点
-        return flat.filter((n: any) => n.path && n.component);
+        return flat.filter((n) => Boolean(n.path && n.component));
     }, [routes]);
 }

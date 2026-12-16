@@ -9,6 +9,11 @@ import {
   buildMyProfileSchema,
   contactFormUiSchema,
 } from './forms';
+import {
+  buildExternalContactInput,
+  buildMemberProfileUpdateCommand,
+  buildMyProfileUpdateCommand,
+} from './model';
 import type {
   ContactMemberDetail,
   ContactMyProfile,
@@ -155,40 +160,22 @@ export default function ContactsFormsDrawer({
             submitLoading={submitting}
             submitDisabled={submitting}
             onSubmit={async ({formData: submitted}) => {
-              const payload = (submitted ?? {}) as Record<string, any>;
+              const payload: Record<string, unknown> =
+                submitted && typeof submitted === 'object'
+                  ? (submitted as Record<string, unknown>)
+                  : {};
               if (mode.kind === 'myProfile') {
-                await onSubmitMyProfile({
-                  jobTitle: payload.jobTitle ?? null,
-                  employeeNo: payload.employeeNo ?? null,
-                  workPhone: payload.workPhone ?? null,
-                  workEmail: payload.workEmail ?? null,
-                  workLocation: payload.workLocation ?? null,
-                  phoneVisibility: payload.phoneVisibility ?? 'VISIBLE',
-                  emailVisibility: payload.emailVisibility ?? 'VISIBLE',
-                });
+                await onSubmitMyProfile(buildMyProfileUpdateCommand(payload));
               } else if (mode.kind === 'memberProfile') {
-                await onSubmitMemberProfile(mode.member.userId, {
-                  jobTitle: payload.jobTitle ?? null,
-                  employeeNo: payload.employeeNo ?? null,
-                  workPhone: payload.workPhone ?? null,
-                  workEmail: payload.workEmail ?? null,
-                  workLocation: payload.workLocation ?? null,
-                  phoneVisibility: payload.phoneVisibility,
-                  emailVisibility: payload.emailVisibility,
-                });
+                await onSubmitMemberProfile(
+                  mode.member.userId,
+                  buildMemberProfileUpdateCommand(payload),
+                );
               } else {
-                await onSubmitExternal(mode.editing?.id ?? null, {
-                  scopeType: payload.scopeType ?? 'PERSONAL',
-                  name: String(payload.name ?? '').trim(),
-                  company: payload.company ?? null,
-                  department: payload.department ?? null,
-                  jobTitle: payload.jobTitle ?? null,
-                  phone: payload.phone ?? null,
-                  email: payload.email ?? null,
-                  groupName: payload.groupName ?? null,
-                  address: payload.address ?? null,
-                  remark: payload.remark ?? null,
-                });
+                await onSubmitExternal(
+                  mode.editing?.id ?? null,
+                  buildExternalContactInput(payload),
+                );
               }
             }}
           />

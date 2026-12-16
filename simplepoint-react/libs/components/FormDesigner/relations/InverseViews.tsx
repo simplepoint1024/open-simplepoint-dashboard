@@ -79,7 +79,11 @@ function InverseViewEditor({document, base, directory, disabled, onChange, onClo
     {enabled: selected && !!draft.source, retry: false, staleTime: 0, gcTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: 'always'});
   const metadata = selected && !query.isFetching && !query.error ? query.data : undefined;
   const relation = metadata?.relations.find(value => value.relationId === draft.sourceRelationId);
-  const close = () => {if (selected) sameDesignValue(initial, draft) ? onClose() : setDiscard(true);};
+  const close = () => {
+    if (!selected) return;
+    if (sameDesignValue(initial, draft)) onClose();
+    else setDiscard(true);
+  };
   const apply = () => {
     if (locked || !metadata || !draft.source) return;
     try {

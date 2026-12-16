@@ -3,33 +3,52 @@ package org.simplepoint.plugin.app.form.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.simplepoint.core.AuthorizationContext;
+import org.simplepoint.core.AuthorizationContextHolder;
+import org.simplepoint.core.RequestContextHolder;
+import org.simplepoint.core.ResourceDataScope;
+import org.simplepoint.core.permission.PermissionPageDescriptor;
+import org.simplepoint.plugin.app.form.api.ApplicationWorkbenchResources;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.Aggregation;
+import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.ChartType;
+import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.DashboardDefinition;
+import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.DashboardStatus;
+import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.DateRangePreset;
+import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.TimeGranularity;
+import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.Tone;
 import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.WidgetKind;
 import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.WidgetResult;
 import org.simplepoint.plugin.app.form.api.model.ApplicationAnalytics.WidgetSpec;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormDocument;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordFilter;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordFilterOperator;
+import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordPageQuery;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordPageView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView;
 import org.simplepoint.plugin.app.form.api.model.FormChoiceOption;
@@ -38,8 +57,13 @@ import org.simplepoint.plugin.app.form.api.model.FormFieldType;
 import org.simplepoint.plugin.app.form.api.model.FormRecordState;
 import org.simplepoint.plugin.app.form.api.model.FormStorageMode;
 import org.simplepoint.plugin.app.form.api.model.relation.FormReferenceSnapshot;
+import org.simplepoint.plugin.app.form.entity.ApplicationAnalyticsDashboardEntity;
 import org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.PublishedApplicationForm;
 import org.simplepoint.plugin.dna.runtime.api.context.DnaInvocationContext;
+import org.simplepoint.plugin.rbac.tenant.api.model.ManagedTenantResourceCommand;
+import org.simplepoint.plugin.rbac.tenant.api.model.ManagedTenantResourceView;
+import org.simplepoint.plugin.rbac.tenant.api.service.ManagedTenantResourceService;
+import org.simplepoint.security.entity.ResourceType;
 
 class ApplicationAnalyticsServiceTest {
   private static final String TENANT = "tenant-1";
@@ -83,7 +107,8 @@ class ApplicationAnalyticsServiceTest {
                         new FormChoiceOption("LOW", "低库存"),
                         new FormChoiceOption("OUT_OF_STOCK", "缺货"))),
                 field("inventoryValue", "库存货值", FormFieldType.DECIMAL, List.of()),
-                field("unitCost", "成本单价", FormFieldType.DECIMAL, List.of())),
+                field("unitCost", "成本单价", FormFieldType.DECIMAL, List.of()),
+                field("bizDate", "业务日期", FormFieldType.DATE, List.of())),
             List.of(),
             List.of(),
             List.of(),
@@ -332,6 +357,438 @@ class ApplicationAnalyticsServiceTest {
     assertEquals("上海总仓", result.rows().get(0).get("warehouseId"));
     assertEquals("低库存", result.rows().get(0).get("stockStatus"));
     assertFalse(result.rows().get(0).containsKey("unitCost"));
+  }
+
+  @Test
+  void trendGaugeSparklineSectionAndDateRangeEvaluateAccurately() {
+    when(resolver.resolve(APP_ID, PAGE_ID)).thenReturn(inventoryForm);
+    var ctx = contextWithFieldPolicy(Map.of());
+    when(contexts.forForm(inventoryForm)).thenReturn(ctx);
+    var rows =
+        List.of(
+            record(
+                UUID.randomUUID().toString(),
+                Map.of("bizDate", "2026-10-05", "inventoryValue", new BigDecimal("100")),
+                List.of()),
+            record(
+                UUID.randomUUID().toString(),
+                Map.of("bizDate", "2026-10-18", "inventoryValue", new BigDecimal("150")),
+                List.of()),
+            record(
+                UUID.randomUUID().toString(),
+                Map.of("bizDate", "2026-11-02", "inventoryValue", new BigDecimal("400")),
+                List.of()),
+            record(
+                UUID.randomUUID().toString(),
+                Map.of("bizDate", "2026-12-09", "inventoryValue", new BigDecimal("350")),
+                List.of()));
+    when(queries.page(eq(inventoryForm), any()))
+        .thenReturn(new ApplicationFormRecordPageView(0, 500, 4L, rows));
+
+    WidgetSpec trendSpec =
+        new WidgetSpec(
+            "trend_val",
+            "月度货值趋势",
+            WidgetKind.TREND,
+            APP_ID,
+            PAGE_ID,
+            Aggregation.SUM,
+            "inventoryValue",
+            null,
+            List.of(),
+            null,
+            null,
+            null,
+            12,
+            "元",
+            Tone.PRIMARY,
+            12,
+            ChartType.AREA,
+            "bizDate",
+            TimeGranularity.MONTH,
+            new BigDecimal("500"),
+            "按月统计");
+    WidgetResult trend = service.evaluateWidget(trendSpec, "供应链管理", DateRangePreset.THIS_QUARTER);
+    assertTrue(trend.accessible());
+    assertEquals(ChartType.AREA, trend.chartType());
+    assertEquals(3, trend.buckets().size());
+    assertEquals("2026-10", trend.buckets().get(0).key());
+    assertEquals(0, new BigDecimal("250").compareTo(trend.buckets().get(0).value()));
+    assertEquals("2026-11", trend.buckets().get(1).key());
+    assertEquals("2026-12", trend.buckets().get(2).key());
+    assertEquals(0, new BigDecimal("1000").compareTo(trend.value()));
+
+    ArgumentCaptor<ApplicationFormRecordPageQuery> captor =
+        ArgumentCaptor.forClass(ApplicationFormRecordPageQuery.class);
+    verify(queries).page(eq(inventoryForm), captor.capture());
+    assertEquals(
+        ApplicationFormRecordFilterOperator.GREATER_THAN_OR_EQUAL,
+        captor.getValue().filter().operator());
+    assertEquals("bizDate", captor.getValue().filter().fieldId());
+    assertEquals(List.of("2026-10-01"), captor.getValue().filter().values());
+
+    WidgetSpec gaugeSpec =
+        new WidgetSpec(
+            "gauge_val",
+            "货值目标达成",
+            WidgetKind.GAUGE,
+            APP_ID,
+            PAGE_ID,
+            Aggregation.SUM,
+            "inventoryValue",
+            null,
+            List.of(),
+            null,
+            null,
+            null,
+            12,
+            "元",
+            Tone.SUCCESS,
+            6,
+            ChartType.RING,
+            null,
+            null,
+            new BigDecimal("2000"),
+            null);
+    WidgetResult gauge = service.evaluateWidget(gaugeSpec, "供应链管理");
+    assertTrue(gauge.accessible());
+    assertEquals(ChartType.RING, gauge.chartType());
+    assertEquals(0, new BigDecimal("1000").compareTo(gauge.value()));
+    assertEquals(0, new BigDecimal("2000").compareTo(gauge.targetValue()));
+
+    WidgetSpec sparklineSpec =
+        new WidgetSpec(
+            "kpi_spark",
+            "近期货值",
+            WidgetKind.KPI,
+            APP_ID,
+            PAGE_ID,
+            Aggregation.SUM,
+            "inventoryValue",
+            null,
+            List.of(),
+            null,
+            null,
+            null,
+            12,
+            "元",
+            Tone.PRIMARY,
+            6,
+            ChartType.SPARKLINE,
+            "bizDate",
+            TimeGranularity.MONTH,
+            null,
+            null);
+    WidgetResult sparkline = service.evaluateWidget(sparklineSpec, "供应链管理");
+    assertTrue(sparkline.accessible());
+    assertEquals(ChartType.SPARKLINE, sparkline.chartType());
+    assertEquals(3, sparkline.buckets().size());
+    assertEquals(0, new BigDecimal("1000").compareTo(sparkline.value()));
+
+    WidgetSpec sectionSpec =
+        new WidgetSpec(
+            "sec_supply",
+            "供应链核心监控",
+            WidgetKind.SECTION,
+            null,
+            null,
+            null,
+            null,
+            null,
+            List.of(),
+            null,
+            null,
+            null,
+            null,
+            null,
+            Tone.PRIMARY,
+            24,
+            null,
+            null,
+            null,
+            null,
+            "库存、采购与出库实时联动");
+    WidgetResult section = service.evaluateWidget(sectionSpec, null);
+    assertTrue(section.accessible());
+    assertEquals("供应链核心监控", section.title());
+    assertEquals("库存、采购与出库实时联动", section.subtitle());
+  }
+
+  @Test
+  void legacyJsonDeserializesWithDefaultChartTypesAndInvalidChartTypesFail() throws Exception {
+    ObjectMapper mapper = new ObjectMapper();
+    String legacyJson =
+        """
+        {
+          "widgets": [
+            {
+              "widgetId": "legacy_bd",
+              "title": "旧版分布图",
+              "kind": "BREAKDOWN",
+              "applicationId": "app-scm",
+              "pageId": "page-inv",
+              "aggregation": "COUNT",
+              "groupByFieldId": "stockStatus",
+              "span": 12
+            }
+          ]
+        }
+        """;
+    DashboardDefinition parsed = mapper.readValue(legacyJson, DashboardDefinition.class);
+    assertEquals(1, parsed.widgets().size());
+    assertEquals(ChartType.PROGRESS, parsed.widgets().get(0).chartType());
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new WidgetSpec(
+                "bad_chart",
+                "无效图表",
+                WidgetKind.TREND,
+                APP_ID,
+                PAGE_ID,
+                Aggregation.COUNT,
+                null,
+                null,
+                List.of(),
+                null,
+                null,
+                null,
+                12,
+                null,
+                Tone.PRIMARY,
+                12,
+                ChartType.PIE,
+                "bizDate",
+                TimeGranularity.MONTH,
+                null,
+                null));
+  }
+
+  @AfterEach
+  void clearContext() {
+    RequestContextHolder.clearContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY);
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void publishRegistersManagedResourceWithDataScopeDescriptorAndArchiveOfflinesGeneration() {
+    final EntityManager mockEm = mock(EntityManager.class);
+    FormRequestContext mockReqCtx = mock(FormRequestContext.class);
+    final ManagedTenantResourceService mockManaged = mock(ManagedTenantResourceService.class);
+    when(mockReqCtx.requireActor())
+        .thenReturn(new FormRequestContext.FormActor(TENANT, "admin-1"));
+
+    var entity = new ApplicationAnalyticsDashboardEntity();
+    entity.setId("dash-001");
+    entity.setTenantId(TENANT);
+    entity.setCode("exec_kpi");
+    entity.setName("经营总览驾驶舱");
+    entity.setStatus(DashboardStatus.DRAFT.name());
+    entity.setSortOrder(10);
+    entity.setDefinitionJson(
+        "{\"widgets\":[{\"widgetId\":\"w1\",\"title\":\"总单数\",\"kind\":\"KPI\","
+            + "\"applicationId\":\"app-scm\",\"pageId\":\"page-inv\",\"aggregation\":\"COUNT\"}]}");
+    entity.setCreatedAt(Instant.parse("2026-12-13T12:00:00Z"));
+    entity.setUpdatedAt(Instant.parse("2026-12-13T12:00:00Z"));
+
+    TypedQuery<ApplicationAnalyticsDashboardEntity> query = mock(TypedQuery.class);
+    when(mockEm.createQuery(
+            eq(
+                "from ApplicationAnalyticsDashboardEntity d "
+                    + "where d.tenantId = :tenant and d.id = :id"),
+            eq(ApplicationAnalyticsDashboardEntity.class)))
+        .thenReturn(query);
+    when(query.setParameter(any(String.class), any())).thenReturn(query);
+    when(query.getResultStream()).thenAnswer(inv -> java.util.stream.Stream.of(entity));
+
+    when(mockManaged.prepare(any(ManagedTenantResourceCommand.class)))
+        .thenAnswer(
+            inv -> {
+              ManagedTenantResourceCommand cmd = inv.getArgument(0);
+              return new ManagedTenantResourceView(
+                  "res-" + cmd.managedKey(),
+                  cmd.tenantId(),
+                  "app",
+                  cmd.managedKey(),
+                  cmd.resourceCode(),
+                  cmd.name(),
+                  cmd.type(),
+                  null,
+                  cmd.path(),
+                  "app/AnalyticsView",
+                  "item",
+                  false,
+                  true,
+                  Instant.now());
+            });
+    when(mockManaged.activateWithPermissions(
+            eq(TENANT),
+            eq("analytics:dashboard:dash-001"),
+            eq(1L),
+            any(PermissionPageDescriptor.class)))
+        .thenAnswer(
+            inv -> {
+              PermissionPageDescriptor desc = inv.getArgument(3);
+              assertEquals(1, desc.models().size());
+              assertTrue(desc.models().getFirst().data());
+              assertFalse(desc.models().getFirst().fields());
+              assertEquals("analytics.dashboard", desc.models().getFirst().model());
+              return new ManagedTenantResourceView(
+                  "res-dash-001",
+                  TENANT,
+                  "app",
+                  "analytics:dashboard:dash-001",
+                  "app.analytics.dashboard.abc",
+                  "经营总览驾驶舱",
+                  ResourceType.PAGE,
+                  "res-analytics:root",
+                  "/app/analytics/view/dash-001",
+                  "app/AnalyticsView",
+                  "item",
+                  true,
+                  true,
+                  Instant.now());
+            });
+
+    final var svc =
+        new ApplicationAnalyticsServiceImpl(
+            mockEm,
+            mockReqCtx,
+            resolver,
+            queries,
+            contexts,
+            new ObjectMapper(),
+            Clock.fixed(Instant.parse("2026-12-13T12:00:00Z"), ZoneOffset.UTC),
+            null,
+            null,
+            mockManaged);
+
+    var published = svc.publishDashboard("dash-001");
+    assertEquals(DashboardStatus.PUBLISHED, published.status());
+    assertEquals("app.analytics.dashboard.abc", published.resourceCode());
+    assertEquals("analytics:dashboard:dash-001", published.managedKey());
+    assertEquals(1L, published.lifecycleGeneration());
+    verify(mockManaged).activate(TENANT, "analytics:root");
+
+    // Re-publishing after custom navigation (navigationRevision > 0) must NOT re-prepare analytics:root
+    var navState = new org.simplepoint.plugin.app.form.entity.ApplicationAnalyticsNavStateEntity();
+    navState.setTenantId(TENANT);
+    navState.setRootName("经营分析驾驶舱");
+    navState.setNavigationRevision(2L);
+    when(mockEm.find(
+            org.simplepoint.plugin.app.form.entity.ApplicationAnalyticsNavStateEntity.class, TENANT))
+        .thenReturn(navState);
+    when(mockManaged.activateWithPermissions(
+            eq(TENANT),
+            eq("analytics:dashboard:dash-001"),
+            eq(2L),
+            any(PermissionPageDescriptor.class)))
+        .thenReturn(
+            new ManagedTenantResourceView(
+                "res-dash-001",
+                TENANT,
+                "app",
+                "analytics:dashboard:dash-001",
+                "app.analytics.dashboard.abc",
+                "经营总览驾驶舱",
+                ResourceType.PAGE,
+                "res-analytics:root",
+                "/app/analytics/view/dash-001",
+                "app/AnalyticsView",
+                "item",
+                true,
+                true,
+                Instant.now()));
+    var republished = svc.publishDashboard("dash-001");
+    assertEquals(2L, republished.lifecycleGeneration());
+    verify(mockManaged, org.mockito.Mockito.times(1))
+        .prepare(
+            org.mockito.ArgumentMatchers.argThat(
+                cmd -> cmd != null && "analytics:root".equals(cmd.managedKey())));
+
+    var archived = svc.archiveDashboard("dash-001");
+    assertEquals(DashboardStatus.ARCHIVED, archived.status());
+    verify(mockManaged).offlineGeneration(TENANT, "analytics:dashboard:dash-001", 2L);
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void evaluateDashboardEnforcesResourceGrantAndPassesDashboardDataScopeToQueries() {
+    final EntityManager mockEm = mock(EntityManager.class);
+    FormRequestContext mockReqCtx = mock(FormRequestContext.class);
+    when(mockReqCtx.requireActor())
+        .thenReturn(new FormRequestContext.FormActor(TENANT, "user-1"));
+
+    var entity = new ApplicationAnalyticsDashboardEntity();
+    entity.setId("dash-002");
+    entity.setTenantId(TENANT);
+    entity.setCode("dept_kpi");
+    entity.setName("部门指标驾驶舱");
+    entity.setStatus(DashboardStatus.PUBLISHED.name());
+    entity.setResourceCode("app.analytics.dashboard.dept01");
+    entity.setDefinitionJson(
+        "{\"widgets\":[{\"widgetId\":\"w1\",\"title\":\"总单数\",\"kind\":\"KPI\","
+            + "\"applicationId\":\"app-scm\",\"pageId\":\"page-inv\",\"aggregation\":\"COUNT\"}]}");
+
+    TypedQuery<ApplicationAnalyticsDashboardEntity> dashQuery = mock(TypedQuery.class);
+    when(mockEm.createQuery(
+            eq(
+                "from ApplicationAnalyticsDashboardEntity d "
+                    + "where d.tenantId = :tenant and d.id = :id"),
+            eq(ApplicationAnalyticsDashboardEntity.class)))
+        .thenReturn(dashQuery);
+    when(dashQuery.setParameter(any(String.class), any())).thenReturn(dashQuery);
+    when(dashQuery.getResultStream()).thenAnswer(inv -> java.util.stream.Stream.of(entity));
+
+    TypedQuery<Object[]> appNameQuery = mock(TypedQuery.class);
+    when(mockEm.createQuery(
+            eq(
+                "select a.id, a.name from WorkspaceApplication a "
+                    + "where a.tenantId = :tenant and a.id in :ids"),
+            eq(Object[].class)))
+        .thenReturn(appNameQuery);
+    when(appNameQuery.setParameter(any(String.class), any())).thenReturn(appNameQuery);
+    when(appNameQuery.getResultList()).thenReturn(List.<Object[]>of(new Object[] {APP_ID, "供应链"}));
+
+    final var svc =
+        new ApplicationAnalyticsServiceImpl(
+            mockEm,
+            mockReqCtx,
+            resolver,
+            queries,
+            contexts,
+            new ObjectMapper(),
+            Clock.fixed(Instant.parse("2026-12-13T12:00:00Z"), ZoneOffset.UTC));
+
+    // User without the dashboard's managed resource grant is denied!
+    var unauthorized = new AuthorizationContext();
+    unauthorized.setUserId("user-1");
+    unauthorized.setResources(Set.of(ApplicationWorkbenchResources.ANALYTICS_VIEW));
+    RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, unauthorized);
+    var denied = assertThrows(ApplicationFormException.class, () -> svc.evaluateDashboard("dash-002"));
+    assertEquals(ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED, denied.errorCode());
+
+    // User granted dashboard resource WITH an independent SELF DataScope gets strictly scoped query!
+    var selfScope = new ResourceDataScope("SELF", Set.of(), false);
+    var authorized = new AuthorizationContext();
+    authorized.setUserId("user-1");
+    authorized.setResources(Set.of("app.analytics.dashboard.dept01"));
+    authorized.setResourceDataScopes(Map.of("app.analytics.dashboard.dept01", selfScope));
+    RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, authorized);
+
+    var fieldCtx = contextWithFieldPolicy(Map.of());
+    when(resolver.resolve(APP_ID, PAGE_ID)).thenReturn(inventoryForm);
+    when(contexts.forForm(inventoryForm)).thenReturn(fieldCtx);
+    when(queries.page(eq(inventoryForm), any(ApplicationFormRecordPageQuery.class), eq(selfScope)))
+        .thenReturn(new ApplicationFormRecordPageView(0, 1, 3L, List.of()));
+
+    var eval = svc.evaluateDashboard("dash-002");
+    assertEquals(1, eval.widgets().size());
+    assertTrue(eval.widgets().getFirst().accessible());
+    assertEquals(3L, eval.widgets().getFirst().recordCount());
+    verify(queries)
+        .page(eq(inventoryForm), any(ApplicationFormRecordPageQuery.class), eq(selfScope));
   }
 
   private static FormFieldDefinition field(

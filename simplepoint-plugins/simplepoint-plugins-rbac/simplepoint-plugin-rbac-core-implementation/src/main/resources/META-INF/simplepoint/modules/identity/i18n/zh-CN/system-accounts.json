@@ -1,0 +1,17 @@
+{
+  "system-accounts.account": "系统运维账号",
+  "system-accounts.title": "系统运维账号管理",
+  "system-accounts.boundary": "这里管理可进入「系统工作台」的运维与安全角色（监控、存储、认证基础设施、国际化、数据底座与全局调度）；系统运维角色不自动获得平台运营或租户业务数据权限。",
+  "system-accounts.loadFailed": "系统运维账号加载失败，请确认已切换至系统工作台且拥有权限",
+  "system-accounts.identity": "系统运维身份",
+  "system-accounts.roles": "系统运维角色",
+  "system-accounts.assign": "授予/撤销系统运维身份",
+  "system-accounts.saved": "系统角色已更新，变更将在后续请求生效",
+  "system-accounts.warning": "SYSTEM_ADMIN 拥有全部系统运维管理权限；SRE_OPS 拥有监控、存储、调度与数据底座运维权限；SECURITY_AUDITOR 仅拥有安全审计与只读排查权限。",
+  "system-accounts.role.SYSTEM_ADMIN": "系统管理员",
+  "system-accounts.role.SRE_OPS": "SRE 运维工程师",
+  "system-accounts.role.SECURITY_AUDITOR": "安全审计员",
+  "system-accounts.menu.accounts": "系统运维账号",
+  "system-accounts.menu.audit": "系统运维审计",
+  "system-accounts.audit": "系统运维审计"
+}

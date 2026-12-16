@@ -69,7 +69,8 @@ final class FormReferenceMappingProjection {
         reference.searchable(),
         reference.contextInputs(),
         List.copyOf(mappings),
-        writable ? null : false);
+        writable ? null : false,
+        reference.autoSelectSingle());
   }
 
   static FormReferenceMapping.Mode mode(

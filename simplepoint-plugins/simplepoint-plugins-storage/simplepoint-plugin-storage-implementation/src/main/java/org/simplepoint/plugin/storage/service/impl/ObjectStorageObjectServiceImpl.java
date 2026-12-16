@@ -211,7 +211,7 @@ public class ObjectStorageObjectServiceImpl
     if ("rbac-avatar".equals(trimToNull(object.getSourceServiceName()))) {
       return true;
     }
-    if (AuthorizationScopeGuards.isPlatformAdministrator(getAuthorizationContext())) {
+    if (AuthorizationScopeGuards.isGlobalAdministrator(getAuthorizationContext())) {
       return isAccessible(object);
     }
     String tenantId = currentTenantId();

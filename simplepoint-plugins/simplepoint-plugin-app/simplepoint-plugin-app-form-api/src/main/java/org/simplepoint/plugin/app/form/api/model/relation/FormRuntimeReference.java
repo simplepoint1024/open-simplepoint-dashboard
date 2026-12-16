@@ -18,7 +18,30 @@ public record FormRuntimeReference(
         java.util.List<Mapping> mappings,
     @com.fasterxml.jackson.annotation.JsonInclude(
             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-        Boolean mappingWritable) {
+        Boolean mappingWritable,
+    @com.fasterxml.jackson.annotation.JsonInclude(
+            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        Boolean autoSelectSingle) {
+  /** Preserves runtime metadata written before auto-selection projection. */
+  public FormRuntimeReference(
+      String relationId,
+      boolean allowDrillThrough,
+      Boolean contextual,
+      Boolean searchable,
+      java.util.List<ContextInput> contextInputs,
+      java.util.List<Mapping> mappings,
+      Boolean mappingWritable) {
+    this(
+        relationId,
+        allowDrillThrough,
+        contextual,
+        searchable,
+        contextInputs,
+        mappings,
+        mappingWritable,
+        null);
+  }
+
   /** Keeps legacy runtime metadata absent when a reference has no mapping capabilities. */
   public FormRuntimeReference(
       String relationId,
@@ -33,6 +56,7 @@ public record FormRuntimeReference(
         searchable,
         contextInputs,
         java.util.List.of(),
+        null,
         null);
   }
 
@@ -84,10 +108,11 @@ public record FormRuntimeReference(
       FormReferenceContextFilter.Source source,
       String fieldId,
       org.simplepoint.plugin.app.form.api.model.FormFieldType type) {
-    /** Excludes organization context from browser-supplied values. */
+    /** Excludes server-owned context sources from browser-supplied values. */
     public ContextInput {
       if (source == null
           || source == FormReferenceContextFilter.Source.ORGANIZATION
+          || source == FormReferenceContextFilter.Source.CURRENT_USER
           || type == null) {
         throw new IllegalArgumentException("Invalid browser candidate input");
       }

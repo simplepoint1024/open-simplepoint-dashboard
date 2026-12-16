@@ -39,39 +39,59 @@ public class JdbcDriverArtifactMetadataResolver {
       new JdbcUrlProbe("h2", "jdbc:h2:.*", "jdbc:h2:mem:demo"),
       new JdbcUrlProbe("clickhouse", "jdbc:clickhouse:.*", "jdbc:clickhouse://localhost:8123/default"),
       new JdbcUrlProbe("dm", "jdbc:dm:.*", "jdbc:dm://localhost:5236"),
-      new JdbcUrlProbe("kingbase", "jdbc:kingbase8:.*", "jdbc:kingbase8://localhost:54321/demo"),
-      new JdbcUrlProbe("gaussdb", "jdbc:gaussdb:.*", "jdbc:gaussdb://localhost:8000/demo"),
+      new JdbcUrlProbe("kingbase", "jdbc:kingbase8?:.*", "jdbc:kingbase8://localhost:54321/demo"),
+      new JdbcUrlProbe("gaussdb", "jdbc:(?:gaussdb|opengauss):.*", "jdbc:gaussdb://localhost:8000/demo"),
+      new JdbcUrlProbe("opengauss", "jdbc:opengauss:.*", "jdbc:opengauss://localhost:5432/demo"),
       new JdbcUrlProbe("oceanbase", "jdbc:oceanbase:.*", "jdbc:oceanbase://localhost:2881/demo"),
+      new JdbcUrlProbe("duckdb", "jdbc:duckdb:.*", "jdbc:duckdb:"),
+      new JdbcUrlProbe("hive", "jdbc:hive2:.*", "jdbc:hive2://localhost:10000/default"),
       new JdbcUrlProbe("trino", "jdbc:trino:.*", "jdbc:trino://localhost:8080/catalog/schema"),
       new JdbcUrlProbe("presto", "jdbc:presto:.*", "jdbc:presto://localhost:8080/catalog/schema"),
       new JdbcUrlProbe("phoenix", "jdbc:phoenix:.*", "jdbc:phoenix:localhost:2181:/hbase")
   );
 
   /**
-   * Resolves metadata from the given JDBC driver artifact.
-   *
-   * @param artifactPath local JDBC driver jar path
-   * @param driver       current driver definition, used as a selection hint
-   * @return resolved driver metadata
+   * Resolves metadata from a single JDBC driver artifact.
    */
   public JdbcDriverArtifactMetadata resolve(final Path artifactPath, final JdbcDriverDefinition driver) {
+    return resolve(artifactPath, List.of(), driver);
+  }
+
+  /**
+   * Resolves metadata from a primary JDBC driver artifact alongside optional extra dependency JARs.
+   */
+  public JdbcDriverArtifactMetadata resolve(
+      final Path artifactPath,
+      final List<Path> dependencyPaths,
+      final JdbcDriverDefinition driver) {
     if (artifactPath == null) {
       throw new IllegalArgumentException("驱动文件路径不能为空");
     }
-    try (ApplicationClassLoader classLoader = new ApplicationClassLoader(
-        new URL[]{artifactPath.toUri().toURL()},
-        resolveParentClassLoader()
-    )) {
-      List<DriverCandidate> candidates = discoverDriverCandidates(artifactPath, classLoader);
-      if (candidates.isEmpty()) {
-        throw new IllegalStateException("未能从驱动 JAR 中识别 JDBC Driver 实现");
+    try {
+      List<URL> urls = new ArrayList<>();
+      urls.add(artifactPath.toUri().toURL());
+      if (dependencyPaths != null) {
+        for (Path dep : dependencyPaths) {
+          if (dep != null && !dep.equals(artifactPath)) {
+            urls.add(dep.toUri().toURL());
+          }
+        }
       }
-      DriverCandidate candidate = selectCandidate(candidates, driver);
-      return new JdbcDriverArtifactMetadata(
-          candidate.className(),
-          resolveJdbcUrlPattern(candidate.supportedProbes()),
-          resolveVersion(candidate.driver(), artifactPath, driver)
-      );
+      try (ApplicationClassLoader classLoader = new ApplicationClassLoader(
+          urls.toArray(URL[]::new),
+          resolveParentClassLoader()
+      )) {
+        List<DriverCandidate> candidates = discoverDriverCandidates(artifactPath, classLoader);
+        if (candidates.isEmpty()) {
+          throw new IllegalStateException("未能从驱动 JAR 中识别 JDBC Driver 实现");
+        }
+        DriverCandidate candidate = selectCandidate(candidates, driver);
+        return new JdbcDriverArtifactMetadata(
+            candidate.className(),
+            resolveJdbcUrlPattern(candidate.supportedProbes()),
+            resolveVersion(candidate.driver(), artifactPath, driver)
+        );
+      }
     } catch (IOException ex) {
       throw new IllegalStateException("解析驱动 JAR 失败: " + artifactPath, ex);
     }

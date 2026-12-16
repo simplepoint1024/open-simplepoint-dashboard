@@ -18,7 +18,7 @@
       "grantable": true,
       "disabled": false,
       "scopeTypes": [
-        "PLATFORM"
+        "SYSTEM"
       ],
       "parentReference": {
         "owner": "common",
@@ -41,7 +41,7 @@
       "grantable": false,
       "disabled": false,
       "scopeTypes": [
-        "PLATFORM",
+        "SYSTEM",
         "TENANT"
       ],
       "children": [
@@ -62,7 +62,7 @@
           "grantable": true,
           "disabled": false,
           "scopeTypes": [
-            "PLATFORM"
+            "SYSTEM"
           ]
         },
         {
@@ -81,7 +81,7 @@
           "grantable": false,
           "disabled": false,
           "scopeTypes": [
-            "PLATFORM"
+            "SYSTEM"
           ],
           "children": [
             {
@@ -451,7 +451,7 @@
           "grantable": false,
           "disabled": false,
           "scopeTypes": [
-            "PLATFORM",
+            "SYSTEM",
             "TENANT"
           ],
           "children": [
@@ -472,7 +472,7 @@
               "grantable": true,
               "disabled": false,
               "scopeTypes": [
-                "PLATFORM"
+                "SYSTEM"
               ],
               "children": [
                 {
@@ -597,7 +597,7 @@
           "grantable": false,
           "disabled": false,
           "scopeTypes": [
-            "PLATFORM"
+            "SYSTEM"
           ],
           "children": [
             {
@@ -930,7 +930,7 @@
           "grantable": false,
           "disabled": false,
           "scopeTypes": [
-            "PLATFORM"
+            "SYSTEM"
           ],
           "children": [
             {
@@ -1079,7 +1079,7 @@
               "grantable": true,
               "disabled": false,
               "scopeTypes": [
-                "PLATFORM"
+                "SYSTEM"
               ],
               "children": [
                 {
@@ -1140,7 +1140,7 @@
               "grantable": true,
               "disabled": false,
               "scopeTypes": [
-                "PLATFORM"
+                "SYSTEM"
               ],
               "children": [
                 {
@@ -1205,7 +1205,7 @@
       "grantable": true,
       "disabled": false,
       "scopeTypes": [
-        "PLATFORM"
+        "SYSTEM"
       ],
       "parentReference": {
         "owner": "common",

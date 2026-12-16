@@ -1,16 +1,23 @@
 package org.simplepoint.plugin.app.form.service;
 
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import org.jspecify.annotations.Nullable;
 import org.simplepoint.calculation.WorkCalendarLookup;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.ResourceDataScope;
 import org.simplepoint.core.ResourcePolicyContext;
+import org.simplepoint.core.permission.PermissionExpression;
+import org.simplepoint.core.query.QueryDocument;
 import org.simplepoint.plugin.dna.runtime.api.context.DnaInvocationContext;
 import org.simplepoint.plugin.dna.runtime.api.context.DnaResourcePolicy;
 
@@ -127,6 +134,144 @@ public class DnaInvocationContextFactory {
         context.workCalendars());
   }
 
+  /**
+   * Tightens a target-form invocation context by strictly intersecting an additional row-level
+   * {@link ResourceDataScope} (such as an independent analytics dashboard DataScope). Never weakens
+   * the target form's DataScope or relaxes any target form FieldScope restrictions.
+   */
+  public DnaInvocationContext intersectScope(
+      final DnaInvocationContext base, final @Nullable ResourceDataScope additionalScope) {
+    if (base == null || additionalScope == null) {
+      return base;
+    }
+    String additionalType =
+        additionalScope.type() == null ? "DENY" : additionalScope.type().trim();
+    if ("ALL".equals(additionalType)) {
+      return base;
+    }
+    String baseType =
+        base.dataScopeType() == null
+            ? (base.administrator() ? "ALL" : "DENY")
+            : base.dataScopeType().trim();
+    if ("ALL".equals(baseType)) {
+      return withRowScope(base, additionalScope);
+    }
+
+    Set<String> baseDepts = base.departmentIds() == null ? Set.of() : base.departmentIds();
+    List<String> baseExprs =
+        base.dataScopeExpressions() == null ? List.of() : base.dataScopeExpressions();
+    boolean baseHasSelf = "SELF".equals(baseType) || base.dataScopeIncludeSelf();
+    boolean baseHasDepts =
+        Set.of("DEPT", "DEPT_AND_BELOW", "CUSTOM").contains(baseType) && !baseDepts.isEmpty();
+    boolean baseEmpty = !baseHasSelf && !baseHasDepts && baseExprs.isEmpty();
+
+    Set<String> additionalDepts =
+        additionalScope.departmentIds() == null ? Set.of() : additionalScope.departmentIds();
+    List<String> additionalExprs =
+        additionalScope.expressions() == null ? List.of() : additionalScope.expressions();
+    boolean additionalHasSelf = "SELF".equals(additionalType) || additionalScope.includeSelf();
+    boolean additionalHasDepts =
+        Set.of("DEPT", "DEPT_AND_BELOW", "CUSTOM").contains(additionalType)
+            && !additionalDepts.isEmpty();
+    boolean additionalEmpty =
+        !additionalHasSelf && !additionalHasDepts && additionalExprs.isEmpty();
+
+    if (baseEmpty || additionalEmpty) {
+      return withRowScope(base, new ResourceDataScope("DENY", Set.of(), false, List.of()));
+    }
+
+    boolean hasCrossTerm =
+        (baseHasSelf && !additionalHasSelf && additionalHasDepts)
+            || (!baseHasSelf && additionalHasSelf && baseHasDepts);
+    if (baseExprs.isEmpty() && additionalExprs.isEmpty() && !hasCrossTerm) {
+      boolean bothSelf = baseHasSelf && additionalHasSelf;
+      Set<String> commonDepts = new LinkedHashSet<>();
+      if (baseHasDepts && additionalHasDepts) {
+        for (String deptId : baseDepts) {
+          if (additionalDepts.contains(deptId)) {
+            commonDepts.add(deptId);
+          }
+        }
+      }
+      if (!commonDepts.isEmpty()) {
+        return withRowScope(
+            base, new ResourceDataScope("CUSTOM", Set.copyOf(commonDepts), bothSelf, List.of()));
+      }
+      if (bothSelf) {
+        return withRowScope(base, new ResourceDataScope("SELF", Set.of(), false, List.of()));
+      }
+      return withRowScope(base, new ResourceDataScope("DENY", Set.of(), false, List.of()));
+    }
+
+    QueryDocument.Node nodeF =
+        toScopePredicateNode(baseHasSelf, baseHasDepts ? baseDepts : Set.of(), baseExprs);
+    QueryDocument.Node nodeD =
+        toScopePredicateNode(
+            additionalHasSelf,
+            additionalHasDepts ? additionalDepts : Set.of(),
+            additionalExprs);
+    String combined =
+        PermissionExpression.format(
+            new QueryDocument.Node("and", null, null, List.of(nodeF, nodeD)));
+    return withRowScope(base, new ResourceDataScope("DENY", Set.of(), false, List.of(combined)));
+  }
+
+  private static QueryDocument.Node toScopePredicateNode(
+      final boolean includeSelf, final Set<String> deptIds, final List<String> expressions) {
+    List<QueryDocument.Node> branches = new ArrayList<>();
+    if (includeSelf) {
+      branches.add(
+          new QueryDocument.Node(
+              "equals",
+              "created_by",
+              JsonNodeFactory.instance.objectNode().put("context", "user.id"),
+              List.of()));
+    }
+    if (!deptIds.isEmpty()) {
+      List<String> sorted = new ArrayList<>(new TreeSet<>(deptIds));
+      if (sorted.size() == 1) {
+        branches.add(
+            new QueryDocument.Node(
+                "equals",
+                "created_org_dept_id",
+                JsonNodeFactory.instance.textNode(sorted.getFirst()),
+                List.of()));
+      } else {
+        var array = JsonNodeFactory.instance.arrayNode();
+        sorted.forEach(array::add);
+        branches.add(new QueryDocument.Node("in", "created_org_dept_id", array, List.of()));
+      }
+    }
+    for (String expr : expressions) {
+      if (expr != null && !expr.isBlank()) {
+        branches.add(PermissionExpression.parse(expr));
+      }
+    }
+    if (branches.size() == 1) {
+      return branches.getFirst();
+    }
+    return new QueryDocument.Node("or", null, null, branches);
+  }
+
+  private static DnaInvocationContext withRowScope(
+      final DnaInvocationContext base, final ResourceDataScope scope) {
+    return new DnaInvocationContext(
+        base.tenantId(),
+        base.actorId(),
+        base.organizationId(),
+        base.resourceCode(),
+        base.administrator(),
+        base.resources(),
+        scope.type(),
+        scope.departmentIds(),
+        scope.includeSelf(),
+        scope.expressions(),
+        base.fieldPermissions(),
+        base.additionalResourcePolicies(),
+        base.workCalendars(),
+        base.organizationIds());
+  }
+
   /** A delegated publication must supply the target's policy, never the initiating page's defaults. */
   DnaInvocationContext forCollectionMigrationRead(
       PublishedApplicationFormResolver.PublishedApplicationForm target) {
@@ -231,7 +376,8 @@ public class DnaInvocationContextFactory {
         primary.dataScopeExpressions(),
         primaryFields,
         policies,
-        primary.workCalendars());
+        primary.workCalendars(),
+        primary.organizationIds());
   }
 
   private static Map<String, String> restrictTogether(
@@ -313,7 +459,28 @@ public class DnaInvocationContextFactory {
         scope == null ? List.of() : scope.expressions(),
         includeFieldPermissions && fieldPermissions != null ? fieldPermissions : Map.of(),
         Map.of(),
-        includeWorkCalendars ? workCalendars.dnaSnapshots(actor.tenantId()) : List.of());
+        includeWorkCalendars ? workCalendars.dnaSnapshots(actor.tenantId()) : List.of(),
+        organizationSubtreeIds(authorization));
+  }
+
+  private static Set<String> organizationSubtreeIds(final AuthorizationContext context) {
+    if (context == null) {
+      return Set.of();
+    }
+    String raw =
+        context.getAttribute(
+            org.simplepoint.core.permission.PermissionExpression.ORG_SUBTREE_IDS_ATTRIBUTE);
+    if (raw == null || raw.isBlank()) {
+      return Set.of();
+    }
+    java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
+    for (String part : raw.split(",")) {
+      String trimmed = part.trim();
+      if (!trimmed.isEmpty()) {
+        ids.add(trimmed);
+      }
+    }
+    return ids.isEmpty() ? Set.of() : Set.copyOf(ids);
   }
 
   /**

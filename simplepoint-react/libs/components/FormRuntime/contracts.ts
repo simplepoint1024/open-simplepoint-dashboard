@@ -37,6 +37,7 @@ export type FormRuntimeReference = {relationId: string; allowDrillThrough: boole
   contextual?: boolean | null; searchable?: boolean | null;
   mappings?: {mappingId: string; destinationFieldId: string; mode: FormReferenceValueMode; nullPolicy?: 'CLEAR' | 'PRESERVE' | 'REJECT' | null}[];
   mappingWritable?: boolean | null;
+  autoSelectSingle?: boolean | null;
   contextInputs?: {source: 'FORM' | 'ROW'; fieldId: string; type: FormFieldType}[]};
 export type FormFieldDefinition = {
   reference?: FormRuntimeReference | null;
@@ -158,6 +159,8 @@ export type ApplicationFormRuntimeView = {
     canEdit: boolean;
     canDelete: boolean;
     canStartProcess: boolean;
+    workflowBound?: boolean;
+    canViewProcessHistory?: boolean;
   };
   document: ApplicationFormDocument;
 };

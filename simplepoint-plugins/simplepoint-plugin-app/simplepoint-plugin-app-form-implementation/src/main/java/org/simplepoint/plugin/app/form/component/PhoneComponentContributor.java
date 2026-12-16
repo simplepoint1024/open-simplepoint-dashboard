@@ -155,6 +155,7 @@ public final class PhoneComponentContributor implements FormComponentContributor
     }
   }
 
+  /** Returns the normalized default region code configured on the phone component. */
   public static String defaultRegion(final FormComponentDefinition node) {
     String raw = rawProperty(node, "defaultRegion");
     if (raw == null || raw.isBlank()) {
@@ -163,6 +164,7 @@ public final class PhoneComponentContributor implements FormComponentContributor
     return raw.trim().toUpperCase(Locale.ROOT);
   }
 
+  /** Returns the normalized set of allowed region codes configured on the phone component. */
   public static Set<String> allowedRegions(final FormComponentDefinition node) {
     String raw = rawProperty(node, "allowedRegions");
     if (raw == null || raw.isBlank()) {
@@ -178,10 +180,12 @@ public final class PhoneComponentContributor implements FormComponentContributor
     return Set.copyOf(set);
   }
 
+  /** Returns whether international phone numbers are allowed by the component configuration. */
   public static boolean allowInternational(final FormComponentDefinition node) {
     return booleanProperty(node, "allowInternational", true);
   }
 
+  /** Returns whether the component configuration restricts values to mobile numbers. */
   public static boolean requireMobile(final FormComponentDefinition node) {
     return booleanProperty(node, "requireMobile", false);
   }

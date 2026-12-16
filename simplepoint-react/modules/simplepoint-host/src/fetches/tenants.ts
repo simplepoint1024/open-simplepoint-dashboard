@@ -7,7 +7,7 @@ import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 export type CurrentTenant = {
     tenantId: string;
     tenantName: string;
-    tenantType: 'PLATFORM' | 'PERSONAL' | 'ORGANIZATION';
+    tenantType: 'SYSTEM' | 'PLATFORM' | 'PERSONAL' | 'ORGANIZATION';
     tenantLogo?: string;
 };
 
@@ -36,6 +36,7 @@ export type CurrentRole = {
 };
 
 function normalizeTenantType(tenant?: Partial<CurrentTenant>): CurrentTenant['tenantType'] {
+    if (tenant?.tenantType === 'SYSTEM') return 'SYSTEM';
     if (tenant?.tenantType === 'PLATFORM') return 'PLATFORM';
     return tenant?.tenantType === 'PERSONAL' ? 'PERSONAL' : 'ORGANIZATION';
 }
@@ -46,13 +47,13 @@ function normalizeTenantType(tenant?: Partial<CurrentTenant>): CurrentTenant['te
 export async function fetchCurrentTenants(): Promise<CurrentTenant[]> {
     const res = await get<CurrentTenant[]>('/common/tenants/current');
     // 兜底：避免后端偶发返回 null/{} 导致页面静默失败
-    // 组织租户排在前面，个人租户排在最后；同类型按名称稳定排序
+    // 系统工作台置顶，其后依次为平台工作台、组织租户、个人空间；同类型按名称稳定排序
     if (!Array.isArray(res)) return [];
     return res.sort((a, b) => {
         const typeA = normalizeTenantType(a);
         const typeB = normalizeTenantType(b);
         if (typeA !== typeB) {
-            const order = {PLATFORM: 0, ORGANIZATION: 1, PERSONAL: 2} as const;
+            const order = {SYSTEM: 0, PLATFORM: 1, ORGANIZATION: 2, PERSONAL: 3} as const;
             return order[typeA] - order[typeB];
         }
         return (a.tenantName || '').localeCompare(b.tenantName || '');

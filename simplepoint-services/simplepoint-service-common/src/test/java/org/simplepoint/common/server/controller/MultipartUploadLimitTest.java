@@ -31,7 +31,7 @@ class MultipartUploadLimitTest {
     var multipart = Binder.get(environment)
         .bind("spring.servlet.multipart", MultipartProperties.class).get();
     var config = multipart.createMultipartConfig();
-    assertEquals(20L * MB, config.getMaxFileSize());
+    assertEquals(64L * MB, config.getMaxFileSize());
     assertTrue(config.getMaxRequestSize() > config.getMaxFileSize());
     assertEquals(0, config.getFileSizeThreshold(), "Large uploads must spool to disk");
 
@@ -52,13 +52,13 @@ class MultipartUploadLimitTest {
     });
     try (var client = HttpClient.newHttpClient()) {
       server.start();
-      // Above Spring Boot's former 1 MB default, at each UI limit and at the server limit.
-      for (int size : new int[]{2 * MB, 5 * MB, 10 * MB, 20 * MB}) {
+      // Above Spring Boot's former 1 MB default, at each UI limit and at the 64 MB mobile package limit.
+      for (int size : new int[]{2 * MB, 5 * MB, 10 * MB, 64 * MB}) {
         var response = upload(client, server.getPort(), size);
         assertEquals(200, response.statusCode(), "Upload size: " + size);
         assertEquals(String.valueOf(size), response.body());
       }
-      assertEquals(413, upload(client, server.getPort(), 21 * MB).statusCode());
+      assertEquals(413, upload(client, server.getPort(), 65 * MB).statusCode());
     } finally {
       server.stop();
       server.destroy();

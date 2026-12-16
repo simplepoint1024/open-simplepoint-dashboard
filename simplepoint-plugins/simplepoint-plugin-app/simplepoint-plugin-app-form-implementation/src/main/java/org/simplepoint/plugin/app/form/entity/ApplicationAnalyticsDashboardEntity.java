@@ -37,6 +37,24 @@ public class ApplicationAnalyticsDashboardEntity {
   @Column(name = "sort_order", nullable = false)
   private int sortOrder;
 
+  @Column(length = 16, nullable = false)
+  private String status = "PUBLISHED";
+
+  @Column(name = "resource_id", length = 64)
+  private String resourceId;
+
+  @Column(name = "resource_code", length = 128)
+  private String resourceCode;
+
+  @Column(name = "managed_key", length = 128)
+  private String managedKey;
+
+  @Column(name = "lifecycle_generation", nullable = false)
+  private long lifecycleGeneration;
+
+  @Column(name = "nav_directory_id", length = 64)
+  private String navDirectoryId;
+
   @Column(name = "created_by", length = 64, nullable = false)
   private String createdBy;
 

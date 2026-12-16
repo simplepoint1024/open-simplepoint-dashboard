@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -44,12 +45,25 @@ public class NotificationInboxController {
     this.sseBroker = sseBroker;
   }
 
-  /** Pages the current user's visible notifications. */
+  /** Pages the current user's visible notifications, optionally filtered to unread items. */
   @GetMapping("/inbox")
   @PreAuthorize("isAuthenticated()")
   @Operation(summary = "分页查询当前用户通知")
-  public Response<Page<InboxItem>> inbox(final Pageable pageable) {
-    return Response.okay(service.inbox(pageable));
+  public Response<Page<InboxItem>> inbox(
+      final Pageable pageable,
+      @RequestParam(name = "unreadOnly", required = false) final Boolean unreadOnly,
+      @RequestParam(name = "read", required = false) final Boolean read
+  ) {
+    boolean onlyUnread = Boolean.TRUE.equals(unreadOnly) || Boolean.FALSE.equals(read);
+    return Response.okay(onlyUnread ? service.inbox(pageable, true) : service.inbox(pageable));
+  }
+
+  /** Returns one visible notification detail for the current user. */
+  @GetMapping("/inbox/{id}")
+  @PreAuthorize("isAuthenticated()")
+  @Operation(summary = "查询当前用户单条通知详情")
+  public Response<InboxItem> item(@PathVariable("id") final String id) {
+    return Response.okay(service.item(id));
   }
 
   /** Returns the current user's effective unread count. */

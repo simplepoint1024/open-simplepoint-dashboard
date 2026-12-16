@@ -1,6 +1,7 @@
 import {DEFAULT_TABLE_PAGE_SIZE} from '@simplepoint/shared/types/pagination';
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn.ts';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import type {TableRowSelection} from 'antd/es/table/interface';
+import type {FilterValue, SorterResult, TableCurrentDataSource, TablePaginationConfig, TableRowSelection} from 'antd/es/table/interface';
 import {App as AntApp, Button, Col, Row, Space, Table as AntTable, Tag, Tooltip, type ButtonProps, type TableProps as AntTableProps} from 'antd';
 import {
   ClearOutlined,
@@ -13,8 +14,8 @@ import {
   SettingOutlined,
 } from '@simplepoint/shared/types/icon';
 import type {ColumnType, ColumnsType} from 'antd/es/table';
-import {Resizable} from 'react-resizable';
-import 'react-resizable/css/styles.css';
+import {ResizableHeaderCell} from './ResizableHeaderCell';
+import {estimateTableScrollX} from './resizable';
 import {RJSFSchema} from '@rjsf/utils';
 import {Page, toPagination} from '@simplepoint/shared/types/request';
 import {createIcon} from '@simplepoint/shared/types/icon';
@@ -33,6 +34,19 @@ import QueryTools from './QueryTools';
 import {pageSizeOptions} from './pagination';
 import {isListColumnVisible, visibleKeySignature} from './visibleKeys';
 import {encodeDocument, readDocument, validateView, type QueryContract} from './query';
+import {
+  extractSchemaProperties,
+  inferColumnFilterKind,
+  isRecord,
+  normalizeOptionValue,
+  normalizeTreeRows,
+  resolveDictionaryCode,
+  resolveDictionaryOptions,
+  resolveOptionLabel,
+  schemaScalarType,
+  toNumberWidth,
+  type SchemaPropertyDef,
+} from './schemaProperties.ts';
 import {
   ColumnFixed,
   ColumnSetting,
@@ -67,13 +81,24 @@ export type TableButtonProps = ButtonProps & {
   variant?: string;
 };
 
-export interface TableProps<T> {
+export type TableChangeExtra<T = Record<string, unknown>> = Partial<TableCurrentDataSource<T>> & {
+  action?: 'paginate' | 'sort' | 'filter';
+};
+
+export type TableOnChange<T = Record<string, unknown>> = (
+  pagination: TablePaginationConfig,
+  filters: Record<string, FilterValue | null>,
+  sorter: SorterResult<T> | SorterResult<T>[],
+  extra: TableChangeExtra<T>,
+) => void;
+
+export interface TableProps<T = Record<string, unknown>> {
   cards?: CardViewConfig | false;
   /** Render schema-declared single-record actions in a fixed trailing column. */
   rowActions?: boolean;
   refresh: () => void;
   pageable: Page<T>;
-  schema: RJSFSchema | any[];
+  schema: RJSFSchema | SchemaPropertyDef[];
   loading?: boolean;
   refreshDisabled?: boolean;
   columnOverrides?: Record<string, Partial<ColumnType<T>> & { order?: number }>;
@@ -83,7 +108,7 @@ export interface TableProps<T> {
   onQueryChange?: (filters: Record<string, string>, sort?: string | string[]) => void;
   /** Opt-in for large flat pages; never enabled for expandable or variable-height rows. */
   virtual?: boolean;
-  onChange?: (pagination: any, filters?: any, sorter?: any, extra?: any) => void;
+  onChange?: TableOnChange<T>;
   rowSelection?: { selectedKeys?: React.Key[]; isRowSelectable?: (row: T) => boolean };
   /** Successful owner mutations can invalidate a selection without remounting table preferences. */
   selectionResetKey?: number;
@@ -105,133 +130,24 @@ export interface TableProps<T> {
   rowLeadingExtra?: (record: T) => React.ReactNode;
 }
 
+type GlobalI18nWindow = Window & {
+  spI18n?: {
+    t?: (key: string, fallback?: string) => string;
+  };
+};
+
+type TreeRow<T extends object> = T & {children?: T[]};
+
 const resolveI18nLabel = (value: unknown): string => {
   if (typeof value !== 'string' || !value.startsWith('i18n:')) return String(value ?? '');
   const key = value.slice(5);
-  const t = typeof window !== 'undefined' ? (window as any)?.spI18n?.t : undefined;
+  const t = typeof window !== 'undefined' ? (window as GlobalI18nWindow)?.spI18n?.t : undefined;
   return t?.(key, key) ?? key;
 };
 
-const normalizeOptionValue = (value: any) => value == null ? '' : String(value);
-
-const schemaScalarType = (schemaDef: any): string | undefined => {
-  const type = schemaDef?.type;
-  if (Array.isArray(type)) {
-    return type.find((item: unknown): item is string => typeof item === 'string' && item !== 'null');
-  }
-  return typeof type === 'string' ? type : undefined;
-};
-
-const resolveOptionLabel = (schemaDef: any, value: any): string | undefined => {
-  const optionSchema = Array.isArray(schemaDef?.items) ? undefined : schemaDef?.items;
-  const source = schemaScalarType(schemaDef) === 'array' && optionSchema ? optionSchema : schemaDef;
-  const options = Array.isArray(source?.oneOf)
-    ? source.oneOf
-    : Array.isArray(source?.anyOf)
-      ? source.anyOf
-      : [];
-
-  if (!options.length) {
-    return undefined;
-  }
-
-  const matched = options.find((option: any) => {
-    const optionValue = option?.const ?? option?.value;
-    return normalizeOptionValue(optionValue) === normalizeOptionValue(value);
-  });
-
-  if (!matched) {
-    return undefined;
-  }
-
-  return resolveI18nLabel(matched.title ?? matched.label ?? matched.const ?? value);
-};
-
-const resolveDictionaryCode = (schemaDef: any): string | undefined => {
-  const code = schemaDef?.['x-dictionary-code']
-    ?? schemaDef?.['x-ui']?.dictCode
-    ?? schemaDef?.['x-ui']?.['dict-code'];
-  return typeof code === 'string' && code.trim() ? code.trim() : undefined;
-};
-
-const resolveDictionaryOptions = (schemaDef: any): Array<{value: string; label: string}> => {
-  const source = schemaScalarType(schemaDef) === 'array' && schemaDef?.items && !Array.isArray(schemaDef.items)
-    ? schemaDef.items
-    : schemaDef;
-  const options = Array.isArray(source?.oneOf)
-    ? source.oneOf
-    : Array.isArray(source?.anyOf)
-      ? source.anyOf
-      : [];
-  return options
-    .filter((option: any) => option?.const != null || option?.value != null)
-    .map((option: any) => ({
-      value: normalizeOptionValue(option?.const ?? option?.value),
-      label: resolveI18nLabel(option?.title ?? option?.label ?? option?.const ?? option?.value),
-    }));
-};
-
-const normalizeTreeRows = <T extends object>(rows: T[]): T[] => {
-  let changed = false;
-
-  const normalize = (row: T): T => {
-    const anyRow = row as any;
-    if (!anyRow || typeof anyRow !== 'object' || !Array.isArray(anyRow.children)) {
-      return row;
-    }
-
-    const normalizedChildren = normalizeTreeRows(anyRow.children);
-    if (normalizedChildren.length === 0) {
-      changed = true;
-      const {children: _children, ...rest} = anyRow;
-      return rest as T;
-    }
-
-    if (normalizedChildren !== anyRow.children) {
-      changed = true;
-      return {...anyRow, children: normalizedChildren};
-    }
-
-    return row;
-  };
-
-  const normalizedRows = rows.map(normalize);
-  return changed ? normalizedRows : rows;
-};
-
-const toNumberWidth = (width: unknown): number | undefined => {
-  if (typeof width === 'number' && Number.isFinite(width)) return width;
-  if (typeof width !== 'string') return undefined;
-  const matched = width.trim().match(/^(\d+(?:\.\d+)?)px$/);
-  if (!matched) return undefined;
-  const parsed = Number(matched[1]);
-  return Number.isFinite(parsed) ? parsed : undefined;
-};
-
-const ResizableTitle = (props: React.HTMLAttributes<HTMLTableCellElement> & { onResize?: (e: React.SyntheticEvent, data: { size: { width: number; height: number } }) => void; width?: number }) => {
-  const {onResize, width, ...restProps} = props;
-  if (!width || !onResize) return <th {...restProps} />;
-  return (
-    <Resizable
-      width={width}
-      height={0}
-      handle={
-        <span
-          className="react-resizable-handle sp-table-resize-handle"
-          onClick={e => e.stopPropagation()}
-        />
-      }
-      onResize={onResize as any}
-      draggableOpts={{enableUserSelectHack: false}}
-    >
-      <th {...restProps} />
-    </Resizable>
-  );
-};
-
-const App = <T extends object = any>(props: TableProps<T>) => {
+const App = <T extends object = Record<string, unknown>>(props: TableProps<T>) => {
   const {t, locale} = useI18n();
-  const contract = (props.schema as any)?.['x-query'] as QueryContract | undefined;
+  const contract = isRecord(props.schema) ? (props.schema['x-query'] as QueryContract | undefined) : undefined;
   const {message} = AntApp.useApp();
   const sortList = useMemo(() => props.sorter ? (Array.isArray(props.sorter) ? props.sorter : [props.sorter]) : [], [props.sorter]);
   const [filters, setFilters] = useState<Record<string, string>>(props.filters ?? {});
@@ -250,17 +166,10 @@ const App = <T extends object = any>(props: TableProps<T>) => {
     setFilters(props.filters ?? {});
   }, [props.filters]);
 
-  const properties = useMemo(() => {
-    const s = props.schema;
-    if (Array.isArray(s)) {
-      return (s as any[]).reduce((acc, cur) => {
-        const key = (cur as any).name ?? (cur as any).key ?? (cur as any).id;
-        if (key) acc[key] = cur;
-        return acc;
-      }, {} as Record<string, any>);
-    }
-    return (s as any)?.properties ?? s ?? {};
-  }, [props.schema]);
+  const properties = useMemo<Record<string, SchemaPropertyDef>>(
+    () => extractSchemaProperties(props.schema),
+    [props.schema],
+  );
 
   const columnIdentity = useMemo(() => visibleKeySignature(properties), [properties]);
   const visibleKeys = useMemo<string[]>(() => JSON.parse(columnIdentity), [columnIdentity]);
@@ -293,18 +202,19 @@ const App = <T extends object = any>(props: TableProps<T>) => {
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [draftWidths, setDraftWidths] = useState<Record<string, number>>({});
 
   // Build ColumnSetting[] for the settings drawer (sorted by user order)
   const settingsItems = useMemo<ColumnSetting[]>(() => {
     const entries = visibleKeys.map((key, schemaIdx) => {
-      const sd: any = properties[key] || {};
+      const sd: SchemaPropertyDef = properties[key] ?? {};
       const rawLabel = sd.title ?? key;
       const cfg = colConfigs[key];
       const configuredFixed = props.columnOverrides?.[key]?.fixed;
       const defaultFixed: ColumnFixed = configuredFixed === true || configuredFixed === 'left'
         ? 'left'
         : configuredFixed === 'right' ? 'right' : undefined;
-      const hasStoredFixed = Boolean(cfg && Object.prototype.hasOwnProperty.call(cfg, 'fixed'));
+      const hasStoredFixed = Boolean(cfg && hasOwn(cfg, 'fixed'));
       return {
         key,
         label: resolveI18nLabel(rawLabel),
@@ -334,9 +244,35 @@ const App = <T extends object = any>(props: TableProps<T>) => {
     columnsPreference.reset(); widthsPreference.reset(); displayPreference.reset();
   };
 
-  const handleResize = useCallback((key: string) => (_: React.SyntheticEvent, {size}: {size: {width: number; height: number}}) => {
-    const width = Math.max(MIN_COLUMN_WIDTH, Math.round(size.width));
-    setColWidths(prev => ({...prev, [key]: width}));
+  const handleResizePreview = useCallback((key: string, nextWidth: number) => {
+    const width = Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_TABLE_COLUMN_WIDTH, Math.round(nextWidth)));
+    setDraftWidths(prev => (prev[key] === width ? prev : {...prev, [key]: width}));
+  }, []);
+
+  const handleResizeCommit = useCallback((key: string, nextWidth: number) => {
+    const width = Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_TABLE_COLUMN_WIDTH, Math.round(nextWidth)));
+    setDraftWidths(prev => {
+      if (!(key in prev)) return prev;
+      const next = {...prev};
+      delete next[key];
+      return next;
+    });
+    setColWidths(prev => (prev[key] === width ? prev : {...prev, [key]: width}));
+  }, [setColWidths]);
+
+  const handleResizeReset = useCallback((key: string) => {
+    setDraftWidths(prev => {
+      if (!(key in prev)) return prev;
+      const next = {...prev};
+      delete next[key];
+      return next;
+    });
+    setColWidths(prev => {
+      if (!(key in prev)) return prev;
+      const next = {...prev};
+      delete next[key];
+      return next;
+    });
   }, [setColWidths]);
 
   useEffect(() => {
@@ -358,14 +294,14 @@ const App = <T extends object = any>(props: TableProps<T>) => {
   const anonKeyMapRef = useRef(new WeakMap<object, number>());
   const anonKeySeqRef = useRef(1);
   const keyOfRecord = useCallback((record: T): React.Key => {
-    const anyRec: any = record as any;
-    const k = anyRec.id ?? anyRec.key;
-    if (k !== undefined && k !== null) return k as React.Key;
+    const rec = record as Record<string, unknown>;
+    const k = rec.id ?? rec.key;
+    if (typeof k === 'string' || typeof k === 'number') return k;
     const map = anonKeyMapRef.current;
-    let n = map.get(anyRec as object);
+    let n = map.get(record);
     if (!n) {
       n = anonKeySeqRef.current++;
-      map.set(anyRec as object, n);
+      map.set(record, n);
     }
     return `~${n}`;
   }, []);
@@ -375,48 +311,51 @@ const App = <T extends object = any>(props: TableProps<T>) => {
     const generated: Array<{ order: number; column: ColumnType<T> }> = entries
       .filter(([key, schemaDef]) => isListColumnVisible(visibleKeys.includes(key), schemaDef, colConfigs[key]?.visible))
       .map(([key, schemaDef]) => {
-        const baseTitle = (schemaDef as any)?.title ?? key;
+        const baseTitle = typeof schemaDef?.title === 'string' ? schemaDef.title : key;
         const scalarType = schemaScalarType(schemaDef);
         const isBoolean = scalarType === 'boolean';
-        const isNumber = scalarType === 'number' || scalarType === 'integer' || !!(schemaDef as any)?.['x-decimal'];
+        const isNumber = scalarType === 'number' || scalarType === 'integer' || Boolean(schemaDef?.['x-decimal']);
         const align = key === 'icon' ? 'center' : (isNumber ? 'right' : undefined);
         const dictionaryCode = resolveDictionaryCode(schemaDef);
-        const resolvedOptions = resolveDictionaryOptions(schemaDef);
+        const resolvedOptions = resolveDictionaryOptions(schemaDef, resolveI18nLabel);
         const hasOptions = resolvedOptions.length > 0;
         const dictionaryOptions = dictionaryCode || hasOptions ? resolvedOptions : undefined;
+        const schemaFormat = typeof schemaDef?.format === 'string' ? schemaDef.format : undefined;
 
-        const renderCell = ['date', 'date-time', 'time'].includes((schemaDef as any)?.format)
-          ? (val: unknown) => formatTemporal(val, {locale, kind: (schemaDef as any).format === 'date' ? 'date' : (schemaDef as any).format === 'time' ? 'time' : 'datetime'})
-          : isBoolean
-          ? (val: any) => {
-            const active = val === true || val === 1 || val === 'true' || val === '1';
-            return (
-              <Tag
-                color={active ? 'success' : 'default'}
-                style={{margin: 0, fontSize: 11, lineHeight: '18px', padding: '0 6px', borderRadius: 3}}
-              >
-                {active ? t('common.yes', '是') : t('common.no', '否')}
-              </Tag>
-            );
-          }
-          : key === 'icon'
-            ? (val: any) => (
-              <span style={{display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%'}}>
-                {typeof val === 'string' ? createIcon(val) : null}
-              </span>
-             )
-            : hasOptions
-              ? (val: any) => Array.isArray(val)
-                ? val.map(item => (
-                  <Tag key={normalizeOptionValue(item)} style={{marginInlineEnd: 4}}>
-                    {resolveOptionLabel(schemaDef, item) ?? String(item)}
+        const renderCell: ColumnType<T>['render'] | undefined =
+          schemaFormat && ['date', 'date-time', 'time'].includes(schemaFormat)
+            ? (val: unknown) => formatTemporal(val, {locale, kind: schemaFormat === 'date' ? 'date' : schemaFormat === 'time' ? 'time' : 'datetime'})
+            : isBoolean
+              ? (val: unknown) => {
+                const active = val === true || val === 1 || val === 'true' || val === '1';
+                return (
+                  <Tag
+                    color={active ? 'success' : 'default'}
+                    style={{margin: 0, fontSize: 11, lineHeight: '18px', padding: '0 6px', borderRadius: 3}}
+                  >
+                    {active ? t('common.yes', '是') : t('common.no', '否')}
                   </Tag>
-                ))
-                : resolveOptionLabel(schemaDef, val) ?? val
-             : undefined;
+                );
+              }
+              : key === 'icon'
+                ? (val: unknown) => (
+                  <span style={{display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%'}}>
+                    {typeof val === 'string' ? createIcon(val) : null}
+                  </span>
+                )
+                : hasOptions
+                  ? (val: unknown) => Array.isArray(val)
+                    ? val.map(item => (
+                      <Tag key={normalizeOptionValue(item)} style={{marginInlineEnd: 4}}>
+                        {resolveOptionLabel(schemaDef, item, resolveI18nLabel) ?? String(item)}
+                      </Tag>
+                    ))
+                    : (resolveOptionLabel(schemaDef, val, resolveI18nLabel) ?? (val as React.ReactNode))
+                  : undefined;
 
-        const textEllipsisRender = (!displaySettings.wrapText && !isBoolean && key !== 'icon' && !hasOptions)
-          ? (val: any) => {
+        const textEllipsisRender: ColumnType<T>['render'] | undefined =
+          (!displaySettings.wrapText && !isBoolean && key !== 'icon' && !hasOptions)
+            ? (val: unknown) => {
               if (val === null || val === undefined || val === '') return null;
               const str = String(val);
               if (str.length <= 30) return str;
@@ -428,25 +367,10 @@ const App = <T extends object = any>(props: TableProps<T>) => {
                 </Tooltip>
               );
             }
-          : undefined;
+            : undefined;
 
         // 推断列类型，传给 ColumnFilter 以决定操作符分组
-        const schemaType = (schemaDef as any)?.type;
-        const columnFilterType: ColumnFilterType = (() => {
-          if ((schemaDef as any)?.['x-decimal'] || contract?.fields[key]?.javaType === 'BigDecimal') return 'number';
-          if (schemaType === 'number') return 'number';
-          if (schemaType === 'integer') return 'integer';
-          if (schemaType === 'boolean') return 'boolean';
-          if ((schemaDef as any)?.format === 'date-time' || (schemaDef as any)?.format === 'date') return 'date';
-          if (typeof schemaType === 'string') return 'string';
-          if (Array.isArray(schemaType)) {
-            const nonNull = schemaType.find((t: string) => t !== 'null');
-            if (nonNull === 'number' || nonNull === 'integer') return nonNull as ColumnFilterType;
-            if (nonNull === 'boolean') return 'boolean';
-            if (nonNull === 'string') return 'string';
-          }
-          return 'unknown';
-        })();
+        const columnFilterType: ColumnFilterType = inferColumnFilterKind(schemaDef, contract?.fields[key]?.javaType);
 
         const isActive = Boolean(filters[key]);
         const capability = contract?.fields[key];
@@ -468,7 +392,7 @@ const App = <T extends object = any>(props: TableProps<T>) => {
           ...((!displaySettings.wrapText && !isBoolean && key !== 'icon') ? {ellipsis: true} : {}),
         };
 
-        (column as any).filterDropdown = ({close}: any) => (
+        column.filterDropdown = ({close}) => (
           <div onKeyDown={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}
                onClick={(e) => e.stopPropagation()}>
             <ColumnFilter
@@ -476,10 +400,10 @@ const App = <T extends object = any>(props: TableProps<T>) => {
               initialValue={structuredFilter?.value}
               operators={capability?.operators}
               javaType={capability?.javaType}
-              format={(schemaDef as any)?.format}
+              format={schemaFormat}
               initialText={parseColumnFilter(filters[key]).text}
               columnType={columnFilterType}
-              columnLabel={typeof baseTitle === 'string' ? baseTitle : key}
+              columnLabel={baseTitle}
               options={dictionaryOptions}
               onChange={(op: string, text: string, typedValue) => {
                 // is:null / is:not:null 不需要 text
@@ -503,7 +427,7 @@ const App = <T extends object = any>(props: TableProps<T>) => {
         );
 
         // 激活时换成实心图标 + 主色，未激活时细线图标 + 半透明
-        (column as any).filterIcon = () => isActive
+        column.filterIcon = () => isActive
           ? <FilterFilled style={{color: '#1677ff', fontSize: 13}}/>
           : <FilterOutlined style={{opacity: 0.4, fontSize: 12}}/>;
 
@@ -511,16 +435,19 @@ const App = <T extends object = any>(props: TableProps<T>) => {
           column.filterDropdown = undefined;
           column.filterIcon = undefined;
         }
-        column.render = typeof (schemaDef as any)['x-reference-labels'] === 'string'
+        const referenceLabelsKey = typeof schemaDef?.['x-reference-labels'] === 'string'
+          ? schemaDef['x-reference-labels']
+          : undefined;
+        column.render = referenceLabelsKey
           ? (value, record) => <ReferenceLabel value={value}
-            projection={referenceLabelFor(record, (schemaDef as any)['x-reference-labels'], key)}/>
-          : (renderCell ?? textEllipsisRender) as ColumnType<T>['render'];
+            projection={referenceLabelFor(record, referenceLabelsKey, key)}/>
+          : (renderCell ?? textEllipsisRender);
 
-        const override = props.columnOverrides?.[key] as (Partial<ColumnType<T>> & { order?: number }) | undefined;
+        const override = props.columnOverrides?.[key];
         const {order: overrideOrder, ...overrideRest} = override || {};
         const overrideOnHeaderCell = overrideRest.onHeaderCell;
         const overrideWidth = toNumberWidth(overrideRest.width);
-        const requestedWidth = colWidths[key] ?? overrideWidth ?? defaultWidth;
+        const requestedWidth = draftWidths[key] ?? colWidths[key] ?? overrideWidth ?? defaultWidth;
         const columnWidth = typeof requestedWidth === 'number' && Number.isFinite(requestedWidth)
           ? Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_TABLE_COLUMN_WIDTH, Math.round(requestedWidth)))
           : defaultWidth;
@@ -528,7 +455,7 @@ const App = <T extends object = any>(props: TableProps<T>) => {
         // User config order takes precedence over schema/override order
         const userOrder = colConfigs[key]?.order;
         const columnConfig = colConfigs[key];
-        const hasUserFixed = Boolean(columnConfig && Object.prototype.hasOwnProperty.call(columnConfig, 'fixed'));
+        const hasUserFixed = Boolean(columnConfig && hasOwn(columnConfig, 'fixed'));
         const userFixed = columnConfig?.fixed ?? undefined;
         const finalOrder = typeof userOrder === 'number'
           ? userOrder
@@ -544,11 +471,16 @@ const App = <T extends object = any>(props: TableProps<T>) => {
             key,
             dataIndex: key,
             width: columnWidth,
-            onHeaderCell: (col: ColumnType<T>) => ({
-              ...((overrideOnHeaderCell as any)?.(col) ?? {}),
-              width: columnWidth,
-              onResize: handleResize(key),
-            }),
+            onHeaderCell: (col, index) => ({
+              ...(overrideOnHeaderCell?.(col, index) ?? {}),
+              resizable: true,
+              resizeWidth: columnWidth,
+              minWidth: MIN_COLUMN_WIDTH,
+              maxWidth: MAX_TABLE_COLUMN_WIDTH,
+              onResizePreview: (nextWidth: number) => handleResizePreview(key, nextWidth),
+              onResizeCommit: (nextWidth: number) => handleResizeCommit(key, nextWidth),
+              onResizeReset: () => handleResizeReset(key),
+            } as React.HTMLAttributes<HTMLElement>),
           },
         };
       });
@@ -564,15 +496,15 @@ const App = <T extends object = any>(props: TableProps<T>) => {
       .map((item, index) => {
         if (index !== 0 || !props.rowLeadingExtra) return item.column;
         const original = item.column.render;
-        return {...item.column, render: (value: any, record: T, rowIndex: number) => {
+        return {...item.column, render: (value: unknown, record: T, rowIndex: number) => {
           const extra = props.rowLeadingExtra?.(record);
           const rendered = original ? original(value, record, rowIndex) : value;
-          if (!extra) return rendered;
+          if (!extra) return rendered as React.ReactNode;
           const wrap = (content: React.ReactNode) => <Space size={4} wrap>
               <PreferenceFeedback preferences={[columnsPreference, widthsPreference, displayPreference]}/>{content}{extra}</Space>;
           if (rendered && typeof rendered === 'object' && !React.isValidElement(rendered)
             && !('$$typeof' in rendered) && 'children' in rendered) {
-            return {...rendered, children: wrap(rendered.children)};
+            return {...rendered, children: wrap((rendered as {children?: React.ReactNode}).children)};
           }
           return wrap(rendered as React.ReactNode);
         }};
@@ -581,12 +513,12 @@ const App = <T extends object = any>(props: TableProps<T>) => {
       && (button.argumentMaxSize == null || button.argumentMaxSize >= 1));
     if (props.rowActions && rowButtons?.length) result.push({
       key: '__platform_row_actions__', title: t('table.actions', '操作'), fixed: 'right', width: 240,
-      render: (_value, record) => <TableActions appearance="row" buttons={rowButtons}
+      render: (_value: unknown, record: T) => <TableActions appearance="row" buttons={rowButtons}
         selectedKeys={[keyOfRecord(record)]} selectedRows={[record]}
         onButtonEvents={props.onButtonEvents} isButtonDisabled={props.isButtonDisabled} isButtonVisible={props.isButtonVisible}/>,
     });
     return result;
-  }, [props.rowActions, props.buttons, props.onButtonEvents, props.isButtonDisabled, props.isButtonVisible, keyOfRecord, properties, colConfigs, visibleKeys, filters, contract, sortList, colWidths, displaySettings.wrapText, handleResize, props.onFilterChange, props.refresh, props.columnOverrides, props.rowLeadingExtra, t, locale])
+  }, [props.rowActions, props.buttons, props.onButtonEvents, props.isButtonDisabled, props.isButtonVisible, keyOfRecord, properties, colConfigs, visibleKeys, filters, contract, sortList, colWidths, draftWidths, displaySettings.wrapText, handleResizePreview, handleResizeCommit, handleResizeReset, props.onFilterChange, props.refresh, props.columnOverrides, props.rowLeadingExtra, t, locale])
 
   const rawDataSource = props.pageable?.content ?? [];
   const dataSource = useMemo(
@@ -622,7 +554,7 @@ const App = <T extends object = any>(props: TableProps<T>) => {
     const visit = (rows: T[]) => {
       rows.forEach((row) => {
         rowsByKey.set(keyOfRecord(row), row);
-        const children = (row as any)?.children;
+        const children = (row as TreeRow<T>)?.children;
         if (Array.isArray(children) && children.length) {
           visit(children);
         }
@@ -694,11 +626,11 @@ const App = <T extends object = any>(props: TableProps<T>) => {
   ), [t]);
 
   const cardsSupported = props.cards !== false && !props.expandable
-    && !dataSource.some(record => Array.isArray((record as any).children) && (record as any).children.length);
+    && !dataSource.some(record => Array.isArray((record as TreeRow<T>).children) && ((record as TreeRow<T>).children?.length ?? 0) > 0);
   const viewMode = cardsSupported ? displaySettings.viewMode : 'table';
   const changeCardPage = (current: number, pageSize: number) => {
     onSelectChange([], []);
-    props.onChange?.({current, pageSize}, {}, undefined, {action: 'paginate'});
+    props.onChange?.({current, pageSize}, {}, [], {action: 'paginate'});
   };
   const cardLayout = useCardLayout(containerRef, viewMode, cardsSupported, displaySettings.cardRows,
     pagination.current ?? 1, pagination.pageSize ?? DEFAULT_TABLE_PAGE_SIZE, pagination.total ?? 0, changeCardPage,
@@ -838,11 +770,14 @@ const App = <T extends object = any>(props: TableProps<T>) => {
             },
           })}
           rowSelection={rowSelection}
+          tableLayout="fixed"
           virtual={props.virtual === true && !props.expandable && !displaySettings.wrapText && dataSource.length >= 100}
-          scroll={{y: props.virtual === true && !props.expandable && !displaySettings.wrapText && dataSource.length >= 100 ? scrollY : '100%', x: props.virtual === true && !props.expandable && !displaySettings.wrapText && dataSource.length >= 100
-            ? columns.reduce((width, column) => width + (typeof column.width === 'number' ? column.width : 150), 48) : 'max-content'}}
+          scroll={{
+            y: props.virtual === true && !props.expandable && !displaySettings.wrapText && dataSource.length >= 100 ? scrollY : '100%',
+            x: estimateTableScrollX(columns, DEFAULT_TEXT_COLUMN_WIDTH, 48),
+          }}
           locale={{emptyText}}
-          components={{header: {cell: ResizableTitle}}}
+          components={{header: {cell: ResizableHeaderCell}}}
         />}
       </div>
       {settingsOpen && <React.Suspense fallback={null}><ColumnSettings

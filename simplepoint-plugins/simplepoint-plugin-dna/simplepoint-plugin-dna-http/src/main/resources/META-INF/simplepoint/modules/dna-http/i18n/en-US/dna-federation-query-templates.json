@@ -26,5 +26,17 @@
   "dna.federation.queryTemplates.value.disabled": "Disabled",
   "dna.federation.queryTemplates.value.enabled": "Enabled",
   "dna.federation.queryTemplates.value.private": "No",
-  "dna.federation.queryTemplates.value.public": "Yes"
+  "dna.federation.queryTemplates.value.public": "Yes",
+  "dna.federation.queryTemplates.page.api.copyCurl": "Copy cURL",
+  "dna.federation.queryTemplates.page.api.execute": "Run Test",
+  "dna.federation.queryTemplates.page.api.federation": "Federation",
+  "dna.federation.queryTemplates.page.api.maxRows": "Max Rows",
+  "dna.federation.queryTemplates.page.api.native": "Native",
+  "dna.federation.queryTemplates.page.api.params": "Template Parameters",
+  "dna.federation.queryTemplates.page.api.summary": "Returned {rows} rows · {ms} ms",
+  "dna.federation.queryTemplates.page.api.title": "Template Data API Runner",
+  "dna.federation.queryTemplates.page.button.openInConsole": "Open in SQL Console",
+  "dna.federation.queryTemplates.page.button.testApi": "Test Data API",
+  "dna.federation.queryTemplates.page.error.execute": "Template execution failed",
+  "dna.federation.queryTemplates.page.success.copied": "Copied to clipboard"
 }

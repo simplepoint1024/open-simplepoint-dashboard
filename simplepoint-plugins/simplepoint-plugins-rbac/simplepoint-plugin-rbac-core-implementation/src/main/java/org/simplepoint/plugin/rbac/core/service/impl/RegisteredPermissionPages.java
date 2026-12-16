@@ -47,7 +47,8 @@ final class RegisteredPermissionPages {
   static String tenant() {
     var context = caller();
     String tenant = context.getAttribute("X-Tenant-Id");
-    if (context.getScopeType() == AuthorizationScopeType.PLATFORM) {
+    if (context.getScopeType() == AuthorizationScopeType.SYSTEM
+        || context.getScopeType() == AuthorizationScopeType.PLATFORM) {
       if (tenant != null && !tenant.isBlank()) {
         throw new AccessDeniedException("工作空间范围不一致");
       }

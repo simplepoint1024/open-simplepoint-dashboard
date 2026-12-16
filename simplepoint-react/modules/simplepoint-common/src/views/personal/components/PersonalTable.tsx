@@ -1,7 +1,9 @@
 import {useCallback} from 'react';
+import type {RJSFSchema} from '@rjsf/utils';
 import {App} from 'antd';
 import SimpleTable from '@simplepoint/components/SimpleTable';
 import type {SimpleTableColumnOverride, SimpleTablePageRequest} from '@simplepoint/components/SimpleTable/types';
+import type {TableSchema} from '@simplepoint/shared/hooks/useSchema';
 import {get, post, put} from '@simplepoint/shared/api/methods';
 import {request} from '@simplepoint/shared/api/client';
 import {normalizePage, type RawPage} from '@simplepoint/shared/types/request';
@@ -39,16 +41,19 @@ export function PersonalTable<T extends PersonalRecord>({name, view, onOpen, edi
         : {unreadOnly: view === 'UNREAD', archived: view === 'ARCHIVED', trash: view === 'TRASH'}),
     }, {signal})), [name, view]);
   const priorityLabels = priorities.join('|');
-  const formSchemaTransform = useCallback((schema: any) => {
-    const next = structuredClone(schema);
+  const formSchemaTransform = useCallback((schema: TableSchema): RJSFSchema => {
+    const next: RJSFSchema = structuredClone(schema);
     const fields = name === 'items' ? ['title', 'description', 'category', 'priority', 'startAt', 'dueAt', 'pinned', 'checklist']
       : ['title', 'content', 'priority', 'dueAt'];
-    next.properties = Object.fromEntries(Object.entries(next.properties ?? {}).filter(([key]) => fields.includes(key)));
+    const properties: Record<string, RJSFSchema> = Object.fromEntries(
+      Object.entries(schema.properties ?? {}).filter(([key]) => fields.includes(key)).map(([key, prop]) => [key, structuredClone(prop)]),
+    );
+    next.properties = properties;
     next.required = ['title'];
-    next.properties.title.pattern = '\\S';
-    next.properties.priority = {...next.properties.priority, type: 'integer',
+    if (properties.title) properties.title.pattern = '\\S';
+    properties.priority = {...properties.priority, type: 'integer',
       oneOf: priorityLabels.split('|').map((title, value) => ({const: value, title}))};
-    if (name === 'items') next.properties.checklist = {
+    if (name === 'items') properties.checklist = {
       type: 'array', title: t('personal.checklist', '子清单'), maxItems: 50,
       items: {type: 'object', required: ['title'], properties: {
         id: {type: 'string'}, title: {type: 'string', title: t('personal.subtaskTitle', '子项标题'), minLength: 1, maxLength: 200, pattern: '\\S'},

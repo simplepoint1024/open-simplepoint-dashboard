@@ -54,7 +54,7 @@ class OptionalCommonHttpAssemblyTest {
         .run(
             context -> {
               assertThat(context).hasNotFailed();
-              assertThat(context.getBeansWithAnnotation(RestController.class)).hasSize(25);
+              assertThat(context.getBeansWithAnnotation(RestController.class)).hasSize(27);
               var paths = routes(context.getBean(RequestMappingHandlerMapping.class), "");
               assertThat(paths)
                   .anyMatch(path -> path.endsWith(" /common/resources"))
@@ -210,7 +210,7 @@ class OptionalCommonHttpAssemblyTest {
         .run(
             context -> {
               assertThat(context).hasNotFailed();
-              assertThat(context.getBeansWithAnnotation(RestController.class)).hasSize(33);
+              assertThat(context.getBeansWithAnnotation(RestController.class)).hasSize(36);
               assertThat(routes(context.getBean(RequestMappingHandlerMapping.class), ""))
                   .isEqualTo(legacy.get());
               when(context.getBean(I18nLanguageService.class).mapping())
@@ -229,7 +229,7 @@ class OptionalCommonHttpAssemblyTest {
         .run(
             context -> {
               assertThat(context).hasNotFailed();
-              assertThat(context.getBeansWithAnnotation(RestController.class)).hasSize(2);
+              assertThat(context.getBeansWithAnnotation(RestController.class)).hasSize(3);
               var service = context.getBean(ExternalIdentityProviderService.class);
               var controller = context.getBean(ExternalIdentityProviderController.class);
               SecurityContextHolder.getContext()

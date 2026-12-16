@@ -26,6 +26,8 @@ import org.simplepoint.platform.composition.ModuleCatalog;
 import org.simplepoint.platform.composition.ModuleHttp;
 import org.simplepoint.platform.composition.ModulePlan;
 import org.simplepoint.platform.http.servlet.ModuleHttpAutoConfiguration;
+import org.simplepoint.plugin.notification.api.service.MobilePushDeviceService;
+import org.simplepoint.plugin.notification.api.service.MobilePushOpsService;
 import org.simplepoint.plugin.notification.api.service.NotificationInboxService;
 import org.simplepoint.plugin.notification.api.service.NotificationManagementService;
 import org.simplepoint.plugin.notification.api.vo.NotificationModels.AudienceContext;
@@ -91,14 +93,14 @@ class PersonalNotificationHttpAssemblyTest {
         .run(
             context -> {
               assertThat(context).hasNotFailed();
-              assertThat(context.getBeansWithAnnotation(RestController.class)).hasSize(4);
+              assertThat(context.getBeansWithAnnotation(RestController.class)).hasSize(6);
               assertThat(routes(context.getBean(RequestMappingHandlerMapping.class), ""))
                   .isEqualTo(legacy.get());
               assertThat(
                       context
                           .getBean(ScheduledAnnotationBeanPostProcessor.class)
                           .getScheduledTasks())
-                  .hasSize(1);
+                  .hasSize(2);
               assertThat(context.getBean(NotificationRedisPushSubscriber.class).isRunning())
                   .isFalse();
               authenticate("unrelated.view");
@@ -142,7 +144,7 @@ class PersonalNotificationHttpAssemblyTest {
         .run(
             context -> {
               assertThat(context).hasNotFailed();
-              assertThat(context.getBeansWithAnnotation(RestController.class)).hasSize(2);
+              assertThat(context.getBeansWithAnnotation(RestController.class)).hasSize(4);
               var service = context.getBean(NotificationManagementService.class);
               var mvc = MockMvcBuilders.webAppContextSetup(context).build();
               authenticate("notifications.view");
@@ -203,6 +205,8 @@ class PersonalNotificationHttpAssemblyTest {
             .withBean(
                 NotificationManagementService.class,
                 () -> mock(NotificationManagementService.class))
+            .withBean(MobilePushDeviceService.class, () -> mock(MobilePushDeviceService.class))
+            .withBean(MobilePushOpsService.class, () -> mock(MobilePushOpsService.class))
             .withInitializer(
                 context -> {
                   var scanner =

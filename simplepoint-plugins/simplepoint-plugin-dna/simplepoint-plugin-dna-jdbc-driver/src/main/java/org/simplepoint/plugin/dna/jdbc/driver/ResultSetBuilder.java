@@ -111,6 +111,182 @@ final class ResultSetBuilder {
     return build(columns, rows, maxRows);
   }
 
+  /**
+   * Builds a chunked streaming {@link ResultSet} backed by server-side {@code QUERY_FETCH}
+   * pagination when the server reports additional chunks ({@code hasMore == true}).
+   */
+  static ResultSet fromCursorPage(
+      final DnaJdbcModels.CursorPage firstPage,
+      final int maxRows,
+      final int fetchSize,
+      final DnaJdbcClient client
+  ) throws SQLException {
+    DnaJdbcModels.QueryResult initial = firstPage == null ? null : firstPage.queryResult();
+    if (firstPage == null || !firstPage.hasMore() || firstPage.cursorId() == null) {
+      return fromQueryResult(initial, maxRows);
+    }
+    List<DnaJdbcModels.ColumnDef> columns = initial == null ? List.of() : safeColumns(initial.columns());
+    List<List<Object>> firstRows = initial == null || initial.rows() == null ? List.of() : initial.rows();
+    return (ResultSet) Proxy.newProxyInstance(
+        ResultSet.class.getClassLoader(),
+        new Class<?>[] {ResultSet.class},
+        new StreamingResultSetHandler(columns, firstRows, firstPage.cursorId(), fetchSize, maxRows, client)
+    );
+  }
+
+  private static CachedRowSet buildRowSet(
+      final List<DnaJdbcModels.ColumnDef> columns,
+      final List<List<Object>> rows,
+      final int limitRows
+  ) throws SQLException {
+    CachedRowSet rowSet = RowSetProvider.newFactory().createCachedRowSet();
+    RowSetMetaDataImpl metaData = new RowSetMetaDataImpl();
+    metaData.setColumnCount(columns.size());
+    for (int index = 0; index < columns.size(); index++) {
+      DnaJdbcModels.ColumnDef column = columns.get(index);
+      int columnIndex = index + 1;
+      int jdbcType = resolveJdbcType(column);
+      metaData.setColumnLabel(columnIndex, column.name());
+      metaData.setColumnName(columnIndex, column.name());
+      metaData.setColumnType(columnIndex, jdbcType);
+      metaData.setColumnTypeName(columnIndex, column.typeName() == null ? "VARCHAR" : column.typeName());
+      metaData.setNullable(columnIndex, ResultSetMetaDataConstant.NULLABLE);
+      metaData.setAutoIncrement(columnIndex, false);
+      metaData.setCaseSensitive(columnIndex, isTypeCaseSensitive(jdbcType));
+      metaData.setCurrency(columnIndex, false);
+      metaData.setSearchable(columnIndex, true);
+      metaData.setSigned(columnIndex, isTypeSigned(jdbcType));
+    }
+    rowSet.setMetaData(metaData);
+    int limit = limitRows > 0 ? Math.min(limitRows, rows.size()) : rows.size();
+    for (int rowIndex = 0; rowIndex < limit; rowIndex++) {
+      List<Object> row = rows.get(rowIndex) == null ? List.of() : rows.get(rowIndex);
+      rowSet.moveToInsertRow();
+      for (int columnIndex = 0; columnIndex < columns.size(); columnIndex++) {
+        rowSet.updateObject(columnIndex + 1, columnIndex < row.size() ? row.get(columnIndex) : null);
+      }
+      rowSet.insertRow();
+    }
+    rowSet.moveToCurrentRow();
+    rowSet.beforeFirst();
+    return rowSet;
+  }
+
+  private static final class StreamingResultSetHandler implements InvocationHandler {
+    private final List<DnaJdbcModels.ColumnDef> columns;
+    private final int fetchSize;
+    private final int maxRows;
+    private final DnaJdbcClient client;
+    private CachedRowSet currentChunk;
+    private String cursorId;
+    private boolean hasMore;
+    private int emittedRows;
+    private boolean closed;
+
+    private StreamingResultSetHandler(
+        final List<DnaJdbcModels.ColumnDef> columns,
+        final List<List<Object>> initialRows,
+        final String cursorId,
+        final int fetchSize,
+        final int maxRows,
+        final DnaJdbcClient client
+    ) throws SQLException {
+      this.columns = columns;
+      this.fetchSize = Math.max(1, fetchSize);
+      this.maxRows = maxRows;
+      this.client = client;
+      this.cursorId = cursorId;
+      this.hasMore = cursorId != null && !cursorId.isBlank();
+      int initialLimit = maxRows > 0 ? Math.min(maxRows, initialRows.size()) : initialRows.size();
+      this.currentChunk = buildRowSet(columns, initialRows, initialLimit);
+    }
+
+    @Override
+    public Object invoke(final Object proxy, final Method method, final Object[] args) throws Throwable {
+      Object[] safeArgs = args == null ? new Object[0] : args;
+      String name = method.getName();
+      if ("toString".equals(name)) {
+        return "StreamingDnaResultSet[cursorId=" + cursorId + "]";
+      }
+      if ("hashCode".equals(name)) {
+        return System.identityHashCode(proxy);
+      }
+      if ("equals".equals(name)) {
+        return proxy == safeArgs[0];
+      }
+      if ("isClosed".equals(name)) {
+        return closed;
+      }
+      if ("close".equals(name)) {
+        if (!closed) {
+          closed = true;
+          try {
+            currentChunk.close();
+          } finally {
+            if (cursorId != null) {
+              String id = cursorId;
+              cursorId = null;
+              hasMore = false;
+              client.queryClose(id);
+            }
+          }
+        }
+        return null;
+      }
+      if ("next".equals(name)) {
+        if (closed) {
+          throw new SQLException("ResultSet 已关闭");
+        }
+        if (maxRows > 0 && emittedRows >= maxRows) {
+          releaseRemoteCursor();
+          return false;
+        }
+        if (currentChunk.next()) {
+          emittedRows++;
+          return true;
+        }
+        while (hasMore && cursorId != null) {
+          DnaJdbcModels.CursorPage nextPage = client.queryFetch(cursorId, fetchSize);
+          hasMore = nextPage.hasMore();
+          cursorId = hasMore ? nextPage.cursorId() : null;
+          List<List<Object>> rows =
+              nextPage.queryResult() == null || nextPage.queryResult().rows() == null
+                  ? List.of()
+                  : nextPage.queryResult().rows();
+          if (rows.isEmpty()) {
+            continue;
+          }
+          int remaining = maxRows > 0 ? Math.max(0, maxRows - emittedRows) : rows.size();
+          if (remaining == 0) {
+            releaseRemoteCursor();
+            return false;
+          }
+          currentChunk.close();
+          currentChunk = buildRowSet(columns, rows, remaining);
+          if (currentChunk.next()) {
+            emittedRows++;
+            return true;
+          }
+        }
+        return false;
+      }
+      try {
+        return method.invoke(currentChunk, safeArgs);
+      } catch (InvocationTargetException ex) {
+        throw ex.getTargetException();
+      }
+    }
+
+    private void releaseRemoteCursor() throws SQLException {
+      if (cursorId != null) {
+        String id = cursorId;
+        cursorId = null;
+        hasMore = false;
+        client.queryClose(id);
+      }
+    }
+  }
+
   static ResultSet emptyResultSet() throws SQLException {
     return build(List.of(new DnaJdbcModels.ColumnDef("VALUE", "VARCHAR", Types.VARCHAR)), List.of(), 0);
   }

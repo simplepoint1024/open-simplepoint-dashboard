@@ -12,7 +12,7 @@ import {normalizePage, type Page, type RawPage} from '@simplepoint/shared/types/
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 import {scopedQueryKey} from '@simplepoint/shared/api/queryScope';
 import {useQueryClient} from '@tanstack/react-query';
-import {useSchema} from '@simplepoint/shared/hooks/useSchema';
+import {useSchema, type TableSchema} from '@simplepoint/shared/hooks/useSchema';
 import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
 import {usePageRetention} from '@simplepoint/shared/page/hooks';
 import {hasRecordIdentity} from '@simplepoint/components/SimpleTable/recordIdentity';
@@ -354,7 +354,7 @@ const KnowledgeBasesSession = () => {
   }, [baseConfig.baseUrl, message, selectedKnowledgeBase, t, retrieveOpen, canRetrieve,
     operation.begin, operation.current, operation.finish]);
 
-  const formSchemaTransform = useCallback((schema: any) => {
+  const formSchemaTransform = useCallback((schema: TableSchema) => {
     const nextSchema = structuredClone(schema ?? {});
     const properties = nextSchema?.properties ?? {};
     if (properties.retrievalMode) {

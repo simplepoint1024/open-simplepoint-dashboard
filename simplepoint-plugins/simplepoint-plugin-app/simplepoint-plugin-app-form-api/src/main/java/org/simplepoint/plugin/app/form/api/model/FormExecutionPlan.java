@@ -491,7 +491,6 @@ public record FormExecutionPlan(List<Step> steps) {
     }
   }
 
-  /** Each step owns one business action, writeback, notification, permission, or schedule task. */
   /** Operation kind for a tenant-scoped attendance automation step. */
   public enum AttendanceOperation {
     UPSERT_ADJUSTMENT,
@@ -589,6 +588,8 @@ public record FormExecutionPlan(List<Step> steps) {
             throw new IllegalArgumentException("Attendance period lock requires yearMonthFieldId");
           }
         }
+        default -> throw new IllegalArgumentException(
+            "Unsupported attendance operation: " + operation);
       }
     }
 
@@ -650,6 +651,7 @@ public record FormExecutionPlan(List<Step> steps) {
     }
   }
 
+  /** Each step owns one business action, writeback, notification, permission, schedule, attendance, or contacts task. */
   public record Step(
       String key,
       String label,

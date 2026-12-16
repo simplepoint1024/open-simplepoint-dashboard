@@ -30,7 +30,7 @@ export function useRemoteList<T extends object, Wire extends object = T>(endpoin
   const reset = () => {setState({filters: {}}); setPagination(previous => ({...previous, page: 0}));};
   const retry = () => {void (schemaResult.error || invalidSchema ? schemaResult.refetch() : result.refetch());};
   const tableProps: Partial<DataTableProps<T>> = {
-    rowKey: 'id', storageKey: endpoint, refresh,
+    rowKey: 'id', storageKey: endpoint, refresh: () => {void refresh();},
     dataSource: error ? [] : page.content,
     loading: result.isFetching || schemaResult.isFetching,
     query: schema ? {mode: 'remote', schema, state, onChange: next => {

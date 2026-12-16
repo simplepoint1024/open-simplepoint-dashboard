@@ -1,6 +1,7 @@
 package org.simplepoint.cloud.oauth.server.controller;
 
 import org.simplepoint.cloud.oauth.server.configuration.BrowserSessionProperties;
+import org.simplepoint.plugin.mail.api.service.MailDispatchContract;
 import org.simplepoint.plugin.oidc.api.service.ExternalIdentityProviderService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +21,7 @@ public class LoginController {
 
   private final ExternalIdentityProviderService providerService;
   private final BrowserSessionProperties sessionProperties;
+  private final ObjectProvider<MailDispatchContract> mailDispatchContractProvider;
 
   /**
    * Creates the login controller with default session properties.
@@ -27,7 +29,7 @@ public class LoginController {
    * @param providerService external identity-provider service
    */
   public LoginController(final ExternalIdentityProviderService providerService) {
-    this(providerService, BrowserSessionProperties.defaults());
+    this(providerService, BrowserSessionProperties.defaults(), null);
   }
 
   /**
@@ -36,44 +38,93 @@ public class LoginController {
    * @param providerService external identity-provider service
    * @param sessionPropertiesProvider optional session policy provider
    */
-  @Autowired
   public LoginController(
       final ExternalIdentityProviderService providerService,
       final ObjectProvider<BrowserSessionProperties> sessionPropertiesProvider) {
+    this(providerService, sessionPropertiesProvider, null);
+  }
+
+  /**
+   * Creates the login controller with configured browser session policy and mail readiness probe.
+   *
+   * @param providerService external identity-provider service
+   * @param sessionPropertiesProvider optional session policy provider
+   * @param mailDispatchContractProvider optional outbound mail contract provider
+   */
+  @Autowired
+  public LoginController(
+      final ExternalIdentityProviderService providerService,
+      final ObjectProvider<BrowserSessionProperties> sessionPropertiesProvider,
+      final ObjectProvider<MailDispatchContract> mailDispatchContractProvider) {
     this(
         providerService,
         sessionPropertiesProvider == null
             ? BrowserSessionProperties.defaults()
-            : sessionPropertiesProvider.getIfAvailable(BrowserSessionProperties::defaults));
+            : sessionPropertiesProvider.getIfAvailable(BrowserSessionProperties::defaults),
+        mailDispatchContractProvider);
   }
 
   private LoginController(
       final ExternalIdentityProviderService providerService,
-      final BrowserSessionProperties sessionProperties) {
+      final BrowserSessionProperties sessionProperties,
+      final ObjectProvider<MailDispatchContract> mailDispatchContractProvider) {
     this.providerService = providerService;
     this.sessionProperties =
         sessionProperties == null ? BrowserSessionProperties.defaults() : sessionProperties;
+    this.mailDispatchContractProvider = mailDispatchContractProvider;
   }
 
   /**
    * Serves the login page.
    *
    * @param model template model
+   * @param gateway whether the login page is served behind the API gateway prefix
+   * @param tab optional initial login tab ({@code password}, {@code email}, or {@code qr})
    * @return the name of the login view
    */
   @GetMapping("/login")
   public String login(
       final Model model,
-      @RequestParam(name = "gateway", defaultValue = "false") final boolean gateway
+      @RequestParam(name = "gateway", defaultValue = "false") final boolean gateway,
+      @RequestParam(name = "tab", required = false) final String tab
   ) {
     String prefix = gateway ? "/authorization" : "";
     model.addAttribute("identityProviders", providerService.enabledProviders());
     model.addAttribute("loginAction", prefix + "/login");
+    model.addAttribute("emailLoginAction", prefix + "/login/email" + (gateway ? "?gateway=true" : ""));
+    model.addAttribute("emailCodeAction", prefix + "/login/email/code");
+    model.addAttribute("qrBasePath", prefix + "/login/qr");
+    model.addAttribute("gatewayMode", gateway);
+    model.addAttribute("initialTab", normalizeTab(tab));
+    model.addAttribute("mailConfigured", isMailConfigured());
     model.addAttribute("providerAuthorizationPrefix", prefix + "/oauth2/authorization/");
     model.addAttribute("registerUrl", prefix + "/register" + (gateway ? "?gateway=true" : ""));
     model.addAttribute("persistentEnabled", sessionProperties.isPersistentEnabled());
     model.addAttribute("persistentDays", sessionProperties.persistentDisplayDays());
     return "login";
+  }
+
+  private static String normalizeTab(final String tab) {
+    if ("email".equalsIgnoreCase(tab)) {
+      return "email";
+    }
+    if ("qr".equalsIgnoreCase(tab)) {
+      return "qr";
+    }
+    return "password";
+  }
+
+  private boolean isMailConfigured() {
+    MailDispatchContract contract =
+        mailDispatchContractProvider == null ? null : mailDispatchContractProvider.getIfAvailable();
+    if (contract == null) {
+      return false;
+    }
+    try {
+      return contract.isMailConfigured();
+    } catch (RuntimeException ex) {
+      return false;
+    }
   }
 
   /**

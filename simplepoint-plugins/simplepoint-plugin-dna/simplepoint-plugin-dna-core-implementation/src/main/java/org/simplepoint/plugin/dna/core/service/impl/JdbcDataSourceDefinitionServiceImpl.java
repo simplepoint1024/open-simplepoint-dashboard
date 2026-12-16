@@ -1,9 +1,12 @@
 package org.simplepoint.plugin.dna.core.service.impl;
 
+import com.zaxxer.hikari.HikariDataSource;
+import com.zaxxer.hikari.HikariPoolMXBean;
 import java.io.StringReader;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -26,6 +29,7 @@ import org.simplepoint.plugin.dna.core.api.service.JdbcDataSourceDefinitionServi
 import org.simplepoint.plugin.dna.core.api.spi.JdbcManagedDataSourceCustomizer;
 import org.simplepoint.plugin.dna.core.api.spi.JdbcManagedDataSourceFactory;
 import org.simplepoint.plugin.dna.core.api.vo.JdbcDataSourceConnectionResult;
+import org.simplepoint.plugin.dna.core.api.vo.JdbcDataSourcePoolMetrics;
 import org.simplepoint.plugin.dna.core.service.support.JdbcDriverArtifactManager;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -229,6 +233,57 @@ public class JdbcDataSourceDefinitionServiceImpl
 
   /** {@inheritDoc} */
   @Override
+  public List<JdbcDataSourcePoolMetrics> poolMetrics() {
+    List<JdbcDataSourceDefinition> definitions = listEnabledDefinitions();
+    List<JdbcDataSourcePoolMetrics> metrics = new ArrayList<>(definitions.size());
+    for (JdbcDataSourceDefinition def : definitions) {
+      SimpleDataSource ds = runtimeDataSources.get(def.getId());
+      boolean initialized = false;
+      int active = 0;
+      int idle = 0;
+      int total = 0;
+      int awaiting = 0;
+      int maxPool = def.getMaxPoolSize() == null ? 0 : def.getMaxPoolSize();
+      int minIdle = def.getMinIdle() == null ? 0 : def.getMinIdle();
+      if (ds != null) {
+        try {
+          HikariDataSource hikari = ds.unwrap(HikariDataSource.class);
+          if (hikari != null) {
+            maxPool = hikari.getMaximumPoolSize();
+            minIdle = hikari.getMinimumIdle();
+            HikariPoolMXBean bean = hikari.getHikariPoolMXBean();
+            if (bean != null) {
+              initialized = true;
+              active = bean.getActiveConnections();
+              idle = bean.getIdleConnections();
+              total = bean.getTotalConnections();
+              awaiting = bean.getThreadsAwaitingConnection();
+            }
+          }
+        } catch (Exception ignored) {
+          // Non-Hikari or closed pool.
+        }
+      }
+      metrics.add(new JdbcDataSourcePoolMetrics(
+          def.getId(),
+          def.getCode(),
+          def.getName(),
+          def.getEnvironment(),
+          Boolean.TRUE.equals(def.getReadOnly()),
+          initialized,
+          active,
+          idle,
+          total,
+          awaiting,
+          maxPool,
+          minIdle
+      ));
+    }
+    return List.copyOf(metrics);
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public <S extends JdbcDataSourceDefinition> Page<S> limit(final Map<String, String> attributes, final Pageable pageable) {
     Map<String, String> normalized = new LinkedHashMap<>();
     if (attributes != null) {
@@ -410,6 +465,12 @@ public class JdbcDataSourceDefinitionServiceImpl
     runtime.setLastTestedAt(source.getLastTestedAt());
     runtime.setDatabaseProductName(source.getDatabaseProductName());
     runtime.setDatabaseProductVersion(source.getDatabaseProductVersion());
+    runtime.setEnvironment(source.getEnvironment());
+    runtime.setReadOnly(source.getReadOnly());
+    runtime.setMaxPoolSize(source.getMaxPoolSize());
+    runtime.setMinIdle(source.getMinIdle());
+    runtime.setConnectionTimeoutMs(source.getConnectionTimeoutMs());
+    runtime.setIdleTimeoutMs(source.getIdleTimeoutMs());
     return runtime;
   }
 

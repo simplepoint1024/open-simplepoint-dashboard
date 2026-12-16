@@ -1,3 +1,4 @@
+import {hasOwn as has} from '@simplepoint/shared/utils/hasOwn';
 import type {RoleResourceChange, RoleResourceRow} from '@/api/system/role-resource-configuration';
 
 export type ResourceDraft = Record<string, {
@@ -7,7 +8,6 @@ export type ResourceDraft = Record<string, {
   fieldScopeId?: string | null;
 }>;
 export const MAX_RESOURCE_CHANGES = 5000;
-const has = (value: object, key: string) => Object.prototype.hasOwnProperty.call(value, key);
 
 /** Keep the original revision even when a page refreshes while editing. */
 function applyResourceGrant(next: ResourceDraft, row: RoleResourceRow, granted: boolean) {

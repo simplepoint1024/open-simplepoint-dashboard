@@ -15,7 +15,7 @@ export const Forbidden: React.FC = () => {
         subTitle={t('error.403', '抱歉，您没有访问该页面的权限')}
         extra={
           <TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'home', sort: 0, type: 'primary',
-            text: t('error.backHome', '返回首页'), onClick: () => navigate('/dashboard')}]}/>
+            text: t('error.backHome', '返回首页'), onClick: () => {void navigate('/dashboard');}}]}/>
         }
       />
     </div>

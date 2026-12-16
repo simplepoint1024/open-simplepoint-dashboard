@@ -23,5 +23,11 @@
   "dna.federation.queryAudits.description.errorMessage": "执行失败时记录的错误摘要",
   "dna.federation.queryAudits.page.status.SUCCESS": "成功",
   "dna.federation.queryAudits.page.status.FAILED": "失败",
-  "dna.federation.queryAudits.page.status.REJECTED": "已拒绝"
+  "dna.federation.queryAudits.page.status.REJECTED": "已拒绝",
+  "dna.federation.queryAudits.page.button.copySql": "复制 SQL",
+  "dna.federation.queryAudits.page.button.inspect": "查看详情",
+  "dna.federation.queryAudits.page.button.replay": "在 SQL 控制台复现",
+  "dna.federation.queryAudits.page.drawer.title": "SQL 执行审计详情",
+  "dna.federation.queryAudits.page.success.copied": "已复制到剪贴板",
+  "dna.federation.queryAudits.title.policyCode": "查询策略"
 }

@@ -14,6 +14,7 @@ import {getQueryScopeSnapshot} from '@simplepoint/shared/api/queryScope';
 import {normalizePage, type RawPage} from '@simplepoint/shared/types/request';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {usePageRetention, usePageSelected} from '@simplepoint/shared/page/hooks';
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn';
 import type {OrganizationOption} from '@simplepoint/components/OrganizationSelect';
 import {identifiableMember, membershipPayload, memberTypeSchema, type OrganizationMember as Member, type UserTypeDraft, type UserTypeOption} from './memberForms';
 
@@ -110,7 +111,7 @@ function MemberSession({organization, scope, onBlockedChange, externalBlocked = 
   };
   const openType = (row: Member) => {
     if (!canOpen() || !canManage || !writable('userType') || !identifiableMember(row)
-      || !Object.prototype.hasOwnProperty.call(row, 'orgId') || row.orgId === '***' || !typeOptions.length) return;
+      || !hasOwn(row, 'orgId') || row.orgId === '***' || !typeOptions.length) return;
     const next = {row: {...row}, draft: {userType: row.userType || 'INTERNAL'}};
     typeRef.current = next; setTypeEditor(next); setError('');
   };
@@ -136,7 +137,7 @@ function MemberSession({organization, scope, onBlockedChange, externalBlocked = 
     {key: 'userType', title: t('tenant-members.userType', '用户类型'), dataIndex: 'userType', width: 130,
       render: (_: unknown, row: Member) => canManage && writable('userType') && visible('orgId')
         ? <TableActions selectedKeys={[row.userId]} selectedRows={[row]} buttons={[{key: 'type', sort: 0, type: 'link', size: 'small',
-          icon: 'EditOutlined', text: typeLabel(row.userType), disabled: blocked || !identifiableMember(row) || !Object.prototype.hasOwnProperty.call(row, 'orgId')
+          icon: 'EditOutlined', text: typeLabel(row.userType), disabled: blocked || !identifiableMember(row) || !hasOwn(row, 'orgId')
             || row.orgId === '***' || !typeOptions.length, onClick: () => openType(row)}]}/>
         : <Tag>{typeLabel(row.userType)}</Tag>},
   ].filter(column => visible(column.key));

@@ -158,11 +158,45 @@ public class JdbcDriverDefinitionController
    */
   @PostMapping(value = "/{id}/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @PreAuthorize("hasRole('Administrator') or hasAuthority('dna.drivers.upload')")
-  @Operation(summary = "上传驱动包", description = "为已有驱动定义手动上传 JDBC 驱动 JAR 并刷新元数据")
+  @Operation(summary = "上传驱动包", description = "为已有驱动定义手动上传 JDBC 驱动 JAR 或 ZIP 驱动包并刷新元数据")
   public Response<?> upload(
       @PathVariable("id") final String id, @RequestParam("file") final MultipartFile file) {
     try {
       return ok(service.upload(id, file));
+    } catch (IllegalArgumentException | IllegalStateException ex) {
+      return badRequest(ex.getMessage());
+    }
+  }
+
+  /** Returns the curated catalog of built-in JDBC driver presets. */
+  @GetMapping("/presets")
+  @PreAuthorize("hasRole('Administrator') or hasAnyAuthority('dna.drivers.view', 'dna.drivers.create', 'dna.data-sources.view')")
+  @Operation(summary = "查询内置驱动模板库", description = "返回内置的主流数据库 JDBC 驱动预置配置与 URL 模板")
+  public Response<?> presets() {
+    return ok(service.presets());
+  }
+
+  /** Uploads an extra dependency JAR (or ZIP bundle) for a multi-JAR driver. */
+  @PostMapping(value = "/{id}/dependencies", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('dna.drivers.upload')")
+  @Operation(summary = "上传附加依赖 JAR", description = "为多包 JDBC 驱动附加依赖 JAR 或 ZIP 依赖包")
+  public Response<?> uploadDependency(
+      @PathVariable("id") final String id, @RequestParam("file") final MultipartFile file) {
+    try {
+      return ok(service.uploadDependency(id, file));
+    } catch (IllegalArgumentException | IllegalStateException ex) {
+      return badRequest(ex.getMessage());
+    }
+  }
+
+  /** Removes an extra dependency JAR from a multi-JAR driver. */
+  @DeleteMapping("/{id}/dependencies")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('dna.drivers.edit')")
+  @Operation(summary = "移除附加依赖 JAR", description = "从多包 JDBC 驱动中移除指定的附加依赖路径")
+  public Response<?> removeDependency(
+      @PathVariable("id") final String id, @RequestParam("jarPath") final String jarPath) {
+    try {
+      return ok(service.removeDependency(id, jarPath));
     } catch (IllegalArgumentException | IllegalStateException ex) {
       return badRequest(ex.getMessage());
     }

@@ -21,6 +21,7 @@ dependencies {
     implementation(project(":simplepoint-plugins:simplepoint-plugin-common-ui"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-attendance:simplepoint-plugin-attendance-rest"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-contacts:simplepoint-plugin-contacts-rest"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-portal:simplepoint-plugin-portal-rest"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-app:simplepoint-plugin-app-http"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-dna:simplepoint-plugin-dna-http"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-workflow:simplepoint-plugin-workflow-http"))

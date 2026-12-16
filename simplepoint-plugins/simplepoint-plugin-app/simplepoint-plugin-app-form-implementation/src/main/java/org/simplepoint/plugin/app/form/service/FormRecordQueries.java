@@ -8,6 +8,8 @@ import static org.simplepoint.plugin.app.form.service.FormRecordProjection.sorts
 import static org.simplepoint.plugin.app.form.service.FormRecordProjection.view;
 
 import java.util.List;
+import org.jspecify.annotations.Nullable;
+import org.simplepoint.core.ResourceDataScope;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordPageQuery;
@@ -51,7 +53,18 @@ class FormRecordQueries {
   /** Internal view adapter retains the exact resolved form instead of resolving another version. */
   ApplicationFormRecordPageView page(
       final PublishedApplicationForm form, final ApplicationFormRecordPageQuery query) {
-    return pageRelated(form, query, null, null, null);
+    return page(form, query, null);
+  }
+
+  /**
+   * Executes a form record page query while strictly intersecting an optional additional row-level
+   * {@link ResourceDataScope} (for example, an analytics dashboard's independent DataScope).
+   */
+  ApplicationFormRecordPageView page(
+      final PublishedApplicationForm form,
+      final ApplicationFormRecordPageQuery query,
+      final @Nullable ResourceDataScope additionalDataScope) {
+    return pageRelated(form, query, null, null, null, additionalDataScope);
   }
 
   /** The installed relation predicate is applied in DNA, before count, ordering and pagination. */
@@ -61,14 +74,28 @@ class FormRecordQueries {
       final String relationId,
       final String targetModelId,
       final String targetRecordId) {
+    return pageRelated(form, query, relationId, targetModelId, targetRecordId, null);
+  }
+
+  private ApplicationFormRecordPageView pageRelated(
+      final PublishedApplicationForm form,
+      final ApplicationFormRecordPageQuery query,
+      final String relationId,
+      final String targetModelId,
+      final String targetRecordId,
+      final @Nullable ResourceDataScope additionalDataScope) {
     resolver.requireRead(form);
     if (query == null) {
       throw invalid("Record page query is required");
     }
     try {
       FieldMapping mapping = mapping(form);
-      DnaInvocationContext context =
+      DnaInvocationContext baseContext =
           relationId == null ? contexts.forForm(form) : readAuthority.related(form, relationId);
+      DnaInvocationContext context =
+          additionalDataScope == null
+              ? baseContext
+              : contexts.intersectScope(baseContext, additionalDataScope);
       long deadline = FormRecordReadAuthority.deadline();
       List<String> fields = projection(query.fieldIds(), mapping, form, context);
       var where = filter(query.filter(), mapping);
@@ -91,13 +118,17 @@ class FormRecordQueries {
                         ? null
                         : new org.simplepoint.plugin.dna.runtime.api.record.RelatedRecordPageQuery(
                             request, relationId, targetModelId, targetRecordId);
-                var authority =
+                var resolvedAuthority =
                     readAuthority.current(
                         form,
                         context,
                         new org.simplepoint.plugin.dna.runtime.api.record.RecordCurrentTargetsQuery(
                             "1", null, related == null ? request : null, related, 30_000),
                         deadline);
+                var authority =
+                    additionalDataScope == null
+                        ? resolvedAuthority
+                        : contexts.intersectScope(resolvedAuthority, additionalDataScope);
                 return related == null
                     ? dna.pageRecords(authority, request)
                     : details.pageRelated(authority, related);

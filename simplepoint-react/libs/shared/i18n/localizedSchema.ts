@@ -23,10 +23,25 @@ export function changedLocalizedDraft(label: string, previous: LocalizedText | n
 export function localizeSchemaTitles<T>(schema: T, locale: string): T {
   if (!schema || typeof schema !== 'object') return schema;
   if (Array.isArray(schema)) return schema.map(item => localizeSchemaTitles(item, locale)) as T;
-  const source = schema as Record<string, any>, result = {...source};
-  if (source['x-title-localization']) result.title = resolveLocalizedText(source['x-title-localization'], locale, undefined, 'TENANT', source.title).text;
-  for (const key of ['properties', '$defs', 'definitions']) if (source[key])
-    result[key] = Object.fromEntries(Object.entries(source[key]).map(([name, value]) => [name, localizeSchemaTitles(value, locale)]));
-  for (const key of ['items', 'oneOf', 'anyOf', 'allOf']) if (source[key]) result[key] = localizeSchemaTitles(source[key], locale);
+  const source = schema as Record<string, unknown>;
+  const result: Record<string, unknown> = {...source};
+  if (source['x-title-localization']) {
+    result.title = resolveLocalizedText(
+      source['x-title-localization'] as LocalizedText,
+      locale,
+      undefined,
+      'TENANT',
+      typeof source.title === 'string' ? source.title : undefined,
+    ).text;
+  }
+  for (const key of ['properties', '$defs', 'definitions']) {
+    const child = source[key];
+    if (child && typeof child === 'object' && !Array.isArray(child)) {
+      result[key] = Object.fromEntries(Object.entries(child).map(([name, value]) => [name, localizeSchemaTitles(value, locale)]));
+    }
+  }
+  for (const key of ['items', 'oneOf', 'anyOf', 'allOf']) {
+    if (source[key]) result[key] = localizeSchemaTitles(source[key], locale);
+  }
   return result as T;
 }

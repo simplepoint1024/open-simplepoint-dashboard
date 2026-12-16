@@ -34,7 +34,9 @@ import org.simplepoint.security.token.BrowserSessionRegistry;
 import org.simplepoint.security.token.CurrentDeviceMetadataContext;
 import org.simplepoint.security.token.DeviceMetadataParser;
 import org.simplepoint.security.token.ExternalIdentityLinkTicketStore;
+import org.simplepoint.security.token.QrLoginTicketStore;
 import org.simplepoint.security.token.TokenRevocationService;
+import org.simplepoint.security.token.VerificationCodeStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -153,7 +155,7 @@ public class AuthorizationServerConfiguration {
       final ObjectProvider<TokenRevocationService> tokenRevocationServiceProvider,
       @Autowired(required = false) final OidcConfigurerExpansion oidcConfigurerExpansion)
       throws Exception {
-    OAuth2AuthorizationServerConfigurer authorizationServerConfigurer =
+    final OAuth2AuthorizationServerConfigurer authorizationServerConfigurer =
         new OAuth2AuthorizationServerConfigurer();
     http.addFilterBefore(
         deviceMetadataCaptureFilter(),
@@ -331,7 +333,13 @@ public class AuthorizationServerConfiguration {
                         "/.well-known/appspecific/**",
                         MobileDiscoveryController.DISCOVERY_PATH,
                         "/register",
+                        "/register/email-code",
+                        "/register/phone-code",
                         "/login",
+                        "/login/email",
+                        "/login/email/code",
+                        "/login/qr",
+                        "/login/qr/**",
                         "/identity.css",
                         "/external-account/link",
                         "/external-account/cancel",
@@ -479,6 +487,26 @@ public class AuthorizationServerConfiguration {
   public ExternalIdentityLinkTicketStore authorizationExternalIdentityLinkTicketStore(
       final org.simplepoint.cache.CacheService cacheService) {
     return new ExternalIdentityLinkTicketStore(cacheService);
+  }
+
+  /** Shared QR-code login ticket store when CacheService is present on authorization-only hosts. */
+  @Bean
+  @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
+  @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(
+      org.simplepoint.cache.CacheService.class)
+  public QrLoginTicketStore authorizationQrLoginTicketStore(
+      final org.simplepoint.cache.CacheService cacheService) {
+    return new QrLoginTicketStore(cacheService);
+  }
+
+  /** Shared 6-digit verification code store when CacheService is present on authorization-only hosts. */
+  @Bean
+  @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
+  @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(
+      org.simplepoint.cache.CacheService.class)
+  public VerificationCodeStore authorizationVerificationCodeStore(
+      final org.simplepoint.cache.CacheService cacheService) {
+    return new VerificationCodeStore(cacheService);
   }
 
   /**

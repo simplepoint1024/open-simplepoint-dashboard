@@ -1,6 +1,6 @@
 import {autocompletion, snippetCompletion, type Completion, type CompletionSource} from '@codemirror/autocomplete';
 import {HighlightStyle, syntaxHighlighting, syntaxTree} from '@codemirror/language';
-import {linter, lintGutter, type Diagnostic} from '@codemirror/lint';
+import {linter, lintGutter, setDiagnostics, type Diagnostic} from '@codemirror/lint';
 import {tags} from '@lezer/highlight';
 import {
   MariaSQL,
@@ -25,7 +25,8 @@ import {
   type SqlMetadataTarget,
 } from './sqlCompletion';
 import CodeMirror, {Prec, type ReactCodeMirrorRef} from '@uiw/react-codemirror';
-import {forwardRef, useCallback, useImperativeHandle, useMemo, useRef} from 'react';
+import {forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef} from 'react';
+import type {SqlDiagnosticError} from '../shared';
 
 export type SqlFormatResult = 'document' | 'selection' | 'empty' | 'unchanged';
 
@@ -35,6 +36,7 @@ export type SqlEditorRef = {
   getAllSql: () => string;
   getExecutionSql: () => string;
   formatSql: () => Promise<SqlFormatResult>;
+  revealPosition: (line: number, column?: number, endLine?: number, endColumn?: number) => void;
 };
 
 type SqlEditorProps = {
@@ -48,9 +50,10 @@ type SqlEditorProps = {
   onRevealMetadata?: (target: SqlMetadataTarget) => void;
   revealMetadataLabel?: string;
   syntaxErrorMessage?: string;
+  serverDiagnostic?: SqlDiagnosticError | null;
 };
 
-const completionWord = /^(?:["`\[]?[\p{L}\p{Nl}\p{N}\p{Mn}\p{Mc}_$]*["`\]]?)$/u;
+const completionWord = /^(?:["`[]?[\p{L}\p{Nl}\p{N}\p{Mn}\p{Mc}_$]*["`\]]?)$/u;
 
 const lightSqlHighlight = HighlightStyle.define([
   {tag: [tags.keyword, tags.modifier], color: '#6d28d9', fontWeight: '600'},
@@ -80,12 +83,16 @@ const darkSqlHighlight = HighlightStyle.define([
 
 const dialectFor = (productName?: string): SQLDialect => {
   const normalized = productName?.toLowerCase() ?? '';
-  if (normalized.includes('postgres')) return PostgreSQL;
+  if (normalized.includes('postgres') || normalized.includes('kingbase') || normalized.includes('gauss') || normalized.includes('duckdb')) {
+    return PostgreSQL;
+  }
   if (normalized.includes('mariadb')) return MariaSQL;
-  if (normalized.includes('mysql')) return MySQL;
+  if (normalized.includes('mysql') || normalized.includes('doris') || normalized.includes('starrocks') || normalized.includes('oceanbase') || normalized.includes('clickhouse')) {
+    return MySQL;
+  }
   if (normalized.includes('sql server') || normalized.includes('microsoft')) return MSSQL;
   if (normalized.includes('sqlite')) return SQLite;
-  if (normalized.includes('oracle')) return PLSQL;
+  if (normalized.includes('oracle') || normalized.includes('dameng') || normalized.includes('dm dbms')) return PLSQL;
   return StandardSQL;
 };
 
@@ -265,7 +272,8 @@ const metadataInteractions = (
 
 export const SqlEditor = forwardRef<SqlEditorRef, SqlEditorProps>(
   ({value, onChange, readOnly = false, onExecute, onFormat, dark, completion, onRevealMetadata,
-    revealMetadataLabel = 'Reveal in metadata tree', syntaxErrorMessage = 'SQL syntax error'}, ref) => {
+    revealMetadataLabel = 'Reveal in metadata tree', syntaxErrorMessage = 'SQL syntax error',
+    serverDiagnostic}, ref) => {
     const editorRef = useRef<ReactCodeMirrorRef>(null);
     const onExecuteRef = useRef(onExecute);
     const onFormatRef = useRef(onFormat);
@@ -330,7 +338,55 @@ export const SqlEditor = forwardRef<SqlEditorRef, SqlEditorProps>(
         });
         view.focus();
       },
+      revealPosition(line: number, column?: number, endLine?: number, endColumn?: number) {
+        const view = editorRef.current?.view;
+        if (!view) return;
+        const clampedLine = Math.max(1, Math.min(line, view.state.doc.lines));
+        const startLineObj = view.state.doc.line(clampedLine);
+        const startOffset = Math.min(startLineObj.length, Math.max(0, (column ?? 1) - 1));
+        const anchor = startLineObj.from + startOffset;
+        let head = anchor;
+        if (endLine && endLine >= clampedLine) {
+          const clampedEndLine = Math.min(endLine, view.state.doc.lines);
+          const endLineObj = view.state.doc.line(clampedEndLine);
+          const endOffset = Math.min(endLineObj.length, Math.max(0, (endColumn ?? endLineObj.length + 1) - 1));
+          head = Math.max(anchor, endLineObj.from + endOffset);
+        }
+        view.dispatch({
+          selection: {anchor, head},
+          scrollIntoView: true,
+        });
+        view.focus();
+      },
     }), [formatSql, value]);
+
+    useEffect(() => {
+      const view = editorRef.current?.view;
+      if (!view) return;
+      const diag = serverDiagnostic?.diagnostic;
+      if (!diag?.line || diag.line <= 0) {
+        return;
+      }
+      const lineNumber = Math.max(1, Math.min(diag.line, view.state.doc.lines));
+      const lineObj = view.state.doc.line(lineNumber);
+      const from = Math.min(lineObj.to, lineObj.from + Math.max(0, (diag.column ?? 1) - 1));
+      let to = Math.min(lineObj.to, from + 1);
+      if (diag.endLine && diag.endLine >= lineNumber) {
+        const endLineObj = view.state.doc.line(Math.min(diag.endLine, view.state.doc.lines));
+        const candidateTo = endLineObj.from + Math.max(0, (diag.endColumn ?? endLineObj.length) - 1);
+        to = Math.max(from, Math.min(view.state.doc.length, candidateTo));
+      } else if (from >= lineObj.to && lineObj.from < lineObj.to) {
+        to = lineObj.to;
+      }
+      const diagMessage = [serverDiagnostic?.summary, diag.hint ? `💡 ${diag.hint}` : ''].filter(Boolean).join('\n');
+      view.dispatch(setDiagnostics(view.state, [{
+        from: Math.max(0, Math.min(from, view.state.doc.length)),
+        to: Math.max(Math.min(from, view.state.doc.length), Math.min(to, view.state.doc.length)),
+        severity: 'error',
+        source: diag.stage || 'SQL',
+        message: diagMessage || syntaxErrorMessage,
+      }]));
+    }, [serverDiagnostic, syntaxErrorMessage]);
 
     const dialect = useMemo(() => dialectFor(databaseProductName), [databaseProductName]);
 

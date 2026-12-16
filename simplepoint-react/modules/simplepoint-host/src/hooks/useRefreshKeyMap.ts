@@ -8,9 +8,11 @@ export function useRefreshKeyMap() {
     const [map, setMap] = useState<Record<string, number>>({});
 
     useEffect(() => {
-        const handler = (e: any) => {
+        const handler = (e: Event) => {
+            const detail = (e as CustomEvent<{ path?: string } | undefined>).detail;
+            const detailPath = typeof detail?.path === 'string' ? detail.path : undefined;
             const path = pageTabIdentity(
-                e?.detail?.path ||
+                detailPath ||
                 window.location.hash.replace(/^#/, '') ||
                 window.location.pathname ||
                 '/');

@@ -202,7 +202,7 @@ class ResourceDirectoryHttpTest {
     result.setUserId("verified-user");
     result.setScopeType(scope);
     result.setIsAdministrator(administrator);
-    if (scope != AuthorizationScopeType.PLATFORM) {
+    if (scope != AuthorizationScopeType.PLATFORM && scope != AuthorizationScopeType.SYSTEM) {
       result.setAttributes(Map.of("X-Tenant-Id", tenant));
     }
     result.setResources(Set.of("resources.view"));
@@ -215,7 +215,7 @@ class ResourceDirectoryHttpTest {
     result.setUserId("verified-user");
     result.setScopeType(scope);
     result.setIsAdministrator(administrator);
-    if (scope != AuthorizationScopeType.PLATFORM) {
+    if (scope != AuthorizationScopeType.PLATFORM && scope != AuthorizationScopeType.SYSTEM) {
       result.setAttributes(Map.of("X-Tenant-Id", tenant));
     }
     result.setResources(codes);
@@ -482,8 +482,11 @@ class ResourceDirectoryHttpTest {
     assertEquals(
         261, service.filterGrantableAccessibleCodes(codes, AuthorizationScopeType.TENANT).size());
     assertEquals(
-        Set.of("legacy-system", "platform"),
+        Set.of("platform"),
         new HashSet<>(service.filterAccessibleCodes(codes, AuthorizationScopeType.PLATFORM, true)));
+    assertEquals(
+        Set.of("legacy-system"),
+        new HashSet<>(service.filterAccessibleCodes(codes, AuthorizationScopeType.SYSTEM, true)));
     assertEquals(
         Set.of("platform"),
         new HashSet<>(
@@ -527,10 +530,19 @@ class ResourceDirectoryHttpTest {
     context = caller("__platform__", AuthorizationScopeType.PLATFORM, true);
     RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
     assertEquals(
-        Set.of("scope-PLATFORM", "scope-SYSTEM"),
+        Set.of("scope-PLATFORM"),
         service.findAllByCodes(codes).stream()
             .map(Resource::getCode)
             .collect(java.util.stream.Collectors.toSet()));
+    RequestContextHolder.setContext(
+        RequestContextHolder.AUTHORIZATION_CONTEXT_KEY,
+        caller("__system__", AuthorizationScopeType.SYSTEM, true));
+    assertEquals(
+        Set.of("scope-SYSTEM"),
+        service.findAllByCodes(codes).stream()
+            .map(Resource::getCode)
+            .collect(java.util.stream.Collectors.toSet()));
+    RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
     mvc.perform(
             post("/resources/by-codes")
                 .contentType("application/json")
@@ -566,7 +578,9 @@ class ResourceDirectoryHttpTest {
     var codes = Set.of("legacy-empty", "legacy-mixed");
     assertEquals(
         Set.of("legacy-empty"),
-        new HashSet<>(service.filterAccessibleCodes(codes, AuthorizationScopeType.PLATFORM, true)));
+        new HashSet<>(service.filterAccessibleCodes(codes, AuthorizationScopeType.SYSTEM, true)));
+    assertTrue(
+        service.filterAccessibleCodes(codes, AuthorizationScopeType.PLATFORM, true).isEmpty());
     assertTrue(
         service.filterAccessibleCodes(codes, AuthorizationScopeType.PLATFORM, false).isEmpty());
     assertEquals(
@@ -576,7 +590,7 @@ class ResourceDirectoryHttpTest {
     assertEquals(
         Set.of("legacy-mixed"),
         new HashSet<>(service.findAllAccessibleCodes(AuthorizationScopeType.TENANT, true)));
-    context = caller("__platform__", AuthorizationScopeType.PLATFORM, true);
+    context = caller("__system__", AuthorizationScopeType.SYSTEM, true);
     RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
     assertEquals(
         Set.of("legacy-empty"),
@@ -747,11 +761,15 @@ class ResourceDirectoryHttpTest {
         RequestContextHolder.AUTHORIZATION_CONTEXT_KEY,
         caller("__platform__", AuthorizationScopeType.PLATFORM, true));
     assertEquals(
-        Set.of(
-            "catalog-active-SYSTEM",
-            "catalog-active-PLATFORM",
-            "catalog-disabled-SYSTEM",
-            "catalog-disabled-PLATFORM"),
+        Set.of("catalog-active-PLATFORM", "catalog-disabled-PLATFORM"),
+        service.findAllAccessible().stream()
+            .map(Resource::getId)
+            .collect(java.util.stream.Collectors.toSet()));
+    RequestContextHolder.setContext(
+        RequestContextHolder.AUTHORIZATION_CONTEXT_KEY,
+        caller("__system__", AuthorizationScopeType.SYSTEM, true));
+    assertEquals(
+        Set.of("catalog-active-SYSTEM", "catalog-disabled-SYSTEM"),
         service.findAllAccessible().stream()
             .map(Resource::getId)
             .collect(java.util.stream.Collectors.toSet()));
@@ -817,7 +835,13 @@ class ResourceDirectoryHttpTest {
             get("/resources/service-routes")
                 .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context))
         .andExpect(nativeOk())
-        .andExpect(jsonPath("$.routes.length()").value(261));
+        .andExpect(jsonPath("$.routes.length()").value(130));
+    context = caller("__system__", AuthorizationScopeType.SYSTEM, true);
+    mvc.perform(
+            get("/resources/service-routes")
+                .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context))
+        .andExpect(nativeOk())
+        .andExpect(jsonPath("$.routes.length()").value(131));
     assertBoundedMemberships();
     assertFalse(
         statements.stream()

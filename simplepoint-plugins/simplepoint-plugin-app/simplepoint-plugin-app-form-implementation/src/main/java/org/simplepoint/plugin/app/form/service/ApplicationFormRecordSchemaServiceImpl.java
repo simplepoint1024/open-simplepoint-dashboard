@@ -392,9 +392,11 @@ public class ApplicationFormRecordSchemaServiceImpl implements ApplicationFormRe
       buttons.add(
           button("startProcess", "i18n:app.submission.start", "SendOutlined", 1, 1, 30, false));
     }
-    // Viewing authorized record evidence does not grant permission to start or retry a process.
-    buttons.add(
-        button("history", "i18n:app.runtime.approvalHistory", "HistoryOutlined", 1, 1, 40, false));
+    if (capabilities.canViewProcessHistory()) {
+      // Viewing authorized record evidence does not grant permission to start or retry a process.
+      buttons.add(
+          button("history", "i18n:app.runtime.approvalHistory", "HistoryOutlined", 1, 1, 40, false));
+    }
     return List.copyOf(buttons);
   }
 

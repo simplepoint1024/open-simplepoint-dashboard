@@ -2,7 +2,48 @@ import type {RJSFSchema} from '@rjsf/utils';
 import type {MetadataPathSegment} from '../metadataTree';
 
 export type FormKind = 'namespace' | 'table' | 'view' | 'columnAdd' | 'columnAlter' | 'constraint' | 'drop' | 'dropColumn' | 'dropConstraint';
-export type MetadataDraft = Record<string, any>;
+export type MetadataReferenceDraft = {
+  tablePath?: MetadataPathSegment[];
+  columns?: string[];
+};
+
+export type MetadataConstraintDraft = {
+  name?: string | null;
+  type?: string;
+  columns?: string[];
+  reference?: MetadataReferenceDraft | null;
+  checkExpression?: string | null;
+};
+
+export type MetadataColumnDraft = {
+  name?: string;
+  typeName?: string;
+  size?: number | null;
+  scale?: number | null;
+  nullable?: boolean | null;
+  defaultValue?: string | null;
+  autoIncrement?: boolean | null;
+  remarks?: string | null;
+};
+
+export type MetadataDraft = {
+  name?: string | null;
+  type?: string;
+  definitionSql?: string;
+  cascade?: boolean;
+  columns?: MetadataColumnDraft[] | string[];
+  constraints?: MetadataConstraintDraft[];
+  reference?: MetadataReferenceDraft | null;
+  checkExpression?: string | null;
+  size?: number | null;
+  scale?: number | null;
+  nullable?: boolean | null;
+  defaultValue?: string | null;
+  autoIncrement?: boolean | null;
+  remarks?: string | null;
+  typeName?: string;
+  [key: string]: unknown;
+};
 export type DialogTarget = {kind: FormKind; path: MetadataPathSegment[]; data: MetadataDraft;
   currentName?: string; constraintType?: string};
 export type Translate = (key: string, fallback?: string) => string;
@@ -81,7 +122,7 @@ export function metadataFormSchema(kind: FormKind, t: Translate, namespaceTypes:
 }
 
 /** Identifiers remain array values, including quoted names containing commas. */
-export function metadataPayload(target: DialogTarget, data: MetadataDraft): {suffix: string; payload: MetadataDraft} {
+export function metadataPayload(target: DialogTarget, data: MetadataDraft): {suffix: string; payload: Record<string, unknown>} {
   switch (target.kind) {
     case 'namespace': return {suffix: 'namespaces', payload: {parentPath: target.path, type: data.type, name: data.name?.trim()}};
     case 'table': return {suffix: 'tables', payload: {parentPath: target.path, name: data.name?.trim(),
@@ -96,23 +137,29 @@ export function metadataPayload(target: DialogTarget, data: MetadataDraft): {suf
       constraintName: target.currentName, type: target.constraintType}};
   }
 }
-function normalizeConstraint(data: MetadataDraft) {
+function normalizeConstraint(data: MetadataConstraintDraft | MetadataDraft) {
   return {name: data.name?.trim() || null, type: data.type,
     columns: data.type === 'CHECK' ? [] : data.columns ?? [],
     reference: data.type === 'FOREIGN_KEY' ? data.reference : null,
     checkExpression: data.type === 'CHECK' ? data.checkExpression?.trim() : null};
 }
 
-export function validateMetadataDraft(kind: FormKind, data: MetadataDraft): void {
-  const constraints = kind === 'table' ? data.constraints ?? [] : kind === 'constraint' ? [data] : [];
-  const columns: MetadataDraft[] = kind === 'table' ? data.columns ?? [] : kind === 'columnAdd' || kind === 'columnAlter' ? [data] : [];
+export function validateMetadataDraft(kind: FormKind, data: Record<string, unknown>): asserts data is MetadataDraft {
+  const draft = data as MetadataDraft;
+  const constraints: MetadataConstraintDraft[] = kind === 'table'
+    ? (draft.constraints ?? [])
+    : kind === 'constraint' ? [draft as MetadataConstraintDraft] : [];
+  const columns: MetadataColumnDraft[] = kind === 'table'
+    ? (Array.isArray(draft.columns) ? draft.columns as MetadataColumnDraft[] : [])
+    : kind === 'columnAdd' || kind === 'columnAlter' ? [draft as MetadataColumnDraft] : [];
   if (new Set(columns.map(column => column.name)).size !== columns.length) throw Error('DUPLICATE_COLUMNS');
   for (const column of columns) {
     if (column.size != null && column.scale != null && column.scale > column.size) throw Error('INVALID_SCALE');
   }
   for (const constraint of constraints) {
     if (constraint.type === 'FOREIGN_KEY' && constraint.columns?.length !== constraint.reference?.columns?.length) throw Error('FOREIGN_KEY_ARITY');
-    if (constraint.type === 'FOREIGN_KEY' && constraint.reference?.tablePath?.at(-1)?.type !== 'TABLE') throw Error('FOREIGN_KEY_TABLE');
+    const tablePath = constraint.reference?.tablePath;
+    if (constraint.type === 'FOREIGN_KEY' && tablePath?.[tablePath.length - 1]?.type !== 'TABLE') throw Error('FOREIGN_KEY_TABLE');
     if (kind === 'table' && constraint.type !== 'CHECK' && constraint.columns?.some((name: string) => !columns.some(column => column.name === name))) throw Error('UNKNOWN_COLUMN');
   }
 }

@@ -4,11 +4,14 @@ import {useSchema} from '@simplepoint/shared/hooks/useSchema';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {get} from '@simplepoint/shared/api/methods';
 import ReferenceLabel from '@simplepoint/components/ReferenceLabel';
+import type {OrganizationOption} from '@simplepoint/components/OrganizationSelect';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {createIcon} from '@simplepoint/shared/types/icon';
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn';
 
-export type OrganizationDetails = {record: Record<string, any>; references: Record<string, {id: string; label: string | null}>};
-const fields = ['name', 'code', 'type', 'parentId', 'leaderId', 'enabled', 'sort', 'description'];
+export type OrganizationDetailRecord = Partial<OrganizationOption> & {leaderId?: string | null};
+export type OrganizationDetails = {record: OrganizationDetailRecord; references: Record<string, {id: string; label: string | null}>};
+const fields = ['name', 'code', 'type', 'parentId', 'leaderId', 'enabled', 'sort', 'description'] as const;
 
 /** Reads a full authorized record, never the deliberately smaller tree row or another selected node's cache. */
 export default function OrganizationInfoPanel({organizationId, baseUrl}: {organizationId?: string; baseUrl: string}) {
@@ -27,9 +30,9 @@ export default function OrganizationInfoPanel({organizationId, baseUrl}: {organi
           onButtonEvents={{retry: () => {void schema.refetch(); void details.refetch();}}}/>}/>
       : !details.data || !properties ? <Skeleton active paragraph={{rows: 3}}/>
         : <Descriptions size="small" column={{xs: 1, sm: 2, md: 2}} items={fields.filter(field =>
-          properties[field] && Object.prototype.hasOwnProperty.call(details.data.record, field)).map(field => {
-          const definition = properties[field] as any, value = details.data.record[field];
-          const choice = definition.oneOf?.find((entry: any) => Object.is(entry.const, value));
+          properties[field] && hasOwn(details.data.record, field)).map(field => {
+          const definition = properties[field], value = details.data.record[field];
+          const choice = definition.oneOf?.find(entry => Object.is(entry.const, value));
           return {key: field, label: definition.title ?? '', span: field === 'description' ? 2 : 1,
             children: value == null || value === '' ? '—' : field === 'enabled' && typeof value === 'boolean'
               ? <Tag color={value ? 'success' : 'default'}>{value ? t('common.enabled', '启用') : t('common.disabled', '停用')}</Tag>

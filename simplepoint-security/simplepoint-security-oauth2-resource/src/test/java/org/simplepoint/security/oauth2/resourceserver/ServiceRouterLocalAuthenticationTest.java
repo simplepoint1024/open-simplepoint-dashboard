@@ -183,6 +183,44 @@ class ServiceRouterLocalAuthenticationTest {
         .run(context -> assertThat(context).hasFailed());
   }
 
+  @Test
+  void emptyRefreshedTokenAfterRejectionFailsClosedWithAccessDenied() throws Exception {
+    String expired = sign(claims().expirationTime(Date.from(Instant.now().minusSeconds(120))));
+    var current = new AtomicReference<>(expired);
+    var invalidations = new AtomicInteger();
+    var tokens =
+        new ServiceRouterAccessTokenProvider() {
+          @Override
+          public String getAccessToken() {
+            return current.get();
+          }
+
+          @Override
+          public void invalidate(String rejected) {
+            invalidations.incrementAndGet();
+            current.set("   ");
+          }
+        };
+    assertThatThrownBy(() -> new ServiceRouterLocalAuthentication(tokens, decoder, converter).open())
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class)
+        .hasMessageContaining("no service credential");
+    assertThat(invalidations.get()).isEqualTo(1);
+  }
+
+  @Test
+  void autoConfigurationAllowsSharedTokenWhenLocalIsolationIsDisabled() throws Exception {
+    String token = sign(claims());
+    runner(token)
+        .withPropertyValues(
+            "simplepoint.service-router.consumer.local-isolation=false",
+            "simplepoint.service-router.internal-auth.mode=shared-token")
+        .run(
+            context ->
+                assertThat(context)
+                    .hasNotFailed()
+                    .hasSingleBean(ServiceRouterLocalAuthentication.class));
+  }
+
   private ApplicationContextRunner runner(String token) {
     return new ApplicationContextRunner()
         .withUserConfiguration(Router.class)

@@ -25,7 +25,8 @@ public final class FederationJdbcDriverModels {
       String catalogCode,
       String tenantId,
       String contextId,
-      String oneTimeCode) {
+      String oneTimeCode,
+      String accessToken) {
     /** Preserves source compatibility for clients without a configured second factor. */
     public DriverRequest(
         String loginSubject,
@@ -33,7 +34,18 @@ public final class FederationJdbcDriverModels {
         String catalogCode,
         String tenantId,
         String contextId) {
-      this(loginSubject, password, catalogCode, tenantId, contextId, null);
+      this(loginSubject, password, catalogCode, tenantId, contextId, null, null);
+    }
+
+    /** Preserves source compatibility for 6-arg password+MFA callers. */
+    public DriverRequest(
+        String loginSubject,
+        String password,
+        String catalogCode,
+        String tenantId,
+        String contextId,
+        String oneTimeCode) {
+      this(loginSubject, password, catalogCode, tenantId, contextId, oneTimeCode, null);
     }
 
     @Override
@@ -44,26 +56,23 @@ public final class FederationJdbcDriverModels {
 
   /**
    * Driver query request payload.
-   *
-   * @param sql SQL text
-   * @param defaultSchema optional default schema
-   * @param catalogCode optional datasource catalog code used for this query
-   * @param parameters optional bind parameters for server-side prepared execution
    */
   public record QueryRequest(
       String sql,
       String defaultSchema,
       String catalogCode,
       List<Object> parameters,
-      Integer maxRows) {
+      Integer maxRows,
+      FederationQueryModels.SqlExecutionMode executionMode,
+      String executionId) {
     /** Query Request. */
     public QueryRequest(final String sql, final String defaultSchema) {
-      this(sql, defaultSchema, null, null, null);
+      this(sql, defaultSchema, null, null, null, null, null);
     }
 
     /** Query Request. */
     public QueryRequest(final String sql, final String defaultSchema, final String catalogCode) {
-      this(sql, defaultSchema, catalogCode, null, null);
+      this(sql, defaultSchema, catalogCode, null, null, null, null);
     }
 
     /** Query Request. */
@@ -72,7 +81,17 @@ public final class FederationJdbcDriverModels {
         final String defaultSchema,
         final String catalogCode,
         final List<Object> parameters) {
-      this(sql, defaultSchema, catalogCode, parameters, null);
+      this(sql, defaultSchema, catalogCode, parameters, null, null, null);
+    }
+
+    /** Query Request with maxRows. */
+    public QueryRequest(
+        final String sql,
+        final String defaultSchema,
+        final String catalogCode,
+        final List<Object> parameters,
+        final Integer maxRows) {
+      this(sql, defaultSchema, catalogCode, parameters, maxRows, null, null);
     }
   }
 

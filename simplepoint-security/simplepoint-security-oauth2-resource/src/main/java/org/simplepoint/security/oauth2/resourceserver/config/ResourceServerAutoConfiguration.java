@@ -22,7 +22,9 @@ import org.simplepoint.security.oauth2.resourceserver.scope.ClasspathResourceSco
 import org.simplepoint.security.oauth2.resourceserver.scope.ResourceScopeHandlerInterceptor;
 import org.simplepoint.security.token.BrowserSessionRegistry;
 import org.simplepoint.security.token.ExternalIdentityLinkTicketStore;
+import org.simplepoint.security.token.QrLoginTicketStore;
 import org.simplepoint.security.token.TokenRevocationService;
+import org.simplepoint.security.token.VerificationCodeStore;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerProperties;
@@ -103,6 +105,20 @@ public class ResourceServerAutoConfiguration {
   public ExternalIdentityLinkTicketStore externalIdentityLinkTicketStore(
       final CacheService cacheService) {
     return new ExternalIdentityLinkTicketStore(cacheService);
+  }
+
+  /** Shared QR-code login ticket store coordinating browser login pages and mobile confirmation. */
+  @Bean
+  @ConditionalOnMissingBean
+  public QrLoginTicketStore qrLoginTicketStore(final CacheService cacheService) {
+    return new QrLoginTicketStore(cacheService);
+  }
+
+  /** Shared single-use verification code store for email/phone OTP flows. */
+  @Bean
+  @ConditionalOnMissingBean
+  public VerificationCodeStore verificationCodeStore(final CacheService cacheService) {
+    return new VerificationCodeStore(cacheService);
   }
 
   /**

@@ -1,4 +1,5 @@
 import {formatDateTime} from '@simplepoint/shared/format/temporal';
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn.ts';
 /** Only actual one-time output may enter the reveal dialog; never copy a masked placeholder. */
 export function issuedKeyOf(result: unknown): string | undefined {
   if (!result || typeof result !== 'object') return undefined;
@@ -12,20 +13,23 @@ export function apiKeyDate(value: unknown): string {
   return Number.isFinite(parsed.getTime()) ? formatDateTime(value) : '—';
 }
 
+type SchemaField = Record<string, unknown>;
+type SchemaDocument = {properties?: Record<string, SchemaField>; required?: string[]; [key: string]: unknown};
+
 /** Only schema-writable policy inputs, never list projections, counters or secrets. */
-export function apiKeyPolicyData(schema: {properties?: Record<string, any>} | undefined, values: Record<string, unknown>) {
+export function apiKeyPolicyData(schema: SchemaDocument | null | undefined, values: Record<string, unknown>) {
   return Object.fromEntries(['name', 'enabled', 'description', 'expiresAt', 'rateLimitPerMinute'].flatMap(field => {
     const property = schema?.properties?.[field];
     const access = property?.['x-field-access'];
     return property && !property.readOnly && (access == null || access === 'EDITABLE')
-      && Object.prototype.hasOwnProperty.call(values, field) ? [[field, values[field]]] : [];
+      && hasOwn(values, field) ? [[field, values[field]]] : [];
   }));
 }
 
 /** A masked number/date/boolean is unreadable text, not a typed policy value or validation failure. */
-export function apiKeyEditorSchema(schema: any, record: Record<string, unknown> | null) {
-  const next = structuredClone(schema ?? {});
-  const properties = next.properties ?? {};
+export function apiKeyEditorSchema(schema: SchemaDocument | null | undefined, record: Record<string, unknown> | null) {
+  const next: SchemaDocument = structuredClone(schema ?? {});
+  const properties = next.properties ?? (next.properties = {});
   const serverFields = ['scopeType', 'tenantId', 'keyPrefix', 'secretHash', 'lastUsedAt', 'usageCount',
     'revokedAt', 'issuedKey', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'deletedAt'];
   for (const field of serverFields) delete properties[field];

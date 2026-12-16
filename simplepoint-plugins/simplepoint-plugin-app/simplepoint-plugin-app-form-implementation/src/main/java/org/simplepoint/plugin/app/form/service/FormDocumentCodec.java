@@ -120,7 +120,8 @@ public class FormDocumentCodec {
                                 relation.referenceView().displayFieldIds(),
                                 canonicalCondition(relation.referenceView().candidateFilter()),
                                 relation.referenceView().allowDrillThrough(),
-                                relation.referenceView().contextFilters()),
+                                relation.referenceView().contextFilters(),
+                                relation.referenceView().autoSelectSingle()),
                         relation.mappings().stream()
                             .sorted(
                                 Comparator.comparing(
@@ -130,7 +131,8 @@ public class FormDocumentCodec {
                             .toList(),
                         relation.collectionLabel(),
                         relation.retiredByCollectionId(),
-                        relation.collectionReplacement()))
+                        relation.collectionReplacement(),
+                        relation.deprecated()))
             .sorted(
                 Comparator.comparing(
                     org.simplepoint.plugin.app.form.api.model.relation.FormRelationDefinition

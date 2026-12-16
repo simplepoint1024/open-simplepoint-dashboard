@@ -1,4 +1,4 @@
-import {contextPath} from "@/services";
+import {contextPath} from '../services';
 
 export default {
   'platform.accounts': {
@@ -10,6 +10,16 @@ export default {
     baseUrl: `${contextPath}/platform/accounts/audit`,
     i18nNamespaces: ['platform-accounts', 'table', 'common'],
     name: 'platform.account-audit',
+  },
+  'system.accounts': {
+    baseUrl: `${contextPath}/system/accounts`,
+    i18nNamespaces: ['system-accounts', 'platform-accounts', 'table', 'common'],
+    name: 'system.accounts',
+  },
+  'system.account-audit': {
+    baseUrl: `${contextPath}/system/accounts/audit`,
+    i18nNamespaces: ['system-accounts', 'platform-accounts', 'table', 'common'],
+    name: 'system.account-audit',
   },
   'oidc-clients': {
     baseUrl: `${contextPath}/oidc/clients`,
@@ -140,5 +150,30 @@ export default {
     baseUrl: `${contextPath}/system/work-calendar-days`,
     i18nNamespaces: ['work-calendars', 'table', 'common'],
     name: 'work-calendar-days',
+  },
+  'system.mail-accounts': {
+    baseUrl: `${contextPath}/system/mail/accounts`,
+    i18nNamespaces: ['mail', 'table', 'common'],
+    name: 'mail-accounts',
+  },
+  'mail.messages': {
+    baseUrl: `${contextPath}/mail/messages`,
+    i18nNamespaces: ['mail', 'table', 'common'],
+    name: 'mail-messages',
+  },
+  'mail.templates': {
+    baseUrl: `${contextPath}/mail/templates`,
+    i18nNamespaces: ['mail', 'table', 'common'],
+    name: 'mail-templates',
+  },
+  'system.settings': {
+    baseUrl: `${contextPath}/system/settings`,
+    i18nNamespaces: ['settings', 'table', 'common'],
+    name: 'system-settings',
+  },
+  'system.mobile-releases': {
+    baseUrl: `${contextPath}/system/mobile-releases`,
+    i18nNamespaces: ['mobile-releases', 'table', 'common'],
+    name: 'mobile-releases',
   },
 }

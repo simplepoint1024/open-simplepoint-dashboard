@@ -17,7 +17,41 @@ final class DnaJdbcModels {
       String tenantId,
       String contextId,
       String schema,
-      java.util.Properties properties) {
+      java.util.Properties properties,
+      String accessToken,
+      boolean allowWrite,
+      String executionMode,
+      int defaultFetchSize,
+      boolean autoReconnect) {
+
+    /** Backward-compatible 9-arg constructor. */
+    ConnectionConfig(
+        final URI baseUri,
+        final String originalUrl,
+        final String loginSubject,
+        final String password,
+        final String catalogCode,
+        final String tenantId,
+        final String contextId,
+        final String schema,
+        final java.util.Properties properties) {
+      this(
+          baseUri,
+          originalUrl,
+          loginSubject,
+          password,
+          catalogCode,
+          tenantId,
+          contextId,
+          schema,
+          properties,
+          null,
+          false,
+          null,
+          0,
+          false);
+    }
+
     @Override
     public String toString() {
       return "ConnectionConfig[REDACTED]";
@@ -42,6 +76,8 @@ final class DnaJdbcModels {
 
   record QueryResult(
       List<ColumnDef> columns, List<List<Object>> rows, Boolean truncated, Long returnedRows) {}
+
+  record CursorPage(QueryResult queryResult, String cursorId, boolean hasMore) {}
 
   record UpdateResult(
       String catalogCode,
@@ -70,7 +106,12 @@ final class DnaJdbcModels {
       List<SocketRequest> batch,
       List<Object> parameters,
       Integer maxRows,
-      String oneTimeCode) {
+      String oneTimeCode,
+      String accessToken,
+      String executionId,
+      String executionMode,
+      String cursorId,
+      Integer fetchSize) {
     @Override
     public String toString() {
       return "SocketRequest[REDACTED]";
@@ -86,6 +127,7 @@ final class DnaJdbcModels {
       private String loginSubject;
       private String password;
       private String oneTimeCode;
+      private String accessToken;
       private String catalogCode;
       private String tenantId;
       private String contextId;
@@ -102,6 +144,10 @@ final class DnaJdbcModels {
       private List<SocketRequest> batch;
       private List<Object> parameters;
       private Integer maxRows;
+      private String executionId;
+      private String executionMode;
+      private String cursorId;
+      private Integer fetchSize;
 
       private Builder(final String action) {
         this.action = action;
@@ -114,6 +160,11 @@ final class DnaJdbcModels {
 
       Builder oneTimeCode(final String value) {
         this.oneTimeCode = value;
+        return this;
+      }
+
+      Builder accessToken(final String value) {
+        this.accessToken = value;
         return this;
       }
 
@@ -202,6 +253,26 @@ final class DnaJdbcModels {
         return this;
       }
 
+      Builder executionId(final String value) {
+        this.executionId = value;
+        return this;
+      }
+
+      Builder executionMode(final String value) {
+        this.executionMode = value;
+        return this;
+      }
+
+      Builder cursorId(final String value) {
+        this.cursorId = value;
+        return this;
+      }
+
+      Builder fetchSize(final Integer value) {
+        this.fetchSize = value;
+        return this;
+      }
+
       SocketRequest build() {
         return new SocketRequest(
             action,
@@ -223,7 +294,12 @@ final class DnaJdbcModels {
             batch,
             parameters,
             maxRows,
-            oneTimeCode);
+            oneTimeCode,
+            accessToken,
+            executionId,
+            executionMode,
+            cursorId,
+            fetchSize);
       }
     }
   }
@@ -238,7 +314,10 @@ final class DnaJdbcModels {
       List<SocketResponse> batchResults,
       String errorCode,
       String messageKey,
-      String sqlState) {
+      String sqlState,
+      String cursorId,
+      Boolean hasMore) {
+
     SocketResponse(
         Boolean success,
         String errorMessage,
@@ -256,6 +335,34 @@ final class DnaJdbcModels {
           updateResult,
           batchResults,
           null,
+          null,
+          null,
+          null,
+          null);
+    }
+
+    SocketResponse(
+        Boolean success,
+        String errorMessage,
+        PingResult pingResult,
+        TabularResult tabularResult,
+        QueryResult queryResult,
+        UpdateResult updateResult,
+        List<SocketResponse> batchResults,
+        String errorCode,
+        String messageKey,
+        String sqlState) {
+      this(
+          success,
+          errorMessage,
+          pingResult,
+          tabularResult,
+          queryResult,
+          updateResult,
+          batchResults,
+          errorCode,
+          messageKey,
+          sqlState,
           null,
           null);
     }

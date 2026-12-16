@@ -38,6 +38,10 @@ final class DnaJdbcConnection implements Connection {
   private final String databaseProductVersion;
   private final String loginSubject;
   private final Properties clientInfo;
+  private final boolean allowWrite;
+  private final String executionMode;
+  private final int defaultFetchSize;
+  private boolean readOnly;
   private String currentCatalog;
   private String currentSchema;
   private boolean closed;
@@ -50,7 +54,10 @@ final class DnaJdbcConnection implements Connection {
       final String databaseProductVersion,
       final String loginSubject,
       final String currentCatalog,
-      final String currentSchema
+      final String currentSchema,
+      final boolean allowWrite,
+      final String executionMode,
+      final int defaultFetchSize
   ) {
     this.url = url;
     this.client = client;
@@ -59,6 +66,10 @@ final class DnaJdbcConnection implements Connection {
     this.loginSubject = loginSubject;
     this.currentCatalog = currentCatalog;
     this.currentSchema = currentSchema;
+    this.allowWrite = allowWrite;
+    this.readOnly = !allowWrite;
+    this.executionMode = executionMode;
+    this.defaultFetchSize = Math.max(0, defaultFetchSize);
     this.clientInfo = new Properties();
   }
 
@@ -74,12 +85,28 @@ final class DnaJdbcConnection implements Connection {
         client,
         pingResult.databaseProductName(),
         pingResult.databaseProductVersion(),
-        config.loginSubject(),
+        trimToNull(config.loginSubject()) == null
+            ? trimToNull(pingResult.loginSubject()) : trimToNull(config.loginSubject()),
         trimToNull(config.catalogCode()) == null
             ? trimToNull(pingResult.catalogCode()) : trimToNull(config.catalogCode()),
         trimToNull(config.schema()) == null
-            ? trimToNull(pingResult.currentSchema()) : trimToNull(config.schema())
+            ? trimToNull(pingResult.currentSchema()) : trimToNull(config.schema()),
+        config.allowWrite(),
+        config.executionMode(),
+        config.defaultFetchSize()
     );
+  }
+
+  boolean allowWrite() {
+    return allowWrite && !readOnly;
+  }
+
+  String executionMode() {
+    return executionMode;
+  }
+
+  int defaultFetchSize() {
+    return defaultFetchSize;
   }
 
   // ----------------------------------------------------------------
@@ -231,9 +258,15 @@ final class DnaJdbcConnection implements Connection {
   }
 
   @Override
-  public boolean isValid(final int timeout) {
+  public boolean isValid(final int timeout) throws SQLException {
+    if (timeout < 0) {
+      throw new SQLException("isValid timeout 不能为负数", "HY024");
+    }
+    if (closed) {
+      return false;
+    }
     try {
-      client.ping();
+      client.ping(timeout);
       return !closed;
     } catch (SQLException ex) {
       return false;
@@ -253,17 +286,18 @@ final class DnaJdbcConnection implements Connection {
   @Override
   public void setReadOnly(final boolean readOnly) throws SQLException {
     ensureOpen();
-    if (!readOnly) {
+    if (!readOnly && !allowWrite) {
       throw new SQLFeatureNotSupportedException(
           "DNA JDBC connections are read-only; use the DNA Runtime Record API for writes"
       );
     }
+    this.readOnly = readOnly;
   }
 
   @Override
   public boolean isReadOnly() throws SQLException {
     ensureOpen();
-    return true;
+    return readOnly;
   }
 
   @Override

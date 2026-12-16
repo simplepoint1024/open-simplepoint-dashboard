@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Reject implicit database rounding/overflow after field-policy merging; metadata is cached per
@@ -69,7 +70,7 @@ public final class DecimalColumnPolicy {
         if (value.signum() != 0 && value.abs().compareTo(rule.quantum()) < 0) {
           throw new ArithmeticException();
         }
-        value.setScale(rule.scale(), RoundingMode.UNNECESSARY);
+        Objects.requireNonNull(value.setScale(rule.scale(), RoundingMode.UNNECESSARY));
       } catch (ArithmeticException ex) {
         throw new InvalidDecimalValueException();
       } catch (IllegalAccessException ex) {

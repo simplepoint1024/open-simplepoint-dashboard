@@ -17,6 +17,10 @@ const API_SCOPE_RULES: ReadonlyArray<{ scope: ApiScope; prefix: string; exact?: 
   { scope: 'global', prefix: '/userinfo', exact: true },
   // Account preferences can load as soon as the user is known, before a workspace is selected.
   { scope: 'global', prefix: '/common/users/preferences', exact: true },
+  { scope: 'global', prefix: '/common/users/me/2fa' },
+  { scope: 'global', prefix: '/common/users/me/email-verification' },
+  { scope: 'global', prefix: '/common/system/settings/auth-policy', exact: true },
+  { scope: 'global', prefix: '/common/mobile-releases' },
   { scope: 'tenant', prefix: '/common/resources/service-routes' },
   { scope: 'global', prefix: '/common/i18n' },
   { scope: 'global', prefix: '/common/logging' },
@@ -52,7 +56,9 @@ const writeLS = (key: string, val: string | undefined) => {
   try {
     if (!val) localStorage.removeItem(key);
     else localStorage.setItem(key, val);
-  } catch {}
+  } catch {
+    // Storage quota or restricted privacy mode must not break state updates.
+  }
 };
 
 export function getStoredTenantId(): TenantId | undefined {
@@ -148,8 +154,15 @@ function parseContextId(text: string, contentType: string | null): string | unde
   const ct = contentType || '';
   if (ct.includes('application/json')) {
     try {
-      const json: any = text ? JSON.parse(text) : undefined;
-      ctx = typeof json === 'string' ? json : json?.contextId;
+      const json: unknown = text ? JSON.parse(text) : undefined;
+      if (typeof json === 'string') {
+        ctx = json;
+      } else if (json && typeof json === 'object' && 'contextId' in json) {
+        const raw = (json as { contextId?: unknown }).contextId;
+        ctx = typeof raw === 'string' ? raw : '';
+      } else {
+        ctx = '';
+      }
     } catch {
       // ignore parse error, fallback to raw text
     }
@@ -169,7 +182,9 @@ function isAuthenticationRedirectResponse(response: Response): boolean {
     ) {
       return true;
     }
-  } catch {}
+  } catch {
+    // Invalid or relative URLs fall back to HTML content-type inspection below.
+  }
   return (response.headers.get('content-type') || '').toLowerCase().includes('text/html');
 }
 
@@ -235,7 +250,7 @@ export async function ensureContextId(
   return p;
 }
 
-export function shouldAutoEnsureContextId(url: string, headerContextId: any) {
+export function shouldAutoEnsureContextId(url: string, headerContextId: unknown) {
   if (!shouldUseTenantContext(url)) return false;
   if (isContextIdEndpoint(url)) return false;
   return (

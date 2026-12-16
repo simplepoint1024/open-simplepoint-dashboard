@@ -157,14 +157,18 @@ export function runtimeDescriptorKey(descriptor: ApplicationFormRuntimeView): st
 }
 
 /** Adapts a platform table form using its immutable editing record, including fields in secondary scenes. */
-export function recordEditorSchema(schema: any, descriptor: ApplicationFormRuntimeView, current?: RecordRow | null) {
+export function recordEditorSchema(
+  schema: {properties?: Record<string, Record<string, unknown>>; [key: string]: unknown} | null | undefined,
+  descriptor: ApplicationFormRuntimeView,
+  current?: RecordRow | null,
+) {
   const fields = new Map(descriptor.document.fields.map(field => [field.fieldId, field]));
-  const properties: Record<string, any> = Object.fromEntries(Object.entries(schema?.properties ?? {})
+  const properties: Record<string, Record<string, unknown>> = Object.fromEntries(Object.entries(schema?.properties ?? {})
     .filter(([key]) => !['id', 'version', 'recordState'].includes(key))
     .map(([key, property]) => {
       const field = fields.get(key);
-      return [key, {...property as Record<string, unknown>,
-        ...(!field || !fieldWriteAllowed(field, current?.recordState) || (property as any).readOnly
+      return [key, {...property,
+        ...(!field || !fieldWriteAllowed(field, current?.recordState) || property.readOnly === true
           ? {readOnly: true, 'x-display-only': true} : {})}];
     }));
   for (const detail of descriptor.document.details ?? []) {

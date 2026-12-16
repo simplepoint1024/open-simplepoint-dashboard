@@ -8,6 +8,8 @@ import path from 'node:path';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const skipBrowser = process.argv.includes('--no-browser');
 const coreBrowserOnly = process.argv.includes('--core-browser');
+const diffBaseIndex = process.argv.indexOf('--diff-base');
+const diffBase = diffBaseIndex >= 0 && diffBaseIndex + 1 < process.argv.length ? process.argv[diffBaseIndex + 1] : null;
 const packageManager = process.env.npm_execpath
   ? [process.execPath, process.env.npm_execpath]
   : ['corepack', 'pnpm'];
@@ -27,7 +29,7 @@ async function testsIn(directory) {
   const tests = [];
   for (const entry of await readdir(path.join(root, directory), {withFileTypes: true})) {
     const relative = path.join(directory, entry.name);
-    if (entry.isDirectory() && !['node_modules', 'dist', '.cache', '@mf-types'].includes(entry.name)) {
+    if (entry.isDirectory() && !['node_modules', 'dist', '.cache', '@mf-types', 'coverage'].includes(entry.name)) {
       tests.push(...await testsIn(relative));
     } else if (entry.isFile() && entry.name.endsWith('.test.mjs')) tests.push(relative);
   }
@@ -38,8 +40,15 @@ for (const module of ['common', 'audit', 'dna', 'ai', 'app', 'workflow', 'schedu
   const directory = module === 'mocks' ? module : `simplepoint-${module}`;
   await pnpm('exec', 'tsc', '-p', `modules/${directory}/tsconfig.json`, '--noEmit');
 }
+await pnpm('exec', 'tsc', '-p', 'libs/components/tsconfig.json', '--noEmit');
 await pnpm('--filter', '@simplepoint/calculation', 'run', 'typecheck');
 await pnpm('--filter', '@simplepoint/calculation-editor', 'run', 'typecheck');
+await pnpm('exec', 'biome', 'lint');
+await pnpm('exec', 'oxlint', '--type-aware', '--deny-warnings', '-c', '.oxlintrc.json', 'libs', 'modules');
+await pnpm('exec', 'knip', '--include', 'files,dependencies,unlisted');
+if (diffBase) {
+  await node('scripts/code-quality/check-format.mjs', '--diff-base', diffBase);
+}
 await pnpm('--filter', '@simplepoint/calculation', 'run', 'test');
 const tests = (await Promise.all(['libs', 'modules', 'scripts'].map(testsIn))).flat().sort();
 if (!tests.length) throw new Error('No regression tests discovered');
@@ -48,8 +57,12 @@ try {
 } finally {
   await rm(path.join(root, 'libs/calculation/.test-dist'), {recursive: true, force: true});
 }
+await pnpm('exec', 'vitest', 'run', '--coverage');
+await node('scripts/coverage/check-coverage.mjs', ...(diffBase ? ['--diff-base', diffBase] : []));
 await node('scripts/ui-standards/audit.mjs', '--strict');
 await node('scripts/audit-platform-tables.mjs', '--check');
+await node('scripts/architecture/audit.mjs');
+await node('scripts/code-quality/audit.mjs');
 await node('scripts/sync-i18n-bundles.mjs', '--check');
 await pnpm('--filter', './modules/*', '--if-present', 'run', 'build');
 await node('scripts/check-mf-entry-sizes.mjs');

@@ -17,7 +17,7 @@ const endpoint = '/common/current-directory/roles';
 export default function RoleSelect({directory = 'tenant-authorities', excludeAdmin = false, ...props}: RoleSelectProps) {
   const {t, locale} = useI18n(), [tenantId] = useQueryScope();
   const source = useMemo<EntitySelectSource>(() => {
-    const option = (row: Record<string, unknown>): EntityOption | undefined => typeof row.id === 'string' && !!row.id && !/^\*+$/.test(row.id)
+    const option = (row: Record<string, unknown>): EntityOption | undefined => typeof row.id === 'string' && row.id && !/^\*+$/.test(row.id)
       ? {value: row.id, label: typeof row.name === 'string' && row.name.trim() && !/^\*+$/.test(row.name.trim())
         ? row.name.trim() : t('role.unnamed', '未命名角色')} : undefined;
     return {key: JSON.stringify(['role-select.current', tenantId, locale]), option,

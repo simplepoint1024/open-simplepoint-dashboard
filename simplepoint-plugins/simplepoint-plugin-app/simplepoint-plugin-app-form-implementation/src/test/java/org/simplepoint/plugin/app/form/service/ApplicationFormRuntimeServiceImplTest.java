@@ -37,7 +37,9 @@ import org.simplepoint.plugin.app.form.api.model.FormSceneType;
 import org.simplepoint.plugin.app.form.api.model.FormStorageMode;
 import org.simplepoint.plugin.app.form.api.service.ApplicationPageAccessPort;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormEntity;
+import org.simplepoint.plugin.app.form.entity.ApplicationFormSubmissionEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormVersionEntity;
+import org.simplepoint.plugin.workflow.api.model.WorkflowModels.BoundVersion;
 
 class ApplicationFormRuntimeServiceImplTest {
 
@@ -60,6 +62,7 @@ class ApplicationFormRuntimeServiceImplTest {
         new MetadataSources(registry)
             .addAnnotatedClass(ApplicationFormEntity.class)
             .addAnnotatedClass(ApplicationFormVersionEntity.class)
+            .addAnnotatedClass(ApplicationFormSubmissionEntity.class)
             .buildMetadata()
             .buildSessionFactory();
     session = factory.openSession();
@@ -359,6 +362,82 @@ class ApplicationFormRuntimeServiceImplTest {
             null,
             List.of(),
             policy));
+  }
+
+  @Test
+  void gatesWorkflowCapabilitiesByActiveBindingsAndHistoricalSubmissions() {
+    var workflow = mock(FormWorkflowGateway.class);
+    var gatedResolver =
+        new PublishedApplicationFormResolver(
+            session, new FormRequestContext(), pages, codec, workflow);
+    var fullAuthorities =
+        Set.of(
+            "app.runtime.page.one",
+            "app.runtime.page.one.records.create",
+            "app.runtime.page.one.records.edit",
+            "app.runtime.page.one.records.delete",
+            "app.runtime.page.one.process.start",
+            "workflow.instances.start",
+            "workflow.instances.started.view");
+    authorize(fullAuthorities);
+    var resolved = gatedResolver.resolve("app-a", "page-a");
+
+    // 1. Unbound form without historical submissions: hides both startProcess and approval history.
+    when(workflow.activeFormBindings("form-a", 1)).thenReturn(List.of());
+    var unboundCaps = gatedResolver.capabilities(resolved);
+    assertThat(unboundCaps.canCreate()).isTrue();
+    assertThat(unboundCaps.canEdit()).isTrue();
+    assertThat(unboundCaps.canDelete()).isTrue();
+    assertThat(unboundCaps.workflowBound()).isFalse();
+    assertThat(unboundCaps.canStartProcess()).isFalse();
+    assertThat(unboundCaps.canViewProcessHistory()).isFalse();
+
+    // 2. Bound form with full process-start authority: enables both startProcess and history.
+    when(workflow.activeFormBindings("form-a", 1))
+        .thenReturn(List.of(new BoundVersion("wf-leave", 1)));
+    var boundCaps = gatedResolver.capabilities(resolved);
+    assertThat(boundCaps.workflowBound()).isTrue();
+    assertThat(boundCaps.canStartProcess()).isTrue();
+    assertThat(boundCaps.canViewProcessHistory()).isTrue();
+
+    // 3. Bound form with read-only user: disables startProcess but keeps history readable.
+    authorize(Set.of("app.runtime.page.one"));
+    var readOnlyBoundCaps = gatedResolver.capabilities(resolved);
+    assertThat(readOnlyBoundCaps.workflowBound()).isTrue();
+    assertThat(readOnlyBoundCaps.canStartProcess()).isFalse();
+    assertThat(readOnlyBoundCaps.canViewProcessHistory()).isTrue();
+
+    // 4. Unbound form with existing historical submission: disables startProcess, keeps history.
+    authorize(fullAuthorities);
+    when(workflow.activeFormBindings("form-a", 1)).thenReturn(List.of());
+    session.beginTransaction();
+    var sub = new ApplicationFormSubmissionEntity();
+    sub.setId("a".repeat(64));
+    sub.setTenantId("tenant-a");
+    sub.setApplicationId("app-a");
+    sub.setPageId("page-a");
+    sub.setFormId("form-a");
+    sub.setFormVersion(1);
+    sub.setActorId("user-a");
+    sub.setExecutionPlan(false);
+    sub.setRequestFingerprint("f".repeat(64));
+    sub.setIntentJson("{}");
+    sub.setTitle("Historical leave");
+    sub.setDefinitionId("wf-legacy");
+    sub.setDefinitionVersion(1);
+    sub.setStatus("SUCCEEDED");
+    sub.setStep("DONE");
+    sub.setNextAttemptAt(Instant.now());
+    sub.setCreatedAt(Instant.now());
+    sub.setUpdatedAt(Instant.now());
+    session.persist(sub);
+    session.getTransaction().commit();
+    session.clear();
+
+    var historicalCaps = gatedResolver.capabilities(resolved);
+    assertThat(historicalCaps.workflowBound()).isFalse();
+    assertThat(historicalCaps.canStartProcess()).isFalse();
+    assertThat(historicalCaps.canViewProcessHistory()).isTrue();
   }
 
   private static void authorize(final Set<String> resources) {

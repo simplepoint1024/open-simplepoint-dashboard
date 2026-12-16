@@ -1,5 +1,6 @@
 package org.simplepoint.plugin.dna.federation.api.service;
 
+import java.util.List;
 import org.simplepoint.plugin.dna.federation.api.vo.FederationQueryModels;
 
 /**
@@ -98,4 +99,33 @@ public interface FederationSqlConsoleService {
    * @return a unified result wrapping the appropriate concrete type
    */
   FederationQueryModels.SqlExecuteResult smartExecute(FederationQueryModels.SqlConsoleRequest request);
+
+  /**
+   * Cancels a running SQL execution owned by the current user (or any execution for Administrator).
+   *
+   * @param executionId tracked execution identifier
+   * @return {@code true} if an active execution was found and signalled to cancel
+   */
+  default boolean cancel(final String executionId) {
+    return false;
+  }
+
+  /**
+   * Lists currently active SQL executions visible to the caller.
+   *
+   * @return active executions
+   */
+  default List<FederationQueryModels.ActiveSqlExecution> listActiveQueries() {
+    return List.of();
+  }
+
+  /**
+   * Returns the current user's recent SQL console executions.
+   *
+   * @param limit maximum number of history items
+   * @return recent query history entries
+   */
+  default List<FederationQueryModels.SqlHistoryItem> recentHistory(final int limit) {
+    return List.of();
+  }
 }

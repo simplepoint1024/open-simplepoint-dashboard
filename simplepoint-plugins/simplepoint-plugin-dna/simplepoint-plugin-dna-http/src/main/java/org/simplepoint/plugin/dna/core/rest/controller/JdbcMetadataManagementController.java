@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** JDBC metadata management endpoints. */
@@ -119,6 +120,47 @@ public class JdbcMetadataManagementController {
   public Response<?> completionCatalog(@PathVariable("dataSourceId") final String dataSourceId) {
     try {
       return BaseController.ok(service.completionCatalog(dataSourceId));
+    } catch (IllegalArgumentException | IllegalStateException ex) {
+      return badRequest(ex.getMessage());
+    }
+  }
+
+  /** Lists visible schemas/namespaces for the datasource. */
+  @GetMapping("/{dataSourceId}/schemas")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('dna.metadata.view')")
+  @Operation(summary = "查询数据源 Schema 列表", description = "返回数据源下可见的 Schema 或目录名称列表")
+  public Response<?> schemas(@PathVariable("dataSourceId") final String dataSourceId) {
+    try {
+      return BaseController.ok(service.schemas(dataSourceId));
+    } catch (IllegalArgumentException | IllegalStateException ex) {
+      return badRequest(ex.getMessage());
+    }
+  }
+
+  /** Returns the generated CREATE TABLE / CREATE VIEW DDL and index DDLs for a relation. */
+  @PostMapping("/{dataSourceId}/ddl")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('dna.metadata.view')")
+  @Operation(summary = "查询表/视图建表 DDL", description = "根据元数据或数据库目录生成完整建表/视图与索引 DDL")
+  public Response<?> ddl(
+      @PathVariable("dataSourceId") final String dataSourceId,
+      @RequestBody final JdbcMetadataRequests.PathRequest request) {
+    try {
+      return BaseController.ok(service.ddl(dataSourceId, request));
+    } catch (IllegalArgumentException | IllegalStateException ex) {
+      return badRequest(ex.getMessage());
+    }
+  }
+
+  /** Searches tables and views across the datasource by keyword. */
+  @GetMapping("/{dataSourceId}/search-objects")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('dna.metadata.view')")
+  @Operation(summary = "搜索数据源元数据对象", description = "在数据源范围内按关键字模糊搜索表和视图")
+  public Response<?> searchObjects(
+      @PathVariable("dataSourceId") final String dataSourceId,
+      @RequestParam(value = "keyword", required = false, defaultValue = "") final String keyword,
+      @RequestParam(value = "limit", required = false, defaultValue = "50") final int limit) {
+    try {
+      return BaseController.ok(service.searchObjects(dataSourceId, keyword, limit));
     } catch (IllegalArgumentException | IllegalStateException ex) {
       return badRequest(ex.getMessage());
     }

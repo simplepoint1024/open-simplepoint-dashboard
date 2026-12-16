@@ -43,7 +43,7 @@ export function useMappingEditor(props: Props) {
     const fallback = t('app.relation.mappingFailed', '无法确认关联带出值，请刷新后重试。');
     setError(isHttpError(cause) ? resolveApiErrorMessage(cause, fallback) : fallback);
   };
-  const change: MappingEditor['change'] = (location, target, prepare) => {
+  const change: MappingEditor['change'] = (location, target, prepare, options) => {
     if (current.current.disabled || !sources) return;
     const request = operation.beginRead(); if (!request) return;
     const release = prepare?.();
@@ -64,6 +64,14 @@ export function useMappingEditor(props: Props) {
         const entry = mappingEntry(document, location, target, defaults, response);
         if (!sameFormValues(original, mappingRow(current.current.values, location).values)) throw new Error('Mapping source changed');
         const selected = entry.defaults.filter(item => original[item.fieldId] == null || original[item.fieldId] === '').map(item => item.mappingId);
+        const canSilentApply = options?.silent === true && (target == null
+          || entry.defaults.every(item => original[item.fieldId] == null || original[item.fieldId] === ''));
+        if (canSilentApply) {
+          const next = applyMapping(current.current.values, current.current.draft, entry, target == null ? [] : selected);
+          current.current.onChange(next.values, next.draft);
+          close();
+          return;
+        }
         setPending({entry, original, selected, request, rows: mappingReview(document, values, entry)});
       } catch (cause) {
         if (operation.current(request.signal)) {failed(cause); close();}

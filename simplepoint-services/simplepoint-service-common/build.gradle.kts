@@ -90,7 +90,11 @@ dependencies {
     implementation(project(":simplepoint-plugins:simplepoint-plugin-personal:simplepoint-plugin-personal-rest"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-attendance:simplepoint-plugin-attendance-rest"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-contacts:simplepoint-plugin-contacts-rest"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-portal:simplepoint-plugin-portal-rest"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-notification:simplepoint-plugin-notification-rest"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-mail:simplepoint-plugin-mail-rest"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-settings:simplepoint-plugin-settings-rest"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-mobile-release:simplepoint-plugin-mobile-release-rest"))
 
     // 引入平台启动编排
     implementation(project(":simplepoint-platform:simplepoint-platform-bootstrap"))

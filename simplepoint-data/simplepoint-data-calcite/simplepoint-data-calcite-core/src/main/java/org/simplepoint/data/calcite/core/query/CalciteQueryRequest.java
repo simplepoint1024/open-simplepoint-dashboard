@@ -16,7 +16,8 @@ public record CalciteQueryRequest(
     String defaultSchema,
     int maxRows,
     int timeoutMs,
-    List<Object> parameters
+    List<Object> parameters,
+    String executionId
 ) {
 
   /**
@@ -28,6 +29,19 @@ public record CalciteQueryRequest(
       final int maxRows,
       final int timeoutMs
   ) {
-    this(sql, defaultSchema, maxRows, timeoutMs, null);
+    this(sql, defaultSchema, maxRows, timeoutMs, null, null);
+  }
+
+  /**
+   * Calcite Query Request with parameters.
+   */
+  public CalciteQueryRequest(
+      final String sql,
+      final String defaultSchema,
+      final int maxRows,
+      final int timeoutMs,
+      final List<Object> parameters
+  ) {
+    this(sql, defaultSchema, maxRows, timeoutMs, parameters, null);
   }
 }

@@ -54,7 +54,7 @@ public class FormExecutionHistoryService {
     }
     boolean retry =
         snapshot.accepted().dataAuthority().actorId().equals(scope.actor())
-            && forms.capabilities(scope.form()).canStartProcess();
+            && forms.hasProcessStartAuthority(scope.form());
     return queries.page(snapshot, number, size, retry);
   }
 

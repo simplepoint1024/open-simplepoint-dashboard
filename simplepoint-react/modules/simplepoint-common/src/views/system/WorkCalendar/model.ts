@@ -35,14 +35,25 @@ export function formatWeekendDays(value: unknown): string {
   return parseWeekendDays(value).join(',');
 }
 
+type WorkCalendarSchemaProperty = {
+  title?: string;
+  description?: string;
+  [key: string]: unknown;
+};
+
+type WorkCalendarSchema = {
+  properties?: Record<string, WorkCalendarSchemaProperty>;
+  [key: string]: unknown;
+};
+
 /** Converts the string weekendDays schema into a multi-select weekday array for SForm. */
-export function workCalendarFormSchema(
-  schema: any,
+export function workCalendarFormSchema<T extends WorkCalendarSchema>(
+  schema: T,
   weekdayLabels: Record<WeekdayKey, string>,
-) {
+): T {
   const next = structuredClone(schema);
   const prop = next.properties?.weekendDays;
-  if (prop) {
+  if (prop && next.properties) {
     next.properties.weekendDays = {
       type: 'array',
       title: prop.title,

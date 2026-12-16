@@ -35,10 +35,14 @@ export function captureSessionSnapshot(): SessionSnapshot {
 function emitSessionEvents(snapshot: SessionSnapshot) {
   try {
     window.dispatchEvent(new CustomEvent(TENANT_EVENT, { detail: snapshot.tenantId }));
-  } catch {}
+  } catch {
+    // Non-browser environments or restricted listeners may reject CustomEvent dispatch.
+  }
   try {
     window.dispatchEvent(new CustomEvent(ROLE_EVENT, { detail: { tenantId: snapshot.tenantId, roleId: snapshot.roleId } }));
-  } catch {}
+  } catch {
+    // Best-effort event notification.
+  }
   try {
     const detail: ContextEventDetail = {
       tenantId: snapshot.tenantId,
@@ -46,7 +50,9 @@ function emitSessionEvents(snapshot: SessionSnapshot) {
       contextId: snapshot.contextId,
     };
     window.dispatchEvent(new CustomEvent(CONTEXT_EVENT, { detail }));
-  } catch {}
+  } catch {
+    // Best-effort event notification.
+  }
 }
 
 function restoreSessionSnapshot(snapshot?: SessionSnapshot) {
@@ -61,26 +67,36 @@ function restoreSessionSnapshot(snapshot?: SessionSnapshot) {
 
 async function clearBrowserCaches() {
   clearStorageKeepingWorkspaceChoices();
-  try { if (typeof sessionStorage !== 'undefined') sessionStorage.clear(); } catch {}
+  try {
+    if (typeof sessionStorage !== 'undefined') sessionStorage.clear();
+  } catch {
+    // Private browsing or blocked storage access must not abort logout cleanup.
+  }
 
-  const tasks: Promise<any>[] = [];
+  const tasks: Promise<unknown>[] = [];
 
   try {
     if (typeof caches !== 'undefined' && caches?.keys) {
       const keys = await caches.keys();
       tasks.push(Promise.allSettled(keys.map((key) => caches.delete(key))));
     }
-  } catch {}
+  } catch {
+    // Cache Storage API may be unavailable in insecure contexts.
+  }
 
   try {
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
       const regs = await navigator.serviceWorker.getRegistrations();
       tasks.push(Promise.allSettled(regs.map((reg) => reg.unregister())));
     }
-  } catch {}
+  } catch {
+    // Service worker cleanup is best-effort.
+  }
 
   try {
-    const idb: any = typeof indexedDB !== 'undefined' ? indexedDB : undefined;
+    const idb = typeof indexedDB !== 'undefined'
+      ? (indexedDB as IDBFactory & { databases?: () => Promise<Array<{ name?: string }>> })
+      : undefined;
     if (idb && typeof idb.databases === 'function') {
       const dbs = await idb.databases();
       const del = (name: string) => new Promise<void>((resolve) => {
@@ -93,9 +109,11 @@ async function clearBrowserCaches() {
           resolve();
         }
       });
-      tasks.push(Promise.allSettled((dbs || []).map((db: any) => (db?.name ? del(db.name) : Promise.resolve()))));
+      tasks.push(Promise.allSettled((dbs || []).map((db) => (db?.name ? del(db.name) : Promise.resolve()))));
     }
-  } catch {}
+  } catch {
+    // IndexedDB enumeration is optional and unsupported in some browsers.
+  }
 
   await Promise.allSettled(tasks);
 }
@@ -166,14 +184,18 @@ export function redirectToLogin() {
   if (returnHash) {
     try {
       if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(RETURN_HASH_KEY, returnHash);
-    } catch {}
+    } catch {
+      // Storing return hash is best-effort when sessionStorage is unavailable.
+    }
   }
   try {
     window.location.assign('/login');
   } catch {
     try {
       window.location.href = '/login';
-    } catch {}
+    } catch {
+      // Non-browser test environments may not expose mutable window.location.
+    }
   }
   loginRedirectPromise = Promise.race([
     cleanup,

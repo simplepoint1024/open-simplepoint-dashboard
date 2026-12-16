@@ -1,3 +1,5 @@
+import {hasOwn} from '@simplepoint/shared/utils/hasOwn';
+
 export type IdentityProviderRow = {id?: unknown; registrationId?: unknown; displayName?: unknown; [field: string]: unknown};
 export type ProviderTarget = {id: string; label?: string; registrationId?: string};
 export type ConnectionTestResult = {success: boolean; message?: string; authorizationUri?: string; tokenUri?: string;
@@ -11,7 +13,15 @@ const defaults: Record<string, unknown> = {preset: 'CUSTOM', protocol: 'OIDC', c
   scopes: 'openid,profile,email', emailClaim: 'email', emailVerifiedClaim: 'email_verified',
   matchStrategy: 'VERIFIED_EMAIL', requireVerifiedEmail: true, allowPrivateNetwork: false, sortOrder: 100, enabled: true};
 
-function writable(property: any): boolean {
+type SchemaField = Record<string, unknown>;
+type SchemaDocument = {
+  properties?: Record<string, SchemaField>;
+  required?: string[];
+  allOf?: Array<Record<string, unknown>>;
+  [key: string]: unknown;
+};
+
+function writable(property: SchemaField | undefined): boolean {
   return !!property && typeof property === 'object' && property.readOnly !== true
     && (property['x-field-access'] == null || property['x-field-access'] === 'EDITABLE');
 }
@@ -34,18 +44,18 @@ export function connectionTestResult(value: unknown): ConnectionTestResult | und
 }
 
 /** Do not merge the list record into a write: computed, hidden and readonly values stay server-owned. */
-export function providerInput(schema: any, values: Record<string, unknown>, editing: boolean) {
+export function providerInput(schema: SchemaDocument | null | undefined, values: Record<string, unknown>, editing: boolean) {
   return Object.fromEntries(fields.flatMap(field => {
     if (editing && field === 'registrationId' || !writable(schema?.properties?.[field])
-      || !Object.prototype.hasOwnProperty.call(values, field)) return [];
+      || !hasOwn(values, field)) return [];
     if (editing && field === 'clientSecret' && (typeof values[field] !== 'string' || !(values[field] as string).trim())) return [];
     return [[field, values[field]]];
   }));
 }
 
 /** Extend the real SForm schema; masked booleans/enums are readonly text, never fabricated typed values. */
-export function providerEditorSchema(schema: any, record: IdentityProviderRow | null, secretDescription: string) {
-  const next = structuredClone(schema ?? {}), properties = next.properties ?? (next.properties = {});
+export function providerEditorSchema(schema: SchemaDocument | null | undefined, record: IdentityProviderRow | null, secretDescription: string) {
+  const next: SchemaDocument = structuredClone(schema ?? {}), properties = next.properties ?? (next.properties = {});
   for (const field of Object.keys(properties)) if (!fields.includes(field)) delete properties[field];
   const required = new Set<string>();
   for (const field of ['registrationId', 'displayName', 'clientId']) {
@@ -57,7 +67,7 @@ export function providerEditorSchema(schema: any, record: IdentityProviderRow | 
   for (const [field, value] of Object.entries(defaults)) if (writable(properties[field])) properties[field].default ??= value;
   if (record && properties.registrationId) properties.registrationId.readOnly = true;
   if (properties.clientSecret && record) properties.clientSecret.description = secretDescription;
-  for (const [field, property] of Object.entries(properties) as [string, any][]) {
+  for (const [field, property] of Object.entries(properties)) {
     if (property['x-field-access'] === 'MASKED' && typeof record?.[field] === 'string' && /^\*+$/.test((record[field] as string).trim())) {
       properties[field] = {type: 'string', title: property.title, description: property.description, const: record[field],
         readOnly: true, 'x-field-access': 'MASKED', 'x-ui': {widget: 'text'}};

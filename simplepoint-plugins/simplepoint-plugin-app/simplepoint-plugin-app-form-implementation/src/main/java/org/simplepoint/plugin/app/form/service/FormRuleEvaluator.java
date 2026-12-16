@@ -67,25 +67,24 @@ final class FormRuleEvaluator {
     try {
       Integer comparison;
       if (type != null) {
-        comparison =
-            switch (type) {
-              case INT32, INT64, DECIMAL -> decimal(left).compareTo(decimal(right));
-              case DATE -> LocalDate.parse(left.toString()).compareTo(LocalDate.parse(right.toString()));
-              case TIME -> LocalTime.parse(left.toString()).compareTo(LocalTime.parse(right.toString()));
-              case DATETIME -> Instant.parse(left.toString()).compareTo(Instant.parse(right.toString()));
-              case UUID ->
-                  UUID.fromString(left.toString())
-                      .toString()
-                      .compareTo(UUID.fromString(right.toString()).toString());
-              case BOOLEAN ->
-                  Boolean.compare(
-                      Boolean.parseBoolean(left.toString()),
-                      Boolean.parseBoolean(right.toString()));
-              case STRING, TEXT -> left.toString().compareTo(right.toString());
-              case JSON ->
-                  LogicalJsonValues.canonicalize(left)
-                      .compareTo(LogicalJsonValues.canonicalize(right));
-            };
+        comparison = switch (type) {
+          case INT32, INT64, DECIMAL -> decimal(left).compareTo(decimal(right));
+          case DATE -> LocalDate.parse(left.toString()).compareTo(LocalDate.parse(right.toString()));
+          case TIME -> LocalTime.parse(left.toString()).compareTo(LocalTime.parse(right.toString()));
+          case DATETIME -> Instant.parse(left.toString()).compareTo(Instant.parse(right.toString()));
+          case UUID ->
+              UUID.fromString(left.toString())
+                  .toString()
+                  .compareTo(UUID.fromString(right.toString()).toString());
+          case BOOLEAN ->
+              Boolean.compare(
+                  Boolean.parseBoolean(left.toString()),
+                  Boolean.parseBoolean(right.toString()));
+          case STRING, TEXT -> left.toString().compareTo(right.toString());
+          case JSON ->
+              LogicalJsonValues.canonicalize(left)
+                  .compareTo(LogicalJsonValues.canonicalize(right));
+        };
       } else if (left instanceof Number || right instanceof Number) {
         comparison = decimal(left).compareTo(decimal(right));
       } else {

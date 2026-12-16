@@ -38,6 +38,7 @@ const LogoTitle: React.FC = () => {
 };
 
 function normalizedTenantType(tenant?: Pick<CurrentTenant, 'tenantType'>): CurrentTenant['tenantType'] {
+  if (tenant?.tenantType === 'SYSTEM') return 'SYSTEM';
   if (tenant?.tenantType === 'PLATFORM') return 'PLATFORM';
   return tenant?.tenantType === 'PERSONAL' ? 'PERSONAL' : 'ORGANIZATION';
 }
@@ -47,6 +48,7 @@ function tenantTypeLabel(
   tenant?: Pick<CurrentTenant, 'tenantType'>,
 ): string {
   const type = normalizedTenantType(tenant);
+  if (type === 'SYSTEM') return t('tenant.type.system', '系统');
   if (type === 'PLATFORM') return t('tenant.type.platform', '平台');
   return type === 'PERSONAL'
       ? t('tenant.type.personal', '个人')
@@ -58,6 +60,9 @@ function tenantDisplayName(
   tenant?: Pick<CurrentTenant, 'tenantName' | 'tenantType'>,
 ): string {
   if (!tenant) return t('tenant.unknown', '未选择');
+  if (normalizedTenantType(tenant) === 'SYSTEM') {
+    return t('tenant.systemSpace', '系统工作台');
+  }
   if (normalizedTenantType(tenant) === 'PLATFORM') {
     return tenant.tenantName || t('tenant.platformSpace', '平台工作台');
   }
@@ -137,8 +142,8 @@ export const TenantSwitcherTop: React.FC = () => {
         type="button"
         className="nb-context-switcher nb-tenant-switcher"
         aria-label={t('label.workspace', '工作空间')} aria-expanded={pickerOpen} aria-haspopup="dialog" aria-busy={switchPending}
-        onClick={(e) => { try { e.stopPropagation(); } catch {} }}
-        onMouseDown={(e) => { try { e.stopPropagation(); } catch {} }}
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
         title={`${t('label.tenant', '租户')} · ${currentType}: ${currentName}`}
       >
         <TenantMark type={currentTenant?.tenantType} logo={currentTenant?.tenantLogo} size={19} className="nb-tenant-current-logo" />
@@ -256,8 +261,8 @@ export const RoleSwitcherTop: React.FC = () => {
         type="button"
         className={`nb-context-switcher nb-role-switcher${switchable ? '' : ' nb-role-switcher-disabled'}`}
         disabled={!switchable}
-        onClick={(e) => { try { e.stopPropagation(); } catch {} }}
-        onMouseDown={(e) => { try { e.stopPropagation(); } catch {} }}
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
         title={`${t('label.role', '角色')} · ${currentName}`}
       >
         <SafetyCertificateOutlined className="nb-context-icon" />
@@ -453,7 +458,11 @@ const FullscreenButton = React.memo<{ type?: 'text'|'default' }>(({ type = 'defa
 
   useEffect(() => {
     const onChange = () => {
-      try { setIsFull(!!document.fullscreenElement); } catch {}
+      try {
+        setIsFull(!!document.fullscreenElement);
+      } catch {
+        // Fullscreen API access may fail in restricted iframes.
+      }
     };
     document.addEventListener('fullscreenchange', onChange);
     return () => document.removeEventListener('fullscreenchange', onChange);
@@ -486,7 +495,13 @@ const FullscreenButton = React.memo<{ type?: 'text'|'default' }>(({ type = 'defa
  */
 const LanguageButton: React.FC<{ compact?: boolean }> = ({ compact }) => {
   const { languages, locale, setLocale, t, ensure } = useI18n();
-  useEffect(() => { try { void ensure(['common','menu']); } catch {}}, [ensure, locale]);
+  useEffect(() => {
+    try {
+      void ensure(['common', 'menu']);
+    } catch {
+      // Preloading language namespaces is best-effort.
+    }
+  }, [ensure, locale]);
   const [open, setOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
   const closingRef = useRef(false);
@@ -506,22 +521,46 @@ const LanguageButton: React.FC<{ compact?: boolean }> = ({ compact }) => {
            window.removeEventListener('sp-i18n-updated', handler);
            if (mountedRef.current) setSwitching(false);
          }
-       } catch {}
+       } catch {
+         // Listener cleanup is best-effort during locale switch.
+       }
      };
      try { window.addEventListener('sp-i18n-updated', handler, { once: true }); } catch { /* older browsers */ }
      // 兜底超时，避免极端情况下 loading 不消失
-     const tm = window.setTimeout(() => { if (mountedRef.current) setSwitching(false); try { window.removeEventListener('sp-i18n-updated', handler); } catch {} }, 3000);
+     const tm = window.setTimeout(() => {
+       if (mountedRef.current) setSwitching(false);
+       try {
+         window.removeEventListener('sp-i18n-updated', handler);
+       } catch {
+         // Best-effort listener cleanup on timeout.
+       }
+     }, 3000);
      // 当事件到了也清除兜底
-     const clearFallback = () => { try { window.clearTimeout(tm); } catch {} };
-     try { window.addEventListener('sp-i18n-updated', clearFallback, { once: true }); } catch {}
+     const clearFallback = () => {
+       try {
+         window.clearTimeout(tm);
+       } catch {
+         // Clearing timer is best-effort.
+       }
+     };
+     try {
+       window.addEventListener('sp-i18n-updated', clearFallback, { once: true });
+     } catch {
+       // Fallback timer handles environments without once listener option.
+     }
      setLocale(lng);
     // 下一帧允许下次打开
     window.setTimeout(() => { if (mountedRef.current) closingRef.current = false; }, 120);
    };
   const menu: MenuProps = {
     items: (languages || []).map(l => ({ key: l.code, label: l.name })),
-    onClick: (info: any) => {
-       try { info?.domEvent?.stopPropagation(); info?.domEvent?.preventDefault(); } catch {}
+    onClick: (info) => {
+       try {
+         info?.domEvent?.stopPropagation();
+         info?.domEvent?.preventDefault();
+       } catch {
+         // Synthetic events in tests may omit stopPropagation/preventDefault.
+       }
        onSelect(String(info?.key));
       // 这里不再重复 setOpen(false)，交给 onSelect 控制 + closingRef
      },
@@ -632,7 +671,7 @@ export const WorkspaceTools = () => {
   return {
     key: 'me',
     label: <HeaderUser/>,
-    children: menu.items as any,
+    children: menu.items ?? [],
     style: {marginRight: '24px', paddingRight: '0'}
   }
 }
@@ -649,7 +688,7 @@ export const avatarConfig = (
     items: [
       {
         type: 'group',
-        label: <I18nText k='group.account' fallback='账户'/> as any,
+        label: <I18nText k='group.account' fallback='账户'/>,
         children: [
           { key: 'profile', label: <I18nText k='menu.profile' fallback='个人资料'/>, icon: <UserOutlined/>, onClick: () => navigate('/profile') },
           { key: 'billing', label: <I18nText k='menu.billing' fallback='账单信息'/>, icon: <CreditCardOutlined/>, onClick: () => navigate('/billing'), disabled: true },
@@ -657,7 +696,7 @@ export const avatarConfig = (
       },
       ...(tenant?.enabled ? [{
         type: 'group' as const,
-        label: <I18nText k='group.tenant' fallback='租户'/> as any,
+        label: <I18nText k='group.tenant' fallback='租户'/>,
         children: [
           {key: 'tenant-home', label: <I18nText k='menu.tenantHome' fallback='租户主页'/>, icon: <HomeOutlined/>, onClick: () => navigate('/tenant')},
           ...(tenant.editable ? [{key: 'tenant-profile', label: <I18nText k='menu.workspaceSettings' fallback='空间设置'/>, icon: <EditOutlined/>, onClick: () => navigate('/tenant/settings')}] : []),
@@ -665,7 +704,7 @@ export const avatarConfig = (
       }] : []),
       {
         type: 'group',
-        label: <I18nText k='group.app' fallback='应用'/> as any,
+        label: <I18nText k='group.app' fallback='应用'/>,
         children: [
           { key: 'settings', label: <I18nText k='menu.settings' fallback='系统设置'/>, icon: <SettingOutlined/>, onClick: () => navigate('/settings') },
         ]
@@ -673,10 +712,10 @@ export const avatarConfig = (
       { type: 'divider' },
       {
         key: 'logout',
-        label: <I18nText k='menu.logout' fallback='退出登录'/> as any,
+        label: <I18nText k='menu.logout' fallback='退出登录'/>,
         icon: <LogoutOutlined/>,
-        onClick: async () => {
-          await redirectToLogout();
+        onClick: () => {
+          void redirectToLogout();
         }
       },
     ]
