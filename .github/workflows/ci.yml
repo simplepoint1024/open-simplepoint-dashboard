@@ -105,25 +105,63 @@ jobs:
           -Dorg.gradle.vfs.watch=false
 
       - name: Run all unit tests, domain coverage floors and aggregated JaCoCo report
-        run: >-
-          ./gradlew test verifyDomainCoverage jacocoAggregatedReport
-          -Psimplepoint.frontend.skip=true
-          --console=plain
-          --max-workers=3
-          -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseG1GC"
-          -Dkotlin.daemon.jvm.options="-Xmx1g"
-          -Dorg.gradle.vfs.watch=false
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew test verifyDomainCoverage jacocoAggregatedReport \
+            -Psimplepoint.frontend.skip=true \
+            --console=plain \
+            --max-workers=3 \
+            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseG1GC" \
+            -Dkotlin.daemon.jvm.options="-Xmx1g" \
+            -Dorg.gradle.vfs.watch=false \
+            2>&1 | tee /tmp/backend-test.log
 
       - name: Verify backend coverage ratchet and PR diff coverage (>= 90%)
+        shell: bash
         env:
           PR_BASE_REF: ${{ github.event_name == 'pull_request' && github.base_ref || '' }}
         run: |
+          set -o pipefail
           node --test scripts/check-backend-coverage.test.mjs
           if [ -n "$PR_BASE_REF" ]; then
-            node scripts/check-backend-coverage.mjs --diff-base "origin/${PR_BASE_REF}"
+            node scripts/check-backend-coverage.mjs --diff-base "origin/${PR_BASE_REF}" 2>&1 | tee /tmp/backend-coverage.log
           else
-            node scripts/check-backend-coverage.mjs
+            node scripts/check-backend-coverage.mjs 2>&1 | tee /tmp/backend-coverage.log
           fi
+
+      - name: Report backend failure diagnostics
+        if: failure()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET, os
+          count = 0
+          for xml_file in sorted(glob.glob('**/build/test-results/test/TEST-*.xml', recursive=True)):
+              try:
+                  root = ET.parse(xml_file).getroot()
+              except Exception:
+                  continue
+              for tc in root.findall('testcase'):
+                  for tag in ('failure', 'error'):
+                      el = tc.find(tag)
+                      if el is not None:
+                          msg = (el.attrib.get('message') or el.text or '').replace('\n', ' ')[:300]
+                          print(f"::error::TEST FAILED {tc.attrib.get('classname')}#{tc.attrib.get('name')}: {msg}")
+                          count += 1
+                          if count >= 25:
+                              break
+                  if count >= 25:
+                      break
+              if count >= 25:
+                  break
+          for log_path in ('/tmp/backend-test.log', '/tmp/backend-coverage.log'):
+              if os.path.isfile(log_path):
+                  lines = open(log_path, errors='ignore').read().splitlines()
+                  hits = [l for l in lines if any(k in l for k in ('FAILED', 'FAILURE:', 'What went wrong', 'Rule violated', 'OutOfMemoryError', 'Backend coverage gate FAILED', 'dropped below', 'is below minimum'))]
+                  for line in hits[-25:]:
+                      print(f"::error::{os.path.basename(log_path)}: {line[:350]}")
+          PY
 
   postgres-migration-verification:
     name: PostgreSQL Module Migrations & Storage Verification
