@@ -83,7 +83,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
@@ -94,8 +94,25 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Verify service module boundaries, Google Checkstyle, SpotBugs, coverage floors, aggregated JaCoCo and all unit tests
-        run: ./gradlew verifyModuleBoundaries checkstyleMain checkstyleTest spotbugsMain test verifyDomainCoverage jacocoAggregatedReport -Psimplepoint.frontend.skip=true --console=plain
+      - name: Verify service module boundaries, Google Checkstyle and SpotBugs
+        run: >-
+          ./gradlew verifyModuleBoundaries checkstyleMain checkstyleTest spotbugsMain
+          -Psimplepoint.frontend.skip=true
+          --console=plain
+          --max-workers=3
+          -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseG1GC"
+          -Dkotlin.daemon.jvm.options="-Xmx1g"
+          -Dorg.gradle.vfs.watch=false
+
+      - name: Run all unit tests, domain coverage floors and aggregated JaCoCo report
+        run: >-
+          ./gradlew test verifyDomainCoverage jacocoAggregatedReport
+          -Psimplepoint.frontend.skip=true
+          --console=plain
+          --max-workers=3
+          -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseG1GC"
+          -Dkotlin.daemon.jvm.options="-Xmx1g"
+          -Dorg.gradle.vfs.watch=false
 
       - name: Verify backend coverage ratchet and PR diff coverage (>= 90%)
         env:
@@ -128,7 +145,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
@@ -156,7 +173,11 @@ jobs:
             :simplepoint-platform:simplepoint-platform-composition-verification:test \
             :simplepoint-platform:simplepoint-platform-installation-host:test --tests "*TenantAdoptionInstallationPostgresTest" \
             :simplepoint-plugins:simplepoint-plugins-rbac:simplepoint-plugin-rbac-tenant-implementation:test --tests "*BuiltInTenantPreparationPostgresTest" \
-            -Psimplepoint.frontend.skip=true --console=plain
+            -Psimplepoint.frontend.skip=true --console=plain \
+            --max-workers=3 \
+            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseG1GC" \
+            -Dkotlin.daemon.jvm.options="-Xmx1g" \
+            -Dorg.gradle.vfs.watch=false
 
   go-tool-services:
     name: Go Runtime Tool Services Unit Tests
@@ -184,7 +205,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
@@ -206,4 +227,10 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build standalone distribution and verify packaged frontend manifests
-        run: ./gradlew :simplepoint-services:simplepoint-service-standalone:installDist --console=plain
+        run: >-
+          ./gradlew :simplepoint-services:simplepoint-service-standalone:installDist
+          --console=plain
+          --max-workers=2
+          -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -XX:+UseG1GC"
+          -Dkotlin.daemon.jvm.options="-Xmx1g"
+          -Dorg.gradle.vfs.watch=false

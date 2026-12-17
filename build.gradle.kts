@@ -117,6 +117,7 @@ subprojects {
         reportLevel.set(Confidence.HIGH)
         excludeFilter.set(rootProject.file("config/spotbugs/exclude.xml"))
         ignoreFailures.set(false)
+        maxHeapSize.set("1g")
     }
     tasks.withType<SpotBugsTask>().configureEach {
         if (name == "spotbugsTest") {
