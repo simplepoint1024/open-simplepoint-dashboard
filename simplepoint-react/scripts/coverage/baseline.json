@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "ratchetTolerancePct": 0.2,
+  "diffMinLines": 90,
+  "scopes": [
+    {
+      "id": "tier1:libs/shared",
+      "tier": "Tier-1",
+      "prefixes": ["libs/shared/"],
+      "floorLines": 95.0,
+      "ratchetLines": 99.5,
+      "floorBranches": 85.0,
+      "ratchetBranches": 97.0
+    },
+    {
+      "id": "tier2:core-platform-components",
+      "tier": "Tier-2",
+      "prefixes": [
+        "libs/components/StatusTag/",
+        "libs/components/HelpTip/",
+        "libs/components/LoadingFeedback/",
+        "libs/components/ButtonDisabledRules.tsx",
+        "libs/components/ButtonEvents.tsx",
+        "libs/components/Table/Actions.tsx",
+        "libs/components/AsyncComponent/",
+        "libs/components/Portal/registry.tsx",
+        "libs/components/Portal/PortalRenderer.tsx",
+        "libs/components/Portal/PortalWidgetFrame.tsx",
+        "libs/components/LocalizedText/",
+        "libs/components/SettingsLayout/",
+        "libs/components/JsonObjectEditor/",
+        "libs/components/ReferenceLabel/",
+        "libs/components/DataTable/",
+        "libs/components/SimpleTable/",
+        "libs/components/EntitySelect/",
+        "libs/components/ResizableSidebar/"
+      ],
+      "floorLines": 80.0,
+      "ratchetLines": 80.0,
+      "floorBranches": 68.0,
+      "ratchetBranches": 69.0
+    },
+    {
+      "id": "ratchet:libs/components",
+      "tier": "Ratchet",
+      "prefixes": ["libs/components/"],
+      "floorLines": 12.0,
+      "ratchetLines": 12.4,
+      "floorBranches": 10.0,
+      "ratchetBranches": 10.2
+    }
+  ]
+}
