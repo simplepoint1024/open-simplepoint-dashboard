@@ -94,6 +94,13 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Install redis-server for isolated Redis-backed unit tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq redis-server
+          sudo systemctl stop redis-server || true
+          redis-server --version
+
       - name: Verify service module boundaries, Google Checkstyle and SpotBugs
         run: >-
           ./gradlew verifyModuleBoundaries checkstyleMain checkstyleTest spotbugsMain
