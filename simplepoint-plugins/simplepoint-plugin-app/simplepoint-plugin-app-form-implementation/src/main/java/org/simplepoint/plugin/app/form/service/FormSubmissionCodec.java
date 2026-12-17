@@ -52,6 +52,10 @@ class FormSubmissionCodec {
     return hash(write(value));
   }
 
+  ObjectMapper mapper() {
+    return mapper.copy();
+  }
+
   static String hash(String value) {
     try {
       return HexFormat.of()

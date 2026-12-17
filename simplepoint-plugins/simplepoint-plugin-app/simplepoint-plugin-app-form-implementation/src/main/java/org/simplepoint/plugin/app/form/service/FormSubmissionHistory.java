@@ -40,8 +40,13 @@ public class FormSubmissionHistory {
     var form = accepted.form();
     var submitted = accepted.command();
     var state = FormRecordState.SUBMITTED;
+    var effectiveValues =
+        snapshot.record() == null
+            ? submitted.values()
+            : FormInvoiceLifecycleCoordinator.mergeCommittedInvoiceValues(
+                form.document(), submitted.values(), snapshot.record().values());
     var values =
-        payloads.project(form.document(), details.parentValues(form, submitted.values()), state);
+        payloads.project(form.document(), details.parentValues(form, effectiveValues), state);
     RecordMutation mutation =
         submitted.recordId() == null
             ? new RecordCreateMutation("parent", values)
@@ -52,7 +57,7 @@ public class FormSubmissionHistory {
             form,
             mutation,
             "submission:" + snapshot.view().id(),
-            submitted.values(),
+            effectiveValues,
             state,
             true,
             accepted.snapshotRequirements());

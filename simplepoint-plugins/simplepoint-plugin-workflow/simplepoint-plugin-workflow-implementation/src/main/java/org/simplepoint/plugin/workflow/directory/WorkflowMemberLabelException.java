@@ -8,12 +8,24 @@ public final class WorkflowMemberLabelException extends WorkflowException {
 
   /** Keeps retryable display unavailability separate from a workflow execution failure. */
   public WorkflowMemberLabelException(Reason reason) {
-    super(
-        reason == Reason.NOT_READY || reason == Reason.LEASE_LOST
-            ? Code.DIRECTORY_PREPARING
-            : Code.DIRECTORY_UNAVAILABLE,
-        "Workflow member label projection unavailable: " + reason);
+    super(errorCode(reason), errorMessage(reason));
     this.reason = reason;
+  }
+
+  /** Keeps retryable display unavailability separate while retaining its internal cause. */
+  public WorkflowMemberLabelException(Reason reason, Throwable cause) {
+    super(errorCode(reason), errorMessage(reason), cause);
+    this.reason = reason;
+  }
+
+  private static Code errorCode(Reason reason) {
+    return reason == Reason.NOT_READY || reason == Reason.LEASE_LOST
+        ? Code.DIRECTORY_PREPARING
+        : Code.DIRECTORY_UNAVAILABLE;
+  }
+
+  private static String errorMessage(Reason reason) {
+    return "Workflow member label projection unavailable: " + reason;
   }
 
   /** Returns a stable internal diagnostic without user-supplied values. */

@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -35,7 +36,24 @@ class AiLegacySchemaContractPostgresTest {
           ModulePersistencePlan.discover(
               modules, context.getEnvironment(), new DefaultResourceLoader());
       var plan = ModuleMigrationPlan.discover(modules, persistence.bindings());
-      new ModuleMigrationEngine().migrate(plan, Map.of("default", current.source()));
+      // Compare the immutable V1 baseline, not later additive module migrations (such as
+      // ai-core V2 simpoint_ai_billing_quotas), against legacy Hibernate + schema.sql DDL.
+      var baseline =
+          new ModuleMigrationPlan(
+              plan.schemas().stream()
+                  .map(
+                      schema ->
+                          new ModuleMigrationPlan.ModuleSchema(
+                              schema.module(),
+                              schema.store(),
+                              schema.historyTable(),
+                              schema.tables().stream()
+                                  .filter(table -> !table.equals("simpoint_ai_billing_quotas"))
+                                  .toList(),
+                              Map.of(
+                                  "postgresql", schema.scripts().get("postgresql").subList(0, 1))))
+                  .toList());
+      new ModuleMigrationEngine().migrate(baseline, Map.of("default", current.source()));
       context
           .getEnvironment()
           .getPropertySources()
@@ -83,8 +101,20 @@ class AiLegacySchemaContractPostgresTest {
                     }
                     return null;
                   });
+      var baselineTables =
+          new TreeSet<>(
+              current
+                  .jdbc()
+                  .queryForList(
+                      "select tablename from pg_tables where schemaname=current_schema() and"
+                          + " tablename like 'simpoint_ai_%'",
+                      String.class));
+      assertEquals(26, baselineTables.size());
       assertEquals(
-          legacy.physicalContract("simpoint_ai_%"), current.physicalContract("simpoint_ai_%"));
+          legacy.physicalContract("simpoint_ai_%").stream()
+              .filter(row -> baselineTables.contains(row.get("owner")))
+              .toList(),
+          current.physicalContract("simpoint_ai_%"));
     }
   }
 }

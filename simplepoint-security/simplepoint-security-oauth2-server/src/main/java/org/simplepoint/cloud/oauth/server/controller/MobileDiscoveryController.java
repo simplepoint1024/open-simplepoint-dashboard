@@ -115,6 +115,8 @@ public class MobileDiscoveryController {
     endpoints.put("attendance", "/common/attendance");
     endpoints.put("contacts", "/common/contacts");
     endpoints.put("portal", "/common/portal");
+    endpoints.put("plugins", "/common/plugins/extensions");
+    endpoints.put("invoice", "/common/invoice");
     endpoints.put("accountSessions", "/common/oidc/account/sessions");
     endpoints.put("externalIdentities", "/common/oidc/account/external-identities");
     endpoints.put("qrLogin", "/common/oidc/account/qr-login");
@@ -130,6 +132,8 @@ public class MobileDiscoveryController {
     boolean hasAttendance = plan == null || hasModule(plan, "attendance-http");
     boolean hasContacts = plan == null || hasModule(plan, "contacts-http");
     boolean hasPortal = plan == null || hasModule(plan, "portal-http");
+    boolean hasPlugins = plan == null || hasModule(plan, "plugin-registry-http");
+    boolean hasInvoice = plan == null || hasModule(plan, "invoice-http");
     MobileDiscoveryProperties.Capabilities capProps = properties.getCapabilities();
     Map<String, Object> capabilities = new LinkedHashMap<>();
     capabilities.put("bearerApi", true);
@@ -141,6 +145,8 @@ public class MobileDiscoveryController {
     capabilities.put("attendance", hasAttendance && capProps.isAttendance());
     capabilities.put("contacts", hasContacts && capProps.isContacts());
     capabilities.put("portal", hasPortal && capProps.isPortal());
+    capabilities.put("plugins", hasPlugins);
+    capabilities.put("invoice", hasInvoice && capProps.isInvoice());
     capabilities.put("accountSecurity", true);
     capabilities.put("qrLogin", true);
 

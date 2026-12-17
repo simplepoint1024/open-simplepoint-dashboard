@@ -349,7 +349,8 @@ final class PortalAudienceResolver {
 
     List<PortalWidgetInstance> visible = new ArrayList<>();
     for (PortalWidgetInstance widget : source.widgets()) {
-      PortalWidgetDefinition def = catalogMap.get(widget.widgetType());
+      PortalWidgetDefinition def =
+          PortalDocumentSupport.lookupWidgetDefinition(catalogMap, widget.widgetType());
       if (def != null
           && (!def.supportedScopes().contains(scopeName)
               || !def.supportedClients().contains(clientType)
@@ -396,7 +397,8 @@ final class PortalAudienceResolver {
       if (childType == null || "layout.tabs".equals(childType)) {
         continue;
       }
-      PortalWidgetDefinition childDef = catalogMap.get(childType);
+      PortalWidgetDefinition childDef =
+          PortalDocumentSupport.lookupWidgetDefinition(catalogMap, childType);
       if (childDef != null
           && (!childDef.supportedScopes().contains(actor.scopeType().name())
               || !childDef.supportedClients().contains(clientType)
@@ -466,7 +468,13 @@ final class PortalAudienceResolver {
     for (PortalWidgetInstance widget : sourceDoc.widgets()) {
       PortalPreviewWidgetDiagnostic diagnostic =
           evaluatePreviewWidget(
-              widget, catalogMap.get(widget.widgetType()), actor, clientType, simRoles, simOrg, now);
+              widget,
+              PortalDocumentSupport.lookupWidgetDefinition(catalogMap, widget.widgetType()),
+              actor,
+              clientType,
+              simRoles,
+              simOrg,
+              now);
       diagnostics.add(diagnostic);
       if (diagnostic.visible()) {
         visibleWidgets.add(widget);

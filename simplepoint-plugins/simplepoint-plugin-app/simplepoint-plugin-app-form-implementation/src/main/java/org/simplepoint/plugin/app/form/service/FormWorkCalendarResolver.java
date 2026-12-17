@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.simplepoint.calculation.WorkCalendar;
 import org.simplepoint.calculation.WorkCalendarLookup;
 import org.simplepoint.core.AuthorizationContext;
@@ -22,7 +23,12 @@ import org.springframework.stereotype.Component;
 @Component
 public class FormWorkCalendarResolver {
 
+  private static final long CACHE_TTL_NANOS = 15_000_000_000L;
+  private static final int MAX_CACHED_TENANTS = 256;
+  private static final String GLOBAL_TENANT_KEY = "__GLOBAL__";
+
   private final WorkCalendarDirectory directory;
+  private final ConcurrentHashMap<String, CachedCalendars> snapshotCache = new ConcurrentHashMap<>();
 
   /** Uses the narrow identity RPC contract declared by the app-form module. */
   public FormWorkCalendarResolver(final WorkCalendarDirectory directory) {
@@ -39,16 +45,7 @@ public class FormWorkCalendarResolver {
     if (directory == null) {
       return List.of();
     }
-    List<WorkCalendarSnapshot> snapshots = directory.listActiveCalendars(tenantId);
-    if (snapshots == null || snapshots.isEmpty()) {
-      return List.of();
-    }
-    return snapshots.stream()
-        .map(
-            item ->
-                new DnaWorkCalendar(
-                    item.code(), item.weekendDays(), item.holidays(), item.workdays()))
-        .toList();
+    return cached(tenantId).dnaSnapshots();
   }
 
   /** Builds a pure calculation lookup for the specified tenant. */
@@ -56,8 +53,37 @@ public class FormWorkCalendarResolver {
     if (directory == null) {
       return WorkCalendarLookup.DEFAULT;
     }
-    return toLookup(directory.listActiveCalendars(tenantId));
+    return cached(tenantId).lookup();
   }
+
+  private CachedCalendars cached(final String tenantId) {
+    String key = tenantId == null || tenantId.isBlank() ? GLOBAL_TENANT_KEY : tenantId.trim();
+    long now = System.nanoTime();
+    CachedCalendars existing = snapshotCache.get(key);
+    if (existing != null && now - existing.loadedAtNanos() < CACHE_TTL_NANOS) {
+      return existing;
+    }
+    List<WorkCalendarSnapshot> snapshots = directory.listActiveCalendars(tenantId);
+    List<DnaWorkCalendar> dna =
+        snapshots == null || snapshots.isEmpty()
+            ? List.of()
+            : snapshots.stream()
+                .map(
+                    item ->
+                        new DnaWorkCalendar(
+                            item.code(), item.weekendDays(), item.holidays(), item.workdays()))
+                .toList();
+    WorkCalendarLookup lookup = toLookup(snapshots);
+    CachedCalendars loaded = new CachedCalendars(now, dna, lookup);
+    if (snapshotCache.size() >= MAX_CACHED_TENANTS) {
+      snapshotCache.clear();
+    }
+    snapshotCache.put(key, loaded);
+    return loaded;
+  }
+
+  private record CachedCalendars(
+      long loadedAtNanos, List<DnaWorkCalendar> dnaSnapshots, WorkCalendarLookup lookup) {}
 
   /** Builds a pure calculation lookup for the active request's tenant context. */
   public WorkCalendarLookup lookupForCurrentTenant() {

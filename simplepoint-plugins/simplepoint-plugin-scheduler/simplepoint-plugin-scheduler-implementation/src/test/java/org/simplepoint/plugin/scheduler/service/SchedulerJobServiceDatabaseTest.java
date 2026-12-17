@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.AfterEach;
@@ -35,6 +36,9 @@ import org.simplepoint.core.query.InvalidQueryException;
 import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.plugin.app.form.api.model.FormScheduleCallbackResult;
 import org.simplepoint.plugin.app.form.api.service.AppFormScheduleCallbackPort;
+import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoicePatrolExecutionCommand;
+import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoicePatrolExecutionResult;
+import org.simplepoint.plugin.invoice.api.service.InvoicePatrolCallbackPort;
 import org.simplepoint.plugin.notification.api.service.NotificationDeliveryService;
 import org.simplepoint.plugin.notification.api.vo.NotificationDeliveryCommand;
 import org.simplepoint.plugin.rbac.tenant.api.service.WorkCalendarDirectory;
@@ -58,8 +62,15 @@ import org.simplepoint.plugin.scheduler.entity.ScheduledJobDefinitionEntity;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
+import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.core.DefaultOAuth2AuthenticatedPrincipal;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Real JPA + db-scheduler verification for dual-scope scheduler services and calendar rules. */
 class SchedulerJobServiceDatabaseTest {
@@ -71,6 +82,7 @@ class SchedulerJobServiceDatabaseTest {
   private WorkCalendarDirectory calendarDirectory;
   private NotificationDeliveryService notificationDelivery;
   private AppFormScheduleCallbackPort appFormCallbacks;
+  private InvoicePatrolCallbackPort invoicePatrolCallbacks;
   private List<ScheduledCall> recordedSchedules;
   private List<String> recordedCancels;
   private SchedulerDispatchBackend fakeBackend;
@@ -111,6 +123,7 @@ class SchedulerJobServiceDatabaseTest {
     calendarDirectory = mock(WorkCalendarDirectory.class);
     notificationDelivery = mock(NotificationDeliveryService.class);
     appFormCallbacks = mock(AppFormScheduleCallbackPort.class);
+    invoicePatrolCallbacks = mock(InvoicePatrolCallbackPort.class);
 
     recordedSchedules = new ArrayList<>();
     recordedCancels = new ArrayList<>();
@@ -145,13 +158,15 @@ class SchedulerJobServiceDatabaseTest {
             properties,
             backendProvider,
             notificationDelivery,
-            appFormCallbacks);
+            appFormCallbacks,
+            invoicePatrolCallbacks);
     jobService =
         new SchedulerJobService(em, calendarService, properties, backendProvider, executionService);
   }
 
   @AfterEach
   void tearDown() {
+    SecurityContextHolder.clearContext();
     RequestContextHolder.clearContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY);
     if (em != null && em.isOpen()) {
       if (em.getTransaction().isActive()) {
@@ -965,6 +980,176 @@ class SchedulerJobServiceDatabaseTest {
         .isInstanceOf(InvalidQueryException.class);
     assertThat(jobBeta.id()).isNotBlank();
     assertThat(jobGamma.id()).isNotBlank();
+  }
+
+  @Test
+  void invoiceRedFlushPatrolDispatchesCallbackAndTrustsInvoiceModuleClient() {
+    final var controlPort = new SchedulerControlPortImpl(jobService, properties);
+    String clientId = "simplepoint-module-invoice-deployment-0123456789abcdef0123456789abcdef";
+    var principal =
+        new DefaultOAuth2AuthenticatedPrincipal(
+            clientId,
+            Map.of("client_id", clientId, "grant_type", "client_credentials"),
+            List.of());
+    var serviceToken = new TestingAuthenticationToken(principal, "", "SCOPE_service-router.invoke");
+    serviceToken.setAuthenticated(true);
+    SecurityContextHolder.getContext().setAuthentication(serviceToken);
+
+    em.getTransaction().begin();
+    var patrolJob =
+        controlPort.upsertManagedJob(
+            new ScheduledJobUpsertRequest(
+                "tenant-inv",
+                "invoice",
+                "invoice.red_flush_patrol.tenant-inv",
+                "red-flush-patrol",
+                "发票红冲定时巡检",
+                "夜间自动复验",
+                ScheduledJobHandlerType.INVOICE_RED_FLUSH_PATROL,
+                Map.of("lookbackDays", 180, "batchSize", 50, "minAmount", "5000.00"),
+                new ScheduleRuleSpec(
+                    ScheduleMode.CRON,
+                    null,
+                    "0 0 2 * * *",
+                    null,
+                    "Asia/Shanghai",
+                    null,
+                    HolidayPolicy.RUN,
+                    null,
+                    null),
+                2,
+                60,
+                "finance-admin"));
+    em.getTransaction().commit();
+
+    assertThat(patrolJob.handlerType()).isEqualTo(ScheduledJobHandlerType.INVOICE_RED_FLUSH_PATROL);
+    assertThat(controlPort.listManagedJobs("tenant-inv", "invoice", "red-flush-patrol")).hasSize(1);
+
+    when(invoicePatrolCallbacks.executeRedFlushPatrol(any()))
+        .thenReturn(
+            new InvoicePatrolExecutionResult(
+                12, 10, 2, 2, 0, "扫描 12 张，核验通过 10 张，红冲/作废风险 2 张，新增预警 2 条"));
+
+    em.getTransaction().begin();
+    executionService.executeTask(
+        new SchedulerTaskPayload(patrolJob.id(), 1L, "SCHEDULED", 1, null), Instant.now());
+    em.getTransaction().commit();
+
+    verify(invoicePatrolCallbacks)
+        .executeRedFlushPatrol(
+            argThat(
+                (InvoicePatrolExecutionCommand cmd) ->
+                    "tenant-inv".equals(cmd.tenantId())
+                        && patrolJob.id().equals(cmd.jobId())
+                        && cmd.executionId() != null
+                        && cmd.payloadJson() != null
+                        && cmd.payloadJson().contains("\"batchSize\":50")));
+
+    setTenantContext("finance-admin", "tenant-inv");
+    var refreshed = jobService.get(patrolJob.id());
+    assertThat(refreshed.lastStatus()).isEqualTo(ExecutionStatus.SUCCEEDED);
+    var executions = jobService.executions(patrolJob.id(), PageRequest.of(0, 10)).getContent();
+    assertThat(executions).hasSize(1);
+    assertThat(executions.get(0).resultSummary()).contains("红冲/作废风险 2 张");
+  }
+
+  @Test
+  void remotePatrolAndManualTriggerExecuteOutsideActiveDatabaseTransactionAndPersistRunningPhase() {
+    JpaTransactionManager txManager = new JpaTransactionManager(emf);
+    EntityManager sharedEm = SharedEntityManagerCreator.createSharedEntityManager(emf);
+    @SuppressWarnings("unchecked")
+    ObjectProvider<SchedulerDispatchBackend> backendProvider = mock(ObjectProvider.class);
+    when(backendProvider.getIfAvailable()).thenReturn(fakeBackend);
+    var calendarService = new SchedulerCalendarService(calendarDirectory);
+    var txExecutionService =
+        new SchedulerExecutionService(
+            sharedEm,
+            calendarService,
+            properties,
+            backendProvider,
+            notificationDelivery,
+            appFormCallbacks,
+            invoicePatrolCallbacks,
+            txManager);
+    var txJobService =
+        new SchedulerJobService(
+            sharedEm, calendarService, properties, backendProvider, txExecutionService, txManager);
+
+    TransactionTemplate writeTx = new TransactionTemplate(txManager);
+    var patrolJob =
+        writeTx.execute(
+            status ->
+                txJobService.upsertManagedJob(
+                    new ScheduledJobUpsertRequest(
+                        "tenant-tx-check",
+                        "invoice",
+                        "invoice.red_flush_patrol.tenant-tx-check",
+                        "red-flush-patrol",
+                        "事务边界验证巡检",
+                        "验证远程回调不在事务内",
+                        ScheduledJobHandlerType.INVOICE_RED_FLUSH_PATROL,
+                        Map.of("lookbackDays", 90, "batchSize", 20),
+                        new ScheduleRuleSpec(
+                            ScheduleMode.INTERVAL,
+                            null,
+                            null,
+                            300,
+                            "Asia/Shanghai",
+                            null,
+                            HolidayPolicy.RUN,
+                            null,
+                            null),
+                        1,
+                        60,
+                        "finance-admin")));
+
+    AtomicBoolean txActiveDuringScheduledPatrol = new AtomicBoolean(true);
+    AtomicReference<ExecutionStatus> committedMidRunStatus = new AtomicReference<>();
+    when(invoicePatrolCallbacks.executeRedFlushPatrol(any()))
+        .thenAnswer(
+            inv -> {
+              InvoicePatrolExecutionCommand cmd = inv.getArgument(0);
+              txActiveDuringScheduledPatrol.set(
+                  TransactionSynchronizationManager.isActualTransactionActive());
+              // Verify Phase 1 already committed the RUNNING execution log row!
+              EntityManager observer = emf.createEntityManager();
+              try {
+                var row =
+                    observer.find(
+                        org.simplepoint.plugin.scheduler.entity.ScheduledJobExecutionEntity.class,
+                        cmd.executionId());
+                committedMidRunStatus.set(row == null ? null : row.getStatus());
+              } finally {
+                observer.close();
+              }
+              return new InvoicePatrolExecutionResult(5, 5, 0, 0, 0, "事务外巡检完成");
+            });
+
+    // 1. Scheduled execution via executeTask runs remote patrol OUTSIDE any DB transaction.
+    assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+    txExecutionService.executeTask(
+        new SchedulerTaskPayload(patrolJob.id(), 1L, "SCHEDULED", 1, null), Instant.now());
+    assertThat(txActiveDuringScheduledPatrol.get())
+        .as("invoicePatrolCallbacks.executeRedFlushPatrol must run outside any DB transaction")
+        .isFalse();
+    assertThat(committedMidRunStatus.get()).isEqualTo(ExecutionStatus.RUNNING);
+
+    // 2. Manual trigger via triggerNow ALSO runs remote patrol OUTSIDE any DB transaction.
+    txActiveDuringScheduledPatrol.set(true);
+    committedMidRunStatus.set(null);
+    setTenantContext("finance-admin", "tenant-tx-check");
+    var afterManual = txJobService.triggerNow(patrolJob.id());
+    assertThat(txActiveDuringScheduledPatrol.get())
+        .as("triggerNow must run remote patrol outside any DB transaction")
+        .isFalse();
+    assertThat(committedMidRunStatus.get()).isEqualTo(ExecutionStatus.RUNNING);
+    assertThat(afterManual.lastStatus()).isEqualTo(ExecutionStatus.SUCCEEDED);
+
+    var history =
+        txJobService.executions(patrolJob.id(), PageRequest.of(0, 10)).getContent();
+    assertThat(history).hasSize(2);
+    assertThat(history).allMatch(e -> e.status() == ExecutionStatus.SUCCEEDED);
+    assertThat(history).allMatch(e -> e.finishedAt() != null && e.durationMs() != null);
   }
 
   private static void setPlatformContext(final String userId) {

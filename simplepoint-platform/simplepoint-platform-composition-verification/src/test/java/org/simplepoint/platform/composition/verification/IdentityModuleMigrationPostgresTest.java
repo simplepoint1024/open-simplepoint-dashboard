@@ -77,7 +77,7 @@ class IdentityModuleMigrationPostgresTest {
               modules, context.getEnvironment(), new DefaultResourceLoader());
       var plan = ModuleMigrationPlan.discover(modules, persistence.bindings());
       assertEquals(List.of(), plan.undeclaredModules());
-      assertEquals(64, plan.schemas().stream().mapToInt(schema -> schema.tables().size()).sum());
+      assertEquals(69, plan.schemas().stream().mapToInt(schema -> schema.tables().size()).sum());
       assertEquals(5, migrations.migrate(plan, sources).size());
       context.registerBean(ModulePlan.class, () -> modules);
       context.register(
@@ -95,14 +95,20 @@ class IdentityModuleMigrationPostgresTest {
         var em = context.getBean(store.binding().entityManager(), EntityManager.class);
         entities += em.getMetamodel().getEntities().size();
         for (var entity : em.getMetamodel().getEntities()) {
-          long expected = entity.getName().equals("PlatformSecurityState") ? 1L : 0L;
+          long expected =
+              switch (entity.getName()) {
+                case "PlatformSecurityState" -> 1L;
+                case "WorkCalendarEntity" -> 2L;
+                case "WorkCalendarDayEntity" -> 39L;
+                default -> 0L;
+              };
           assertEquals(
               expected,
               em.createQuery("select count(e) from " + entity.getName() + " e", Long.class)
                   .getSingleResult());
         }
       }
-      assertEquals(47, entities);
+      assertEquals(51, entities);
       var binding = persistence.bindings().require("identity");
       final var em = context.getBean(binding.entityManager(), EntityManager.class);
       var tx =

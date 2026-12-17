@@ -1598,7 +1598,15 @@ export function upgradeExpenseClaimsDoc(existingDoc, targets) {
       targetFieldId: 'availableBudget',
       operator: 'LE',
       message: '同一刚性预算台账下多行报销累计金额超出当前可用余额',
-      condition: eqCond('budgetControlMode', 'HARD'),
+      condition: {
+        operator: 'AND',
+        fieldId: null,
+        values: [],
+        children: [
+          {operator: 'IS_EMPTY', fieldId: 'preapprovalId', values: [], children: []},
+          eqCond('budgetControlMode', 'HARD'),
+        ],
+      },
     }),
   );
   return doc;

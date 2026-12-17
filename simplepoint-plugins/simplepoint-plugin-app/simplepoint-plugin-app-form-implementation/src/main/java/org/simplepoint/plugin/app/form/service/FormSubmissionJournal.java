@@ -17,6 +17,7 @@ import org.simplepoint.plugin.app.form.api.model.FormEventSubscription.Kind;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationFormSubmissionEntity;
 import org.simplepoint.plugin.app.form.entity.ApplicationRemovedSubmissionEntity;
+import org.simplepoint.plugin.app.form.service.FormInvoiceLifecycleCoordinator.SettlementTarget;
 import org.simplepoint.plugin.workflow.api.event.WorkflowSubmissionEvents;
 import org.simplepoint.plugin.workflow.api.event.WorkflowSubmissionEvents.Outcome;
 import org.springframework.stereotype.Service;
@@ -27,6 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(propagation = Propagation.REQUIRES_NEW)
 public class FormSubmissionJournal {
+  /** Recoverable journal step used when terminal workflow invoice settlement needs retry. */
+  public static final String STEP_SETTLEMENT_RETRY = "SETTLEMENT_RETRY";
+
   private final EntityManager entityManager;
   private final FormSubmissionCodec codec;
   private final Clock clock;
@@ -274,7 +278,7 @@ public class FormSubmissionJournal {
         && !row.getProcessInstanceId().equals(outcome.instanceId())) {
       throw conflict("Workflow result has a different process instance");
     }
-    if ("TERMINAL".equals(row.getStep())) {
+    if ("TERMINAL".equals(row.getStep()) || STEP_SETTLEMENT_RETRY.equals(row.getStep())) {
       if (row.getProcessStatus() != null
           && WorkflowSubmissionEvents.terminal(outcome.state())
           && !row.getProcessStatus().equals(outcome.state())) {
@@ -467,7 +471,156 @@ public class FormSubmissionJournal {
     if (row.getLeaseUntil() != null && row.getLeaseUntil().isAfter(clock.instant())) {
       return;
     }
-    ready(row, "STARTED".equals(row.getStep()) ? "RETRY" : "ACCEPTED", clock.instant());
+    String nextStatus =
+        "STARTED".equals(row.getStep()) || STEP_SETTLEMENT_RETRY.equals(row.getStep())
+            ? "RETRY"
+            : "ACCEPTED";
+    ready(row, nextStatus, clock.instant());
+  }
+
+  /** Returns minimal submission settlement target without holding write locks. */
+  @Transactional(readOnly = true)
+  public @Nullable SettlementTarget findSettlementTarget(String tenant, String id) {
+    var row = entityManager.find(ApplicationFormSubmissionEntity.class, id);
+    if (row == null || !tenant.equals(row.getTenantId()) || row.getIntentJson() == null) {
+      return null;
+    }
+    var accepted = codec.read(row.getIntentJson(), AcceptedFormSubmission.class);
+    boolean hasInvoice =
+        accepted != null
+            && accepted.form() != null
+            && FormInvoiceLifecycleCoordinator.hasInvoiceComponent(accepted.form().document());
+    List<String> sourceRecordIds = List.of();
+    List<String> allocationIds = List.of();
+    if (hasInvoice && row.getSnapshotJson() != null) {
+      var snapshot = codec.read(row.getSnapshotJson(), ApplicationFormRecordView.class);
+      if (snapshot != null && snapshot.values() != null) {
+        sourceRecordIds =
+            FormInvoiceLifecycleCoordinator.extractPersistedSourceRecordIds(
+                accepted.form().document(), snapshot.values(), codec.mapper());
+        allocationIds =
+            FormInvoiceLifecycleCoordinator.extractPersistedAllocationIds(
+                accepted.form().document(), snapshot.values(), codec.mapper());
+      }
+    }
+    return new SettlementTarget(
+        row.getTenantId(),
+        row.getId(),
+        row.getActorId(),
+        row.getRecordId(),
+        hasInvoice,
+        sourceRecordIds,
+        allocationIds);
+  }
+
+  /**
+   * Returns a fallback terminal workflow outcome reconstructed from persisted journal metadata for
+   * non-approval terminal states when the remote workflow store has no active instance record.
+   */
+  @Transactional(readOnly = true)
+  public @Nullable Outcome findFallbackTerminalOutcome(final String tenant, final String id) {
+    var row = entityManager.find(ApplicationFormSubmissionEntity.class, id);
+    if (row == null || !tenant.equals(row.getTenantId())) {
+      return null;
+    }
+    if (!STEP_SETTLEMENT_RETRY.equals(row.getStep())
+        && !"TERMINAL".equals(row.getStep())
+        && !"FAILED".equals(row.getStatus())) {
+      return null;
+    }
+    if (row.getProcessStatus() == null && row.getProcessInstanceId() == null) {
+      String rawError = row.getErrorCode();
+      String validError =
+          rawError != null && rawError.matches("[A-Z_]{1,60}")
+              ? rawError
+              : WorkflowSubmissionEvents.REJECTED_START;
+      return new Outcome(WorkflowSubmissionEvents.REJECTED_START, null, validError, null, null);
+    }
+    if (row.getProcessStatus() == null
+        || !WorkflowSubmissionEvents.terminal(row.getProcessStatus())
+        || "COMPLETED".equals(row.getProcessStatus())
+        || row.getProcessInstanceId() == null
+        || row.getProcessInstanceId().isBlank()) {
+      return null;
+    }
+    return new Outcome(
+        row.getProcessStatus(), row.getProcessInstanceId(), null, row.getUpdatedAt(), null);
+  }
+
+  /**
+   * Durably records an explicit invoice settlement failure on a terminal submission so risk blocks
+   * or transient settlement errors transition into {@link #STEP_SETTLEMENT_RETRY} and remain
+   * recoverable via background recovery or operator retry.
+   */
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public void recordInvoiceSettlementFailure(
+      final String tenant, final String id, final String errorCode, final boolean permanent) {
+    recordInvoiceSettlementFailure(tenant, id, null, errorCode, permanent);
+  }
+
+  /**
+   * Token-fenced variant of {@link #recordInvoiceSettlementFailure(String, String, String,
+   * boolean)} used during leased recovery attempts.
+   */
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public void recordInvoiceSettlementFailure(
+      final String tenant,
+      final String id,
+      final @Nullable String token,
+      final String errorCode,
+      final boolean permanent) {
+    var row =
+        entityManager.find(
+            ApplicationFormSubmissionEntity.class, id, LockModeType.PESSIMISTIC_WRITE);
+    if (row == null || !tenant.equals(row.getTenantId())) {
+      return;
+    }
+    if (token != null && !token.equals(row.getExecutionToken())) {
+      return;
+    }
+    String boundedCode =
+        errorCode == null
+            ? "INVOICE_SETTLEMENT_FAILED"
+            : errorCode.substring(0, Math.min(80, errorCode.length()));
+    Instant now = clock.instant();
+    boolean needsAttention = permanent || row.getAttempt() >= 10;
+    int backoffShift = Math.max(0, Math.min(6, row.getAttempt() - 1));
+    row.setStep(STEP_SETTLEMENT_RETRY);
+    row.setErrorCode(boundedCode);
+    row.setStatus(needsAttention ? "ATTENTION" : "RETRY");
+    row.setExecutionToken(null);
+    row.setLeaseUntil(null);
+    row.setNextAttemptAt(
+        needsAttention ? now : now.plusSeconds(Math.min(300, 5L << backoffShift)));
+    row.setUpdatedAt(now);
+  }
+
+  /**
+   * Transitions a submission in {@link #STEP_SETTLEMENT_RETRY} back to {@code TERMINAL} once
+   * invoice settlement succeeds.
+   */
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public void completeInvoiceSettlement(
+      final String tenant, final String id, final @Nullable String token) {
+    var row =
+        entityManager.find(
+            ApplicationFormSubmissionEntity.class, id, LockModeType.PESSIMISTIC_WRITE);
+    if (row == null || !tenant.equals(row.getTenantId())) {
+      return;
+    }
+    if (token != null && !token.equals(row.getExecutionToken())) {
+      return;
+    }
+    if (!STEP_SETTLEMENT_RETRY.equals(row.getStep())) {
+      return;
+    }
+    String finalStatus =
+        row.getProcessStatus() == null
+                || WorkflowSubmissionEvents.REJECTED_START.equals(row.getProcessStatus())
+            ? "FAILED"
+            : "SUCCEEDED";
+    row.setStep("TERMINAL");
+    ready(row, finalStatus, clock.instant());
   }
 
   /** Selects due intents whose leases expired, excluding terminal and operator-held work. */

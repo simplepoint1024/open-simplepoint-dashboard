@@ -8,11 +8,11 @@
 
 | 你的角色 | 推荐阅读顺序 |
 | --- | --- |
-| **系统架构师 / 技术负责人** | [01 系统总体架构](01-architecture/01-system-overview.md) → [02 模块化组合架构](01-architecture/02-modular-composition.md) → [04 持久化与离线迁移](01-architecture/04-data-persistence-and-migrations.md) → [05 可靠事件总线](01-architecture/05-reliable-events.md) → [07 演进规划](07-roadmap/01-architecture-roadmap.md) |
-| **后端开发工程师** | [01 系统总体架构](01-architecture/01-system-overview.md) → [02 安全与权控全册](02-security-governance/03-authorization-rbac-data-field-scope.md) → 对应业务引擎文档（`03-business-engines/`） → [API 与集成总览](06-operations-and-guides/01-api-and-integration-reference.md) → [贡献指南](../CONTRIBUTING.md) |
-| **前端开发工程师** | [微前端与模块联邦架构](05-frontend/01-microfrontend-architecture.md) → [平台 UI 组件与 Schema 规范](05-frontend/02-platform-ui-standards.md) → [APP 低代码表单引擎](03-business-engines/02-app-lowcode-form-engine.md) → [API 与查询协议](06-operations-and-guides/01-api-and-integration-reference.md) |
-| **运维 / 安全 / SRE** | [服务拓扑与路由](01-architecture/03-service-topology.md) → [认证加固与密钥轮换](02-security-governance/01-authentication-and-oauth2.md) → [本地开发、容器与单机离线安装](06-operations-and-guides/02-local-development-and-deployment.md) → [测试、CI 与故障排查](06-operations-and-guides/03-testing-ci-and-troubleshooting.md) |
-| **低代码 / 流程 / 数据实施顾问** | [多租户与权益账本](02-security-governance/02-multi-tenancy-and-entitlements.md) → [DNA 数据平台](03-business-engines/01-dna-data-platform.md) → [APP 低代码表单引擎](03-business-engines/02-app-lowcode-form-engine.md) → [公式引擎](03-business-engines/03-calculation-engine.md) → [流程中心](03-business-engines/04-workflow-center.md) → [统一调度中心](03-business-engines/05-scheduler-center.md) |
+| **系统架构师 / 技术负责人** | [01 系统总体架构](01-architecture/01-system-overview.md) → [02 模块化组合架构](01-architecture/02-modular-composition.md) → [04 持久化与离线迁移](01-architecture/04-data-persistence-and-migrations.md) → [05 可靠事件总线](01-architecture/05-reliable-events.md) → [08 公共插件体系](08-plugin-platform/01-plugin-architecture-and-lifecycle.md) → [07 演进规划](07-roadmap/01-architecture-roadmap.md) |
+| **后端开发工程师** | [01 系统总体架构](01-architecture/01-system-overview.md) → [02 安全与权控全册](02-security-governance/03-authorization-rbac-data-field-scope.md) → 对应业务引擎文档（`03-business-engines/`） → [08 扩展点与 SDK](08-plugin-platform/02-extension-points-and-lowcode-sdk.md) → [API 与集成总览](06-operations-and-guides/01-api-and-integration-reference.md) → [贡献指南](../CONTRIBUTING.md) |
+| **前端开发工程师** | [微前端与模块联邦架构](05-frontend/01-microfrontend-architecture.md) → [平台 UI 组件与 Schema 规范](05-frontend/02-platform-ui-standards.md) → [APP 低代码表单引擎](03-business-engines/02-app-lowcode-form-engine.md) → [08 扩展点与 SDK](08-plugin-platform/02-extension-points-and-lowcode-sdk.md) → [API 与查询协议](06-operations-and-guides/01-api-and-integration-reference.md) |
+| **运维 / 安全 / SRE** | [服务拓扑与路由](01-architecture/03-service-topology.md) → [认证加固与密钥轮换](02-security-governance/01-authentication-and-oauth2.md) → [08 插件装卸治理](08-plugin-platform/03-plugin-governance-migration-and-uninstall.md) → [本地开发、容器与单机离线安装](06-operations-and-guides/02-local-development-and-deployment.md) → [测试、CI 与故障排查](06-operations-and-guides/03-testing-ci-and-troubleshooting.md) |
+| **低代码 / 流程 / 财务实施顾问** | [多租户与权益账本](02-security-governance/02-multi-tenancy-and-entitlements.md) → [DNA 数据平台](03-business-engines/01-dna-data-platform.md) → [APP 低代码表单引擎](03-business-engines/02-app-lowcode-form-engine.md) → [公式引擎](03-business-engines/03-calculation-engine.md) → [流程中心](03-business-engines/04-workflow-center.md) → [09 发票管理与财务集成](09-invoice-management/01-overview-and-ux-design.md) |
 
 ---
 
@@ -52,6 +52,17 @@
 
 ### 07 · 演进规划与路线图（`doc/07-roadmap/`）
 21. [平台演进规划、已知工程缺口与中长期路线图](07-roadmap/01-architecture-roadmap.md) — 阶段里程碑盘点、基于当前代码的 P0/P1 工程补齐项与中长期平台演进蓝图
+
+### 08 · 公共插件体系与低代码扩展标准（`doc/08-plugin-platform/`）
+22. [公共插件架构、安装卸载生命周期与安全隔离标准](08-plugin-platform/01-plugin-architecture-and-lifecycle.md) — 三态分级插件运行时（原生编排 / 远程热插拔 / 低代码声明式扩展）、控制面分层、平台与租户双层启停状态机及零信任安全边界
+23. [全平台统一扩展点规范与低代码自定义扩展 SDK](08-plugin-platform/02-extension-points-and-lowcode-sdk.md) — 8 大标准扩展点（表单组件、同步/异步生命周期钩子、门户卡片、驾驶舱数据源与卡片、权控菜单、通道 Provider、事件调度、AI/MCP 工具）、低代码自定义扩展护栏与移动端兼容协议
+24. [插件包格式、多租户安装启停与安全卸载治理规范](08-plugin-platform/03-plugin-governance-migration-and-uninstall.md) — `.sppkg` 插件包与 `sepp/v1` 清单、六道校验门禁、控制面数据模型、影响面预检、正式下线撤权与卸载后历史只读优雅降级矩阵
+
+### 09 · 发票管理与财务集成设计（`doc/09-invoice-management/`）
+25. [发票管理总体架构与极简用户体验设计](09-invoice-management/01-overview-and-ux-design.md) — 四层模块拓扑与“底层极严谨、表层极简单”的渐进式交互设计（普通员工 3 步报销/拆票/分享、财务三灯体检与整票溯源、管理员 3 分钟开箱即用）
+26. [发票领域模型、多级查重、多科目合开一票与跨流程复用算账设计](09-invoice-management/02-domain-model-dedup-and-allocation.md) — 10 张 `simpoint_inv_*` 核心表与 ER 模型、四级查重指纹、三层分摊账本、价税精确拆分与尾差归口算法、含税/不含税双模式预算口径、跨人共享授权、同步行锁并发防双花与红冲级联风控
+27. [三级识别解析引擎、多通道验真 SPI 与税务合规风控设计](09-invoice-management/03-parsing-ocr-verification-and-compliance.md) — L1 原生 XML/OFD/PDF 零成本解析 → L2 商用 OCR SPI → L3 平台 AI 视觉兜底、内置沙箱与多通道密文路由、初验/付款前复验双阶段防伪及可配置税务合规规则引擎
+28. [发票插件化装配、低代码财务闭环联动与移动端全链路设计](09-invoice-management/04-plugin-integration-finance-and-mobile.md) — 发票作为 `sepp/v1` 旗舰插件的 6 类扩展贡献、`field.invoice@1` 组件契约、与现有费用报销/对公付款/对账/凭证/预算/驾驶舱的联动闭环、移动端收票拆报方案与 3 阶段验收矩阵
 
 ---
 

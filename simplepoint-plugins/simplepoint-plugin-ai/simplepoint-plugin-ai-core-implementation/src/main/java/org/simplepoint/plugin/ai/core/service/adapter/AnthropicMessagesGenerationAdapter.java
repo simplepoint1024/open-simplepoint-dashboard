@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
@@ -145,8 +146,7 @@ final class AnthropicMessagesGenerationAdapter implements AiGenerationAdapter {
       switch (block.type()) {
         case TEXT -> content.addObject().put("type", "text").put("text", safe(block.text()));
         case REFUSAL -> content.addObject().put("type", "text").put("text", safe(block.text()));
-        case IMAGE_URL -> content.addObject().put("type", "image")
-            .putObject("source").put("type", "url").put("url", safe(block.url()));
+        case IMAGE_URL -> addImageBlock(content, block);
         case TOOL_CALL -> {
           ObjectNode call = content.addObject();
           call.put("type", "tool_use").put("id", block.toolCallId())
@@ -161,6 +161,36 @@ final class AnthropicMessagesGenerationAdapter implements AiGenerationAdapter {
     if (content.isEmpty()) {
       messages.remove(messages.size() - 1);
     }
+  }
+
+  private static void addImageBlock(final ArrayNode content, final ContentBlock block) {
+    String url = safe(block.url()).trim();
+    ObjectNode image = content.addObject().put("type", "image");
+    ObjectNode source = image.putObject("source");
+    if (url.regionMatches(true, 0, "data:", 0, 5)) {
+      int comma = url.indexOf(',');
+      if (comma > 5) {
+        String header = url.substring(5, comma);
+        String headerLower = header.toLowerCase(Locale.ROOT);
+        int base64Index = headerLower.indexOf(";base64");
+        if (base64Index >= 0) {
+          String rawMediaType = header.substring(0, base64Index).trim();
+          int semi = rawMediaType.indexOf(';');
+          if (semi >= 0) {
+            rawMediaType = rawMediaType.substring(0, semi).trim();
+          }
+          String mediaType = notBlank(rawMediaType)
+              ? rawMediaType
+              : (notBlank(block.mimeType()) ? block.mimeType().trim() : "image/png");
+          String data = url.substring(comma + 1).replaceAll("\\s+", "");
+          source.put("type", "base64")
+              .put("media_type", mediaType)
+              .put("data", data);
+          return;
+        }
+      }
+    }
+    source.put("type", "url").put("url", url);
   }
 
   private void addTools(final ObjectNode body, final List<ToolDefinition> tools) {

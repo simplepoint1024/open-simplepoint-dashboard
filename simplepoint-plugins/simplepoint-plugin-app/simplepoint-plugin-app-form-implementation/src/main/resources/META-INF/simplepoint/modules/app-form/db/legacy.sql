@@ -566,3 +566,71 @@ create table if not exists simpoint_app_form_freezes (
     foreign key (tenant_id, form_id, version_number)
         references simpoint_app_form_versions (tenant_id, form_id, version_number) on delete cascade
 );
+
+create table if not exists simpoint_app_analytics_dashboards (
+    id varchar(36) not null,
+    tenant_id varchar(64) not null,
+    code varchar(64) not null,
+    name varchar(120) not null,
+    description varchar(500),
+    definition_json text not null,
+    sort_order integer not null default 0,
+    status varchar(16) not null default 'PUBLISHED',
+    resource_id varchar(64),
+    resource_code varchar(128),
+    managed_key varchar(128),
+    lifecycle_generation bigint not null default 0,
+    nav_directory_id varchar(64),
+    created_by varchar(64) not null,
+    updated_by varchar(64) not null,
+    created_at timestamp with time zone not null,
+    updated_at timestamp with time zone not null,
+    version bigint not null default 0,
+    primary key (id),
+    unique (tenant_id, code)
+);
+
+alter table simpoint_app_analytics_dashboards
+    add column if not exists status varchar(16) not null default 'PUBLISHED',
+    add column if not exists resource_id varchar(64),
+    add column if not exists resource_code varchar(128),
+    add column if not exists managed_key varchar(128),
+    add column if not exists lifecycle_generation bigint not null default 0,
+    add column if not exists nav_directory_id varchar(64);
+
+create index if not exists idx_app_analytics_dashboards_tenant
+    on simpoint_app_analytics_dashboards (tenant_id, sort_order, updated_at desc);
+
+create index if not exists idx_app_analytics_dashboards_tenant_status
+    on simpoint_app_analytics_dashboards (tenant_id, status, sort_order, updated_at desc);
+
+create table if not exists simpoint_app_analytics_nav_directories (
+    id varchar(64) not null,
+    tenant_id varchar(64) not null,
+    parent_id varchar(64),
+    code varchar(64) not null,
+    name varchar(100) not null,
+    name_localization text,
+    icon varchar(64),
+    sort_order integer not null default 0,
+    managed_key varchar(128) not null,
+    created_at timestamp(6) with time zone not null,
+    updated_at timestamp(6) with time zone not null,
+    primary key (id),
+    constraint uk_app_analytics_nav_dir_tenant_code unique (tenant_id, code)
+);
+
+create index if not exists idx_app_analytics_nav_dir_tenant_parent_sort
+    on simpoint_app_analytics_nav_directories (tenant_id, parent_id, sort_order);
+
+create table if not exists simpoint_app_analytics_nav_state (
+    tenant_id varchar(64) not null,
+    root_name varchar(100) not null default '经营分析驾驶舱',
+    root_name_localization text,
+    root_icon varchar(64),
+    tenant_parent_code varchar(128),
+    navigation_revision bigint not null default 0,
+    updated_at timestamp(6) with time zone not null,
+    updated_by varchar(128),
+    primary key (tenant_id)
+);

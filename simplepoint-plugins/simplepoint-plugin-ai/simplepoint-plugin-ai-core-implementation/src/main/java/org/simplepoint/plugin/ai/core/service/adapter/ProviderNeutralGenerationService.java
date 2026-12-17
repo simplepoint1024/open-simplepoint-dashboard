@@ -8,11 +8,15 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
+import org.simplepoint.core.AuthorizationContext;
+import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.plugin.ai.core.api.entity.AiModelDefinition;
 import org.simplepoint.plugin.ai.core.api.entity.AiProviderDefinition;
 import org.simplepoint.plugin.ai.core.api.model.AiInvocationOperation;
 import org.simplepoint.plugin.ai.core.api.model.AiModelType;
 import org.simplepoint.plugin.ai.core.api.model.AiProviderType;
+import org.simplepoint.plugin.ai.core.api.model.AiResourceScope;
 import org.simplepoint.plugin.ai.core.api.properties.AiProperties;
 import org.simplepoint.plugin.ai.core.api.repository.AiModelDefinitionRepository;
 import org.simplepoint.plugin.ai.core.api.repository.AiProviderDefinitionRepository;
@@ -68,7 +72,29 @@ public class ProviderNeutralGenerationService implements AiGenerationService {
 
   @Override
   public GenerationResult generate(final GenerationRequest request) {
-    PreparedInvocation prepared = prepare(request);
+    return executeGeneration(prepare(request, null, null));
+  }
+
+  @Override
+  public GenerationResult generateForScope(
+      final AiResourceScope invocationScope,
+      final @Nullable String tenantId,
+      final GenerationRequest request
+  ) {
+    if (invocationScope == null) {
+      throw new IllegalArgumentException("AI 生成调用作用域不能为空");
+    }
+    String normalizedTenantId = notBlank(tenantId) ? tenantId.trim() : null;
+    if (invocationScope == AiResourceScope.TENANT && normalizedTenantId == null) {
+      throw new IllegalArgumentException("租户作用域 AI 生成调用缺少租户 ID");
+    }
+    if (invocationScope == AiResourceScope.SYSTEM && normalizedTenantId != null) {
+      throw new IllegalArgumentException("系统作用域 AI 生成调用不能指定租户 ID");
+    }
+    return executeGeneration(prepare(request, invocationScope, normalizedTenantId));
+  }
+
+  private GenerationResult executeGeneration(final PreparedInvocation prepared) {
     var record = invocationLedger.start(
         prepared.actor(), prepared.invocation().invocationId(), prepared.invocation().provider(),
         prepared.invocation().model(), AiInvocationOperation.GENERATION, false
@@ -85,7 +111,7 @@ public class ProviderNeutralGenerationService implements AiGenerationService {
 
   @Override
   public GenerationStream prepareStream(final GenerationRequest request) {
-    PreparedInvocation prepared = prepare(request);
+    PreparedInvocation prepared = prepare(request, null, null);
     AtomicBoolean consumed = new AtomicBoolean();
     AiStreamCancellation cancellation = new AiStreamCancellation();
     return new GenerationStream() {
@@ -146,11 +172,20 @@ public class ProviderNeutralGenerationService implements AiGenerationService {
     }
   }
 
-  private PreparedInvocation prepare(final GenerationRequest request) {
+  private PreparedInvocation prepare(
+      final GenerationRequest request,
+      final @Nullable AiResourceScope invocationScope,
+      final @Nullable String tenantId
+  ) {
     validate(request);
     AiModelDefinition model = modelRepository.findActiveById(request.modelDefinitionId().trim())
         .orElseThrow(() -> new IllegalArgumentException("AI 模型不存在"));
-    if (!scopeAccessPolicy.canUseResource(model.getScopeType(), model.getTenantId())) {
+    boolean modelVisible = invocationScope == null
+        ? scopeAccessPolicy.canUseResource(model.getScopeType(), model.getTenantId())
+        : scopeAccessPolicy.canUseResourceFromScope(
+            model.getScopeType(), model.getTenantId(), invocationScope, tenantId
+        );
+    if (!modelVisible) {
       throw new IllegalArgumentException("AI 模型不存在或当前作用域不可用");
     }
     if ((model.getModelType() != AiModelType.LLM
@@ -161,8 +196,12 @@ public class ProviderNeutralGenerationService implements AiGenerationService {
     }
     AiProviderDefinition provider = providerRepository.findActiveById(model.getProviderId())
         .orElseThrow(() -> new IllegalArgumentException("AI 模型供应商不存在"));
-    if (!scopeAccessPolicy.canUseResource(provider.getScopeType(), provider.getTenantId())
-        || !Boolean.TRUE.equals(provider.getEnabled())) {
+    boolean providerVisible = invocationScope == null
+        ? scopeAccessPolicy.canUseResource(provider.getScopeType(), provider.getTenantId())
+        : scopeAccessPolicy.canUseResourceFromScope(
+            provider.getScopeType(), provider.getTenantId(), invocationScope, tenantId
+        );
+    if (!providerVisible || !Boolean.TRUE.equals(provider.getEnabled())) {
       throw new IllegalArgumentException("AI 模型供应商不可用");
     }
     if (provider.getProviderType() == AiProviderType.ANTHROPIC
@@ -177,10 +216,22 @@ public class ProviderNeutralGenerationService implements AiGenerationService {
     AiRuntimeInvocation invocation = new AiRuntimeInvocation(
         UUID.randomUUID().toString(), provider, model, request, apiKey, timeout
     );
+    AiInvocationLedger.InvocationActor actor;
+    if (invocationScope == null) {
+      actor = invocationLedger.captureActor();
+    } else {
+      AuthorizationContext context = AuthorizationContextHolder.getContext();
+      actor = new AiInvocationLedger.InvocationActor(
+          invocationScope,
+          tenantId,
+          context == null ? null : context.getUserId(),
+          context == null ? null : context.getContextId()
+      );
+    }
     return new PreparedInvocation(
         adapterRegistry.require(provider),
         invocation,
-        invocationLedger.captureActor()
+        actor
     );
   }
 

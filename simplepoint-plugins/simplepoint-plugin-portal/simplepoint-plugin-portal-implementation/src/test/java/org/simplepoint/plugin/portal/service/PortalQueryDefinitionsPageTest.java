@@ -154,6 +154,11 @@ class PortalQueryDefinitionsPageTest {
     assertEquals(3, page1.getTotalElements());
     assertEquals(1, page1.getContent().size());
     assertEquals("portal_exec", page1.getContent().get(0).code());
+
+    // Null pageable & null filters default to standard page size 50
+    Page<PortalSummaryView> nullDefaults = harness.service().queryDefinitionsPage(null, null);
+    assertEquals(3, nullDefaults.getTotalElements());
+    assertEquals(50, nullDefaults.getSize());
   }
 
   @Test

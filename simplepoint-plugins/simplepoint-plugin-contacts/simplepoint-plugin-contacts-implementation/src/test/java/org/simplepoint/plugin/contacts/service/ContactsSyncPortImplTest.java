@@ -122,6 +122,18 @@ class ContactsSyncPortImplTest {
     assertEquals(FieldVisibility.MASKED.name(), existing.getEmailVisibility());
     assertEquals("hr-init", existing.getCreatedBy());
     assertEquals("hr-sync", existing.getUpdatedBy());
+
+    // Blank jobTitle and workLocation leave existing values untouched
+    ProfileSyncReceipt blankMerge =
+        syncPort.upsertMemberProfile(
+            new ContactsMemberSyncCommand(
+                "t-1", "hr-sync-2", "u-1", "E002", "   ", "021-8888", "new@acme.com", " "));
+    assertEquals("SYNCED", blankMerge.status());
+    assertEquals("E002", existing.getEmployeeNo());
+    assertEquals("资深架构师", existing.getJobTitle());
+    assertEquals("021-8888", existing.getWorkPhone());
+    assertEquals("new@acme.com", existing.getWorkEmail());
+    assertEquals("上海", existing.getWorkLocation());
   }
 
   @Test

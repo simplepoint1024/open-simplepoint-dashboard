@@ -27,6 +27,7 @@
   "ai.billing.quota.hintTitle": "网关级实时预算配额控制",
   "ai.billing.quota.listTitle": "预算配额策略",
   "ai.billing.quota.loadFailed": "加载预算配额失败",
+  "ai.billing.quota.manage": "管理配额",
   "ai.billing.quota.name": "配额名称",
   "ai.billing.quota.period": "统计周期",
   "ai.billing.quota.period.DAILY": "每日 (UTC)",

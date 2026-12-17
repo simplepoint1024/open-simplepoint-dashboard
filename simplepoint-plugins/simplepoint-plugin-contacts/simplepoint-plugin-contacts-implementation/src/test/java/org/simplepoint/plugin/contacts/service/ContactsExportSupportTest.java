@@ -330,6 +330,146 @@ class ContactsExportSupportTest {
     assertEquals(2, extPagesFetched.get());
     long extRowCount = extResult.body().lines().count() - 1;
     assertEquals(510L, extRowCount);
+
+    // Organization export breaks early on short batch even if totalElements is larger;
+    // External export caps at MAX_EXPORT_PAGES (4 full pages = 2000 rows)
+    AtomicInteger shortOrgPages = new AtomicInteger(0);
+    ContactsExportResult shortOrg =
+        exportSupport.exportContacts(
+            "vcard",
+            "organization",
+            null,
+            null,
+            (orgId, includeSub, kw, favOnly, page, size) -> {
+              shortOrgPages.incrementAndGet();
+              return new PagedResult<>(
+                  List.of(
+                      new ContactMemberView(
+                          "u-vis",
+                          "Visible User",
+                          null,
+                          null,
+                          null,
+                          null,
+                          false,
+                          "PM",
+                          null,
+                          null,
+                          "13800138000",
+                          FieldVisibility.VISIBLE,
+                          true,
+                          "vis@acme.com",
+                          FieldVisibility.VISIBLE,
+                          true,
+                          false,
+                          false,
+                          "INTERNAL"),
+                      new ContactMemberView(
+                          "u-blank",
+                          "Blank Fields",
+                          null,
+                          null,
+                          null,
+                          "   ",
+                          false,
+                          null,
+                          null,
+                          null,
+                          "   ",
+                          FieldVisibility.VISIBLE,
+                          true,
+                          "   ",
+                          FieldVisibility.VISIBLE,
+                          true,
+                          false,
+                          false,
+                          "INTERNAL"),
+                      new ContactMemberView(
+                          "u-null-contact",
+                          "Null Contact",
+                          null,
+                          null,
+                          null,
+                          "Ops",
+                          false,
+                          null,
+                          null,
+                          null,
+                          null,
+                          FieldVisibility.VISIBLE,
+                          true,
+                          null,
+                          FieldVisibility.VISIBLE,
+                          true,
+                          false,
+                          false,
+                          "INTERNAL")),
+                  page,
+                  size,
+                  999L,
+                  2,
+                  true);
+            },
+            (kw, grp, sc, favOnly, page, size) -> new PagedResult<>(List.of(), 0, size, 0L, 0, false));
+    assertEquals(1, shortOrgPages.get());
+    assertTrue(shortOrg.body().contains("TEL;TYPE=WORK,VOICE:13800138000\r\n"));
+    assertTrue(shortOrg.body().contains("EMAIL;TYPE=WORK:vis@acme.com\r\n"));
+    assertFalse(shortOrg.body().contains("ORG:   "));
+
+    AtomicInteger cappedExtPages = new AtomicInteger(0);
+    ContactsExportResult cappedExt =
+        exportSupport.exportContacts(
+            "vcard",
+            "external",
+            null,
+            null,
+            (orgId, includeSub, kw, favOnly, page, size) ->
+                new PagedResult<>(List.of(), 0, size, 0L, 0, false),
+            (kw, grp, sc, favOnly, page, size) -> {
+              cappedExtPages.incrementAndGet();
+              List<ExternalContactView> batch = new ArrayList<>(size);
+              for (int i = 0; i < size; i++) {
+                batch.add(
+                    new ExternalContactView(
+                        "ext-cap-" + page + "-" + i,
+                        null,
+                        "u-1",
+                        "Capped " + i,
+                        "   ",
+                        null,
+                        "   ",
+                        "   ",
+                        "   ",
+                        null,
+                        null,
+                        null,
+                        false,
+                        true,
+                        FIXED_NOW,
+                        FIXED_NOW));
+              }
+              return new PagedResult<>(batch, page, size, 3000L, 6, true);
+            });
+    assertEquals(4, cappedExtPages.get());
+    assertFalse(cappedExt.body().contains("ORG:"));
+    assertFalse(cappedExt.body().contains("TITLE:"));
+    assertFalse(cappedExt.body().contains("TEL;"));
+    assertFalse(cappedExt.body().contains("EMAIL;"));
+
+    // External export also breaks on short batch when totalElements is larger than returned slice
+    AtomicInteger shortExtPages = new AtomicInteger(0);
+    exportSupport.exportContacts(
+        "csv",
+        "external",
+        null,
+        null,
+        (orgId, includeSub, kw, favOnly, page, size) ->
+            new PagedResult<>(List.of(), 0, size, 0L, 0, false),
+        (kw, grp, sc, favOnly, page, size) -> {
+          shortExtPages.incrementAndGet();
+          return new PagedResult<>(List.of(), page, size, 100L, 1, false);
+        });
+    assertEquals(1, shortExtPages.get());
   }
 
   private void setScope(

@@ -107,7 +107,9 @@ public class DnaInvocationContextFactory {
   /** Applies derived-field restrictions to the trusted policy used for queries and mutations. */
   public DnaInvocationContext forForm(
       final PublishedApplicationFormResolver.PublishedApplicationForm form) {
-    return forForm(form, true);
+    var calculationDocument =
+        form.calculationDocument() == null ? form.document() : form.calculationDocument();
+    return forForm(form, FormCalculationCompiler.hasCalculations(calculationDocument));
   }
 
   private DnaInvocationContext forForm(

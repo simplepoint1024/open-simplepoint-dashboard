@@ -95,6 +95,8 @@ dependencies {
     implementation(project(":simplepoint-plugins:simplepoint-plugin-mail:simplepoint-plugin-mail-rest"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-settings:simplepoint-plugin-settings-rest"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-mobile-release:simplepoint-plugin-mobile-release-rest"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-registry:simplepoint-plugin-registry-rest"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-invoice:simplepoint-plugin-invoice-rest"))
 
     // 引入平台启动编排
     implementation(project(":simplepoint-platform:simplepoint-platform-bootstrap"))

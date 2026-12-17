@@ -68,6 +68,7 @@
   "scheduler.handler.APP_FORM_CALLBACK": "APP Form Callback",
   "scheduler.handler.NOTIFICATION_DISPATCH": "In-App Notification",
   "scheduler.handler.PLATFORM_BUILTIN": "Platform Maintenance",
+  "scheduler.handler.INVOICE_RED_FLUSH_PATROL": "Invoice Red-Flush Patrol",
   "scheduler.builtin.heartbeat": "Scheduler Heartbeat Self-Check",
   "scheduler.builtin.prune": "Prune Expired Execution History",
   "scheduler.status.ACTIVE": "Active",

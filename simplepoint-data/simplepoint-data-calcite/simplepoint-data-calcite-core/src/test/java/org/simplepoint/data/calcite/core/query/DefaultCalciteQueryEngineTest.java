@@ -189,6 +189,108 @@ class DefaultCalciteQueryEngineTest {
     assertTrue(exception.getMessage().contains("只读查询") || exception.getMessage().contains("SQL 解析失败"));
   }
 
+  @Test
+  void openSessionReusesSingleCatalogConfigurationAcrossFastAndExplainedQueries() throws Exception {
+    JdbcDataSource source = createDataSource("session-reuse");
+    initialize(source, """
+        create table items (id int primary key, amount decimal(10,2) not null);
+        insert into items(id, amount) values (1, 10.50), (2, 20.00), (3, 30.25);
+        """);
+    java.util.concurrent.atomic.AtomicInteger configureCount = new java.util.concurrent.atomic.AtomicInteger();
+    CalciteSchemaConfigurer configurer = root -> {
+      configureCount.incrementAndGet();
+      root.add("runtime", JdbcSchema.create(root, "runtime", source, null, "PUBLIC"));
+    };
+
+    try (CalciteQuerySession session = engine.openSession(null, configurer)) {
+      CalciteQueryResult fastList = session.executeWithoutExplain(
+          new CalciteQueryRequest("SELECT id, amount FROM runtime.items ORDER BY id", null, 10, 5_000));
+      CalciteQueryResult fastCount = session.executeWithoutExplain(
+          new CalciteQueryRequest("SELECT COUNT(*) FROM runtime.items", null, 1, 5_000));
+      final CalciteQueryResult explained = session.execute(
+          new CalciteQueryRequest("SELECT COUNT(*) FROM runtime.items", null, 1, 5_000));
+      final CalciteUpdateResult updated = session.executeUpdate(
+          new CalciteUpdateRequest(
+              "UPDATE runtime.items SET amount = 99.00 WHERE id = 1", null, 5_000, List.of()));
+
+      assertEquals(1, configureCount.get(), "Schema configurer must run once per open Calcite session");
+      assertEquals(3, fastList.rows().size());
+      assertEquals(3L, ((Number) fastCount.rows().getFirst().getFirst()).longValue());
+      assertTrue(fastList.analysis() == null);
+      assertTrue(explained.analysis() != null && explained.analysis().planText() != null);
+      assertEquals(1, updated.affectedRows());
+    }
+  }
+
+  @Test
+  void sessionRestoresInitialDefaultSchemaWhenSubsequentRequestPassesNullSchema() throws Exception {
+    JdbcDataSource sourceA = createDataSource("schema-a");
+    JdbcDataSource sourceB = createDataSource("schema-b");
+    initialize(sourceA, "create table t_a (id int primary key); insert into t_a values (101);");
+    initialize(sourceB, "create table t_b (id int primary key); insert into t_b values (202);");
+
+    CalciteSchemaConfigurer configurer = root -> {
+      root.add("schema_a", JdbcSchema.create(root, "schema_a", sourceA, null, "PUBLIC"));
+      root.add("schema_b", JdbcSchema.create(root, "schema_b", sourceB, null, "PUBLIC"));
+    };
+
+    try (CalciteQuerySession session = engine.openSession("schema_a", configurer)) {
+      CalciteQueryResult fromB = session.executeWithoutExplain(
+          new CalciteQueryRequest("SELECT id FROM t_b", "schema_b", 10, 5_000));
+      assertEquals(202, fromB.rows().getFirst().getFirst());
+
+      // Passing null defaultSchema must restore initialDefaultSchema ("schema_a")
+      CalciteQueryResult restoredA = session.executeWithoutExplain(
+          new CalciteQueryRequest("SELECT id FROM t_a", null, 10, 5_000));
+      assertEquals(101, restoredA.rows().getFirst().getFirst());
+    }
+
+    // Session opened with null defaultSchema must not retain an earlier request's schema override
+    try (CalciteQuerySession session = engine.openSession(null, configurer)) {
+      CalciteQueryResult fromB = session.executeWithoutExplain(
+          new CalciteQueryRequest("SELECT id FROM t_b", "schema_b", 10, 5_000));
+      assertEquals(202, fromB.rows().getFirst().getFirst());
+
+      assertThrows(
+          SqlExecutionDiagnosticException.class,
+          () -> session.executeWithoutExplain(
+              new CalciteQueryRequest("SELECT id FROM t_b", null, 10, 5_000)));
+    }
+  }
+
+  @Test
+  void failedParameterizedAndUnparameterizedQueriesRemainCleanlyRecoverableOnSameSession()
+      throws Exception {
+    JdbcDataSource source = createDataSource("stmt-cleanup");
+    initialize(source, "create table items (id int primary key); insert into items values (1);");
+    CalciteSchemaConfigurer configurer =
+        root -> root.add("runtime", JdbcSchema.create(root, "runtime", source, null, "PUBLIC"));
+
+    try (CalciteQuerySession session = engine.openSession(null, configurer)) {
+      assertThrows(
+          SqlExecutionDiagnosticException.class,
+          () ->
+              session.executeWithoutExplain(
+                  new CalciteQueryRequest(
+                      "SELECT id FROM runtime.missing_table WHERE id = ?",
+                      null,
+                      10,
+                      5_000,
+                      List.of(1))));
+      assertThrows(
+          SqlExecutionDiagnosticException.class,
+          () ->
+              session.executeWithoutExplain(
+                  new CalciteQueryRequest(
+                      "SELECT id FROM runtime.missing_table", null, 10, 5_000)));
+      CalciteQueryResult ok =
+          session.executeWithoutExplain(
+              new CalciteQueryRequest(
+                  "SELECT id FROM runtime.items WHERE id = ?", null, 10, 5_000, List.of(1)));
+      assertEquals(1, ok.rows().getFirst().getFirst());
+    }
+  }
+
   private static JdbcDataSource createDataSource(final String name) {
     JdbcDataSource dataSource = new JdbcDataSource();
     dataSource.setURL("jdbc:h2:mem:" + name + "-" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1");

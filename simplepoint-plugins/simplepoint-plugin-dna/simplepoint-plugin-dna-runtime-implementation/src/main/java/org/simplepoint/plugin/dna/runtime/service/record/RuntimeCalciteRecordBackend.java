@@ -20,6 +20,7 @@ import org.apache.calcite.runtime.Hook;
 import org.simplepoint.data.calcite.core.query.CalciteQueryEngine;
 import org.simplepoint.data.calcite.core.query.CalciteQueryRequest;
 import org.simplepoint.data.calcite.core.query.CalciteQueryResult;
+import org.simplepoint.data.calcite.core.query.CalciteQuerySession;
 import org.simplepoint.data.calcite.core.query.CalciteSchemaConfigurer;
 import org.simplepoint.data.calcite.core.query.CalciteUpdateRequest;
 import org.simplepoint.data.calcite.core.query.CalciteUpdateResult;
@@ -175,12 +176,16 @@ public class RuntimeCalciteRecordBackend {
                             handle.coreDialect(), handle.supportContext(), model.target()));
             var admitted = fence.admitRead(physical, key, deadline.remainingMillis());
             var catalog = catalog(new TransactionConnectionDataSource(physical), handle, model);
-            java.util.function.Function<RecordSelectPlan, CalciteQueryResult> reader =
-                plan -> readInTransaction(plan, catalog, handle, deadline);
-            maintenance.requireAvailable(key, admitted.revision(), reader);
-            T result = work.apply(new RecordReadSession(key, admitted.revision(), null, reader));
-            deadline.remainingMillis();
-            return result;
+            try (CalciteQuerySession querySession = queryEngine.openSession(null, catalog)) {
+              java.util.function.Function<RecordSelectPlan, CalciteQueryResult> internalReader =
+                  plan -> readInSession(plan, querySession, handle, deadline, false);
+              java.util.function.Function<RecordSelectPlan, CalciteQueryResult> reader =
+                  plan -> readInSession(plan, querySession, handle, deadline, true);
+              maintenance.requireAvailable(key, admitted.revision(), internalReader);
+              T result = work.apply(new RecordReadSession(key, admitted.revision(), null, reader));
+              deadline.remainingMillis();
+              return result;
+            }
           });
     } catch (DnaRuntimeException failure) {
       throw failure;
@@ -264,75 +269,77 @@ public class RuntimeCalciteRecordBackend {
             var admitted = fence.lockPublication(physical, key, deadline);
             var catalog =
                 catalog(new TransactionConnectionDataSource(physical), handle, model, children);
-            final var references =
-                new RecordReferenceIntegrity(
-                    physical, handle, key.tenantId(), model, children, deadline);
-            var sources = new LinkedHashMap<String, RuntimeRecordModel>();
-            sources.put(model.physicalModelId(), model);
-            children.forEach(child -> sources.put(child.physicalModelId(), child));
-            var session =
-                new RecordPublicationSession(
-                    physical,
-                    fence,
-                    admitted,
-                    deadline,
-                    plan -> readInTransaction(plan, catalog, handle, deadline),
-                    plan ->
-                        withPhysicalAggregation(
-                            () -> readInTransaction(plan, catalog, handle, deadline)),
-                    statement -> {
-                      var result = updateInTransaction(statement, catalog, handle, deadline);
-                      if (result.affectedRows() == 1) {
-                        try {
-                          references.afterMutation(statement);
-                        } catch (SQLException failure) {
-                          throw executionFailed(
-                              "Publication reference integrity check failed", failure);
+            try (CalciteQuerySession querySession = queryEngine.openSession(null, catalog)) {
+              final var references =
+                  new RecordReferenceIntegrity(
+                      physical, handle, key.tenantId(), model, children, deadline);
+              var sources = new LinkedHashMap<String, RuntimeRecordModel>();
+              sources.put(model.physicalModelId(), model);
+              children.forEach(child -> sources.put(child.physicalModelId(), child));
+              var session =
+                  new RecordPublicationSession(
+                      physical,
+                      fence,
+                      admitted,
+                      deadline,
+                      plan -> readInSession(plan, querySession, handle, deadline, false),
+                      plan ->
+                          withPhysicalAggregation(
+                              () -> readInSession(plan, querySession, handle, deadline, false)),
+                      statement -> {
+                        var result = updateInSession(statement, querySession, handle, deadline);
+                        if (result.affectedRows() == 1) {
+                          try {
+                            references.afterMutation(statement);
+                          } catch (SQLException failure) {
+                            throw executionFailed(
+                                "Publication reference integrity check failed", failure);
+                          }
                         }
-                      }
-                      return result.affectedRows();
-                    },
-                    plan -> {
-                      var locks =
-                          new RecordRowLocks(physical, handle, key.tenantId(), deadline, sources);
-                      plan.statements().forEach(locks::mutation);
-                      plan.references().forEach(locks::reference);
-                      try {
-                        locks.acquire();
-                      } catch (SQLException failure) {
-                        throw executionFailed("Publication row-lock acquisition failed", failure);
-                      }
-                      plan.verifyReads().run();
-                    },
-                    retirement -> {
-                      var edge = retirement.binding();
-                      if (!model.physicalModelId().equals(edge.source().physicalModelId())
-                          || !edge.edge().equals(sources.get(edge.edge().physicalModelId()))) {
-                        throw RecordReferenceAdmission.incompatible();
-                      }
-                      String sql =
-                          handle
-                              .runtimeDialect()
-                              .retireCollectionEdgesSql(
-                                  handle.coreDialect(),
-                                  handle.supportContext(),
-                                  edge.edge().target(),
-                                  edge.sourceColumn(),
-                                  edge.targetColumn());
-                      try (var update = physical.prepareStatement(sql)) {
-                        update.setQueryTimeout(
-                            Math.max(1, (deadline.remainingMillis() + 999) / 1000));
-                        update.setString(1, retirement.actorId());
-                        update.setTimestamp(2, java.sql.Timestamp.from(retirement.clock()));
-                        update.setString(3, key.tenantId());
-                        return update.executeUpdate();
-                      } catch (SQLException failure) {
-                        throw executionFailed("Collection edge retirement failed", failure);
-                      }
-                    });
-            T result = work.apply(session);
-            deadline.remainingMillis();
-            return result;
+                        return result.affectedRows();
+                      },
+                      plan -> {
+                        var locks =
+                            new RecordRowLocks(physical, handle, key.tenantId(), deadline, sources);
+                        plan.statements().forEach(locks::mutation);
+                        plan.references().forEach(locks::reference);
+                        try {
+                          locks.acquire();
+                        } catch (SQLException failure) {
+                          throw executionFailed("Publication row-lock acquisition failed", failure);
+                        }
+                        plan.verifyReads().run();
+                      },
+                      retirement -> {
+                        var edge = retirement.binding();
+                        if (!model.physicalModelId().equals(edge.source().physicalModelId())
+                            || !edge.edge().equals(sources.get(edge.edge().physicalModelId()))) {
+                          throw RecordReferenceAdmission.incompatible();
+                        }
+                        String sql =
+                            handle
+                                .runtimeDialect()
+                                .retireCollectionEdgesSql(
+                                    handle.coreDialect(),
+                                    handle.supportContext(),
+                                    edge.edge().target(),
+                                    edge.sourceColumn(),
+                                    edge.targetColumn());
+                        try (var update = physical.prepareStatement(sql)) {
+                          update.setQueryTimeout(
+                              Math.max(1, (deadline.remainingMillis() + 999) / 1000));
+                          update.setString(1, retirement.actorId());
+                          update.setTimestamp(2, java.sql.Timestamp.from(retirement.clock()));
+                          update.setString(3, key.tenantId());
+                          return update.executeUpdate();
+                        } catch (SQLException failure) {
+                          throw executionFailed("Collection edge retirement failed", failure);
+                        }
+                      });
+              T result = work.apply(session);
+              deadline.remainingMillis();
+              return result;
+            }
           });
     } catch (DnaRuntimeException failure) {
       throw failure;
@@ -783,26 +790,34 @@ public class RuntimeCalciteRecordBackend {
                           collectionFence(handle, source).lockPublication(physical, key, deadline);
                       var catalog =
                           catalog(new TransactionConnectionDataSource(physical), handle, source);
-                      maintenance.requireAvailable(
-                          key,
-                          admitted.revision(),
-                          plan -> readInTransaction(plan, catalog, handle, deadline));
-                      var existing =
-                          receipts.read(
-                              operation,
-                              command,
-                              readInTransaction(
-                                  receipts.lookup(operation), catalog, handle, deadline));
-                      if (existing != null) {
-                        return existing;
+                      try (CalciteQuerySession querySession =
+                          queryEngine.openSession(null, catalog)) {
+                        maintenance.requireAvailable(
+                            key,
+                            admitted.revision(),
+                            plan -> readInSession(plan, querySession, handle, deadline, false));
+                        var existing =
+                            receipts.read(
+                                operation,
+                                command,
+                                readInSession(
+                                    receipts.lookup(operation),
+                                    querySession,
+                                    handle,
+                                    deadline,
+                                    false));
+                        if (existing != null) {
+                          return existing;
+                        }
+                        var rejection = receipts.reject(operation, java.time.Instant.now(), code);
+                        if (updateInSession(rejection, querySession, handle, deadline)
+                                .affectedRows()
+                            != 1) {
+                          throw executionFailed(
+                              "Collection rejection receipt was not persisted", null);
+                        }
+                        return null;
                       }
-                      var rejection = receipts.reject(operation, java.time.Instant.now(), code);
-                      if (updateInTransaction(rejection, catalog, handle, deadline).affectedRows()
-                          != 1) {
-                        throw executionFailed(
-                            "Collection rejection receipt was not persisted", null);
-                      }
-                      return null;
                     });
               } catch (SQLException failure) {
                 throw executionFailed("Collection rejection outcome is uncertain", failure);
@@ -861,25 +876,28 @@ public class RuntimeCalciteRecordBackend {
                     handle,
                     source,
                     collectionParticipants(binding));
-            Function<RecordSelectPlan, CalciteQueryResult> reader =
-                plan -> readInTransaction(plan, catalog, handle, deadline);
-            var fence = collectionFence(handle, source);
-            var ids = new java.util.TreeSet<String>();
-            ids.add(source.physicalModelId());
-            ids.add(binding.target().physicalModelId());
-            var policies = new LinkedHashMap<String, RecordCalculationStore.Installed>();
-            for (var id : ids) {
-              var key = new RecordWriteFenceKey(tenant, id);
-              long revision = fence.admitRead(physical, key, deadline.remainingMillis()).revision();
-              maintenance.requireAvailable(key, revision, reader);
-              policies.put(
-                  id,
-                  calculations.read(
-                      key, revision, reader.apply(calculations.lookup(key, revision))));
+            try (CalciteQuerySession querySession = queryEngine.openSession(null, catalog)) {
+              Function<RecordSelectPlan, CalciteQueryResult> reader =
+                  plan -> readInSession(plan, querySession, handle, deadline, false);
+              var fence = collectionFence(handle, source);
+              var ids = new java.util.TreeSet<String>();
+              ids.add(source.physicalModelId());
+              ids.add(binding.target().physicalModelId());
+              var policies = new LinkedHashMap<String, RecordCalculationStore.Installed>();
+              for (var id : ids) {
+                var key = new RecordWriteFenceKey(tenant, id);
+                long revision =
+                    fence.admitRead(physical, key, deadline.remainingMillis()).revision();
+                maintenance.requireAvailable(key, revision, reader);
+                policies.put(
+                    id,
+                    calculations.read(
+                        key, revision, reader.apply(calculations.lookup(key, revision))));
+              }
+              T result = work.apply(physical, handle, catalog, deadline, reader, policies);
+              deadline.remainingMillis();
+              return result;
             }
-            T result = work.apply(physical, handle, catalog, deadline, reader, policies);
-            deadline.remainingMillis();
-            return result;
           });
     } catch (DnaRuntimeException
         | org.springframework.security.access.AccessDeniedException failure) {
@@ -1008,7 +1026,40 @@ public class RuntimeCalciteRecordBackend {
       final List<RecordResourceGuard> additionalResources,
       final int timeoutMs,
       final java.util.function.Function<RecordReadSession, T> work) {
-    Supplier<T> operation = () -> readFenced(model, children, access, timeoutMs, work);
+    return readWithExplain(model, children, access, additionalResources, timeoutMs, true, work);
+  }
+
+  /** Fast-path authorized read that reuses one Calcite session and skips EXPLAIN PLAN overhead. */
+  <T> T readFast(
+      final RuntimeRecordModel model,
+      final List<RuntimeRecordModel> children,
+      final RecordAccessContext access,
+      final int timeoutMs,
+      final java.util.function.Function<RecordReadSession, T> work) {
+    return readFast(model, children, access, List.of(), timeoutMs, work);
+  }
+
+  /** Fast-path related read without EXPLAIN PLAN analysis overhead. */
+  <T> T readFast(
+      final RuntimeRecordModel model,
+      final List<RuntimeRecordModel> children,
+      final RecordAccessContext access,
+      final List<RecordResourceGuard> additionalResources,
+      final int timeoutMs,
+      final java.util.function.Function<RecordReadSession, T> work) {
+    return readWithExplain(model, children, access, additionalResources, timeoutMs, false, work);
+  }
+
+  private <T> T readWithExplain(
+      final RuntimeRecordModel model,
+      final List<RuntimeRecordModel> children,
+      final RecordAccessContext access,
+      final List<RecordResourceGuard> additionalResources,
+      final int timeoutMs,
+      final boolean explainBusinessQueries,
+      final java.util.function.Function<RecordReadSession, T> work) {
+    Supplier<T> operation =
+        () -> readFenced(model, children, access, timeoutMs, explainBusinessQueries, work);
     if (resourceFence == null) {
       return operation.get();
     }
@@ -1025,6 +1076,7 @@ public class RuntimeCalciteRecordBackend {
       final List<RuntimeRecordModel> children,
       final RecordAccessContext access,
       final int timeoutMs,
+      final boolean explainBusinessQueries,
       final java.util.function.Function<RecordReadSession, T> work) {
     var deadline = new RecordExecutionDeadline(timeoutMs);
     try (ManagedRuntimeDataSource handle = dataSourceProvider.open(model.target())) {
@@ -1041,18 +1093,24 @@ public class RuntimeCalciteRecordBackend {
             var admitted = fence.admitRead(physical, key, deadline.remainingMillis());
             var catalog =
                 catalog(new TransactionConnectionDataSource(physical), handle, model, children);
-            java.util.function.Function<RecordSelectPlan, CalciteQueryResult> reader =
-                plan -> readInTransaction(plan, catalog, handle, deadline);
-            maintenance.requireAvailable(key, admitted.revision(), reader);
-            var installed =
-                calculations.read(
-                    key,
-                    admitted.revision(),
-                    reader.apply(calculations.lookup(key, admitted.revision())));
-            T result =
-                work.apply(new RecordReadSession(key, admitted.revision(), installed, reader));
-            deadline.remainingMillis();
-            return result;
+            try (CalciteQuerySession querySession = queryEngine.openSession(null, catalog)) {
+              java.util.function.Function<RecordSelectPlan, CalciteQueryResult> internalReader =
+                  plan -> readInSession(plan, querySession, handle, deadline, false);
+              java.util.function.Function<RecordSelectPlan, CalciteQueryResult> reader =
+                  explainBusinessQueries
+                      ? plan -> readInSession(plan, querySession, handle, deadline, true)
+                      : internalReader;
+              maintenance.requireAvailable(key, admitted.revision(), internalReader);
+              var installed =
+                  calculations.read(
+                      key,
+                      admitted.revision(),
+                      internalReader.apply(calculations.lookup(key, admitted.revision())));
+              T result =
+                  work.apply(new RecordReadSession(key, admitted.revision(), installed, reader));
+              deadline.remainingMillis();
+              return result;
+            }
           });
     } catch (DnaRuntimeException failure) {
       throw failure;
@@ -1308,214 +1366,199 @@ public class RuntimeCalciteRecordBackend {
                     handle,
                     model,
                     referenceCatalog(model, children, referencePlan));
-            var key = RecordMaintenanceAdmission.key(model, admission.tenantId());
-            var fence =
-                new RecordWriteFence(
-                    handle
-                        .runtimeDialect()
-                        .recordWriteFenceSql(
-                            handle.coreDialect(), handle.supportContext(), model.target()));
-            // Replays preserve their original result across policy versions, but never bypass
-            // maintenance.
-            admitReferenceParticipants(
-                physical,
-                fence,
-                key,
-                referencePlan,
-                deadline,
-                plan -> readInTransaction(plan, catalog, handle, deadline));
-            if (operation != null) {
-              RecordSelectPlan lookup = journal.lookup(operation);
-              List<RecordCommandResult> existing =
-                  journal.read(
-                      operation,
-                      queryEngine.execute(
-                          new CalciteQueryRequest(
-                              lookup.sql(),
-                              null,
-                              1,
-                              deadline.remainingMillis(),
-                              RecordSqlParameters.bind(
-                                  lookup.parameters(), handle.runtimeDialect())),
-                          catalog));
-              if (existing != null) {
-                return replay(existing, receiptCount, elapsed(startedAt));
+            try (CalciteQuerySession querySession = queryEngine.openSession(null, catalog)) {
+              Function<RecordSelectPlan, CalciteQueryResult> txReader =
+                  plan -> readInSession(plan, querySession, handle, deadline, false);
+              var key = RecordMaintenanceAdmission.key(model, admission.tenantId());
+              var fence =
+                  new RecordWriteFence(
+                      handle
+                          .runtimeDialect()
+                          .recordWriteFenceSql(
+                              handle.coreDialect(), handle.supportContext(), model.target()));
+              // Replays preserve their original result across policy versions, but never bypass
+              // maintenance.
+              admitReferenceParticipants(physical, fence, key, referencePlan, deadline, txReader);
+              if (operation != null) {
+                RecordSelectPlan lookup = journal.lookup(operation);
+                List<RecordCommandResult> existing =
+                    journal.read(operation, txReader.apply(lookup));
+                if (existing != null) {
+                  return replay(existing, receiptCount, elapsed(startedAt));
+                }
               }
-            }
-            fence.admitWrite(physical, key, admission.version(), deadline.remainingMillis());
-            var calculation =
-                calculations.read(
-                    key,
-                    admission.version(),
-                    readInTransaction(
-                        calculations.lookup(key, admission.version()), catalog, handle, deadline));
-            if (referencePlan != null) {
-              referencePlan.verify(calculation);
-            }
-            final var references =
-                new RecordReferenceIntegrity(
-                    physical, handle, admission.tenantId(), model, children, deadline);
-            final var qualification =
-                referencePlan == null
-                    ? null
-                    : new RecordReferenceAdmissionSession(
-                        referencePlan,
-                        physical,
-                        handle,
-                        admission.tenantId(),
-                        deadline,
-                        recordSqlCompiler,
-                        plan -> readInTransaction(plan, catalog, handle, deadline));
-            var sources = new LinkedHashMap<String, RuntimeRecordModel>();
-            sources.put(model.physicalModelId(), model);
-            children.forEach(child -> sources.put(child.physicalModelId(), child));
-            RecordRowLocks sequenceLocks = null;
-            if (work.size() > 1) {
-              if (discovery == null) {
-                throw RecordReferenceAdmission.incompatible();
+              fence.admitWrite(physical, key, admission.version(), deadline.remainingMillis());
+              var calculation =
+                  calculations.read(
+                      key,
+                      admission.version(),
+                      txReader.apply(calculations.lookup(key, admission.version())));
+              if (referencePlan != null) {
+                referencePlan.verify(calculation);
               }
-              var discovered =
-                  discovery.discover(
-                      plan -> readInTransaction(plan, catalog, handle, deadline), calculation);
-              sequenceLocks =
-                  new RecordRowLocks(physical, handle, admission.tenantId(), deadline, sources);
-              sequenceLocks.discover(discovered);
-              sequenceLocks.acquire();
-              discovered.verifyReads().run();
-            }
-            List<RecordSqlStatement> receipts = new ArrayList<>(receiptCount);
-            List<Integer> affected = new ArrayList<>();
-            int pushedStatements = 0;
-            int copyCount = 0;
-            for (var step : work) {
-              var prepared =
-                  step.prepare(
-                      plan -> readInTransaction(plan, catalog, handle, deadline), at, calculation);
-              if (sequenceLocks != null) {
-                sequenceLocks.requireCovered(prepared);
-              }
-              if (qualification != null) {
-                qualification.validate(prepared);
-              } else {
-                if (!prepared.references().isEmpty() || prepared.requiredReference() != null) {
+              final var references =
+                  new RecordReferenceIntegrity(
+                      physical, handle, admission.tenantId(), model, children, deadline);
+              final var qualification =
+                  referencePlan == null
+                      ? null
+                      : new RecordReferenceAdmissionSession(
+                          referencePlan,
+                          physical,
+                          handle,
+                          admission.tenantId(),
+                          deadline,
+                          recordSqlCompiler,
+                          txReader);
+              var sources = new LinkedHashMap<String, RuntimeRecordModel>();
+              sources.put(model.physicalModelId(), model);
+              children.forEach(child -> sources.put(child.physicalModelId(), child));
+              RecordRowLocks sequenceLocks = null;
+              if (work.size() > 1) {
+                if (discovery == null) {
                   throw RecordReferenceAdmission.incompatible();
                 }
-                if (sequenceLocks == null) {
-                  var rowLocks =
-                      new RecordRowLocks(physical, handle, admission.tenantId(), deadline, sources);
-                  prepared.statements().forEach(rowLocks::mutation);
-                  rowLocks.acquire();
+                var discovered = discovery.discover(txReader, calculation);
+                sequenceLocks =
+                    new RecordRowLocks(physical, handle, admission.tenantId(), deadline, sources);
+                sequenceLocks.discover(discovered);
+                sequenceLocks.acquire();
+                discovered.verifyReads().run();
+              }
+              List<RecordSqlStatement> receipts = new ArrayList<>(receiptCount);
+              List<Integer> affected = new ArrayList<>();
+              int pushedStatements = 0;
+              int copyCount = 0;
+              for (var step : work) {
+                var prepared = step.prepare(txReader, at, calculation);
+                if (sequenceLocks != null) {
+                  sequenceLocks.requireCovered(prepared);
+                }
+                if (qualification != null) {
+                  qualification.validate(prepared);
+                } else {
+                  if (!prepared.references().isEmpty() || prepared.requiredReference() != null) {
+                    throw RecordReferenceAdmission.incompatible();
+                  }
+                  if (sequenceLocks == null) {
+                    var rowLocks =
+                        new RecordRowLocks(
+                            physical, handle, admission.tenantId(), deadline, sources);
+                    prepared.statements().forEach(rowLocks::mutation);
+                    rowLocks.acquire();
+                  }
+                }
+                var statements = prepared.statements();
+                var copies = RecordReferenceCopyRetention.prepare(prepared, calculation, txReader);
+                copyCount += copies.size();
+                if (copyCount > 201) {
+                  throw new DnaRuntimeException(
+                      DnaRuntimeErrorCode.RECORD_COMMAND_INVALID,
+                      "Record transaction exceeds the reference origin mutation budget");
+                }
+                if (affected.size() + statements.size() > 401) {
+                  throw new DnaRuntimeException(
+                      DnaRuntimeErrorCode.RECORD_COMMAND_INVALID,
+                      "Record transaction exceeds the aggregate physical mutation budget");
+                }
+                receipts.addAll(statements.subList(0, prepared.receiptCount()));
+                for (int index = 0; index < statements.size(); index++) {
+                  RecordSqlStatement statement =
+                      RecordSerialNumbers.resolve(
+                          statements.get(index), physical, handle, deadline);
+                  var result = updateInSession(statement, querySession, handle, deadline);
+                  if (result.affectedRows() != 1) {
+                    // Prepared aggregate callers diagnose child/parent races inside their domain
+                    // boundary.
+                    throw new RecordMutationMissException(
+                        work.size() == 1 && prepared.receiptCount() == statements.size()
+                            ? index
+                            : receipts.size() - 1);
+                  }
+                  references.afterMutation(statement);
+                  affected.add(result.affectedRows());
+                  pushedStatements += result.pushedSqls().size();
+                }
+                for (var copy : copies) {
+                  var result =
+                      updateInSession(
+                          copy.statement(operation, statements, at),
+                          querySession,
+                          handle,
+                          deadline);
+                  if (result.affectedRows() != 1) {
+                    throw new RecordMutationMissException(receipts.size() - 1);
+                  }
+                  pushedStatements += result.pushedSqls().size();
+                }
+                var snapshot = prepared.snapshot();
+                if (snapshot != null) {
+                  if (work.size() != 1 || operation == null) {
+                    throw new IllegalArgumentException(
+                        "A snapshot requires one keyed aggregate operation");
+                  }
+                  var captured = snapshot.capture(txReader);
+                  var capturedLabels =
+                      qualification == null
+                          ? null
+                          : qualification.captureWithOrigins(prepared, captured);
+                  if (capturedLabels != null) {
+                    captured = capturedLabels.values();
+                  }
+                  var storedSnapshot =
+                      new RecordReferenceCopyCapture()
+                          .capture(
+                              operation,
+                              RecordStoredSnapshot.capture(captured, calculation),
+                              txReader);
+                  if (capturedLabels != null && !capturedLabels.origins().isEmpty()) {
+                    storedSnapshot = storedSnapshot.withLabelOrigins(capturedLabels.origins());
+                  }
+                  if (updateInSession(
+                              snapshots.insert(
+                                  operation, storedSnapshot, statements.getFirst().updatedAt()),
+                              querySession,
+                              handle,
+                              deadline)
+                          .affectedRows()
+                      != 1) {
+                    throw executionFailed("Snapshot insert did not affect one row", null);
+                  }
                 }
               }
-              var statements = prepared.statements();
-              var copies =
-                  RecordReferenceCopyRetention.prepare(
-                      prepared,
-                      calculation,
-                      plan -> readInTransaction(plan, catalog, handle, deadline));
-              copyCount += copies.size();
-              if (copyCount > 201) {
-                throw new DnaRuntimeException(
-                    DnaRuntimeErrorCode.RECORD_COMMAND_INVALID,
-                    "Record transaction exceeds the reference origin mutation budget");
+              if (receipts.size() != receiptCount) {
+                throw new IllegalArgumentException(
+                    "Prepared operations do not match receipt count");
               }
-              if (affected.size() + statements.size() > 401) {
-                throw new DnaRuntimeException(
-                    DnaRuntimeErrorCode.RECORD_COMMAND_INVALID,
-                    "Record transaction exceeds the aggregate physical mutation budget");
-              }
-              receipts.addAll(statements.subList(0, prepared.receiptCount()));
-              for (int index = 0; index < statements.size(); index++) {
-                RecordSqlStatement statement =
-                    RecordSerialNumbers.resolve(statements.get(index), physical, handle, deadline);
-                var result = updateInTransaction(statement, catalog, handle, deadline);
-                if (result.affectedRows() != 1) {
-                  // Prepared aggregate callers diagnose child/parent races inside their domain
-                  // boundary.
-                  throw new RecordMutationMissException(
-                      work.size() == 1 && prepared.receiptCount() == statements.size()
-                          ? index
-                          : receipts.size() - 1);
-                }
-                references.afterMutation(statement);
-                affected.add(result.affectedRows());
-                pushedStatements += result.pushedSqls().size();
-              }
-              for (var copy : copies) {
-                var result =
-                    updateInTransaction(
-                        copy.statement(operation, statements, at), catalog, handle, deadline);
-                if (result.affectedRows() != 1) {
-                  throw new RecordMutationMissException(receipts.size() - 1);
-                }
-                pushedStatements += result.pushedSqls().size();
-              }
-              var snapshot = prepared.snapshot();
-              if (snapshot != null) {
-                if (work.size() != 1 || operation == null) {
-                  throw new IllegalArgumentException(
-                      "A snapshot requires one keyed aggregate operation");
-                }
-                var captured =
-                    snapshot.capture(plan -> readInTransaction(plan, catalog, handle, deadline));
-                var capturedLabels =
-                    qualification == null
-                        ? null
-                        : qualification.captureWithOrigins(prepared, captured);
-                if (capturedLabels != null) {
-                  captured = capturedLabels.values();
-                }
-                var storedSnapshot =
-                    new RecordReferenceCopyCapture()
-                        .capture(
-                            operation,
-                            RecordStoredSnapshot.capture(captured, calculation),
-                            plan -> readInTransaction(plan, catalog, handle, deadline));
-                if (capturedLabels != null && !capturedLabels.origins().isEmpty()) {
-                  storedSnapshot = storedSnapshot.withLabelOrigins(capturedLabels.origins());
-                }
-                if (updateInTransaction(
-                            snapshots.insert(
-                                operation, storedSnapshot, statements.getFirst().updatedAt()),
-                            catalog,
-                            handle,
-                            deadline)
+              if (operation != null) {
+                // A sequence's complete receipts become known after its last prepared operation.
+                // The unique journal insert still commits atomically with all business effects;
+                // a concurrent replay loser rolls back everything before reading the winner.
+                if (updateInSession(
+                            journal.insert(operation, receipts), querySession, handle, deadline)
                         .affectedRows()
                     != 1) {
-                  throw executionFailed("Snapshot insert did not affect one row", null);
+                  throw executionFailed(
+                      "Record receipt insert did not affect exactly one row", null);
                 }
               }
+              deadline.remainingMillis();
+              return new RecordBatchExecutionResult(
+                  affected,
+                  elapsed(startedAt),
+                  pushedStatements,
+                  receipts.stream()
+                      .map(
+                          statement ->
+                              new RecordCommandResult(
+                                  statement.mutationType(),
+                                  statement.recordId(),
+                                  statement.resultVersion(),
+                                  1,
+                                  statement.updatedAt()))
+                      .toList(),
+                  false);
             }
-            if (receipts.size() != receiptCount) {
-              throw new IllegalArgumentException("Prepared operations do not match receipt count");
-            }
-            if (operation != null) {
-              // A sequence's complete receipts become known after its last prepared operation.
-              // The unique journal insert still commits atomically with all business effects;
-              // a concurrent replay loser rolls back everything before reading the winner.
-              if (updateInTransaction(
-                          journal.insert(operation, receipts), catalog, handle, deadline)
-                      .affectedRows()
-                  != 1) {
-                throw executionFailed("Record receipt insert did not affect exactly one row", null);
-              }
-            }
-            deadline.remainingMillis();
-            return new RecordBatchExecutionResult(
-                affected,
-                elapsed(startedAt),
-                pushedStatements,
-                receipts.stream()
-                    .map(
-                        statement ->
-                            new RecordCommandResult(
-                                statement.mutationType(),
-                                statement.recordId(),
-                                statement.resultVersion(),
-                                1,
-                                statement.updatedAt()))
-                    .toList(),
-                false);
           });
     } catch (RuntimeException | SQLException exception) {
       if (operation != null) {
@@ -1627,32 +1670,37 @@ public class RuntimeCalciteRecordBackend {
               handle,
               physical -> {
                 var catalog = catalog(new TransactionConnectionDataSource(physical), handle, model);
-                var key = RecordMaintenanceAdmission.key(model, admission.tenantId());
-                var fence =
-                    new RecordWriteFence(
-                        handle
-                            .runtimeDialect()
-                            .recordWriteFenceSql(
-                                handle.coreDialect(), handle.supportContext(), model.target()));
-                var admitted = fence.lockPublication(physical, key, deadline);
-                maintenance.requireAvailable(
-                    key,
-                    admitted.revision(),
-                    plan -> readInTransaction(plan, catalog, handle, deadline));
-                var existing =
-                    journal.read(
-                        operation,
-                        readInTransaction(journal.lookup(operation), catalog, handle, deadline));
-                if (existing != null) {
-                  return existing;
+                try (CalciteQuerySession querySession = queryEngine.openSession(null, catalog)) {
+                  var key = RecordMaintenanceAdmission.key(model, admission.tenantId());
+                  var fence =
+                      new RecordWriteFence(
+                          handle
+                              .runtimeDialect()
+                              .recordWriteFenceSql(
+                                  handle.coreDialect(), handle.supportContext(), model.target()));
+                  var admitted = fence.lockPublication(physical, key, deadline);
+                  maintenance.requireAvailable(
+                      key,
+                      admitted.revision(),
+                      plan -> readInSession(plan, querySession, handle, deadline, false));
+                  var existing =
+                      journal.read(
+                          operation,
+                          readInSession(
+                              journal.lookup(operation), querySession, handle, deadline, false));
+                  if (existing != null) {
+                    return existing;
+                  }
+                  // An exclusive model fence blocks every ordinary writer until this receipt
+                  // commits. A late retry must read it before policy validation or any business
+                  // mutation.
+                  var rejection = journal.reject(operation, java.time.Instant.now(), code);
+                  if (updateInSession(rejection, querySession, handle, deadline).affectedRows()
+                      != 1) {
+                    throw executionFailed("Record rejection receipt was not persisted", null);
+                  }
+                  return null;
                 }
-                // An exclusive model fence blocks every ordinary writer until this receipt commits.
-                // A late retry must read it before policy validation or any business mutation.
-                var rejection = journal.reject(operation, java.time.Instant.now(), code);
-                if (updateInTransaction(rejection, catalog, handle, deadline).affectedRows() != 1) {
-                  throw executionFailed("Record rejection receipt was not persisted", null);
-                }
-                return null;
               });
       if (committed != null) {
         return replay(committed, receiptCount, elapsed(startedAt));
@@ -1676,6 +1724,39 @@ public class RuntimeCalciteRecordBackend {
         0,
         results,
         true);
+  }
+
+  private CalciteUpdateResult updateInSession(
+      final RecordSqlStatement statement,
+      final CalciteQuerySession session,
+      final ManagedRuntimeDataSource handle,
+      final RecordExecutionDeadline deadline) {
+    return session.executeUpdate(
+        new CalciteUpdateRequest(
+            statement.sql(),
+            null,
+            deadline.remainingMillis(),
+            RecordSqlParameters.bind(statement.parameters(), handle.runtimeDialect())));
+  }
+
+  private CalciteQueryResult readInSession(
+      final RecordSelectPlan plan,
+      final CalciteQuerySession session,
+      final ManagedRuntimeDataSource handle,
+      final RecordExecutionDeadline deadline,
+      final boolean explain) {
+    CalciteQueryRequest request =
+        new CalciteQueryRequest(
+            plan.sql(),
+            null,
+            plan.maxRows(),
+            deadline.remainingMillis(),
+            RecordSqlParameters.bind(plan.parameters(), handle.runtimeDialect()));
+    Supplier<CalciteQueryResult> read =
+        explain
+            ? () -> session.execute(request)
+            : () -> session.executeWithoutExplain(request);
+    return executeQueryPlan(plan, read);
   }
 
   private CalciteUpdateResult updateInTransaction(
@@ -1731,24 +1812,37 @@ public class RuntimeCalciteRecordBackend {
       final ManagedRuntimeDataSource handle,
       final RuntimeRecordModel model,
       final List<RuntimeRecordModel> children) {
-    var tables = new java.util.HashSet<String>();
-    tables.add(model.target().metadataTarget().tableName().toLowerCase(java.util.Locale.ROOT));
+    var tableVersions = new LinkedHashMap<String, String>();
+    tableVersions.put(
+        model.target().metadataTarget().tableName().toLowerCase(java.util.Locale.ROOT),
+        tableVersionToken(model));
     for (var table :
         org.simplepoint.plugin.dna.runtime.service.schema.RuntimeInfrastructureTable.values()) {
       if (table.calciteVisible()) {
-        tables.add(table.table().toLowerCase(java.util.Locale.ROOT));
+        tableVersions.put(
+            table.table().toLowerCase(java.util.Locale.ROOT), "infra:" + table.name());
       }
     }
     children.forEach(
         child ->
-            tables.add(
-                child.target().metadataTarget().tableName().toLowerCase(java.util.Locale.ROOT)));
+            tableVersions.put(
+                child.target().metadataTarget().tableName().toLowerCase(java.util.Locale.ROOT),
+                tableVersionToken(child)));
     return new RuntimeRecordCatalog(
         dataSource,
+        handle.dataSource(),
         handle.runtimeDialect(),
         handle.metadataCatalog(),
         handle.metadataSchema(),
-        tables);
+        tableVersions);
+  }
+
+  private static String tableVersionToken(final RuntimeRecordModel model) {
+    return model.physicalModelId()
+        + ":"
+        + model.activeVersion()
+        + ":"
+        + model.activeSchema().hashCode();
   }
 
   private static long elapsed(final long startedAt) {

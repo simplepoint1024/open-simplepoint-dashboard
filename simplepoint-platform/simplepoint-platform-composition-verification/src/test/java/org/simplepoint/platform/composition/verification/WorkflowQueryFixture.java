@@ -11,12 +11,30 @@ import org.simplepoint.core.AuthorizationScopeType;
 import org.simplepoint.core.RequestContextHolder;
 import org.simplepoint.platform.composition.ModuleStorageBindings;
 import org.simplepoint.plugin.rbac.tenant.api.service.MemberLabelDirectory;
+import org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes;
 import org.simplepoint.plugin.workflow.directory.WorkflowMemberLabelReads;
 import org.simplepoint.plugin.workflow.service.WorkflowInboxQueries;
 import org.simplepoint.plugin.workflow.service.WorkflowMatterQueries;
 
 /** Real migrated Flowable history with independently bound identity and workflow persistence. */
 final class WorkflowQueryFixture implements AutoCloseable {
+  private static final List<String> ALL_WORKFLOW_RESOURCES =
+      List.of(
+          WorkflowResourceCodes.DEFINITIONS_VIEW,
+          WorkflowResourceCodes.DEFINITIONS_CREATE,
+          WorkflowResourceCodes.DEFINITIONS_EDIT,
+          WorkflowResourceCodes.DEFINITIONS_PUBLISH,
+          WorkflowResourceCodes.DEFINITIONS_DELETE,
+          WorkflowResourceCodes.DEFINITIONS_OFFLINE,
+          WorkflowResourceCodes.DEFINITIONS_COPY_VERSION,
+          WorkflowResourceCodes.TASKS_VIEW,
+          WorkflowResourceCodes.TASKS_CLAIM,
+          WorkflowResourceCodes.TASKS_COMPLETE,
+          WorkflowResourceCodes.INSTANCES_STARTED_VIEW,
+          WorkflowResourceCodes.INSTANCES_VIEW,
+          WorkflowResourceCodes.INSTANCES_START,
+          WorkflowResourceCodes.INSTANCES_CANCEL,
+          WorkflowResourceCodes.INSTANCES_DELETE);
   private static final String BPMN =
       """
       <?xml version="1.0" encoding="UTF-8"?>
@@ -127,7 +145,7 @@ final class WorkflowQueryFixture implements AutoCloseable {
     context.setScopeType(AuthorizationScopeType.TENANT);
     context.setAttributes(Map.of("X-Tenant-Id", tenant));
     context.setIsAdministrator(administrator);
-    context.setResources(List.of());
+    context.setResources(administrator ? ALL_WORKFLOW_RESOURCES : List.of());
     RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
   }
 

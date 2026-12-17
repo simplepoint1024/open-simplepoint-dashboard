@@ -117,15 +117,15 @@ class AiBillingQuotaControllerTest {
 
   @Test
   void pageSchemaReturnsTableMetadataAndAuthorityFilteredButtons() throws Exception {
-    AuthorizationContext authorized = new AuthorizationContext();
-    authorized.setScopeType(AuthorizationScopeType.TENANT);
-    authorized.setAttributes(Map.of("X-Tenant-Id", "tenant-1"));
-    authorized.setResources(Set.of("ai.workbench.billing.view"));
+    AuthorizationContext manager = new AuthorizationContext();
+    manager.setScopeType(AuthorizationScopeType.TENANT);
+    manager.setAttributes(Map.of("X-Tenant-Id", "tenant-1"));
+    manager.setResources(Set.of("ai.workbench.quotas.view", "ai.workbench.quotas.manage"));
 
     mockMvc
         .perform(
             get("/workbench/billing/quotas/page/schema")
-                .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, authorized))
+                .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, manager))
         .andExpect(status().isOk())
         .andExpect(
             jsonPath("$.schema['x-query'].maxPageSize").value(TablePagination.MAX_PAGE_SIZE))
@@ -138,7 +138,26 @@ class AiBillingQuotaControllerTest {
             jsonPath("$.schema.properties.actionMode.title")
                 .value("i18n:ai.billing.quota.actionMode"))
         .andExpect(jsonPath("$.buttons", hasSize(3)))
-        .andExpect(jsonPath("$.buttons[*].key", containsInAnyOrder("add", "edit", "delete")));
+        .andExpect(jsonPath("$.buttons[*].key", containsInAnyOrder("add", "edit", "delete")))
+        .andExpect(
+            jsonPath(
+                "$.buttons[*].authority",
+                containsInAnyOrder(
+                    "ai.workbench.quotas.manage",
+                    "ai.workbench.quotas.manage",
+                    "ai.workbench.quotas.manage")));
+
+    AuthorizationContext readOnlyViewer = new AuthorizationContext();
+    readOnlyViewer.setScopeType(AuthorizationScopeType.TENANT);
+    readOnlyViewer.setAttributes(Map.of("X-Tenant-Id", "tenant-1"));
+    readOnlyViewer.setResources(Set.of("ai.workbench.billing.view", "ai.workbench.quotas.view"));
+
+    mockMvc
+        .perform(
+            get("/workbench/billing/quotas/page/schema")
+                .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, readOnlyViewer))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.buttons", hasSize(0)));
 
     AuthorizationContext withoutAuthority = new AuthorizationContext();
     withoutAuthority.setScopeType(AuthorizationScopeType.TENANT);
@@ -151,5 +170,42 @@ class AiBillingQuotaControllerTest {
                 .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, withoutAuthority))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.buttons", hasSize(0)));
+  }
+
+  @Test
+  void writeEndpointsRequireQuotasManageAuthorityWhileReadEndpointsAllowViewAuthorities()
+      throws Exception {
+    var listPre = AiBillingQuotaController.class.getMethod("list").getAnnotation(
+        org.springframework.security.access.prepost.PreAuthorize.class);
+    var pagePre = AiBillingQuotaController.class.getMethod(
+        "page", Map.class, org.springframework.data.domain.Pageable.class).getAnnotation(
+        org.springframework.security.access.prepost.PreAuthorize.class);
+    var createPre = AiBillingQuotaController.class.getMethod(
+        "create",
+        org.simplepoint.plugin.ai.core.api.vo.AiBillingModels.SaveBillingQuotaRequest.class)
+        .getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class);
+    var updatePre = AiBillingQuotaController.class.getMethod(
+        "update",
+        String.class,
+        org.simplepoint.plugin.ai.core.api.vo.AiBillingModels.SaveBillingQuotaRequest.class)
+        .getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class);
+    var deletePre = AiBillingQuotaController.class.getMethod("delete", String.class).getAnnotation(
+        org.springframework.security.access.prepost.PreAuthorize.class);
+
+    org.junit.jupiter.api.Assertions.assertTrue(
+        listPre.value().contains("ai.workbench.billing.view")
+            && listPre.value().contains("ai.workbench.quotas.view"));
+    org.junit.jupiter.api.Assertions.assertTrue(
+        pagePre.value().contains("ai.workbench.billing.view")
+            && pagePre.value().contains("ai.workbench.quotas.view"));
+    org.junit.jupiter.api.Assertions.assertEquals(
+        "hasRole('Administrator') or hasAuthority('ai.workbench.quotas.manage')",
+        createPre.value());
+    org.junit.jupiter.api.Assertions.assertEquals(
+        "hasRole('Administrator') or hasAuthority('ai.workbench.quotas.manage')",
+        updatePre.value());
+    org.junit.jupiter.api.Assertions.assertEquals(
+        "hasRole('Administrator') or hasAuthority('ai.workbench.quotas.manage')",
+        deletePre.value());
   }
 }

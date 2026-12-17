@@ -3,6 +3,7 @@ package org.simplepoint.plugin.ai.core.service.adapter;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -11,6 +12,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -88,7 +90,7 @@ class AiGenerationAdaptersTest {
           "usage":{"input_tokens":8,"output_tokens":4}
         }
         """));
-    var adapter = new AnthropicMessagesGenerationAdapter(objectMapper, properties);
+    final var adapter = new AnthropicMessagesGenerationAdapter(objectMapper, properties);
 
     GenerationResult result = adapter.generate(invocation(AiProviderType.ANTHROPIC));
 
@@ -96,6 +98,92 @@ class AiGenerationAdaptersTest {
     assertEquals("tool_use", result.stopReason());
     assertEquals(12, result.usage().totalTokens());
     assertEquals("weather", result.output().get(1).toolName());
+  }
+
+  @Test
+  void convertsAnthropicBase64DataUrlAndPreservesHttpImageUrl() throws Exception {
+    AtomicReference<String> capturedRequest = new AtomicReference<>();
+    server.createContext("/v1/messages", exchange -> {
+      capturedRequest.set(
+          new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)
+      );
+      byte[] bytes = """
+          {
+            "id":"msg_vision",
+            "content":[{"type":"text","text":"{\\"invoiceNumber\\":\\"24442000000012345678\\"}"}],
+            "stop_reason":"end_turn",
+            "usage":{"input_tokens":120,"output_tokens":30}
+          }
+          """.getBytes(StandardCharsets.UTF_8);
+      exchange.getResponseHeaders().set("Content-Type", "application/json");
+      exchange.sendResponseHeaders(200, bytes.length);
+      exchange.getResponseBody().write(bytes);
+      exchange.close();
+    });
+    final var adapter = new AnthropicMessagesGenerationAdapter(objectMapper, properties);
+
+    AiProviderDefinition provider = new AiProviderDefinition();
+    provider.setId("provider-anthropic");
+    provider.setProviderType(AiProviderType.ANTHROPIC);
+    provider.setBaseUrl(baseUrl);
+    provider.setAllowPrivateNetwork(Boolean.TRUE);
+    AiModelDefinition model = new AiModelDefinition();
+    model.setId("model-claude");
+    model.setModelId("claude-3-7-sonnet");
+    model.setModelType(AiModelType.MULTIMODAL);
+    GenerationRequest request = new GenerationRequest(
+        model.getId(),
+        "Extract invoice JSON",
+        List.of(new Message(
+            MessageRole.USER,
+            List.of(
+                new ContentBlock(ContentType.TEXT, "Parse this invoice", null, null, null, null, null),
+                new ContentBlock(
+                    ContentType.IMAGE_URL,
+                    null,
+                    "data:image/png;base64,iVBORw0KGgo=",
+                    "image/png",
+                    null,
+                    null,
+                    null
+                ),
+                new ContentBlock(
+                    ContentType.IMAGE_URL,
+                    null,
+                    "https://cdn.example.com/invoice.jpg",
+                    "image/jpeg",
+                    null,
+                    null,
+                    null
+                )
+            )
+        )),
+        512,
+        0.0,
+        null,
+        List.of(),
+        null
+    );
+
+    GenerationResult result = adapter.generate(
+        new AiRuntimeInvocation("inv-vision-1", provider, model, request, "secret", 5)
+    );
+
+    assertEquals("msg_vision", result.providerRequestId());
+    JsonNode payload = objectMapper.readTree(capturedRequest.get());
+    JsonNode content = payload.path("messages").path(0).path("content");
+    assertEquals("text", content.path(0).path("type").asText());
+
+    JsonNode base64Image = content.path(1);
+    assertEquals("image", base64Image.path("type").asText());
+    assertEquals("base64", base64Image.path("source").path("type").asText());
+    assertEquals("image/png", base64Image.path("source").path("media_type").asText());
+    assertEquals("iVBORw0KGgo=", base64Image.path("source").path("data").asText());
+
+    JsonNode urlImage = content.path(2);
+    assertEquals("image", urlImage.path("type").asText());
+    assertEquals("url", urlImage.path("source").path("type").asText());
+    assertEquals("https://cdn.example.com/invoice.jpg", urlImage.path("source").path("url").asText());
   }
 
   @Test

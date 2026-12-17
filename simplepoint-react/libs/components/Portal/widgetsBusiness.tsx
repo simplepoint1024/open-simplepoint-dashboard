@@ -69,7 +69,7 @@ function statusTone(raw?: string): {label: string; tone: StatusTone} {
 
 /** Compiles declarative portal preset filters into the backend RecordFilter AST. */
 export function compilePortalPresetFilters(filters: PortalPresetFilterItem[] | undefined) {
-  const valid = (filters ?? []).filter(f => f && String(f.field ?? '').trim());
+  const valid = (filters ?? []).filter((f) => f && String(f.field ?? '').trim());
   if (valid.length === 0) return null;
   const opMap: Record<string, string> = {
     EQ: 'EQUALS',
@@ -83,7 +83,7 @@ export function compilePortalPresetFilters(filters: PortalPresetFilterItem[] | u
     IS_NULL: 'IS_NULL',
     IS_NOT_NULL: 'IS_NOT_NULL',
   };
-  const nodes = valid.map(item => {
+  const nodes = valid.map((item) => {
     const rawOp = String(item.operator || 'EQ').toUpperCase();
     const operator = opMap[rawOp] ?? 'EQUALS';
     const rawVal = item.value;
@@ -93,7 +93,7 @@ export function compilePortalPresetFilters(filters: PortalPresetFilterItem[] | u
         : operator === 'IN'
           ? String(rawVal ?? '')
               .split(/[,，]/)
-              .map(v => v.trim())
+              .map((v) => v.trim())
               .filter(Boolean)
           : rawVal == null || rawVal === ''
             ? []
@@ -105,9 +105,7 @@ export function compilePortalPresetFilters(filters: PortalPresetFilterItem[] | u
       children: [],
     };
   });
-  return nodes.length === 1
-    ? nodes[0]
-    : {operator: 'AND', values: [], children: nodes};
+  return nodes.length === 1 ? nodes[0] : {operator: 'AND', values: [], children: nodes};
 }
 
 /**
@@ -118,11 +116,11 @@ export function WorkflowApprovalCenterWidget({instance, context}: PortalWidgetRe
   const {message} = App.useApp();
   const pageSelected = usePageSelected();
   const title = resolvePortalText(instance.titleLocalization, instance.title, context.locale);
-  const defaultTab = (['pending', 'started', 'copied', 'completed'].includes(
-    String(instance.config?.defaultTab ?? ''),
-  )
-    ? String(instance.config?.defaultTab)
-    : 'pending') as ApprovalTabKey;
+  const defaultTab = (
+    ['pending', 'started', 'copied', 'completed'].includes(String(instance.config?.defaultTab ?? ''))
+      ? String(instance.config?.defaultTab)
+      : 'pending'
+  ) as ApprovalTabKey;
   const limit = Math.max(1, Math.min(20, Number(instance.config?.limit ?? 6) || 6));
   const allowQuickActions = instance.config?.allowQuickActions !== false;
 
@@ -149,17 +147,15 @@ export function WorkflowApprovalCenterWidget({instance, context}: PortalWidgetRe
       setLoading(true);
       setError(null);
       try {
-        const res = await get<{content?: WorkflowApprovalRow[]; records?: WorkflowApprovalRow[]; page?: {totalElements?: number}; totalElements?: number; total?: number}>(
-          endpointByTab[tab],
-          {page: 0, size: limit},
-          {signal, notifyOnError: false},
-        );
+        const res = await get<{
+          content?: WorkflowApprovalRow[];
+          records?: WorkflowApprovalRow[];
+          page?: {totalElements?: number};
+          totalElements?: number;
+          total?: number;
+        }>(endpointByTab[tab], {page: 0, size: limit}, {signal, notifyOnError: false});
         if (signal?.aborted) return;
-        const list = Array.isArray(res?.content)
-          ? res.content
-          : Array.isArray(res?.records)
-            ? res.records
-            : [];
+        const list = Array.isArray(res?.content) ? res.content : Array.isArray(res?.records) ? res.records : [];
         setRows(list.slice(0, limit));
         setTotal(res?.page?.totalElements ?? res?.totalElements ?? res?.total ?? list.length);
         setLastUpdatedAt(new Date().toISOString());
@@ -191,7 +187,11 @@ export function WorkflowApprovalCenterWidget({instance, context}: PortalWidgetRe
         actionTarget.mode === 'approve'
           ? `/workflow/tasks/${encodeURIComponent(taskId)}/complete`
           : `/workflow/tasks/${encodeURIComponent(taskId)}/reject`;
-      await post(path, {comment: comment.trim() || (actionTarget.mode === 'approve' ? '同意' : '驳回')}, {notifyOnError: false});
+      await post(
+        path,
+        {comment: comment.trim() || (actionTarget.mode === 'approve' ? '同意' : '驳回')},
+        {notifyOnError: false},
+      );
       message.success(
         actionTarget.mode === 'approve'
           ? context.t('portal.widget.approvalApproved', '审批已同意')
@@ -213,7 +213,11 @@ export function WorkflowApprovalCenterWidget({instance, context}: PortalWidgetRe
       context={context}
       icon="AuditOutlined"
       title={title}
-      badge={!context.designMode && total > 0 ? <Tag color={activeTab === 'pending' ? 'processing' : 'default'}>{total}</Tag> : undefined}
+      badge={
+        !context.designMode && total > 0 ? (
+          <Tag color={activeTab === 'pending' ? 'processing' : 'default'}>{total}</Tag>
+        ) : undefined
+      }
       loading={loading}
       lastUpdatedAt={lastUpdatedAt}
       onRefresh={() => void load(activeTab)}
@@ -230,7 +234,7 @@ export function WorkflowApprovalCenterWidget({instance, context}: PortalWidgetRe
       <Tabs
         size="small"
         activeKey={activeTab}
-        onChange={key => setActiveTab(key as ApprovalTabKey)}
+        onChange={(key) => setActiveTab(key as ApprovalTabKey)}
         style={{marginBottom: 8}}
         items={[
           {key: 'pending', label: context.t('portal.widget.approvalTab.pending', '待我审批')},
@@ -241,18 +245,25 @@ export function WorkflowApprovalCenterWidget({instance, context}: PortalWidgetRe
       />
       {context.designMode ? (
         <Typography.Text type="secondary">
-          {context.t('portal.widget.approvalDesignHint', '运行时按当前登录人权限展示待审批、我发起、抄送及已办任务，支持一键审批')}
+          {context.t(
+            'portal.widget.approvalDesignHint',
+            '运行时按当前登录人权限展示待审批、我发起、抄送及已办任务，支持一键审批',
+          )}
         </Typography.Text>
       ) : error ? (
         <Alert type="warning" showIcon title={error} />
       ) : loading && rows.length === 0 ? (
         <Skeleton active paragraph={{rows: 3}} />
       ) : rows.length === 0 ? (
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={context.t('portal.widget.approvalEmpty', '当前页签暂无记录')} />
+        <Empty
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={context.t('portal.widget.approvalEmpty', '当前页签暂无记录')}
+        />
       ) : (
         <div className="sp-portal-list">
-          {rows.map(row => {
-            const label = row.title || row.processName || row.processDefinitionName || row.name || row.businessKey || row.id;
+          {rows.map((row) => {
+            const label =
+              row.title || row.processName || row.processDefinitionName || row.name || row.businessKey || row.id;
             const timeRaw = row.createdAt || row.createTime || row.startedAt;
             const st = statusTone(row.status || row.state || (activeTab === 'pending' ? 'PENDING' : 'COMPLETED'));
             return (
@@ -263,12 +274,8 @@ export function WorkflowApprovalCenterWidget({instance, context}: PortalWidgetRe
                     <StatusTag label={st.label} tone={st.tone} />
                   </div>
                   <div className="sp-portal-list-meta">
-                    {(row.starterName || row.initiatorName) && (
-                      <span>{row.starterName || row.initiatorName}</span>
-                    )}
-                    {timeRaw && (
-                      <span>{formatTemporal(timeRaw, {locale: context.locale, kind: 'datetime'})}</span>
-                    )}
+                    {(row.starterName || row.initiatorName) && <span>{row.starterName || row.initiatorName}</span>}
+                    {timeRaw && <span>{formatTemporal(timeRaw, {locale: context.locale, kind: 'datetime'})}</span>}
                   </div>
                 </div>
                 <div className="sp-portal-list-actions">
@@ -342,7 +349,7 @@ export function WorkflowApprovalCenterWidget({instance, context}: PortalWidgetRe
             rows={3}
             maxLength={500}
             value={comment}
-            onChange={e => setComment(e.target.value)}
+            onChange={(e) => setComment(e.target.value)}
             placeholder={
               actionTarget?.mode === 'approve'
                 ? context.t('portal.widget.approveCommentPlaceholder', '填写审批意见（可选，默认“同意”）')
@@ -364,7 +371,7 @@ export function FormQuickCreatePortalWidget({instance, context}: PortalWidgetRen
   const title = resolvePortalText(instance.titleLocalization, instance.title, context.locale);
   const columns = Math.max(2, Math.min(6, Number(instance.config?.columns ?? 4) || 4));
   const items = Array.isArray(instance.config?.items)
-    ? (instance.config.items as PortalQuickCreateItem[]).filter(it => it?.applicationId && it?.pageId)
+    ? (instance.config.items as PortalQuickCreateItem[]).filter((it) => it?.applicationId && it?.pageId)
     : [];
 
   const [activeItem, setActiveItem] = useState<PortalQuickCreateItem | null>(null);
@@ -432,7 +439,9 @@ export function FormQuickCreatePortalWidget({instance, context}: PortalWidgetRen
       setActiveItem(null);
       setDescriptor(null);
     } catch (err) {
-      message.error(resolveApiErrorMessage(err, context.t('portal.widget.quickCreateFailed', '提交失败，请检查表单内容')));
+      message.error(
+        resolveApiErrorMessage(err, context.t('portal.widget.quickCreateFailed', '提交失败，请检查表单内容')),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -476,7 +485,7 @@ export function FormQuickCreatePortalWidget({instance, context}: PortalWidgetRen
               tabIndex={0}
               className="sp-portal-quick-create-tile"
               onClick={() => void openQuickForm(item)}
-              onKeyDown={e => {
+              onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
                   void openQuickForm(item);
@@ -497,7 +506,9 @@ export function FormQuickCreatePortalWidget({instance, context}: PortalWidgetRen
         placement="right"
         defaultWidth={960}
         locked={submitting}
-        title={activeItem?.label || descriptor?.pageName || context.t('portal.widget.quickCreateDrawerTitle', '快速发起单据')}
+        title={
+          activeItem?.label || descriptor?.pageName || context.t('portal.widget.quickCreateDrawerTitle', '快速发起单据')
+        }
         onClose={() => {
           if (!submitting) {
             setActiveItem(null);
@@ -516,7 +527,7 @@ export function FormQuickCreatePortalWidget({instance, context}: PortalWidgetRen
               value={draftValues}
               disabled={submitting}
               submitting={submitting}
-              onChange={next => setDraftValues(next)}
+              onChange={(next) => setDraftValues(next)}
               onAction={handleFormAction}
             />
           </Suspense>
@@ -545,7 +556,8 @@ export function MetricCardPortalWidget({instance, context}: PortalWidgetRenderer
       : null;
   const tone = String(instance.config?.tone ?? 'PRIMARY').toUpperCase();
   const presetFilters = useMemo(
-    () => (Array.isArray(instance.config?.presetFilters) ? (instance.config.presetFilters as PortalPresetFilterItem[]) : []),
+    () =>
+      Array.isArray(instance.config?.presetFilters) ? (instance.config.presetFilters as PortalPresetFilterItem[]) : [],
     [instance.config?.presetFilters],
   );
 
@@ -581,7 +593,7 @@ export function MetricCardPortalWidget({instance, context}: PortalWidgetRenderer
           setMetricValue(total);
         } else {
           const nums = (res?.records ?? [])
-            .map(r => {
+            .map((r) => {
               const raw = r.values?.[valueFieldId];
               const v = typeof raw === 'object' && raw !== null ? (raw as {value?: unknown}).value : raw;
               const n = Number(v);
@@ -650,9 +662,7 @@ export function MetricCardPortalWidget({instance, context}: PortalWidgetRenderer
                 iconOnly: true,
                 title: context.t('portal.action.openPage', '进入台账'),
                 onClick: () =>
-                  context.navigate(
-                    `/app/runtime/${encodeURIComponent(applicationId)}/${encodeURIComponent(pageId)}`,
-                  ),
+                  context.navigate(`/app/runtime/${encodeURIComponent(applicationId)}/${encodeURIComponent(pageId)}`),
               },
             ]
           : undefined
@@ -683,7 +693,7 @@ export function MetricCardPortalWidget({instance, context}: PortalWidgetRenderer
           onClick={() =>
             context.navigate(`/app/runtime/${encodeURIComponent(applicationId)}/${encodeURIComponent(pageId)}`)
           }
-          onKeyDown={e => {
+          onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               context.navigate(`/app/runtime/${encodeURIComponent(applicationId)}/${encodeURIComponent(pageId)}`);
@@ -725,14 +735,14 @@ export function TabContainerPortalWidget({instance, context}: PortalWidgetRender
   const tabs = useMemo(
     () =>
       (Array.isArray(instance.config?.tabs) ? (instance.config.tabs as PortalTabItem[]) : []).filter(
-        t => t && t.widgetType && t.widgetType !== 'layout.tabs',
+        (t) => t && t.widgetType && t.widgetType !== 'layout.tabs',
       ),
     [instance.config?.tabs],
   );
   const [activeKey, setActiveKey] = useState<string>(() => tabs[0]?.tabId ?? '0');
 
   useEffect(() => {
-    if (tabs.length > 0 && !tabs.some(t => t.tabId === activeKey)) {
+    if (tabs.length > 0 && !tabs.some((t) => t.tabId === activeKey)) {
       setActiveKey(tabs[0].tabId);
     }
   }, [tabs, activeKey]);
@@ -784,3 +794,5 @@ export function TabContainerPortalWidget({instance, context}: PortalWidgetRender
     </PortalWidgetFrame>
   );
 }
+
+export {InvoiceMyWalletPortalWidget, InvoiceRiskAlertsPortalWidget} from './widgetsInvoice';

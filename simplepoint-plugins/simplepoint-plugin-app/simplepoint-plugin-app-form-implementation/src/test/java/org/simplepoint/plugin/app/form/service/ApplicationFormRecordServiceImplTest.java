@@ -785,6 +785,77 @@ class ApplicationFormRecordServiceImplTest {
     return form(null);
   }
 
+  @Test
+  void createRecordCompensatesInvoiceReservationWhenIdempotencyConflictRecoveryFails() {
+    var payloads = new FormRecordPayloadCompiler();
+    var details =
+        new FormDetailRecordCoordinator(
+            owned, payloads, mock(FormAttachmentReferenceValidator.class));
+    var authority =
+        new FormRecordReadAuthority(owned, contexts, mock(FormRelationTargetResolver.class));
+    var labels =
+        new FormRecordIdentityLabels(
+            mock(org.simplepoint.plugin.rbac.tenant.api.service.AuditIdentityDirectory.class));
+    var queries = new FormRecordQueries(resolver, dna, contexts, details, labels, authority);
+    var invariants = mock(FormRecordInvariantValidator.class);
+    var mappings = mock(FormReferenceMappingAuthority.class);
+    var invoiceCoordinator = mock(FormInvoiceLifecycleCoordinator.class);
+    var reservation =
+        new FormInvoiceLifecycleCoordinator.ReservationContext(
+            Map.of("name-field", "Acme"),
+            List.of(
+                new FormInvoiceLifecycleCoordinator.ReservedHandle(
+                    "tenant-1", "actor", "op:op-conflict", "invoice_bundle", false)));
+    when(invoiceCoordinator.reserveBeforeSubmit(
+            any(), eq("actor"), eq(null), eq("op-conflict"), eq(FormRecordState.SUBMITTED), any()))
+        .thenReturn(reservation);
+    when(dna.findRecordCreateResult(eq(context), any(RecordCreateCommand.class)))
+        .thenReturn(null)
+        .thenThrow(
+            new DnaRuntimeException(
+                DnaRuntimeErrorCode.RECORD_IDEMPOTENCY_CONFLICT, "conflict"));
+    when(dna.createRecord(eq(context), any(RecordCreateCommand.class)))
+        .thenThrow(
+            new DnaRuntimeException(
+                DnaRuntimeErrorCode.RECORD_IDEMPOTENCY_CONFLICT, "conflict"));
+
+    var serviceWithInvoice =
+        new ApplicationFormRecordServiceImpl(
+            resolver,
+            payloads,
+            dna,
+            contexts,
+            invariants,
+            details,
+            queries,
+            new FormRecordPreview(
+                resolver, payloads, contexts, invariants, details, queries, mappings),
+            authority,
+            mappings,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            invoiceCoordinator);
+
+    assertThatThrownBy(
+            () ->
+                serviceWithInvoice.create(
+                    "app-a",
+                    "page-a",
+                    new CreateApplicationFormRecordCommand(
+                        new ApplicationFormRuntimeIdentity("form-a", 1),
+                        "op-conflict",
+                        FormRecordState.SUBMITTED,
+                        Map.of("name-field", "Acme"))))
+        .isInstanceOf(ApplicationFormException.class)
+        .extracting(ex -> ((ApplicationFormException) ex).errorCode())
+        .isEqualTo(ApplicationFormErrorCode.RECORD_CONFLICT);
+    verify(invoiceCoordinator).compensateNewlyReserved(reservation);
+  }
+
   private static ApplicationFormDocument document(final FormFieldWritePolicy policy) {
     FormFieldDefinition name =
         new FormFieldDefinition(

@@ -20,6 +20,8 @@ import org.simplepoint.plugin.attendance.api.AttendanceAutomationPort;
 import org.simplepoint.plugin.contacts.api.ContactsSyncPort;
 import org.simplepoint.plugin.dna.runtime.api.service.DnaFormRuntimeService;
 import org.simplepoint.plugin.dna.runtime.api.service.DnaOwnedRecordService;
+import org.simplepoint.plugin.invoice.api.service.InvoiceAllocationPort;
+import org.simplepoint.plugin.invoice.api.service.InvoiceAnalyticsPort;
 import org.simplepoint.plugin.notification.api.service.MobileDeviceControlPort;
 import org.simplepoint.plugin.notification.api.service.NotificationDeliveryService;
 import org.simplepoint.plugin.oidc.api.service.AccountSessionControlPort;
@@ -28,6 +30,7 @@ import org.simplepoint.plugin.rbac.core.api.service.UserDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.service.AuditIdentityDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.service.ManagedTenantResourceService;
 import org.simplepoint.plugin.rbac.tenant.api.service.WorkCalendarDirectory;
+import org.simplepoint.plugin.registry.api.service.PluginRegistryPort;
 import org.simplepoint.plugin.scheduler.api.service.SchedulerControlPort;
 import org.simplepoint.plugin.storage.api.service.ObjectStorageSourceService;
 import org.simplepoint.plugin.workflow.api.service.WorkflowBusinessRuntimeService;
@@ -64,7 +67,10 @@ import org.springframework.context.annotation.Configuration;
       ContactsSyncPort.class,
       ObjectStorageSourceService.class,
       WorkflowBusinessRuntimeService.class,
-      SchedulerControlPort.class
+      SchedulerControlPort.class,
+      PluginRegistryPort.class,
+      InvoiceAllocationPort.class,
+      InvoiceAnalyticsPort.class
     })
 @Configuration
 @org.springframework.scheduling.annotation.EnableScheduling

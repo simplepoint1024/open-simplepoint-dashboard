@@ -1054,7 +1054,7 @@ final class FormWritebackMapping {
     return result;
   }
 
-  private static Object instant(Instant instant, FormFieldDefinition target) {
+  static Object instant(Instant instant, FormFieldDefinition target) {
     if (instant == null) {
       return null;
     }

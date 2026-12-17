@@ -313,7 +313,7 @@
                   "type": "ACTION",
                   "sort": 101,
                   "publicAccess": false,
-                  "grantable": true,
+                  "grantable": false,
                   "disabled": false,
                   "scopeTypes": [
                     "SYSTEM"
@@ -624,7 +624,7 @@
                   "routeKind": "item",
                   "sort": 30,
                   "publicAccess": false,
-                  "grantable": true,
+                  "grantable": false,
                   "disabled": false,
                   "scopeTypes": [
                     "SYSTEM"
@@ -804,6 +804,23 @@
               "scopeTypes": [
                 "SYSTEM",
                 "TENANT"
+              ],
+              "children": [
+                {
+                  "code": "ai.workbench.quotas.manage",
+                  "name": "管理预算配额",
+                  "label": "管理预算配额",
+                  "alias": "i18n:ai.billing.quota.manage",
+                  "type": "ACTION",
+                  "sort": 101,
+                  "publicAccess": false,
+                  "grantable": true,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "SYSTEM",
+                    "TENANT"
+                  ]
+                }
               ]
             }
           ]

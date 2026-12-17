@@ -17,13 +17,7 @@ import {
   VerticalBarChart,
 } from './charts';
 import {CHART_TYPE_LABELS, KIND_LABELS} from './registry';
-import {
-  formatMetricNumber,
-  type ChartType,
-  type Tone,
-  type WidgetResult,
-  type WidgetSpec,
-} from './types';
+import {formatMetricNumber, type ChartType, type Tone, type WidgetResult, type WidgetSpec} from './types';
 
 const STATUS_TAG_COLORS: Record<string, string> = {
   正常: 'green',
@@ -47,6 +41,7 @@ export interface AnalyticsWidgetCardProps {
   loading?: boolean;
   designMode?: boolean;
   onOpenPage?: (applicationId: string, pageId: string) => void;
+  onDrillRoute?: (route: string) => void;
 }
 
 /** Shared widget renderer used identically by runtime Analytics view and DashboardDesigner canvas. */
@@ -56,6 +51,7 @@ export default function AnalyticsWidgetCard({
   loading = false,
   designMode = false,
   onOpenPage,
+  onDrillRoute,
 }: AnalyticsWidgetCardProps) {
   const kind = widget?.kind ?? spec?.kind ?? 'KPI';
   const tone: Tone = widget?.tone ?? spec?.tone ?? 'PRIMARY';
@@ -68,10 +64,7 @@ export default function AnalyticsWidgetCard({
 
   if (kind === 'SECTION') {
     return (
-      <div
-        className="sp-analytics-section"
-        style={{borderLeftColor: color}}
-      >
+      <div className="sp-analytics-section" style={{borderLeftColor: color}}>
         <div className="sp-analytics-section-title">{title}</div>
         {subtitle && <div className="sp-analytics-section-subtitle">{subtitle}</div>}
       </div>
@@ -80,11 +73,7 @@ export default function AnalyticsWidgetCard({
 
   if (!widget) {
     return (
-      <Card
-        size="small"
-        title={title}
-        style={{height: '100%', borderTop: `3px solid ${color}`}}
-      >
+      <Card size="small" title={title} style={{height: '100%', borderTop: `3px solid ${color}`}}>
         <Spin spinning={loading}>
           <Empty
             image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -99,33 +88,48 @@ export default function AnalyticsWidgetCard({
     );
   }
 
-  const sourceBadge = widget.applicationName && widget.pageName
-    ? `${widget.applicationName} · ${widget.pageName}`
-    : undefined;
+  const sourceBadge =
+    widget.applicationName && widget.pageName ? `${widget.applicationName} · ${widget.pageName}` : undefined;
 
-  const extra = !designMode && widget.accessible && widget.applicationId && widget.pageId && onOpenPage ? (
-    <TableActions
-      appearance="row"
-      selectedKeys={[widget.widgetId]}
-      selectedRows={[widget]}
-      buttons={[
-        {key: 'drill', sort: 0, text: '进入台账', icon: 'ExportOutlined', argumentMinSize: 1, argumentMaxSize: 1},
-      ]}
-      onButtonEvents={{
-        drill: () => onOpenPage(widget.applicationId!, widget.pageId!),
-      }}
-    />
-  ) : null;
+  const canOpenPage = !designMode && widget.accessible && Boolean(widget.applicationId && widget.pageId && onOpenPage);
+  const canOpenRoute = !designMode && widget.accessible && Boolean(widget.drillRoute && onDrillRoute);
+  const triggerDrill = () => {
+    if (canOpenRoute && widget.drillRoute && onDrillRoute) {
+      onDrillRoute(widget.drillRoute);
+    } else if (canOpenPage && widget.applicationId && widget.pageId && onOpenPage) {
+      onOpenPage(widget.applicationId, widget.pageId);
+    }
+  };
+
+  const extra =
+    canOpenRoute || canOpenPage ? (
+      <TableActions
+        appearance="row"
+        selectedKeys={[widget.widgetId]}
+        selectedRows={[widget]}
+        buttons={[
+          {key: 'drill', sort: 0, text: '进入台账', icon: 'ExportOutlined', argumentMinSize: 1, argumentMaxSize: 1},
+        ]}
+        onButtonEvents={{
+          drill: triggerDrill,
+        }}
+      />
+    ) : null;
 
   if (!widget.accessible) {
+    const uninstalled = widget.errorReason === 'PLUGIN_UNINSTALLED';
     return (
       <Card size="small" title={title} style={{height: '100%'}}>
         <Spin spinning={loading}>
           <Alert
             showIcon
-            type="warning"
-            title="当前账号无权查看该数据指标"
-            description={`受服务端页面/字段权限策略保护 (${widget.errorReason ?? 'ACCESS_DENIED'})`}
+            type={uninstalled ? 'info' : 'warning'}
+            title={uninstalled ? '关联插件已停用或卸载' : '当前账号无权查看该数据指标'}
+            description={
+              uninstalled
+                ? '该指标由扩展插件提供，插件停用或卸载后自动降级，不影响其他驾驶舱卡片正常展示。'
+                : `受服务端页面/字段权限策略保护 (${widget.errorReason ?? 'ACCESS_DENIED'})`
+            }
           />
         </Spin>
       </Card>
@@ -133,18 +137,20 @@ export default function AnalyticsWidgetCard({
   }
 
   if (kind === 'KPI') {
-    const canDrill = !designMode && Boolean(onOpenPage && widget.applicationId && widget.pageId);
+    const canDrill = canOpenRoute || canOpenPage;
     return (
       <Card
         size="small"
         hoverable={canDrill}
-        onClick={canDrill ? () => onOpenPage!(widget.applicationId!, widget.pageId!) : undefined}
+        onClick={canDrill ? triggerDrill : undefined}
         style={{height: '100%', borderTop: `3px solid ${color}`}}
       >
         <Spin spinning={loading}>
           <div className="sp-kpi-card-body">
             <div className="sp-kpi-card-head">
-              <Typography.Text type="secondary" ellipsis={{tooltip: title}}>{title}</Typography.Text>
+              <Typography.Text type="secondary" ellipsis={{tooltip: title}}>
+                {title}
+              </Typography.Text>
               {widget.applicationName && <Tag color={TONE_TAG[tone]}>{widget.applicationName}</Tag>}
             </div>
             <Statistic
@@ -153,10 +159,11 @@ export default function AnalyticsWidgetCard({
               valueStyle={{color, fontWeight: 600}}
             />
             {chartType === 'SPARKLINE' && widget.buckets.length >= 2 && (
-              <SparklineChart buckets={widget.buckets} tone={tone}/>
+              <SparklineChart buckets={widget.buckets} tone={tone} />
             )}
             <Typography.Text type="secondary" style={{fontSize: 12}}>
-              {subtitle || `${widget.pageName ?? ''} · 统计 ${widget.recordCount} 条记录${widget.truncated ? '（已达上限抽样）' : ''}`}
+              {subtitle ||
+                `${widget.pageName ?? ''} · 统计 ${widget.recordCount} 条记录${widget.truncated ? '（已达上限抽样）' : ''}`}
             </Typography.Text>
           </div>
         </Spin>
@@ -205,7 +212,7 @@ export default function AnalyticsWidgetCard({
       >
         <Spin spinning={loading}>
           {chartType === 'BAR' ? (
-            <VerticalBarChart buckets={widget.buckets} tone={tone} unit={unit} targetValue={targetValue}/>
+            <VerticalBarChart buckets={widget.buckets} tone={tone} unit={unit} targetValue={targetValue} />
           ) : (
             <LineAreaChart
               buckets={widget.buckets}
@@ -233,14 +240,12 @@ export default function AnalyticsWidgetCard({
         extra={extra}
         style={{height: '100%'}}
       >
-        <Spin spinning={loading}>
-          {renderBreakdownChart(chartType ?? 'PROGRESS', widget, tone, unit, targetValue)}
-        </Spin>
+        <Spin spinning={loading}>{renderBreakdownChart(chartType ?? 'PROGRESS', widget, tone, unit, targetValue)}</Spin>
       </Card>
     );
   }
 
-  const alertColumns: ColumnsType<Record<string, unknown>> = (widget.columns ?? []).map(col => ({
+  const alertColumns: ColumnsType<Record<string, unknown>> = (widget.columns ?? []).map((col) => ({
     title: col.label,
     dataIndex: col.fieldId,
     key: col.fieldId,
@@ -296,20 +301,20 @@ function renderBreakdownChart(
 ) {
   switch (chartType) {
     case 'BAR':
-      return <VerticalBarChart buckets={widget.buckets} tone={tone} unit={unit} targetValue={targetValue}/>;
+      return <VerticalBarChart buckets={widget.buckets} tone={tone} unit={unit} targetValue={targetValue} />;
     case 'HORIZONTAL_BAR':
-      return <HorizontalBarChart buckets={widget.buckets} tone={tone} unit={unit}/>;
+      return <HorizontalBarChart buckets={widget.buckets} tone={tone} unit={unit} />;
     case 'PIE':
-      return <PieDonutChart buckets={widget.buckets} tone={tone} unit={unit} donut={false}/>;
+      return <PieDonutChart buckets={widget.buckets} tone={tone} unit={unit} donut={false} />;
     case 'DONUT':
-      return <PieDonutChart buckets={widget.buckets} tone={tone} unit={unit} donut/>;
+      return <PieDonutChart buckets={widget.buckets} tone={tone} unit={unit} donut />;
     case 'FUNNEL':
-      return <FunnelChart buckets={widget.buckets} tone={tone} unit={unit}/>;
+      return <FunnelChart buckets={widget.buckets} tone={tone} unit={unit} />;
     case 'RADAR':
-      return <RadarChart buckets={widget.buckets} tone={tone} unit={unit}/>;
+      return <RadarChart buckets={widget.buckets} tone={tone} unit={unit} />;
     case 'TREEMAP':
-      return <TreemapChart buckets={widget.buckets} tone={tone} unit={unit}/>;
+      return <TreemapChart buckets={widget.buckets} tone={tone} unit={unit} />;
     default:
-      return <ProgressListChart buckets={widget.buckets} tone={tone} unit={unit}/>;
+      return <ProgressListChart buckets={widget.buckets} tone={tone} unit={unit} />;
   }
 }

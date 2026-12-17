@@ -144,6 +144,10 @@ public class MobileGatewayProperties {
 
     private boolean portal = true;
 
+    private boolean plugins = true;
+
+    private boolean invoice = true;
+
     public boolean isWorkflow() {
       return workflow;
     }
@@ -206,6 +210,22 @@ public class MobileGatewayProperties {
 
     public void setPortal(final boolean portal) {
       this.portal = portal;
+    }
+
+    public boolean isPlugins() {
+      return plugins;
+    }
+
+    public void setPlugins(final boolean plugins) {
+      this.plugins = plugins;
+    }
+
+    public boolean isInvoice() {
+      return invoice;
+    }
+
+    public void setInvoice(final boolean invoice) {
+      this.invoice = invoice;
     }
   }
 

@@ -121,6 +121,26 @@ class ServiceRouterWireTest {
     }
   }
 
+  @Test
+  void codecSupportsLargeBase64BinaryPayloadsWithoutMutatingApplicationMapper() {
+    var applicationMapper = new ObjectMapper();
+    int defaultMaxLen = applicationMapper.getFactory().streamReadConstraints().getMaxStringLength();
+    final var codec = new ServiceRouterJsonCodec(applicationMapper);
+    assertThat(applicationMapper.getFactory().streamReadConstraints().getMaxStringLength())
+        .isEqualTo(defaultMaxLen);
+
+    // 18 MiB raw bytes -> ~24M base64 chars (> Jackson default 20M limit)
+    byte[] payload = new byte[18 * 1024 * 1024];
+    payload[0] = 'P';
+    payload[1] = 'K';
+    payload[payload.length - 1] = 42;
+    byte[] encoded = codec.encode(RemoteResponse.success(payload));
+    RemoteResponse decoded = codec.decodeResponse(encoded);
+    assertThat(decoded.success()).isTrue();
+    assertThat(decoded.data()).isInstanceOf(String.class);
+    assertThat(((String) decoded.data()).length()).isGreaterThan(defaultMaxLen);
+  }
+
   public interface GenericService<T> {
     T echo(T value);
 

@@ -391,7 +391,7 @@ class FormRecordAutomationDispatcher {
     }
     if (step.action() != null && step.action().action() == Action.CREATE_RECEIPT) {
       return executeReceipt(
-          form, sourceRecord, step.action(), operationId, sourcePolicy, recordService);
+          form, sourceRecord, step.action(), signal, operationId, sourcePolicy, recordService);
     }
     return StepOutcome.skippedOutcome();
   }
@@ -662,6 +662,7 @@ class FormRecordAutomationDispatcher {
       PublishedApplicationForm sourceForm,
       ApplicationFormRecordView sourceRecord,
       FormExecutionRule.Spec spec,
+      Signal signal,
       String operationId,
       Map<String, String> sourcePolicy,
       ApplicationFormRecordServiceImpl recordService) {
@@ -679,9 +680,18 @@ class FormRecordAutomationDispatcher {
             plan.targetPageId(),
             plan.targetFormId(),
             plan.targetFormVersion());
+    var calendars = contexts.workCalendars(sourceForm.tenantId());
     if (plan.detail() != null && plan.detail().fanOut()) {
       var entries =
-          FormApprovalMapping.createFanOut(plan, sourceForm, target, sourceRecord, sourcePolicy);
+          FormApprovalMapping.createFanOut(
+              plan,
+              sourceForm,
+              target,
+              sourceRecord,
+              sourcePolicy,
+              signal.decidedAt(),
+              signal.decision(),
+              calendars);
       String lastId = null;
       for (var entry : entries) {
         var resolved =
@@ -702,7 +712,16 @@ class FormRecordAutomationDispatcher {
       }
       return lastId == null ? StepOutcome.skippedOutcome() : StepOutcome.succeeded(lastId, null);
     }
-    var input = FormApprovalMapping.create(plan, sourceForm, target, sourceRecord, sourcePolicy);
+    var input =
+        FormApprovalMapping.create(
+            plan,
+            sourceForm,
+            target,
+            sourceRecord,
+            sourcePolicy,
+            signal.decidedAt(),
+            signal.decision(),
+            calendars);
     var resolved =
         referenceMappings == null
             ? new FormAutomatedReferenceMappingResolver.ResolvedWrite(input, null)

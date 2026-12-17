@@ -16,10 +16,15 @@ test('workspace APIs and query strings cannot inherit a global prefix by substri
     assert.equal(resolveApiScope(endpoint), 'tenant', endpoint); assert.equal(shouldUseTenantContext(endpoint), true, endpoint);
   }
   for (const endpoint of ['/common/tenants/current', '/common/tenants/current?tenantId=x',
-    '/common/tenants/current-roles', '/common/users/picker/items', '/common/i18n/messages/mapping']) {
+    '/common/tenants/current-roles', '/common/users/picker/items', '/common/i18n/messages/mapping',
+    '/common/i18n/languages/mapping', '/common/platform/dictionaries/options']) {
     assert.equal(resolveApiScope(endpoint), 'global', endpoint);
   }
-  assert.equal(resolveApiScope('/common/resources/service-routes'), 'tenant', 'specific tenant exception precedes broad global directory');
+  for (const endpoint of ['/common/resources/service-routes', '/common/resources',
+    '/common/oidc/clients', '/common/oidc/external-providers', '/common/ops/microapps',
+    '/common/i18n/languages', '/common/i18n/messages', '/common/i18n/countries']) {
+    assert.equal(resolveApiScope(endpoint), 'tenant', `${endpoint} must carry active workspace context`);
+  }
 });
 
 test('a role selected in one workspace is never reused in another workspace', t => {

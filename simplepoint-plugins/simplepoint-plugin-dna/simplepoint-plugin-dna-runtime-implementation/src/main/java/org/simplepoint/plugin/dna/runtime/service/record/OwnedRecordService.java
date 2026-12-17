@@ -172,7 +172,7 @@ public class OwnedRecordService {
       RecordAccessContext access,
       List<Child> children,
       RecordExecutionDeadline deadline) {
-    return backend.read(
+    return backend.readFast(
         parent,
         children.stream().map(Child::model).toList(),
         access,
@@ -427,7 +427,7 @@ public class OwnedRecordService {
     var prepared = historical(prepare(command, false, scope, mapped), history);
     try (var ignored = admission.enter(prepared.access().actor().tenantId())) {
       var visible =
-          backend.read(
+          backend.readFast(
               prepared.model(),
               List.of(),
               prepared.access(),

@@ -459,6 +459,274 @@
       ]
     },
     {
+      "code": "invoice.module",
+      "name": "发票管理",
+      "label": "发票管理",
+      "title": "menu.invoice",
+      "type": "MODULE",
+      "icon": "FileTextOutlined",
+      "routeKind": "submenu",
+      "description": "个人电子票夹、同事共享拆票复用、企业收票池、两阶段验真风控与通道配置",
+      "sort": 17,
+      "publicAccess": true,
+      "requireOrgTenant": false,
+      "grantable": false,
+      "disabled": false,
+      "scopeTypes": [
+        "SYSTEM",
+        "PLATFORM",
+        "TENANT"
+      ],
+      "children": [
+        {
+          "code": "invoice.wallet.view",
+          "name": "我的票夹",
+          "label": "我的票夹",
+          "title": "menu.invoice.wallet",
+          "type": "PAGE",
+          "path": "/invoice/wallet",
+          "component": "common/invoice/Wallet",
+          "icon": "WalletOutlined",
+          "routeKind": "item",
+          "description": "个人与共享发票管理、电子发票零成本解析识别、剩余额度与流向追溯",
+          "sort": 1,
+          "publicAccess": true,
+          "requireOrgTenant": true,
+          "grantable": false,
+          "disabled": false,
+          "scopeTypes": [
+            "TENANT"
+          ],
+          "children": [
+            {
+              "code": "invoice.wallet.upload",
+              "name": "上传与录入发票",
+              "label": "上传与录入发票",
+              "title": "invoice.perm.walletUpload",
+              "type": "ACTION",
+              "icon": "UploadOutlined",
+              "sort": 1,
+              "publicAccess": true,
+              "requireOrgTenant": true,
+              "grantable": false,
+              "disabled": false,
+              "scopeTypes": [
+                "TENANT"
+              ]
+            },
+            {
+              "code": "invoice.wallet.share",
+              "name": "共享发票给同事或部门",
+              "label": "共享发票给同事或部门",
+              "title": "invoice.perm.walletShare",
+              "type": "ACTION",
+              "icon": "ShareAltOutlined",
+              "sort": 2,
+              "publicAccess": true,
+              "requireOrgTenant": true,
+              "grantable": false,
+              "disabled": false,
+              "scopeTypes": [
+                "TENANT"
+              ]
+            }
+          ]
+        },
+        {
+          "code": "invoice.pool.view",
+          "name": "企业收票池",
+          "label": "企业收票池",
+          "title": "menu.invoice.pool",
+          "type": "PAGE",
+          "path": "/invoice/pool",
+          "component": "common/invoice/Pool",
+          "icon": "DatabaseOutlined",
+          "routeKind": "item",
+          "description": "财务全企业收票台账、批量验真、进项税额汇总与一票多用全链路追溯",
+          "sort": 2,
+          "publicAccess": false,
+          "requireOrgTenant": true,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "TENANT"
+          ],
+          "children": [
+            {
+              "code": "invoice.pool.manage",
+              "name": "管理企业收票池与台账",
+              "label": "管理企业收票池与台账",
+              "title": "invoice.perm.poolManage",
+              "type": "ACTION",
+              "icon": "EditOutlined",
+              "sort": 1,
+              "publicAccess": false,
+              "requireOrgTenant": true,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "TENANT"
+              ]
+            },
+            {
+              "code": "invoice.verify",
+              "name": "发起发票真伪查验",
+              "label": "发起发票真伪查验",
+              "title": "invoice.perm.verify",
+              "type": "ACTION",
+              "icon": "SafetyCertificateOutlined",
+              "sort": 2,
+              "publicAccess": false,
+              "requireOrgTenant": true,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "TENANT"
+              ]
+            }
+          ]
+        },
+        {
+          "code": "invoice.risks.view",
+          "name": "发票风险预警",
+          "label": "发票风险预警",
+          "title": "menu.invoice.risks",
+          "type": "PAGE",
+          "path": "/invoice/risks",
+          "component": "common/invoice/Risks",
+          "icon": "AlertOutlined",
+          "routeKind": "item",
+          "description": "红冲、作废、抬头不符、敏感商品及疑似重复发票风控预警工单处置",
+          "sort": 3,
+          "publicAccess": false,
+          "requireOrgTenant": true,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "TENANT"
+          ],
+          "children": [
+            {
+              "code": "invoice.risks.manage",
+              "name": "处置与结案发票风险工单",
+              "label": "处置与结案发票风险工单",
+              "title": "invoice.perm.risksManage",
+              "type": "ACTION",
+              "icon": "CheckCircleOutlined",
+              "sort": 1,
+              "publicAccess": false,
+              "requireOrgTenant": true,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "TENANT"
+              ]
+            }
+          ]
+        },
+        {
+          "code": "invoice.settings.manage",
+          "name": "合规与巡检设置",
+          "label": "合规与巡检设置",
+          "title": "menu.invoice.settings",
+          "type": "PAGE",
+          "path": "/invoice/settings",
+          "component": "common/invoice/Settings",
+          "icon": "SettingOutlined",
+          "routeKind": "item",
+          "description": "企业预算口径、合规阈值与红冲巡检策略配置",
+          "sort": 4,
+          "publicAccess": false,
+          "requireOrgTenant": true,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "TENANT"
+          ]
+        },
+        {
+          "code": "invoice.entities.view",
+          "name": "核算主体抬头",
+          "label": "核算主体抬头",
+          "title": "menu.invoice.entities",
+          "type": "PAGE",
+          "path": "/invoice/entities",
+          "component": "common/invoice/Entities",
+          "icon": "BankOutlined",
+          "routeKind": "item",
+          "description": "企业核算主体、开票抬头与纳税人识别号维护",
+          "sort": 5,
+          "publicAccess": false,
+          "requireOrgTenant": true,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "TENANT"
+          ],
+          "children": [
+            {
+              "code": "invoice.entities.manage",
+              "name": "维护核算主体抬头",
+              "label": "维护核算主体抬头",
+              "title": "invoice.perm.entitiesManage",
+              "type": "ACTION",
+              "icon": "EditOutlined",
+              "sort": 1,
+              "publicAccess": false,
+              "requireOrgTenant": true,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "TENANT"
+              ]
+            }
+          ]
+        },
+        {
+          "code": "invoice.providers.view",
+          "name": "OCR与验真通道",
+          "label": "OCR与验真通道",
+          "title": "menu.invoice.providers",
+          "type": "PAGE",
+          "path": "/invoice/providers",
+          "component": "common/invoice/Providers",
+          "icon": "ApiOutlined",
+          "routeKind": "item",
+          "description": "平台默认与租户级 OCR 识别及税务真伪查验通道配置",
+          "sort": 6,
+          "publicAccess": false,
+          "requireOrgTenant": false,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "SYSTEM",
+            "PLATFORM",
+            "TENANT"
+          ],
+          "children": [
+            {
+              "code": "invoice.providers.manage",
+              "name": "维护OCR与验真通道",
+              "label": "维护OCR与验真通道",
+              "title": "invoice.perm.providersManage",
+              "type": "ACTION",
+              "icon": "SettingOutlined",
+              "sort": 1,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM",
+                "PLATFORM",
+                "TENANT"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
       "publicAccess": true,
       "requireOrgTenant": false,
       "grantable": false,
@@ -1540,6 +1808,67 @@
               "disabled": false
             }
           ]
+        },
+        {
+          "code": "plugins.platform.view",
+          "name": "插件治理中心",
+          "label": "插件治理中心",
+          "title": "menu.platform.pluginGovernance",
+          "type": "PAGE",
+          "path": "/plugins/governance",
+          "component": "common/plugins/PluginGovernance",
+          "icon": "AppstoreAddOutlined",
+          "routeKind": "item",
+          "description": "平台级插件目录治理、远程插件注册、插件包上传审核与租户激活总览",
+          "sort": 55,
+          "publicAccess": false,
+          "requireOrgTenant": false,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "SYSTEM",
+            "PLATFORM"
+          ],
+          "children": [
+            {
+              "code": "plugins.platform.manage",
+              "name": "管理平台插件目录与发布",
+              "label": "管理平台插件目录与发布",
+              "title": "plugins.perm.platformManage",
+              "type": "ACTION",
+              "icon": "SettingOutlined",
+              "sort": 1,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM",
+                "PLATFORM"
+              ]
+            }
+          ]
+        },
+        {
+          "code": "plugins.platform.audits.view",
+          "name": "插件生命周期审计",
+          "label": "插件生命周期审计",
+          "title": "menu.plugins.audits",
+          "type": "PAGE",
+          "path": "/plugins/audits",
+          "component": "common/plugins/PluginAudits",
+          "icon": "AuditOutlined",
+          "routeKind": "item",
+          "description": "平台与租户插件生命周期审核、发布与启停审计记录",
+          "sort": 56,
+          "publicAccess": false,
+          "requireOrgTenant": false,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "SYSTEM",
+            "PLATFORM"
+          ]
         }
       ]
     },
@@ -1597,7 +1926,7 @@
               "sort": 0,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "grantable": true,
+              "grantable": false,
               "disabled": false,
               "scopeTypes": [
                 "SYSTEM"
@@ -1613,7 +1942,7 @@
                   "sort": 10,
                   "publicAccess": false,
                   "requireOrgTenant": false,
-                  "grantable": true,
+                  "grantable": false,
                   "disabled": false,
                   "scopeTypes": [
                     "SYSTEM"
@@ -2736,7 +3065,7 @@
               "sort": 0,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "grantable": true,
+              "grantable": false,
               "disabled": false,
               "scopeTypes": [
                 "SYSTEM"
@@ -2873,7 +3202,7 @@
                   "code": "portal.manage.view",
                   "name": "查看门户配置",
                   "label": "查看门户配置",
-                  "title": "portal.perm.view",
+                  "title": "portal.perm.manageView",
                   "type": "ACTION",
                   "icon": "EyeOutlined",
                   "sort": 1,
@@ -2891,7 +3220,7 @@
                   "code": "portal.manage.create",
                   "name": "新建门户",
                   "label": "新建门户",
-                  "title": "portal.perm.create",
+                  "title": "portal.perm.manageCreate",
                   "type": "ACTION",
                   "icon": "PlusOutlined",
                   "sort": 2,
@@ -2909,7 +3238,7 @@
                   "code": "portal.manage.edit",
                   "name": "编辑与编排门户",
                   "label": "编辑与编排门户",
-                  "title": "portal.perm.edit",
+                  "title": "portal.perm.manageEdit",
                   "type": "ACTION",
                   "icon": "EditOutlined",
                   "sort": 3,
@@ -2927,7 +3256,7 @@
                   "code": "portal.manage.publish",
                   "name": "发布门户",
                   "label": "发布门户",
-                  "title": "portal.perm.publish",
+                  "title": "portal.perm.managePublish",
                   "type": "ACTION",
                   "icon": "RocketOutlined",
                   "sort": 4,
@@ -2945,7 +3274,7 @@
                   "code": "portal.manage.archive",
                   "name": "归档下线门户",
                   "label": "归档下线门户",
-                  "title": "portal.perm.archive",
+                  "title": "portal.perm.manageArchive",
                   "type": "ACTION",
                   "icon": "StopOutlined",
                   "sort": 5,
@@ -2963,7 +3292,7 @@
                   "code": "portal.manage.delete",
                   "name": "删除门户",
                   "label": "删除门户",
-                  "title": "portal.perm.delete",
+                  "title": "portal.perm.manageDelete",
                   "type": "ACTION",
                   "icon": "DeleteOutlined",
                   "sort": 6,
@@ -2981,7 +3310,7 @@
                   "code": "portal.manage.duplicate",
                   "name": "复制门户",
                   "label": "复制门户",
-                  "title": "portal.perm.duplicate",
+                  "title": "portal.perm.manageDuplicate",
                   "type": "ACTION",
                   "icon": "CopyOutlined",
                   "sort": 7,
@@ -2999,7 +3328,7 @@
                   "code": "portal.manage.preview",
                   "name": "视角模拟预览",
                   "label": "视角模拟预览",
-                  "title": "portal.perm.preview",
+                  "title": "portal.perm.managePreview",
                   "type": "ACTION",
                   "icon": "MonitorOutlined",
                   "sort": 8,
@@ -3017,7 +3346,7 @@
                   "code": "portal.manage.revisions",
                   "name": "版本历史与回滚",
                   "label": "版本历史与回滚",
-                  "title": "portal.perm.revisions",
+                  "title": "portal.perm.manageRevisions",
                   "type": "ACTION",
                   "icon": "HistoryOutlined",
                   "sort": 9,
@@ -3035,7 +3364,7 @@
                   "code": "portal.manage.navigation",
                   "name": "配置门户目录菜单",
                   "label": "配置门户目录菜单",
-                  "title": "portal.perm.navigation",
+                  "title": "portal.perm.manageNavigation",
                   "type": "ACTION",
                   "icon": "MenuOutlined",
                   "sort": 10,
@@ -3710,6 +4039,44 @@
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
+                }
+              ]
+            },
+            {
+              "code": "plugins.tenant.view",
+              "name": "插件中心",
+              "label": "插件中心",
+              "title": "menu.system.pluginCenter",
+              "type": "PAGE",
+              "path": "/plugins/center",
+              "component": "common/plugins/PluginCenter",
+              "icon": "AppstoreOutlined",
+              "routeKind": "item",
+              "description": "租户级插件市场、一键安装升级、安全卸载预检与低代码自定义扩展管理",
+              "sort": 60,
+              "publicAccess": false,
+              "requireOrgTenant": true,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "TENANT"
+              ],
+              "children": [
+                {
+                  "code": "plugins.tenant.manage",
+                  "name": "安装、配置与卸载租户插件",
+                  "label": "安装、配置与卸载租户插件",
+                  "title": "plugins.perm.tenantManage",
+                  "type": "ACTION",
+                  "icon": "ToolOutlined",
+                  "sort": 1,
+                  "publicAccess": false,
+                  "requireOrgTenant": true,
+                  "grantable": true,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "TENANT"
+                  ]
                 }
               ]
             }

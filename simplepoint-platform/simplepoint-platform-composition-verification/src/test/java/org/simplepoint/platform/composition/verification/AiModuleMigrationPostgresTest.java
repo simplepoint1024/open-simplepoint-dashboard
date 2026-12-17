@@ -61,7 +61,7 @@ class AiModuleMigrationPostgresTest {
       var sources = Map.of("default", (DataSource) database.source());
       var engine = new ModuleMigrationEngine();
       assertTrue(plan.undeclaredModules().isEmpty());
-      assertEquals(21, engine.migrate(plan, sources).size());
+      assertEquals(30, engine.migrate(plan, sources).size());
       var expected = new TreeSet<String>();
       plan.schemas().forEach(schema -> expected.addAll(schema.tables()));
       assertTrue(expected.contains("simpoint_app_form_approval_executions"));
@@ -158,7 +158,7 @@ class AiModuleMigrationPostgresTest {
                             + " tablename not like 'sp_migration_%'",
                         String.class)));
       }
-      assertEquals(25, entities);
+      assertEquals(26, entities);
       var core = new JdbcTemplate(sources.get(persistence.bindings().require("ai-core").store()));
       var runtime =
           new JdbcTemplate(sources.get(persistence.bindings().require("ai-runtime").store()));

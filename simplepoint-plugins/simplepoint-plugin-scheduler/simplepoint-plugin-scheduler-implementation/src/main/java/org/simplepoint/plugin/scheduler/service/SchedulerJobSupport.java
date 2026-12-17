@@ -42,6 +42,11 @@ final class SchedulerJobSupport {
       throw new SchedulerException(
           SchedulerErrorCode.ACCESS_DENIED, "组织租户不允许创建平台内置维护任务");
     }
+    if (scope == SchedulerScope.PLATFORM
+        && command.handlerType() == ScheduledJobHandlerType.INVOICE_RED_FLUSH_PATROL) {
+      throw new SchedulerException(
+          SchedulerErrorCode.JOB_INVALID, "平台作用域不允许创建租户级发票红冲巡检任务");
+    }
     ScheduleCalculator.validateRule(command.schedule(), scope);
   }
 

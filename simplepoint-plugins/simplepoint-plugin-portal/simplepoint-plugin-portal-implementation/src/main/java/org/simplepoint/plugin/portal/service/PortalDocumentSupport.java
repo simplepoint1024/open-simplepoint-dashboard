@@ -16,6 +16,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.simplepoint.api.locale.LocalizedText;
+import org.simplepoint.core.AuthorizationContext;
+import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.AuthorizationScopeType;
 import org.simplepoint.plugin.portal.api.PortalException;
 import org.simplepoint.plugin.portal.api.PortalModels;
@@ -36,6 +38,7 @@ import org.simplepoint.plugin.portal.api.PortalModels.PortalWidgetDefinition;
 import org.simplepoint.plugin.portal.api.PortalModels.PortalWidgetInstance;
 import org.simplepoint.plugin.portal.api.PortalModels.PortalWidgetVisibility;
 import org.simplepoint.plugin.portal.api.PortalModels.SavePersonalOverlayCommand;
+import org.simplepoint.plugin.portal.api.PortalModels.WidgetCategory;
 import org.simplepoint.plugin.portal.api.PortalModels.WidgetLayoutSpec;
 import org.simplepoint.plugin.portal.api.PortalModels.WidgetMobileSpec;
 import org.simplepoint.plugin.portal.api.PortalWidgetContributor;
@@ -43,6 +46,11 @@ import org.simplepoint.plugin.portal.api.entity.PortalDefinitionEntity;
 import org.simplepoint.plugin.portal.api.entity.PortalPersonalOverlayEntity;
 import org.simplepoint.plugin.portal.api.entity.PortalRevisionEntity;
 import org.simplepoint.plugin.portal.service.PortalActorAccess.ActorScope;
+import org.simplepoint.plugin.registry.api.model.PluginRegistryModels.ExtensionType;
+import org.simplepoint.plugin.registry.api.model.PluginRegistryModels.PluginExtensionView;
+import org.simplepoint.plugin.registry.api.service.PluginRegistryPort;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Handles widget catalog indexing, portal document validation and normalization, built-in fallback
@@ -60,12 +68,23 @@ final class PortalDocumentSupport {
   private static final Pattern LOCALE_PATTERN =
       Pattern.compile("^[a-zA-Z]{2,8}(?:[-_][a-zA-Z0-9]{2,8}){0,2}$");
 
+  private static final Logger LOGGER = LoggerFactory.getLogger(PortalDocumentSupport.class);
+
   private final List<PortalWidgetContributor> contributors;
+  private final PluginRegistryPort pluginRegistry;
   private final ObjectMapper objectMapper;
 
   PortalDocumentSupport(
       final List<PortalWidgetContributor> contributors, final ObjectMapper objectMapper) {
+    this(contributors, null, objectMapper);
+  }
+
+  PortalDocumentSupport(
+      final List<PortalWidgetContributor> contributors,
+      final PluginRegistryPort pluginRegistry,
+      final ObjectMapper objectMapper) {
     this.contributors = contributors == null ? List.of() : List.copyOf(contributors);
+    this.pluginRegistry = pluginRegistry;
     this.objectMapper = objectMapper;
   }
 
@@ -73,17 +92,165 @@ final class PortalDocumentSupport {
 
   Map<String, PortalWidgetDefinition> indexCatalog() {
     Map<String, PortalWidgetDefinition> map = new LinkedHashMap<>();
+    String activeTenantId = resolveActiveTenantId();
     for (PortalWidgetContributor contributor : contributors) {
       if (contributor == null || contributor.widgets() == null) {
         continue;
       }
       for (PortalWidgetDefinition def : contributor.widgets()) {
         if (def != null && def.widgetType() != null && !def.widgetType().isBlank()) {
-          map.put(def.widgetType().trim(), def);
+          String owningPluginId = resolveOwningPluginId(def);
+          if (owningPluginId != null
+              && pluginRegistry != null
+              && activeTenantId != null
+              && !isPluginActiveSafe(activeTenantId, owningPluginId)) {
+            continue;
+          }
+          String normalizedType = stripVersionSuffix(def.widgetType());
+          if (!normalizedType.isBlank()) {
+            map.put(normalizedType, def);
+          }
         }
       }
     }
+    if (pluginRegistry != null && activeTenantId != null) {
+      mergeDynamicPluginWidgets(activeTenantId, map);
+    }
     return map;
+  }
+
+  private String resolveActiveTenantId() {
+    AuthorizationContext ctx = AuthorizationContextHolder.getContext();
+    if (ctx == null || ctx.getScopeType() != AuthorizationScopeType.TENANT) {
+      return null;
+    }
+    return trimToNull(ctx.getAttribute("X-Tenant-Id"));
+  }
+
+  private String resolveOwningPluginId(final PortalWidgetDefinition def) {
+    if (def.builtin()) {
+      return null;
+    }
+    Object configured = def.defaultConfig().get("pluginId");
+    if (configured instanceof String pluginId && !pluginId.isBlank()) {
+      return pluginId.trim();
+    }
+    if (def.widgetType() != null && def.widgetType().startsWith("invoice.")) {
+      return "com.simplepoint.invoice";
+    }
+    return null;
+  }
+
+  private boolean isPluginActiveSafe(final String tenantId, final String pluginId) {
+    try {
+      return pluginRegistry.isPluginActiveForTenant(tenantId, pluginId);
+    } catch (RuntimeException ex) {
+      LOGGER.warn(
+          "Failed to verify tenant plugin status for tenant={} plugin={}: {}",
+          tenantId,
+          pluginId,
+          ex.getMessage());
+      return true;
+    }
+  }
+
+  private void mergeDynamicPluginWidgets(
+      final String tenantId, final Map<String, PortalWidgetDefinition> map) {
+    List<PluginExtensionView> extensions;
+    try {
+      extensions = pluginRegistry.listActiveExtensions(tenantId, ExtensionType.PORTAL_WIDGET);
+    } catch (RuntimeException ex) {
+      LOGGER.warn(
+          "Failed to query dynamic portal widget extensions for tenant={}: {}",
+          tenantId,
+          ex.getMessage());
+      return;
+    }
+    if (extensions == null || extensions.isEmpty()) {
+      return;
+    }
+    for (PluginExtensionView ext : extensions) {
+      if (ext == null || ext.extensionKey() == null || ext.extensionKey().isBlank()) {
+        continue;
+      }
+      String widgetType = stripVersionSuffix(ext.extensionKey());
+      if (widgetType.isBlank() || map.containsKey(widgetType)) {
+        continue;
+      }
+      Map<String, Object> descriptor = ext.descriptor() == null ? Map.of() : ext.descriptor();
+      String icon = stringVal(descriptor.get("icon"), "AppstoreAddOutlined");
+      int span = Math.max(1, Math.min(24, intVal(descriptor.get("defaultSpan"), 12)));
+      List<String> authorities =
+          ext.requiredAuthority() == null || ext.requiredAuthority().isBlank()
+              ? List.of()
+              : List.of(ext.requiredAuthority().trim());
+      Map<String, Object> defaultConfig = new LinkedHashMap<>();
+      defaultConfig.put("pluginId", ext.pluginId());
+      defaultConfig.put("extensionKey", ext.extensionKey());
+      map.put(
+          widgetType,
+          new PortalWidgetDefinition(
+              widgetType,
+              ext.version() == null || ext.version().isBlank() ? "1" : ext.version().trim(),
+              WidgetCategory.EXTENSION,
+              ext.title() == null || ext.title().isBlank() ? widgetType : ext.title().trim(),
+              null,
+              ext.description() == null ? "" : ext.description().trim(),
+              null,
+              icon,
+              new WidgetLayoutSpec(span, null, 0),
+              WidgetMobileSpec.defaults(0),
+              Map.of(),
+              defaultConfig,
+              authorities,
+              ext.remoteComponent(),
+              List.of(ClientType.WEB, ClientType.MOBILE),
+              List.of("TENANT"),
+              true,
+              true,
+              false));
+    }
+  }
+
+  static String stripVersionSuffix(final String extensionKey) {
+    if (extensionKey == null) {
+      return "";
+    }
+    String trimmed = extensionKey.trim();
+    int atIdx = trimmed.lastIndexOf('@');
+    return atIdx > 0 ? trimmed.substring(0, atIdx).trim() : trimmed;
+  }
+
+  static PortalWidgetDefinition lookupWidgetDefinition(
+      final Map<String, PortalWidgetDefinition> catalog, final String widgetType) {
+    if (catalog == null || widgetType == null || widgetType.isBlank()) {
+      return null;
+    }
+    String trimmed = widgetType.trim();
+    PortalWidgetDefinition direct = catalog.get(trimmed);
+    if (direct != null) {
+      return direct;
+    }
+    String normalized = stripVersionSuffix(trimmed);
+    return normalized.isBlank() ? null : catalog.get(normalized);
+  }
+
+  private static String stringVal(final Object raw, final String fallback) {
+    return raw instanceof String text && !text.isBlank() ? text.trim() : fallback;
+  }
+
+  private static int intVal(final Object raw, final int fallback) {
+    if (raw instanceof Number number) {
+      return number.intValue();
+    }
+    if (raw instanceof String text) {
+      try {
+        return Integer.parseInt(text.trim());
+      } catch (NumberFormatException ignored) {
+        return fallback;
+      }
+    }
+    return fallback;
   }
 
   List<PortalWidgetDefinition> filterCatalogForActor(
@@ -173,23 +340,24 @@ final class PortalDocumentSupport {
       throw badRequest(
           "PORTAL_WIDGET_TYPE_REQUIRED", "portal.error.widgetTypeRequired", "门户组件类型不能为空");
     }
-    PortalWidgetDefinition definition = catalog.get(widgetType);
+    PortalWidgetDefinition definition = lookupWidgetDefinition(catalog, widgetType);
     if (definition == null) {
       throw badRequest(
           "PORTAL_UNKNOWN_WIDGET_TYPE",
           "portal.error.unknownWidgetType",
           "未注册的门户组件类型: " + widgetType);
     }
+    String canonicalType = stripVersionSuffix(widgetType);
     if (scopeType != null && !definition.supportedScopes().contains(scopeType.name())) {
       throw badRequest(
           "PORTAL_WIDGET_SCOPE_UNSUPPORTED",
           "portal.error.widgetScopeUnsupported",
           "当前作用域不支持配置组件: " + widgetType);
     }
-    if ("layout.tabs".equals(widgetType) && scopeType != null) {
+    if ("layout.tabs".equals(canonicalType) && scopeType != null) {
       validateTabsChildScopes(raw.config(), scopeType, catalog);
     }
-    if (!definition.allowMultiple() && !singleUseTypes.add(widgetType)) {
+    if (!definition.allowMultiple() && !singleUseTypes.add(canonicalType)) {
       throw badRequest(
           "PORTAL_SINGLETON_WIDGET_DUPLICATE",
           "portal.error.singletonWidgetDuplicate",
@@ -233,7 +401,7 @@ final class PortalDocumentSupport {
             validateWidgetVisibility(raw.visibility()),
             validateRefreshInterval(raw.refreshIntervalSeconds()));
 
-    validateWidgetConfig(contributorByType.get(widgetType), clean, publishing);
+    validateWidgetConfig(contributorByType.get(canonicalType), clean, publishing);
     return clean;
   }
 
@@ -247,7 +415,7 @@ final class PortalDocumentSupport {
     for (Object entry : rawTabs) {
       if (entry instanceof Map<?, ?> tabMap && tabMap.get("widgetType") != null) {
         String childType = trimToNull(String.valueOf(tabMap.get("widgetType")));
-        PortalWidgetDefinition childDef = childType == null ? null : catalog.get(childType);
+        PortalWidgetDefinition childDef = lookupWidgetDefinition(catalog, childType);
         if (childDef != null && !childDef.supportedScopes().contains(scopeType.name())) {
           throw badRequest(
               "PORTAL_WIDGET_SCOPE_UNSUPPORTED",
@@ -281,7 +449,10 @@ final class PortalDocumentSupport {
       if (contributor != null && contributor.widgets() != null) {
         for (PortalWidgetDefinition def : contributor.widgets()) {
           if (def != null && def.widgetType() != null) {
-            contributorByType.put(def.widgetType().trim(), contributor);
+            String normalized = stripVersionSuffix(def.widgetType());
+            if (!normalized.isBlank()) {
+              contributorByType.put(normalized, contributor);
+            }
           }
         }
       }

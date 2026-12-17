@@ -33,32 +33,61 @@ export class FormComponentRegistry {
     return renderer;
   }
 
-  descriptors(): readonly FormComponentRenderer[] {return [...this.entries.values()];}
+  descriptors(): readonly FormComponentRenderer[] {
+    return [...this.entries.values()];
+  }
 }
 
-const field = (type: string, widget?: Extract<FormComponentRenderer, {kind: 'field'}>['widget']): FormComponentRenderer =>
-  ({type, version: '1', kind: 'field', widget});
-const action = (key: FormActionKind): FormComponentRenderer =>
-  ({type: `action.${key}`, version: '1', kind: 'action', action: key});
+const field = (
+  type: string,
+  widget?: Extract<FormComponentRenderer, {kind: 'field'}>['widget'],
+): FormComponentRenderer => ({type, version: '1', kind: 'field', widget});
+const action = (key: FormActionKind): FormComponentRenderer => ({
+  type: `action.${key}`,
+  version: '1',
+  kind: 'action',
+  action: key,
+});
 
 export const platformFormComponents = new FormComponentRegistry([
   {type: 'data.detail', version: '1', kind: 'detail'},
-  ...(['form', 'grid', 'group', 'tabs'] as const).map(type => ({type: `layout.${type}`, version: '1',
-    kind: 'container' as const, layout: type === 'form' ? 'grid' as const : type})),
+  ...(['form', 'grid', 'group', 'tabs'] as const).map((type) => ({
+    type: `layout.${type}`,
+    version: '1',
+    kind: 'container' as const,
+    layout: type === 'form' ? ('grid' as const) : type,
+  })),
   {type: 'layout.matrix', version: '1', kind: 'container', layout: 'matrix'},
   {type: 'layout.cell', version: '1', kind: 'container', layout: 'cell'},
   {type: 'display.text', version: '1', kind: 'display'},
-  ...['divider', 'image', 'alert', 'progress', 'icon', 'markdown'].map(type => ({type: `display.${type}`, version: '1', kind: 'display' as const})),
-  field('field.rating', 'Rating'), field('field.cascader', 'Cascader'), field('field.transfer', 'Transfer'),
-  field('field.text'), field('field.serial-number', 'SerialNumber'), field('field.textarea', 'textarea'), field('field.json', 'textarea'), field('field.switch', 'Switch'),
-  field('field.number', value => ['DECIMAL', 'INT64'].includes(value.type) ? 'Decimal' : undefined),
-  field('field.select'), field('field.date'), field('field.time', 'Time'), field('field.datetime'),
-  field('field.user', 'UserSelect'), field('field.role', 'RoleSelect'),
-  field('field.organization', 'OrganizationSelect'), field('field.tenant', 'TenantSelect'),
+  ...['divider', 'image', 'alert', 'progress', 'icon', 'markdown'].map((type) => ({
+    type: `display.${type}`,
+    version: '1',
+    kind: 'display' as const,
+  })),
+  field('field.rating', 'Rating'),
+  field('field.cascader', 'Cascader'),
+  field('field.transfer', 'Transfer'),
+  field('field.text'),
+  field('field.serial-number', 'SerialNumber'),
+  field('field.textarea', 'textarea'),
+  field('field.json', 'textarea'),
+  field('field.switch', 'Switch'),
+  field('field.number', (value) => (['DECIMAL', 'INT64'].includes(value.type) ? 'Decimal' : undefined)),
+  field('field.select'),
+  field('field.date'),
+  field('field.time', 'Time'),
+  field('field.datetime'),
+  field('field.user', 'UserSelect'),
+  field('field.role', 'RoleSelect'),
+  field('field.organization', 'OrganizationSelect'),
+  field('field.tenant', 'TenantSelect'),
   field('field.attachment', 'FormAttachments'),
   field('field.schedule-rule', 'ScheduleRule'),
   field('field.location', 'Location'),
   field('field.phone', 'Phone'),
+  field('field.invoice', 'Invoice'),
+  field('field.remote-plugin', 'RemotePlugin'),
   field('field.reference', 'FormReference'),
   ...(['save', 'submit', 'reset', 'open-dialog', 'open-drawer', 'close', 'apply'] as const).map(action),
 ]);

@@ -662,6 +662,174 @@ class ContactsDirectoryProjectionTest {
         () ->
             service.queryMembersPage(
                 null, true, Map.of("avatarUrl", "like:http"), PageRequest.of(0, 50)));
+
+    // Null pageable & null filters default cleanly; mixed partial privacy rows preserve only visible field
+    ContactMemberProfileEntity phoneOnlyProfile =
+        profile("t-org", "u-bob", "技术总监", "E002", FieldVisibility.VISIBLE, FieldVisibility.HIDDEN);
+    ContactMemberProfileEntity emailOnlyProfile =
+        profile("t-org", "u-carol", "产品经理", "E003", FieldVisibility.HIDDEN, FieldVisibility.VISIBLE);
+    when(repository.findProfilesByTenant("t-org"))
+        .thenReturn(List.of(phoneOnlyProfile, emailOnlyProfile, viewerProfile));
+
+    Page<ContactMemberView> nullParamsPage = service.queryMembersPage(null, true, null, null);
+    assertEquals(3L, nullParamsPage.getTotalElements());
+    assertEquals(50, nullParamsPage.getSize());
+    assertEquals(
+        1L,
+        service
+            .queryMembersPage(null, true, Map.of("phone", "like:1389999"), null)
+            .getTotalElements());
+    assertEquals(
+        1L,
+        service
+            .queryMembersPage(null, true, Map.of("email", "like:carol@acme"), null)
+            .getTotalElements());
+  }
+
+  @Test
+  void supportHelpersPartialUpdatesAndDirectoryEdgeCasesCoverAllBranches() {
+    // ContactsServiceSupport.currentActor rejects missing userId or scopeType
+    AuthorizationContext noUserCtx = mock(AuthorizationContext.class);
+    when(noUserCtx.getUserId()).thenReturn(null);
+    when(noUserCtx.getScopeType()).thenReturn(AuthorizationScopeType.TENANT);
+    holderMock.when(AuthorizationContextHolder::getContext).thenReturn(noUserCtx);
+    assertThrows(AccessDeniedException.class, ContactsServiceSupport::currentActor);
+
+    AuthorizationContext noScopeCtx = mock(AuthorizationContext.class);
+    when(noScopeCtx.getUserId()).thenReturn("u-1");
+    when(noScopeCtx.getScopeType()).thenReturn(null);
+    holderMock.when(AuthorizationContextHolder::getContext).thenReturn(noScopeCtx);
+    assertThrows(AccessDeniedException.class, ContactsServiceSupport::currentActor);
+
+    // isOrganizationTenant handles null tenant
+    ContactsServiceSupport.ActorScope tenantActor =
+        new ContactsServiceSupport.ActorScope("u-1", AuthorizationScopeType.TENANT, "t-org", "TENANT:t-org");
+    assertFalse(ContactsServiceSupport.isOrganizationTenant(tenantActor, null));
+
+    // hasMemberProfileManageAccess covers ctx null, tenant null, ctx.isTenantManager, ctx.hasResource,
+    // null authentication authorities, and users.member.edit authority
+    final TenantSummary orgTenant =
+        new TenantSummary("t-org", "Acme", "ORGANIZATION", null, "u-owner");
+
+    holderMock.when(AuthorizationContextHolder::getContext).thenReturn(null);
+    org.springframework.security.core.Authentication nullAuthz =
+        mock(org.springframework.security.core.Authentication.class);
+    when(nullAuthz.getAuthorities()).thenReturn(null);
+    SecurityContextHolder.getContext().setAuthentication(nullAuthz);
+    assertFalse(ContactsServiceSupport.hasMemberProfileManageAccess(tenantActor, null));
+
+    AuthorizationContext resContactsCtx = mock(AuthorizationContext.class);
+    when(resContactsCtx.hasResource("contacts.manage")).thenReturn(true);
+    holderMock.when(AuthorizationContextHolder::getContext).thenReturn(resContactsCtx);
+    assertTrue(ContactsServiceSupport.hasMemberProfileManageAccess(tenantActor, null));
+
+    AuthorizationContext resMemberEditCtx = mock(AuthorizationContext.class);
+    when(resMemberEditCtx.hasResource("contacts.manage")).thenReturn(false);
+    when(resMemberEditCtx.hasResource("users.member.edit")).thenReturn(true);
+    holderMock.when(AuthorizationContextHolder::getContext).thenReturn(resMemberEditCtx);
+    assertTrue(ContactsServiceSupport.hasMemberProfileManageAccess(tenantActor, orgTenant));
+
+    AuthorizationContext tenantMgrCtx = mock(AuthorizationContext.class);
+    when(tenantMgrCtx.getScopeType()).thenReturn(AuthorizationScopeType.TENANT);
+    when(tenantMgrCtx.getIsAdministrator()).thenReturn(Boolean.TRUE);
+    holderMock.when(AuthorizationContextHolder::getContext).thenReturn(tenantMgrCtx);
+    assertTrue(ContactsServiceSupport.hasMemberProfileManageAccess(tenantActor, orgTenant));
+
+    setScope("u-1", AuthorizationScopeType.TENANT, "t-org", "users.member.edit");
+    assertTrue(ContactsServiceSupport.hasMemberProfileManageAccess(tenantActor, orgTenant));
+
+    // parseExternalScope, trimMax, joinNonBlank edge cases
+    assertEquals(
+        org.simplepoint.plugin.contacts.api.ContactsModels.ExternalContactScope.PERSONAL,
+        ContactsServiceSupport.parseExternalScope(null));
+    assertEquals(
+        org.simplepoint.plugin.contacts.api.ContactsModels.ExternalContactScope.PERSONAL,
+        ContactsServiceSupport.parseExternalScope("   "));
+    assertEquals("abcd", ContactsServiceSupport.trimMax("  abcdef  ", 4));
+    assertEquals("ab", ContactsServiceSupport.trimMax("ab", 4));
+    assertNull(ContactsServiceSupport.trimMax("   ", 4));
+    assertEquals("A", ContactsServiceSupport.joinNonBlank(" · ", "A", "   "));
+    assertEquals("B", ContactsServiceSupport.joinNonBlank(" · ", null, "B"));
+    assertNull(ContactsServiceSupport.joinNonBlank(" · ", "  ", null));
+
+    // Tree search by org name, member search by displayName / orgName / jobTitle,
+    // memberDetail for self, unassigned org, missing leader, and cyclic org path
+    setScope("u-self", AuthorizationScopeType.TENANT, "t-org", "ROLE_User");
+    when(directory.findTenant("t-org")).thenReturn(Optional.of(orgTenant));
+    when(directory.listEnabledOrganizations("t-org"))
+        .thenReturn(
+            List.of(
+                new OrganizationNode("org-a", "产品中心", "PROD", "org-b", "DEPT", null, 1, "u-ghost", 1L),
+                new OrganizationNode("org-b", "循环上级", "CYC", "org-a", "DEPT", null, 2, null, 1L),
+                new OrganizationNode("org-c", "孤立部门", "ISO", "org-missing", "DEPT", null, 3, null, 1L)));
+
+    MemberSnapshot self =
+        member("u-self", "张小明", null, "zxm@acme.com", "13800001111", "org-a", "产品中心");
+    MemberSnapshot noOrg =
+        member("u-noorg", "王无部门", null, "noorg@acme.com", "13800002222", null, null);
+    when(directory.listActiveMembers("t-org")).thenReturn(List.of(self, noOrg));
+    ContactMemberProfileEntity selfProf =
+        profile("t-org", "u-self", "产品架构师", "E099", FieldVisibility.VISIBLE, FieldVisibility.VISIBLE);
+    when(repository.findProfilesByTenant("t-org")).thenReturn(List.of(selfProf));
+    when(repository.findFavorites("TENANT:t-org", "u-self")).thenReturn(List.of());
+
+    // Tree keyword match on org name
+    assertEquals(1L, service.tree(null, "产品中心", 0, 50).totalElements());
+    // Member keyword match on displayName, orgName, jobTitle
+    assertEquals(1L, service.members(null, true, "张小明", false, 0, 50).totalElements());
+    assertEquals(1L, service.members(null, true, "产品中心", false, 0, 50).totalElements());
+    assertEquals(1L, service.members(null, true, "产品架构师", false, 0, 50).totalElements());
+
+    // memberDetail: self (canEditProfile = true), cyclic org ancestry, missing leader snapshot
+    when(directory.findActiveMember("t-org", "u-self")).thenReturn(Optional.of(self));
+    when(directory.findActiveMember("t-org", "u-ghost")).thenReturn(Optional.empty());
+    when(repository.findProfile("t-org", "u-self")).thenReturn(Optional.of(selfProf));
+    when(repository.findFavorite("TENANT:t-org", "u-self", "MEMBER", "u-self"))
+        .thenReturn(Optional.empty());
+    ContactMemberDetailView selfDetail = service.memberDetail("u-self");
+    assertTrue(selfDetail.self());
+    assertTrue(selfDetail.canEditProfile());
+    assertNull(selfDetail.departmentLeaderName());
+    assertEquals(2, selfDetail.orgPath().size());
+
+    // memberDetail: member with null orgId -> empty orgPath
+    when(directory.findActiveMember("t-org", "u-noorg")).thenReturn(Optional.of(noOrg));
+    when(repository.findProfile("t-org", "u-noorg")).thenReturn(Optional.empty());
+    when(repository.findFavorite("TENANT:t-org", "u-self", "MEMBER", "u-noorg"))
+        .thenReturn(Optional.empty());
+    ContactMemberDetailView noOrgDetail = service.memberDetail("u-noorg");
+    assertTrue(noOrgDetail.orgPath().isEmpty());
+
+    // memberDetail: org with dangling missing parent id breaks safely in resolveOrgPath
+    MemberSnapshot isoMember =
+        member("u-iso", "孤立成员", null, "iso@acme.com", "13800003333", "org-c", "孤立部门");
+    when(directory.findActiveMember("t-org", "u-iso")).thenReturn(Optional.of(isoMember));
+    when(repository.findProfile("t-org", "u-iso")).thenReturn(Optional.empty());
+    when(repository.findFavorite("TENANT:t-org", "u-self", "MEMBER", "u-iso"))
+        .thenReturn(Optional.empty());
+    assertEquals(1, service.memberDetail("u-iso").orgPath().size());
+
+    // Partial updates with null phoneVisibility / emailVisibility preserve existing values
+    when(repository.saveProfile(any())).thenAnswer(inv -> inv.getArgument(0));
+    ContactMyProfileView myUpdated =
+        service.updateMyProfile(
+            new ContactProfileUpdateCommand("高级PM", "E100", null, null, "北京", null, null));
+    assertEquals(FieldVisibility.VISIBLE, myUpdated.phoneVisibility());
+    assertEquals(FieldVisibility.VISIBLE, myUpdated.emailVisibility());
+
+    ContactMemberDetailView selfProfileUpdated =
+        service.updateMemberProfile(
+            "u-self",
+            new ContactProfileUpdateCommand("总监", "E101", null, null, "北京", null, null));
+    assertEquals(FieldVisibility.VISIBLE, selfProfileUpdated.phoneVisibility());
+    assertEquals(FieldVisibility.VISIBLE, selfProfileUpdated.emailVisibility());
+
+    // Self updating visibility with only emailVisibility (phoneVisibility == null)
+    ContactMemberDetailView selfEmailVisUpdated =
+        service.updateMemberVisibility(
+            "u-self", new ContactMemberVisibilityCommand(null, FieldVisibility.MASKED));
+    assertEquals(FieldVisibility.VISIBLE, selfEmailVisUpdated.phoneVisibility());
+    assertEquals(FieldVisibility.MASKED, selfEmailVisUpdated.emailVisibility());
   }
 
   private void setScope(

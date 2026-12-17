@@ -41,6 +41,7 @@ export function componentLabels(t: Translate): Record<string, string> {
     'field.schedule-rule': t('app.designer.component.scheduleRule', '定时调度规则'),
     'field.location': t('app.designer.component.location', '地理位置'),
     'field.phone': t('app.designer.component.phone', '国际手机号'),
+    'field.invoice': t('app.designer.component.invoice', '发票凭证'),
     'action.save': t('app.designer.component.save', '保存草稿'),
     'action.submit': t('app.designer.component.submit', '提交'),
     'action.reset': t('app.designer.component.reset', '重置'),
@@ -53,11 +54,17 @@ export function componentLabels(t: Translate): Record<string, string> {
 export function designError(error: unknown, t: Translate) {
   if (!(error instanceof DesignError)) return t('app.designer.invalid', '无法应用此修改，请检查表单配置。');
   switch (error.code) {
-    case 'parent': return t('app.designer.invalidParent', '请选择允许放置该组件的布局容器。');
-    case 'field': return t('app.designer.invalidField', '字段类型不匹配，或该字段已在当前场景中使用。');
-    case 'cycle': return t('app.designer.cycle', '不能形成循环嵌套或循环打开场景。');
-    case 'limit': return t('app.designer.limit', '表单超出允许的字段、组件或嵌套层数。');
-    case 'referenced': return t('app.designer.referenced', '请检查打开场景的动作；删除场景前需先移除引用它的动作。');
-    default: return t('app.designer.unsupported', '当前设计器不支持此组件版本，请更新后再编辑。');
+    case 'parent':
+      return t('app.designer.invalidParent', '请选择允许放置该组件的布局容器。');
+    case 'field':
+      return t('app.designer.invalidField', '字段类型不匹配，或该字段已在当前场景中使用。');
+    case 'cycle':
+      return t('app.designer.cycle', '不能形成循环嵌套或循环打开场景。');
+    case 'limit':
+      return t('app.designer.limit', '表单超出允许的字段、组件或嵌套层数。');
+    case 'referenced':
+      return t('app.designer.referenced', '请检查打开场景的动作；删除场景前需先移除引用它的动作。');
+    default:
+      return t('app.designer.unsupported', '当前设计器不支持此组件版本，请更新后再编辑。');
   }
 }

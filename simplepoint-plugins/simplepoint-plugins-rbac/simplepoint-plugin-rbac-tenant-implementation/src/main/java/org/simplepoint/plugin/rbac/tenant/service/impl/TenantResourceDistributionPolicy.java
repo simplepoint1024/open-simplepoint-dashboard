@@ -42,7 +42,8 @@ final class TenantResourceDistributionPolicy {
           em.createQuery(
                   "select r from Resource r where r.deletedAt is null and r.disabled = false and"
                       + " (r.grantable = true or (r.publicAccess = true and r.type not in"
-                      + " ('GROUP','MODULE'))) and exists (select 1 from"
+                      + " ('GROUP','MODULE')) or (r.type = 'PAGE' and lower(r.routeKind) ="
+                      + " 'hidden')) and exists (select 1 from"
                       + " ApplicationResourceRelevance ar where ar.applicationCode in :codes and"
                       + " ar.resourceCode = r.code and ar.deletedAt is null) "
                       + (after == null ? "" : "and r.id > :after ")

@@ -1,5 +1,6 @@
 import {DATE_RANGE_LABELS} from '@simplepoint/components/DashboardDesigner/registry';
 import AnalyticsWidgetCard from '@simplepoint/components/DashboardDesigner/WidgetCard';
+import PluginAnalyticsPanel from '@simplepoint/components/DashboardDesigner/PluginAnalyticsPanel';
 import StatusTag from '@simplepoint/components/StatusTag';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
@@ -9,21 +10,7 @@ import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 import {usePageRetention} from '@simplepoint/shared/page/hooks';
-import {
-  Alert,
-  App,
-  Card,
-  Col,
-  Empty,
-  Modal,
-  Row,
-  Segmented,
-  Space,
-  Spin,
-  Tabs,
-  Tag,
-  Typography,
-} from 'antd';
+import {Alert, App, Card, Col, Empty, Modal, Row, Segmented, Space, Spin, Tabs, Tag, Typography} from 'antd';
 import {Suspense, lazy, useCallback, useEffect, useMemo, useState} from 'react';
 import {useNavigate} from 'react-router';
 import AnalyticsNavigationDrawer from '@simplepoint/components/DashboardDesigner/AnalyticsNavigationDrawer';
@@ -56,14 +43,14 @@ const STATUS_TONE: Record<DashboardStatus, 'success' | 'warning' | 'neutral'> = 
 
 const DashboardDesigner = lazy(() => import('@simplepoint/components/DashboardDesigner'));
 
-const DATE_RANGE_OPTIONS = (Object.keys(DATE_RANGE_LABELS) as DateRangePreset[]).map(value => ({
+const DATE_RANGE_OPTIONS = (Object.keys(DATE_RANGE_LABELS) as DateRangePreset[]).map((value) => ({
   value,
   label: DATE_RANGE_LABELS[value],
 }));
 
 export default function Analytics() {
   const scope = useQueryScope();
-  return <AnalyticsSession key={JSON.stringify(scope)}/>;
+  return <AnalyticsSession key={JSON.stringify(scope)} />;
 }
 
 function AnalyticsSession() {
@@ -80,6 +67,7 @@ function AnalyticsSession() {
   const [newDashboardCode, setNewDashboardCode] = useState('');
   const [saving, setSaving] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<DashboardView>();
+  const [pluginRefreshTick, setPluginRefreshTick] = useState(0);
 
   useEffect(() => {
     void ensure(['app-workbench', 'common']);
@@ -101,11 +89,10 @@ function AnalyticsSession() {
   const canPublish = canManage || caps?.canPublish === true;
   const canNavigate = canManage || caps?.canNavigate === true;
 
-  const dashboardsQuery = useData(
-    ['app', 'analytics', 'dashboards'],
-    ({signal}) => fetchDashboards(signal),
-    {retry: false},
-  );
+  const dashboardsQuery = useData(['app', 'analytics', 'dashboards'], ({signal}) => fetchDashboards(signal), {
+    retry: false,
+    staleTime: 30_000,
+  });
   const dashboards = dashboardsQuery.data ?? [];
 
   useEffect(() => {
@@ -113,18 +100,18 @@ function AnalyticsSession() {
       setActiveDashboardId(undefined);
       return;
     }
-    if (!activeDashboardId || !dashboards.some(d => d.id === activeDashboardId)) {
+    if (!activeDashboardId || !dashboards.some((d) => d.id === activeDashboardId)) {
       setActiveDashboardId(dashboards[0].id);
     }
   }, [dashboards, activeDashboardId]);
 
   const activeDashboard = useMemo(
-    () => dashboards.find(d => d.id === activeDashboardId),
+    () => dashboards.find((d) => d.id === activeDashboardId),
     [dashboards, activeDashboardId],
   );
 
   const supportsDateRange = useMemo(
-    () => Boolean(activeDashboard?.definition.widgets.some(w => Boolean(w.timeFieldId))),
+    () => Boolean(activeDashboard?.definition.widgets.some((w) => Boolean(w.timeFieldId))),
     [activeDashboard],
   );
 
@@ -139,16 +126,17 @@ function AnalyticsSession() {
   const evaluationQuery = useData(
     ['app', 'analytics', 'evaluate', activeDashboardId, effectiveRange],
     ({signal}) => evaluateDashboard(activeDashboardId!, effectiveRange, signal),
-    {enabled: Boolean(activeDashboardId) && !designerOpen, retry: false},
+    {enabled: Boolean(activeDashboardId) && !designerOpen, retry: false, staleTime: 15_000},
   );
 
-  const targetsQuery = useData(
-    ['app', 'analytics', 'targets'],
-    ({signal}) => fetchAnalyticsTargets(signal),
-    {enabled: (canCreate || canEdit) && designerOpen, retry: false, staleTime: 30_000},
-  );
+  const targetsQuery = useData(['app', 'analytics', 'targets'], ({signal}) => fetchAnalyticsTargets(signal), {
+    enabled: (canCreate || canEdit) && designerOpen,
+    retry: false,
+    staleTime: 30_000,
+  });
 
   const refreshAll = useCallback(async () => {
+    setPluginRefreshTick((tick) => tick + 1);
     await dashboardsQuery.refetch();
     if (activeDashboardId) {
       await evaluationQuery.refetch();
@@ -299,7 +287,7 @@ function AnalyticsSession() {
         <Suspense
           fallback={
             <div style={{flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
-              <Spin size="large" tip="正在加载可视化驾驶舱设计器…"/>
+              <Spin size="large" tip="正在加载可视化驾驶舱设计器…" />
             </div>
           }
         >
@@ -483,13 +471,15 @@ function AnalyticsSession() {
           />
         }
       >
-        <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12}}>
+        <div
+          style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12}}
+        >
           {dashboards.length > 0 && (
             <Tabs
               activeKey={activeDashboardId}
               onChange={setActiveDashboardId}
               style={{marginBottom: -12, flex: 1, minWidth: 200}}
-              items={dashboards.map(item => ({key: item.id, label: item.name}))}
+              items={dashboards.map((item) => ({key: item.id, label: item.name}))}
             />
           )}
           {supportsDateRange && (
@@ -497,7 +487,7 @@ function AnalyticsSession() {
               size="small"
               value={dateRange}
               options={DATE_RANGE_OPTIONS}
-              onChange={val => setDateRange(val as DateRangePreset)}
+              onChange={(val) => setDateRange(val as DateRangePreset)}
             />
           )}
         </div>
@@ -509,7 +499,7 @@ function AnalyticsSession() {
       </Card>
 
       {dashboardsQuery.error && (
-        <Alert showIcon type="error" title="经营分析驾驶舱列表加载失败" style={{marginBottom: 16}}/>
+        <Alert showIcon type="error" title="经营分析驾驶舱列表加载失败" style={{marginBottom: 16}} />
       )}
 
       {!dashboardsQuery.isLoading && dashboards.length === 0 ? (
@@ -525,17 +515,21 @@ function AnalyticsSession() {
       ) : (
         <Spin spinning={dashboardsQuery.isLoading || evaluationQuery.isFetching}>
           <Row gutter={[16, 16]}>
-            {(evaluation?.widgets ?? []).map(widget => (
-              <Col
-                key={widget.widgetId}
-                xs={24}
-                md={Math.min(24, Math.max(widget.span, 12))}
-                lg={widget.span}
-              >
-                <AnalyticsWidgetCard widget={widget} onOpenPage={openRuntimePage}/>
+            {(evaluation?.widgets ?? []).map((widget) => (
+              <Col key={widget.widgetId} xs={24} md={Math.min(24, Math.max(widget.span, 12))} lg={widget.span}>
+                <AnalyticsWidgetCard
+                  widget={widget}
+                  onOpenPage={openRuntimePage}
+                  onDrillRoute={(route) => void navigate(route)}
+                />
               </Col>
             ))}
           </Row>
+          <PluginAnalyticsPanel
+            dateRange={effectiveRange}
+            refreshToken={pluginRefreshTick}
+            onDrillRoute={(route) => void navigate(route)}
+          />
         </Spin>
       )}
 

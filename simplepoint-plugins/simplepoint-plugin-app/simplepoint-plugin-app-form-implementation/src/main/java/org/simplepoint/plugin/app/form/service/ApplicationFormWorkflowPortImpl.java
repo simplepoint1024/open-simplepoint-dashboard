@@ -209,7 +209,12 @@ public class ApplicationFormWorkflowPortImpl implements ApplicationFormWorkflowP
         || !row.getDefinitionId().equals(check.definitionId())
         || row.getDefinitionVersion() != check.definitionVersion()
         || row.getSnapshotJson() == null
-        || !Set.of("DATA_COMMITTED", "STARTED", "TERMINAL").contains(row.getStep())) {
+        || !Set.of(
+                "DATA_COMMITTED",
+                "STARTED",
+                FormSubmissionJournal.STEP_SETTLEMENT_RETRY,
+                "TERMINAL")
+            .contains(row.getStep())) {
       throw invalid(
           "Workflow must reference a committed submission of this exact form and process version");
     }

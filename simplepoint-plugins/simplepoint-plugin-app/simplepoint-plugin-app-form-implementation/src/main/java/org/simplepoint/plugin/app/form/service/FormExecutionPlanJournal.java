@@ -214,7 +214,7 @@ class FormExecutionPlanJournal {
     Long version = null;
     var source = work.signal();
     while (source.receipt() != null) {
-      if (!seen.add(source.receipt().operationId()) || seen.size() > 24) {
+      if (!seen.add(source.receipt().operationId()) || seen.size() > FormExecutionPlan.MAX_STEPS) {
         throw FormApprovalMapping.invalid("The execution receipt chain is inconsistent");
       }
       var parent = entities.find(FormApprovalExecution.class, source.receipt().operationId());

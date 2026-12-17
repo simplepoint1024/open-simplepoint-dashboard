@@ -1,6 +1,7 @@
 package com.simplepoint.service.router.invocation;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -15,6 +16,12 @@ import java.util.Optional;
 /** One precise wire representation shared by the RPC client, HTTP entry and dispatcher. */
 public final class ServiceRouterJsonCodec {
 
+  /**
+   * Maximum JSON string length for trusted internal RPC envelopes (100M chars), accommodating
+   * base64-encoded object-storage binary payloads up to the 64 MiB mobile release package ceiling.
+   */
+  private static final int MAX_RPC_STRING_LENGTH = 100_000_000;
+
   private final ObjectMapper mapper;
 
   /**
@@ -28,6 +35,10 @@ public final class ServiceRouterJsonCodec {
         .registerModule(new JavaTimeModule())
         .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
         .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+    mapper
+        .getFactory()
+        .setStreamReadConstraints(
+            StreamReadConstraints.builder().maxStringLength(MAX_RPC_STRING_LENGTH).build());
   }
 
   /** Encodes an RPC envelope without depending on an HTTP client's default converters. */

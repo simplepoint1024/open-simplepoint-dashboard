@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {createHash, randomUUID} from 'node:crypto';
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -37,7 +37,7 @@ async function resolveRelationTarget(call, appId, probeFormId, targetFormId, key
     const resp = await call(
       `/app/applications/${appId}/forms/${probeFormId}/relation-targets?keyword=${encodeURIComponent(keyword)}&page=${page}&size=50`,
     );
-    const items = resp?.items || resp?.content || [];
+    const items = resp?.records || resp?.items || resp?.content || [];
     const hit = items.find((item) => item.target?.formId === targetFormId || item.formId === targetFormId);
     if (hit) {
       return {
@@ -51,12 +51,93 @@ async function resolveRelationTarget(call, appId, probeFormId, targetFormId, key
   throw new Error(`Relation target not discoverable via workbench catalog for formId=${targetFormId}`);
 }
 
-async function publishFormVersion(call, appId, formId, version, pageId, releaseKey) {
-  for (let attempt = 0; attempt < 90; attempt++) {
-    const res = await call(`/app/applications/${appId}/forms/${formId}/versions/${version}/publication`, 'POST', {
-      pageId,
-      idempotencyKey: releaseKey,
+function javaNameUuidFromBytes(input) {
+  const bytes = createHash('md5').update(Buffer.from(input, 'utf8')).digest();
+  bytes[6] = (bytes[6] & 0x0f) | 0x30; // version 3
+  bytes[8] = (bytes[8] & 0x3f) | 0x80; // IETF variant
+  const hex = bytes.toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+async function approvePendingDnaMigrations(call, formId, detailIds = []) {
+  const ownedFormIds = new Set([formId, ...detailIds.map((d) => javaNameUuidFromBytes(`${formId}:detail:${d}`))]);
+  const pendingModels = [];
+  for (let page = 0; page < 20; page++) {
+    const resp = await call(`/dna/platform/dna/runtime/models?page=${page}&size=100`);
+    const rows = resp?.content || [];
+    for (const m of rows) {
+      if (ownedFormIds.has(m.formId) && (m.latestVersion ?? 0) > (m.activeVersion ?? 0)) {
+        pendingModels.push(m);
+      }
+    }
+    if (rows.length < 100 || resp?.last === true) break;
+  }
+  if (!pendingModels.length) {
+    throw new Error(
+      `No pending DNA physical models found for formIds=${[...ownedFormIds].join(',')} after PUBLICATION_REVIEW_REQUIRED`,
+    );
+  }
+  for (const model of pendingModels) {
+    const review = await call(`/dna/platform/dna/runtime/models/${model.id}/review`);
+    assert(
+      review?.canPublish === true,
+      `DNA schema review for model=${model.id} (${model.displayName}) is not publishable: ${JSON.stringify(review)}`,
+    );
+    assert(
+      review?.plan?.risk !== 'DESTRUCTIVE',
+      `Refusing destructive DNA migration for model=${model.id}: ${JSON.stringify(review)}`,
+    );
+    console.log(
+      `Approving inspected ${review.plan.risk} DNA migration for ${model.displayName} (${model.id}) v${review.plan.targetVersion} (${review.plan.steps.length} steps)`,
+    );
+    await call(`/dna/platform/dna/runtime/models/${model.id}/publish`, 'POST', {
+      targetVersion: review.plan.targetVersion,
+      expectedVersion: review.expectedVersion,
+      actualChecksum: review.plan.actualChecksum,
+      targetChecksum: review.plan.targetChecksum,
     });
+    for (let wait = 0; wait < 60; wait++) {
+      const detail = await call(`/dna/platform/dna/runtime/models/${model.id}`);
+      const cur = detail?.model || detail;
+      if (cur?.activeVersion === review.plan.targetVersion && cur?.status === 'ACTIVE') {
+        break;
+      }
+      assert(
+        !['FAILED', 'NEEDS_ATTENTION'].includes(cur?.status),
+        `DNA migration failed for model=${model.id}: ${JSON.stringify(cur)}`,
+      );
+      await delay(500);
+    }
+  }
+}
+
+async function publishFormVersion(call, request, appId, formId, version, pageId, releaseKey, detailIds = []) {
+  let reviewAttempts = 0;
+  for (let attempt = 0; attempt < 90; attempt++) {
+    const resp = await request(`/app/applications/${appId}/forms/${formId}/versions/${version}/publication`, {
+      method: 'POST',
+      body: {
+        pageId,
+        idempotencyKey: releaseKey,
+      },
+    });
+    if (resp.status === 409) {
+      const errText = JSON.stringify(resp.data || resp.raw || '');
+      if (errText.includes('PUBLICATION_REVIEW_REQUIRED') && reviewAttempts < 10) {
+        reviewAttempts += 1;
+        await approvePendingDnaMigrations(call, formId, detailIds);
+        // Generate a fresh idempotencyKey for the post-review retry
+        releaseKey = randomUUID();
+        continue;
+      }
+      throw new Error(`POST /app/applications/${appId}/forms/${formId}/versions/${version}/publication -> HTTP 409: ${errText}`);
+    }
+    if (resp.status < 200 || resp.status >= 300) {
+      throw new Error(
+        `POST /app/applications/${appId}/forms/${formId}/versions/${version}/publication -> HTTP ${resp.status}: ${resp.raw}`,
+      );
+    }
+    const res = resp.data;
     const status = res?.pageBinding?.status;
     if (status === 'ACTIVE') {
       return res;
@@ -218,7 +299,7 @@ export async function provisionFinanceComplete() {
       });
       entry.formVersion = ver.version;
       const releaseKey = randomUUID();
-      await publishFormVersion(call, FINANCE_APP_ID, form.id, ver.version, pageId, releaseKey);
+      await publishFormVersion(call, request, FINANCE_APP_ID, form.id, ver.version, pageId, releaseKey);
       entry.publishedVersion = ver.version;
       saveState(state);
     }
@@ -255,18 +336,33 @@ export async function provisionFinanceComplete() {
     if (!state.upgraded[code] || process.env.SIMPLEPOINT_FORCE_REPUBLISH === 'true') {
       const draft = await call(`/app/applications/${FINANCE_APP_ID}/forms/${info.formId}/draft`);
       const upgradedDoc = transform(draft.document);
-      const saved = await call(`/app/applications/${FINANCE_APP_ID}/forms/${info.formId}/draft`, 'PUT', {
-        expectedRevision: draft.revision,
-        document: upgradedDoc,
-      });
-      const ver = await call(`/app/applications/${FINANCE_APP_ID}/forms/${info.formId}/versions`, 'POST', {
-        expectedRevision: saved.revision,
-      });
-      await publishFormVersion(call, FINANCE_APP_ID, info.formId, ver.version, info.pageId, randomUUID());
-      info.formVersion = ver.version;
-      state.upgraded[code] = {formId: info.formId, pageId: info.pageId, formVersion: ver.version};
+      const versions = await call(`/app/applications/${FINANCE_APP_ID}/forms/${info.formId}/versions`).catch(() => []);
+      const maxFrozenVersion = Array.isArray(versions)
+        ? versions.reduce((acc, v) => Math.max(acc, v.version ?? 0), 0)
+        : 0;
+      let targetVersion;
+      if (
+        maxFrozenVersion > (info.formVersion ?? 0) &&
+        JSON.stringify(draft.document) === JSON.stringify(upgradedDoc)
+      ) {
+        targetVersion = maxFrozenVersion;
+        console.log(`Reusing already-frozen version ${code} v${targetVersion} awaiting review/publication`);
+      } else {
+        const saved = await call(`/app/applications/${FINANCE_APP_ID}/forms/${info.formId}/draft`, 'PUT', {
+          expectedRevision: draft.revision,
+          document: upgradedDoc,
+        });
+        const ver = await call(`/app/applications/${FINANCE_APP_ID}/forms/${info.formId}/versions`, 'POST', {
+          expectedRevision: saved.revision,
+        });
+        targetVersion = ver.version;
+      }
+      const detailIds = (upgradedDoc.details || []).map((d) => d.detailId);
+      await publishFormVersion(call, request, FINANCE_APP_ID, info.formId, targetVersion, info.pageId, randomUUID(), detailIds);
+      info.formVersion = targetVersion;
+      state.upgraded[code] = {formId: info.formId, pageId: info.pageId, formVersion: targetVersion};
       saveState(state);
-      console.log(`Upgraded existing form: ${code} -> v${ver.version}`);
+      console.log(`Upgraded existing form: ${code} -> v${targetVersion}`);
     }
   }
 
@@ -278,9 +374,13 @@ export async function provisionFinanceComplete() {
   // Deploy & publish workflows for all 9 new workflow-driven forms
   for (const spec of newSpecs.filter((s) => s.hasWorkflow)) {
     const t = targets[spec.code];
+    const cached = state.workflows[spec.code];
+    if (cached?.definitionId && cached?.definitionVersion && cached?.boundFormVersion === t.formVersion && process.env.SIMPLEPOINT_FORCE_REPUBLISH !== 'true') {
+      continue;
+    }
     const wfPayload = buildFinanceWorkflow(spec, t.formId, t.formVersion);
     const wfInfo = await ensureWorkflow(call, wfPayload, wfByKey);
-    state.workflows[spec.code] = {key: spec.workflowKey, ...wfInfo};
+    state.workflows[spec.code] = {key: spec.workflowKey, boundFormVersion: t.formVersion, ...wfInfo};
     saveState(state);
     console.log(`Published workflow: ${spec.workflowKey} v${wfInfo.definitionVersion} -> ${spec.code} v${t.formVersion}`);
   }
@@ -293,21 +393,55 @@ export async function provisionFinanceComplete() {
     fin_purchase_requests: 'fin_purchase_approval',
     fin_customer_receipts: 'fin_customer_receipt_approval',
   };
+  const legacyRuleDumpPath = '.simplepoint/rollout-20261216-finance-budget-engine/inspect/finance_rules.json';
+  const legacyRuleDump = existsSync(legacyRuleDumpPath)
+    ? JSON.parse(readFileSync(legacyRuleDumpPath, 'utf8'))
+    : {};
+  const pickLatestLegacySpec = (code) => {
+    const entries = (legacyRuleDump[code] || []).filter((e) => Number(e.versionNumber || 0) > 0 && e?.spec?.plan?.steps?.length);
+    if (!entries.length) return null;
+    const score = (entry) => {
+      const steps = entry.spec.plan.steps;
+      let maxTargetVer = 0;
+      for (const s of steps) {
+        maxTargetVer = Math.max(
+          maxTargetVer,
+          Number(s?.writeback?.relatedTarget?.targetFormVersion || 0),
+          Number(s?.action?.receipt?.targetFormVersion || 0),
+        );
+      }
+      return maxTargetVer * 10000 + steps.length * 100 + Number(entry.versionNumber || 0);
+    };
+    entries.sort((a, b) => score(b) - score(a));
+    return entries[0].spec;
+  };
   const prevRuleSpecs = {};
   for (const [code, wfKey] of Object.entries(upgradedWfMap)) {
     const existingWf = wfByKey.get(wfKey);
     assert(existingWf, `Existing workflow ${wfKey} not found`);
     const detail = await call(`/workflow/definitions/${existingWf.id}`);
     const def = detail.definition || detail;
-    const prevVersion = def.publishedVersion ?? def.latestVersion ?? 1;
-    const prevFormVersion = (targets[code].formVersion || 2) - 1;
-    // Fetch previous published execution rule so we preserve every existing step
-    const prevWs = await call(
-      `/app/applications/${FINANCE_APP_ID}/pages/${targets[code].pageId}/execution-rule?formVersion=${prevFormVersion}&definitionId=${encodeURIComponent(def.id)}&definitionVersion=${prevVersion}`,
-    ).catch(() => null);
-    prevRuleSpecs[code] = prevWs?.versions?.[0]?.spec || prevWs?.draft || null;
+    const currentContract = detail.formContract || def.formContract;
+    const prevVersion = detail.versions?.[0]?.version ?? def.publishedVersion ?? def.latestVersion ?? 1;
+    prevRuleSpecs[code] = pickLatestLegacySpec(code);
+    assert(
+      prevRuleSpecs[code]?.plan?.steps?.length,
+      `Missing legacy execution plan baseline for upgraded form ${code}`,
+    );
 
-    const updatedContract = structuredClone(detail.formContract || def.formContract);
+    if (currentContract?.startBinding?.version === targets[code].formVersion && state.workflows[code]?.definitionId) {
+      state.workflows[code] = {
+        key: wfKey,
+        definitionId: def.id,
+        definitionVersion: prevVersion,
+        boundFormVersion: targets[code].formVersion,
+      };
+      saveState(state);
+      console.log(`Workflow ${wfKey} v${prevVersion} already bound to ${code} v${targets[code].formVersion}`);
+      continue;
+    }
+
+    const updatedContract = structuredClone(currentContract);
     updatedContract.startBinding.version = targets[code].formVersion;
     const draftRev = def.draftRevision ?? 1;
     await call(`/workflow/definitions/${def.id}/draft`, 'PUT', {
@@ -323,7 +457,12 @@ export async function provisionFinanceComplete() {
       comment: `绑定升级表单 ${code} v${targets[code].formVersion}`,
     });
     const newDefVer = pub.version ?? pub.versionNumber ?? pub.versionNo ?? prevVersion + 1;
-    state.workflows[code] = {key: wfKey, definitionId: def.id, definitionVersion: newDefVer};
+    state.workflows[code] = {
+      key: wfKey,
+      definitionId: def.id,
+      definitionVersion: newDefVer,
+      boundFormVersion: targets[code].formVersion,
+    };
     saveState(state);
     console.log(`Re-bound existing workflow: ${wfKey} v${newDefVer} -> ${code} v${targets[code].formVersion}`);
   }
@@ -365,7 +504,7 @@ export async function provisionFinanceComplete() {
 
   // 6. Clean up orphan unbound form `fin_payment_request` (0 pages, 0 records)
   const orphan = formsByCode.get('fin_payment_request');
-  if (orphan) {
+  if (orphan && orphan.status !== 'ARCHIVED') {
     const draft = await request(`/app/applications/${FINANCE_APP_ID}/forms/${orphan.id}/draft`);
     if (draft.status === 200 && draft.data?.revision != null) {
       const del = await request(
@@ -379,9 +518,16 @@ export async function provisionFinanceComplete() {
         // Fallback: if form had a frozen version without active page, request durable removal
         const rem = await request(`/app/applications/${FINANCE_APP_ID}/forms/removals`, {
           method: 'POST',
-          body: [{formId: orphan.id, expectedUpdatedAt: orphan.updatedAt}],
+          body: [
+            {
+              formId: orphan.id,
+              version: orphan.latestVersion ?? 1,
+              id: randomUUID(),
+              draftRevision: null,
+            },
+          ],
         });
-        console.log(`Requested durable removal for fin_payment_request -> HTTP ${rem.status}`);
+        console.log(`Requested durable removal for fin_payment_request -> HTTP ${rem.status}: ${rem.raw?.slice(0, 200)}`);
         state.cleanedOrphan = {formId: orphan.id, status: rem.status};
       }
       saveState(state);

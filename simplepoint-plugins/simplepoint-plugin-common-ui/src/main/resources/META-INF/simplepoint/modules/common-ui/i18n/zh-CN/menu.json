@@ -129,5 +129,15 @@
   "menu.workflow.center": "流程管理",
   "menu.navigation.ai.navigation.models.view": "模型服务",
   "menu.navigation.ai.navigation.extensions.view": "知识与扩展",
-  "menu.navigation.ai.navigation.usage.view": "访问与用量"
+  "menu.navigation.ai.navigation.usage.view": "访问与用量",
+  "menu.platform.pluginGovernance": "插件治理中心",
+  "menu.plugins.audits": "插件生命周期审计",
+  "menu.system.pluginCenter": "插件中心",
+  "menu.invoice": "发票管理",
+  "menu.invoice.wallet": "我的票夹",
+  "menu.invoice.pool": "企业收票池",
+  "menu.invoice.risks": "发票风险预警",
+  "menu.invoice.settings": "合规与巡检设置",
+  "menu.invoice.entities": "核算主体抬头",
+  "menu.invoice.providers": "OCR与验真通道"
 }

@@ -1,6 +1,8 @@
 package org.simplepoint.plugin.ai.core.api.service;
 
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
+import org.simplepoint.plugin.ai.core.api.model.AiResourceScope;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.GenerationEvent;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.GenerationRequest;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.GenerationResult;
@@ -17,6 +19,23 @@ public interface AiGenerationService {
    * @return normalized result
    */
   GenerationResult generate(GenerationRequest request);
+
+  /**
+   * Performs a synchronous generation under an explicit trusted scope (for cross-module RPC or
+   * durable background work without an interactive HTTP request context).
+   *
+   * @param invocationScope scope that owns the invocation
+   * @param tenantId tenant id when {@code invocationScope} is {@code TENANT}; null for {@code SYSTEM}
+   * @param request normalized generation request
+   * @return normalized generation result
+   */
+  default GenerationResult generateForScope(
+      final AiResourceScope invocationScope,
+      final @Nullable String tenantId,
+      final GenerationRequest request
+  ) {
+    throw new UnsupportedOperationException("当前生成服务实现不支持显式作用域调用");
+  }
 
   /**
    * Resolves access and credentials in the request thread, returning a prepared stream operation.

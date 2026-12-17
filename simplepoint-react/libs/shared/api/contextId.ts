@@ -11,36 +11,30 @@ const KEY_CTX = 'sp.contextId';
 const KEY_CTX_PREFIX = 'sp.contextId:';
 
 const CTX_ENDPOINT_PATH = '/common/tenants/authorization-context-id';
-const API_SCOPE_RULES: ReadonlyArray<{ scope: ApiScope; prefix: string; exact?: boolean }> = [
+const API_SCOPE_RULES: ReadonlyArray<{scope: ApiScope; prefix: string; exact?: boolean}> = [
   // Account discovery precedes workspace restoration, including a user's first login.
   // This remains an authenticated endpoint; it must not depend on an active tenant.
-  { scope: 'global', prefix: '/userinfo', exact: true },
+  {scope: 'global', prefix: '/userinfo', exact: true},
   // Account preferences can load as soon as the user is known, before a workspace is selected.
-  { scope: 'global', prefix: '/common/users/preferences', exact: true },
-  { scope: 'global', prefix: '/common/users/me/2fa' },
-  { scope: 'global', prefix: '/common/users/me/email-verification' },
-  { scope: 'global', prefix: '/common/system/settings/auth-policy', exact: true },
-  { scope: 'global', prefix: '/common/mobile-releases' },
-  { scope: 'tenant', prefix: '/common/resources/service-routes' },
-  { scope: 'global', prefix: '/common/i18n' },
-  { scope: 'global', prefix: '/common/logging' },
-  { scope: 'global', prefix: '/common/resources' },
-  { scope: 'global', prefix: '/common/oidc/clients' },
-  { scope: 'global', prefix: '/common/oidc/external-providers' },
-  { scope: 'global', prefix: '/common/oidc/account' },
-  { scope: 'global', prefix: '/common/ops/microapps' },
-  { scope: 'global', prefix: '/common/tenants/current-roles' },
-  { scope: 'global', prefix: '/common/tenants/current' },
-  { scope: 'global', prefix: '/common/current-directory' },
-  { scope: 'global', prefix: '/common/tenants/page' },
-  { scope: 'global', prefix: '/common/users/picker' },
-  { scope: 'global', prefix: '/common/platform/dna' },
-  { scope: 'global', prefix: '/common/platform/applications' },
-  { scope: 'global', prefix: '/common/platform/packages' },
-  { scope: 'global', prefix: '/common/platform/dictionaries' },
-  { scope: 'global', prefix: '/common/platform/dictionary-items' },
-  { scope: 'global', prefix: '/common/rate-limit' },
-  { scope: 'global', prefix: '/common/redis/entries' },
+  {scope: 'global', prefix: '/common/users/preferences', exact: true},
+  {scope: 'global', prefix: '/common/users/me/2fa'},
+  {scope: 'global', prefix: '/common/users/me/email-verification'},
+  {scope: 'global', prefix: '/common/system/settings/auth-policy', exact: true},
+  {scope: 'global', prefix: '/common/mobile-releases'},
+  // Runtime i18n translation bundles load before workspace selection and across all workspaces.
+  // Admin i18n CRUD pages (/common/i18n/languages, /messages, /namespaces, /countries, /regions,
+  // /timezones) are SYSTEM-scoped and MUST carry the active workspace X-Tenant-Id / X-Context-Id.
+  {scope: 'global', prefix: '/common/i18n/languages/mapping', exact: true},
+  {scope: 'global', prefix: '/common/i18n/messages/mapping', exact: true},
+  // Personal external identity bindings work across all workspaces.
+  {scope: 'global', prefix: '/common/oidc/account'},
+  {scope: 'global', prefix: '/common/tenants/current-roles'},
+  {scope: 'global', prefix: '/common/tenants/current'},
+  {scope: 'global', prefix: '/common/current-directory'},
+  {scope: 'global', prefix: '/common/tenants/page'},
+  {scope: 'global', prefix: '/common/users/picker'},
+  // Read-only platform dictionary options are consumed by forms across SYSTEM/PLATFORM/TENANT.
+  {scope: 'global', prefix: '/common/platform/dictionaries/options', exact: true},
 ];
 
 const readLS = (key: string): string | undefined => {
@@ -78,9 +72,7 @@ export function getStoredRoleId(tenantId?: TenantId): RoleId | undefined {
   const normalizedTenantId = tenantId?.trim();
   // A global legacy role may belong to a different workspace. Never send it as
   // the role for a newly selected tenant before that tenant's roles load.
-  return (normalizedTenantId
-    ? readLS(getRoleStorageKey(normalizedTenantId))
-    : readLS(KEY_ROLE)) as RoleId | undefined;
+  return (normalizedTenantId ? readLS(getRoleStorageKey(normalizedTenantId)) : readLS(KEY_ROLE)) as RoleId | undefined;
 }
 
 export function setStoredRoleId(roleId: RoleId | undefined, tenantId?: TenantId) {
@@ -112,10 +104,7 @@ export function setStoredContextId(contextId: ContextId | undefined, tenantId?: 
 
 function isContextIdEndpoint(url: string): boolean {
   try {
-    const u = new URL(
-      url,
-      typeof window !== 'undefined' ? window.location.origin : 'http://localhost'
-    );
+    const u = new URL(url, typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
     return u.pathname === CTX_ENDPOINT_PATH;
   } catch {
     return url.includes(CTX_ENDPOINT_PATH);
@@ -124,10 +113,7 @@ function isContextIdEndpoint(url: string): boolean {
 
 function resolvePathname(url: string): string | undefined {
   try {
-    return new URL(
-      url,
-      typeof window !== 'undefined' ? window.location.origin : 'http://localhost'
-    ).pathname;
+    return new URL(url, typeof window !== 'undefined' ? window.location.origin : 'http://localhost').pathname;
   } catch {
     return undefined;
   }
@@ -144,7 +130,7 @@ export function shouldUseTenantContext(url: string): boolean {
 export function resolveApiScope(url: string): ApiScope {
   const pathname = resolvePathname(url) ?? url;
   const matchedRule = API_SCOPE_RULES.find(
-    ({ prefix, exact }) => pathname === prefix || (!exact && pathname.startsWith(`${prefix}/`))
+    ({prefix, exact}) => pathname === prefix || (!exact && pathname.startsWith(`${prefix}/`)),
   );
   return matchedRule?.scope ?? 'tenant';
 }
@@ -158,7 +144,7 @@ function parseContextId(text: string, contentType: string | null): string | unde
       if (typeof json === 'string') {
         ctx = json;
       } else if (json && typeof json === 'object' && 'contextId' in json) {
-        const raw = (json as { contextId?: unknown }).contextId;
+        const raw = (json as {contextId?: unknown}).contextId;
         ctx = typeof raw === 'string' ? raw : '';
       } else {
         ctx = '';
@@ -175,11 +161,7 @@ function isAuthenticationRedirectResponse(response: Response): boolean {
   if (!response.redirected) return false;
   try {
     const pathname = new URL(response.url, window.location.origin).pathname;
-    if (
-      pathname === '/login'
-      || pathname.startsWith('/oauth2/authorization/')
-      || pathname === '/oauth2/authorize'
-    ) {
+    if (pathname === '/login' || pathname.startsWith('/oauth2/authorization/') || pathname === '/oauth2/authorize') {
       return true;
     }
   } catch {
@@ -193,9 +175,14 @@ const inflight = new Map<string, Promise<string | undefined>>();
 
 export async function ensureContextId(
   tenantId: TenantId | undefined,
-  opts?: { force?: boolean; signal?: AbortSignal; throwOnError?: boolean; roleId?: RoleId;
+  opts?: {
+    force?: boolean;
+    signal?: AbortSignal;
+    throwOnError?: boolean;
+    roleId?: RoleId;
     /** Workspace switch preflight must not publish even a cached/global context before commit. */
-    persist?: boolean }
+    persist?: boolean;
+  },
 ): Promise<ContextId | undefined> {
   const normalizedTenantId = tenantId?.trim();
   if (!normalizedTenantId) {
@@ -226,7 +213,7 @@ export async function ensureContextId(
         headers: {
           'Content-Type': 'application/json',
           'X-Tenant-Id': normalizedTenantId,
-          ...(normalizedRoleId ? { 'X-Role-Id': normalizedRoleId } : {}),
+          ...(normalizedRoleId ? {'X-Role-Id': normalizedRoleId} : {}),
         },
       });
 

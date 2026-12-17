@@ -222,10 +222,13 @@ public final class ApplicationAnalytics {
         chartType = null;
         limit = null;
       } else {
-        if (applicationId == null || applicationId.length() > 36) {
+        boolean pluginSource = applicationId != null && applicationId.startsWith("plugin:");
+        int maxAppLen = pluginSource ? 96 : 36;
+        int maxPageLen = pluginSource ? 64 : 36;
+        if (applicationId == null || applicationId.length() > maxAppLen) {
           throw new IllegalArgumentException("applicationId is required");
         }
-        if (pageId == null || pageId.length() > 36) {
+        if (pageId == null || pageId.length() > maxPageLen) {
           throw new IllegalArgumentException("pageId is required");
         }
         chartType = resolveAndValidateChartType(kind, chartType);

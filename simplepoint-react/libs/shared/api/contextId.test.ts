@@ -93,13 +93,21 @@ describe('contextId', () => {
       expect(resolveApiScope('/common/users/preferences')).toBe('global');
       expect(resolveApiScope('/common/users/preferences/child')).toBe('tenant');
 
-      expect(resolveApiScope('/common/resources')).toBe('global');
-      expect(resolveApiScope('/common/resources/123')).toBe('global');
+      expect(resolveApiScope('/common/resources')).toBe('tenant');
+      expect(resolveApiScope('/common/resources/123')).toBe('tenant');
       expect(resolveApiScope('/common/resources/service-routes')).toBe('tenant');
       expect(resolveApiScope('/common/resources/service-routes/42')).toBe('tenant');
+      expect(resolveApiScope('/common/oidc/clients')).toBe('tenant');
+      expect(resolveApiScope('/common/oidc/external-providers')).toBe('tenant');
+      expect(resolveApiScope('/common/ops/microapps')).toBe('tenant');
+      expect(resolveApiScope('/common/i18n/messages?locale=zh-CN')).toBe('tenant');
+      expect(resolveApiScope('/common/i18n/languages')).toBe('tenant');
 
-      expect(resolveApiScope('/common/i18n/messages?locale=zh-CN')).toBe('global');
+      expect(resolveApiScope('/common/i18n/messages/mapping?locale=zh-CN')).toBe('global');
+      expect(resolveApiScope('/common/i18n/languages/mapping')).toBe('global');
+      expect(resolveApiScope('/common/oidc/account/bindings')).toBe('global');
       expect(resolveApiScope('https://example.com/common/platform/dictionaries/options')).toBe('global');
+      expect(resolveApiScope('/common/platform/applications')).toBe('tenant');
       expect(resolveApiScope('/workflow/definitions')).toBe('tenant');
 
       expect(shouldUseTenantContext('/userinfo')).toBe(false);
@@ -155,12 +163,18 @@ describe('contextId', () => {
       let resolvePreflight!: (res: Response) => void;
       const fetchMock = vi
         .fn<typeof fetch>()
-        .mockImplementationOnce(() => new Promise<Response>((r) => {
-          resolveNormal = r;
-        }))
-        .mockImplementationOnce(() => new Promise<Response>((r) => {
-          resolvePreflight = r;
-        }));
+        .mockImplementationOnce(
+          () =>
+            new Promise<Response>((r) => {
+              resolveNormal = r;
+            }),
+        )
+        .mockImplementationOnce(
+          () =>
+            new Promise<Response>((r) => {
+              resolvePreflight = r;
+            }),
+        );
       globalThis.fetch = fetchMock;
 
       const p1 = ensureContextId('t1', {roleId: 'r2'});
@@ -186,33 +200,41 @@ describe('contextId', () => {
 
     it('parses JSON strings, JSON objects, malformed JSON, empty bodies, and non-string contextId fields', async () => {
       // JSON string
-      globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(
-        new Response(JSON.stringify('str-ctx'), {status: 200, headers: {'content-type': 'application/json'}}),
-      );
+      globalThis.fetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(
+          new Response(JSON.stringify('str-ctx'), {status: 200, headers: {'content-type': 'application/json'}}),
+        );
       await expect(ensureContextId('t-str', {persist: false})).resolves.toBe('str-ctx');
 
       // JSON object with non-string contextId
-      globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(
-        new Response(JSON.stringify({contextId: 123}), {status: 200, headers: {'content-type': 'application/json'}}),
-      );
+      globalThis.fetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(
+          new Response(JSON.stringify({contextId: 123}), {status: 200, headers: {'content-type': 'application/json'}}),
+        );
       await expect(ensureContextId('t-num', {persist: false})).resolves.toBeUndefined();
 
       // JSON object without contextId
-      globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(
-        new Response(JSON.stringify({other: 'x'}), {status: 200, headers: {'content-type': 'application/json'}}),
-      );
+      globalThis.fetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(
+          new Response(JSON.stringify({other: 'x'}), {status: 200, headers: {'content-type': 'application/json'}}),
+        );
       await expect(ensureContextId('t-other', {persist: false})).resolves.toBeUndefined();
 
       // Empty JSON body
-      globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(
-        new Response('', {status: 200, headers: {'content-type': 'application/json'}}),
-      );
+      globalThis.fetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(new Response('', {status: 200, headers: {'content-type': 'application/json'}}));
       await expect(ensureContextId('t-empty', {persist: false})).resolves.toBeUndefined();
 
       // Malformed JSON falls back to raw trimmed text
-      globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(
-        new Response('raw-fallback-ctx', {status: 200, headers: {'content-type': 'application/json'}}),
-      );
+      globalThis.fetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(
+          new Response('raw-fallback-ctx', {status: 200, headers: {'content-type': 'application/json'}}),
+        );
       await expect(ensureContextId('t-badjson', {persist: false})).resolves.toBe('raw-fallback-ctx');
     });
 

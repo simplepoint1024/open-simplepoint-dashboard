@@ -197,6 +197,70 @@ class UsersControllerVerificationAndTwoFactorTest {
     assertThat(confirmed.twoFactorEnabled()).isTrue();
   }
 
+  @Test
+  void disableTwoFactorRejectsWhenEnforcedOrInvalidAndSucceedsWithValidCredentials() {
+    currentUser.setTwoFactorEnabled(true);
+    when(settingContract.getAuthSecurityPolicy())
+        .thenReturn(new AuthSecurityPolicyView(false, false, true));
+
+    assertThatThrownBy(
+            () ->
+                controller.disableTwoFactor(
+                    new UsersController.TwoFactorDisableRequest("secret-pass", "123456")))
+        .isInstanceOf(ResponseStatusException.class)
+        .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+        .isEqualTo(HttpStatus.BAD_REQUEST);
+
+    when(settingContract.getAuthSecurityPolicy())
+        .thenReturn(new AuthSecurityPolicyView(false, false, false));
+
+    org.mockito.Mockito.doThrow(
+            new org.springframework.security.authentication.BadCredentialsException("invalid"))
+        .when(twoFactorSetupService)
+        .disable(currentUser, "wrong-pass", "123456");
+
+    assertThatThrownBy(
+            () ->
+                controller.disableTwoFactor(
+                    new UsersController.TwoFactorDisableRequest("wrong-pass", "123456")))
+        .isInstanceOf(ResponseStatusException.class)
+        .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+        .isEqualTo(HttpStatus.BAD_REQUEST);
+
+    var disabled =
+        controller
+            .disableTwoFactor(new UsersController.TwoFactorDisableRequest("correct-pass", "654321"))
+            .getBody();
+    assertThat(disabled).isNotNull();
+    assertThat(disabled.twoFactorEnabled()).isFalse();
+    verify(twoFactorSetupService).disable(currentUser, "correct-pass", "654321");
+
+    org.mockito.Mockito.doThrow(
+            new org.springframework.security.authentication.LockedException("rate limited"))
+        .when(twoFactorSetupService)
+        .disable(currentUser, "locked-pass", "123456");
+
+    assertThatThrownBy(
+            () ->
+                controller.disableTwoFactor(
+                    new UsersController.TwoFactorDisableRequest("locked-pass", "123456")))
+        .isInstanceOf(ResponseStatusException.class)
+        .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+        .isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+
+    when(twoFactorSetupService.confirm(currentUser, "111222"))
+        .thenThrow(
+            new org.springframework.security.authentication.LockedException("rate limited"));
+
+    assertThatThrownBy(
+            () ->
+                controller.confirmTwoFactor(
+                    new UsersController.VerificationCodeConfirmRequest("111222")))
+        .isInstanceOf(ResponseStatusException.class)
+        .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+        .isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+  }
+
   @SuppressWarnings("unchecked")
   private static <T> ObjectProvider<T> providerOf(final T instance) {
     ObjectProvider<T> provider = mock(ObjectProvider.class);

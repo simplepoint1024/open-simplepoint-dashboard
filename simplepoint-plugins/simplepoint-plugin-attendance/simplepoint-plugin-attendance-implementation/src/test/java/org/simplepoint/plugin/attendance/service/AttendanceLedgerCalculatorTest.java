@@ -519,6 +519,271 @@ class AttendanceLedgerCalculatorTest {
     assertThat(flexLateEarly.earlyLeaveMinutes()).isEqualTo(85);
   }
 
+  @Test
+  void settleCoversNullInputsNullShiftAdjustmentFallbacksAndBoundaryBranches() {
+    final LocalDate day = LocalDate.of(2026, 5, 11);
+    final LocalDate saturday = LocalDate.of(2026, 5, 16);
+    final Instant afterDay = shanghaiInstant(LocalDate.of(2026, 5, 13), 10, 0);
+
+    // 1. Roster with null shiftId falls back to calendar; OVERNIGHT shift with crossDay=false + null startTime
+    AttendanceRosterEntity nullShiftRoster = new AttendanceRosterEntity();
+    nullShiftRoster.setRestDay(false);
+    nullShiftRoster.setShiftId(null);
+    assertThat(AttendanceLedgerCalculator.resolveDayType(saturday, null, nullShiftRoster))
+        .isEqualTo(DayType.WEEKEND);
+
+    ShiftView implicitOvernight =
+        new ShiftView(
+            "s-on", "ON", "夜班未标跨天", ShiftType.OVERNIGHT, null, "23:00", false, null, null, 0,
+            480, 0, 0, 0, "#000", true);
+    var onWin = AttendanceLedgerCalculator.shiftWindow(day, implicitOvernight, SHANGHAI);
+    assertThat(onWin.crossDay()).isTrue();
+    assertThat(onWin.startAt()).isEqualTo(shanghaiInstant(day, 9, 0));
+
+    // 2. Null punches & null adjustments & null shift -> ABSENT
+    var allNull =
+        AttendanceLedgerCalculator.settle(day, SHANGHAI, afterDay, DayType.WORKDAY, null, null, null);
+    assertThat(allNull.status()).isEqualTo(DailyStatus.ABSENT);
+
+    // 3. Null shift with BUSINESS_TRIP (zero/null durationDays -> defaults to 1) & FIELD_WORK (checkIn only)
+    var tripNullShift =
+        AttendanceLedgerCalculator.settle(
+            day,
+            SHANGHAI,
+            afterDay,
+            DayType.WORKDAY,
+            null,
+            List.of(),
+            List.of(adj(AdjustmentType.BUSINESS_TRIP, null, BigDecimal.ZERO, null, null)));
+    assertThat(tripNullShift.status()).isEqualTo(DailyStatus.BUSINESS_TRIP);
+    assertThat(tripNullShift.tripDays()).isEqualByComparingTo("1");
+    assertThat(tripNullShift.workMinutes()).isEqualTo(480);
+
+    var tripNullDur =
+        AttendanceLedgerCalculator.settle(
+            day,
+            SHANGHAI,
+            afterDay,
+            DayType.WORKDAY,
+            STD_SHIFT,
+            List.of(),
+            List.of(adj(AdjustmentType.BUSINESS_TRIP, null, null, null, null)));
+    assertThat(tripNullDur.tripDays()).isEqualByComparingTo("1");
+
+    var fieldNullShiftCheckInOnly =
+        AttendanceLedgerCalculator.settle(
+            day,
+            SHANGHAI,
+            afterDay,
+            DayType.WORKDAY,
+            null,
+            List.of(punch(PunchType.CHECK_IN, shanghaiInstant(day, 9, 0), false)),
+            List.of(adj(AdjustmentType.FIELD_WORK, null, null, null, null)));
+    assertThat(fieldNullShiftCheckInOnly.status()).isEqualTo(DailyStatus.FIELD_WORK);
+    assertThat(fieldNullShiftCheckInOnly.workMinutes()).isEqualTo(480);
+
+    // FIELD_WORK adjustment with BOTH checkIn and checkOut continues into regular evaluation -> FIELD_WORK
+    var fieldBothPunches =
+        AttendanceLedgerCalculator.settle(
+            day,
+            SHANGHAI,
+            afterDay,
+            DayType.WORKDAY,
+            STD_SHIFT,
+            List.of(
+                punch(PunchType.CHECK_IN, shanghaiInstant(day, 9, 0), false),
+                punch(PunchType.CHECK_OUT, shanghaiInstant(day, 18, 0), false)),
+            List.of(adj(AdjustmentType.FIELD_WORK, null, null, null, null)));
+    assertThat(fieldBothPunches.status()).isEqualTo(DailyStatus.FIELD_WORK);
+    assertThat(fieldBothPunches.workMinutes()).isEqualTo(480);
+
+    // 4. Null shift with MAKEUP_IN (blank effectiveTime -> 09:00) & MAKEUP_OUT (null -> 18:00) + explicit time
+    var nullShiftMakeups =
+        AttendanceLedgerCalculator.settle(
+            day,
+            SHANGHAI,
+            afterDay,
+            DayType.WORKDAY,
+            null,
+            List.of(),
+            List.of(
+                adj(AdjustmentType.MAKEUP_IN, null, null, null, "   "),
+                adj(AdjustmentType.MAKEUP_OUT, null, null, null, null),
+                adj(AdjustmentType.MAKEUP_OUT, null, null, null, "18:30")));
+    assertThat(nullShiftMakeups.status()).isEqualTo(DailyStatus.NORMAL);
+    assertThat(nullShiftMakeups.checkInAt()).isEqualTo(shanghaiInstant(day, 9, 0));
+    assertThat(nullShiftMakeups.checkOutAt()).isEqualTo(shanghaiInstant(day, 18, 30));
+    assertThat(nullShiftMakeups.workMinutes()).isEqualTo(570);
+
+    // 5. MAKEUP_IN/OUT with window != null: null effectiveTime uses window start/end, earlier checkOut ignored,
+    //    cross-day evening makeup stays on workDate, non-cross-day morning makeup stays on workDate
+    var makeupEdgeCases =
+        AttendanceLedgerCalculator.settle(
+            day,
+            SHANGHAI,
+            afterDay,
+            DayType.WORKDAY,
+            NIGHT_SHIFT,
+            List.of(
+                punch(PunchType.CHECK_IN, shanghaiInstant(day, 22, 30), false),
+                punch(PunchType.CHECK_OUT, shanghaiInstant(day.plusDays(1), 6, 30), false)),
+            List.of(
+                adj(AdjustmentType.MAKEUP_IN, null, null, null, null),
+                adj(AdjustmentType.MAKEUP_OUT, null, null, null, null),
+                adj(AdjustmentType.MAKEUP_OUT, null, null, null, "23:30"),
+                adj(AdjustmentType.MAKEUP_IN, null, null, null, "08:30")));
+    assertThat(makeupEdgeCases.checkInAt()).isEqualTo(shanghaiInstant(day, 8, 30));
+    assertThat(makeupEdgeCases.checkOutAt()).isEqualTo(shanghaiInstant(day.plusDays(1), 6, 30));
+
+    var stdEarlyMakeupOut =
+        AttendanceLedgerCalculator.settle(
+            day,
+            SHANGHAI,
+            afterDay,
+            DayType.WORKDAY,
+            STD_SHIFT,
+            List.of(
+                punch(PunchType.CHECK_IN, shanghaiInstant(day, 9, 0), false),
+                punch(PunchType.CHECK_OUT, shanghaiInstant(day, 18, 0), false)),
+            List.of(adj(AdjustmentType.MAKEUP_OUT, null, null, null, "11:00")));
+    assertThat(stdEarlyMakeupOut.checkOutAt()).isEqualTo(shanghaiInstant(day, 18, 0));
+
+    // 6. LEAVE with null/zero durationDays, OVERTIME with null durationHours, null/blank adjustmentType
+    AttendanceAdjustmentEntity nullTypeAdj = new AttendanceAdjustmentEntity();
+    nullTypeAdj.setAdjustmentType(null);
+    AttendanceAdjustmentEntity blankTypeAdj = new AttendanceAdjustmentEntity();
+    blankTypeAdj.setAdjustmentType("  ");
+    var leaveFallback =
+        AttendanceLedgerCalculator.settle(
+            day,
+            SHANGHAI,
+            afterDay,
+            DayType.WORKDAY,
+            STD_SHIFT,
+            List.of(),
+            List.of(
+                nullTypeAdj,
+                blankTypeAdj,
+                adj(AdjustmentType.LEAVE, null, null, null, null),
+                adj(AdjustmentType.LEAVE, "ANNUAL", BigDecimal.ZERO, null, null),
+                adj(AdjustmentType.OVERTIME, null, null, null, null)));
+    assertThat(leaveFallback.status()).isEqualTo(DailyStatus.LEAVE);
+    assertThat(leaveFallback.leaveDays()).isEqualByComparingTo("1");
+    assertThat(leaveFallback.overtimeMinutes()).isEqualTo(0);
+
+    // 7. Weekend with checkOut <= checkIn -> workMinutes=0, overtimeMinutes=0
+    var zeroDurationWeekend =
+        AttendanceLedgerCalculator.settle(
+            saturday,
+            SHANGHAI,
+            afterDay,
+            DayType.WEEKEND,
+            STD_SHIFT,
+            List.of(
+                punch(PunchType.CHECK_IN, shanghaiInstant(saturday, 12, 0), false),
+                punch(PunchType.CHECK_OUT, shanghaiInstant(saturday, 11, 0), false)),
+            List.of());
+    assertThat(zeroDurationWeekend.status()).isEqualTo(DailyStatus.OVERTIME);
+    assertThat(zeroDurationWeekend.workMinutes()).isEqualTo(0);
+    assertThat(zeroDurationWeekend.overtimeMinutes()).isEqualTo(0);
+
+    // 8. Future workday with punches present is NOT skipped as "待出勤"
+    LocalDate futureDay = LocalDate.of(2026, 5, 25);
+    var futureWithCheckIn =
+        AttendanceLedgerCalculator.settle(
+            futureDay,
+            SHANGHAI,
+            shanghaiInstant(day, 10, 0),
+            DayType.WORKDAY,
+            STD_SHIFT,
+            List.of(punch(PunchType.CHECK_IN, shanghaiInstant(futureDay, 9, 0), false)),
+            List.of());
+    assertThat(futureWithCheckIn.status()).isEqualTo(DailyStatus.MISSING_OUT);
+
+    var futureWithCheckOutOnly =
+        AttendanceLedgerCalculator.settle(
+            futureDay,
+            SHANGHAI,
+            shanghaiInstant(day, 10, 0),
+            DayType.WORKDAY,
+            STD_SHIFT,
+            List.of(punch(PunchType.CHECK_OUT, shanghaiInstant(futureDay, 18, 0), false)),
+            List.of());
+    assertThat(futureWithCheckOutOnly.status()).isEqualTo(DailyStatus.MISSING_IN);
+
+    // 9. Flexible shift check-in before earliestFlex (08:00 -> clamped 08:30) and within window (09:45)
+    var flexEarlyIn =
+        AttendanceLedgerCalculator.settle(
+            day,
+            SHANGHAI,
+            afterDay,
+            DayType.WORKDAY,
+            FLEX_SHIFT,
+            List.of(
+                punch(PunchType.CHECK_IN, shanghaiInstant(day, 8, 0), false),
+                punch(PunchType.CHECK_OUT, shanghaiInstant(day, 17, 0), false)),
+            List.of());
+    assertThat(flexEarlyIn.status()).isEqualTo(DailyStatus.EARLY_LEAVE);
+    assertThat(flexEarlyIn.lateMinutes()).isEqualTo(0);
+    assertThat(flexEarlyIn.earlyLeaveMinutes()).isGreaterThan(0);
+
+    var flexMidInLateOnly =
+        AttendanceLedgerCalculator.settle(
+            day,
+            SHANGHAI,
+            afterDay,
+            DayType.WORKDAY,
+            FLEX_SHIFT,
+            List.of(
+                punch(PunchType.CHECK_IN, shanghaiInstant(day, 9, 45), false),
+                punch(PunchType.CHECK_OUT, shanghaiInstant(day, 18, 45), false)),
+            List.of());
+    assertThat(flexMidInLateOnly.status()).isEqualTo(DailyStatus.NORMAL);
+
+    // 10. Late-only workday, appendNote with pre-existing notes, and >500 char note truncation
+    var lateOnly =
+        AttendanceLedgerCalculator.settle(
+            day,
+            SHANGHAI,
+            afterDay,
+            DayType.WORKDAY,
+            STD_SHIFT,
+            List.of(
+                punch(PunchType.CHECK_IN, shanghaiInstant(day, 9, 20), false),
+                punch(PunchType.CHECK_OUT, shanghaiInstant(day, 18, 10), false)),
+            List.of());
+    assertThat(lateOnly.status()).isEqualTo(DailyStatus.LATE);
+
+    var missingOutWithExistingNotes =
+        AttendanceLedgerCalculator.settle(
+            day,
+            SHANGHAI,
+            afterDay,
+            DayType.WORKDAY,
+            null,
+            List.of(punch(PunchType.CHECK_IN, shanghaiInstant(day, 9, 0), false)),
+            List.of(adj(AdjustmentType.OVERTIME, null, null, new BigDecimal("2"), null)));
+    assertThat(missingOutWithExistingNotes.status()).isEqualTo(DailyStatus.MISSING_OUT);
+    assertThat(missingOutWithExistingNotes.summaryNote()).contains("审批加班").contains("下班缺卡");
+
+    List<AttendanceAdjustmentEntity> manyOvertimeAdjs =
+        java.util.stream.IntStream.range(0, 60)
+            .mapToObj(i -> adj(AdjustmentType.OVERTIME, null, null, BigDecimal.ONE, null))
+            .toList();
+    var longNotes =
+        AttendanceLedgerCalculator.settle(
+            day,
+            SHANGHAI,
+            afterDay,
+            DayType.WORKDAY,
+            STD_SHIFT,
+            List.of(
+                punch(PunchType.CHECK_IN, shanghaiInstant(day, 9, 0), false),
+                punch(PunchType.CHECK_OUT, shanghaiInstant(day, 18, 0), false)),
+            manyOvertimeAdjs);
+    assertThat(longNotes.summaryNote()).hasSize(500);
+  }
+
   private static Instant shanghaiInstant(final LocalDate date, final int hour, final int minute) {
     return shanghaiInstant(date, hour, minute, 0);
   }

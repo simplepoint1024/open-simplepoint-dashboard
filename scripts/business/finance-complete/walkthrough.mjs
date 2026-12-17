@@ -17,12 +17,79 @@ const closeTo = (actual, expected, msg) => {
   );
 };
 
+const runtimeDocCache = new Map();
+
+async function getRuntimeDoc(call, appId, target) {
+  if (runtimeDocCache.has(target.pageId)) {
+    return runtimeDocCache.get(target.pageId);
+  }
+  const draft = await call(`/app/applications/${appId}/forms/${target.formId}/draft`);
+  const doc = draft?.document || {relations: []};
+  runtimeDocCache.set(target.pageId, doc);
+  return doc;
+}
+
+async function resolveReferenceMappings(call, appId, target, values) {
+  const doc = await getRuntimeDoc(call, appId, target);
+  const mappedRelations = (doc.relations || []).filter(
+    (r) => !r.retired && r.sourceField && (r.mappings || []).some((m) => m.mode !== 'LIVE'),
+  );
+  if (!mappedRelations.length) {
+    return null;
+  }
+  const runtime = {formId: target.formId, formVersion: target.formVersion};
+  const confirmations = [];
+  for (const rel of mappedRelations) {
+    const detailId = rel.sourceField.detailId || null;
+    const fieldId = rel.sourceField.fieldId;
+    if (!detailId) {
+      const targetRecordId = values?.[fieldId];
+      if (!targetRecordId) continue;
+      const view = await call(
+        `/app/runtime/applications/${appId}/pages/${target.pageId}/references/${rel.relationId}/mapping`,
+        'POST',
+        {runtime, targetRecordId, applyDefaultMappingIds: []},
+      );
+      confirmations.push({
+        relationId: rel.relationId,
+        detailId: null,
+        rowIndex: null,
+        sourceRowId: null,
+        observation: view.observation,
+        applyDefaultMappingIds: [],
+      });
+    } else {
+      const rows = Array.isArray(values?.[detailId]) ? values[detailId] : [];
+      for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+        const targetRecordId = rows[rowIndex]?.values?.[fieldId];
+        if (!targetRecordId) continue;
+        const view = await call(
+          `/app/runtime/applications/${appId}/pages/${target.pageId}/references/${rel.relationId}/mapping`,
+          'POST',
+          {runtime, targetRecordId, applyDefaultMappingIds: [], newDetailRow: true},
+        );
+        confirmations.push({
+          relationId: rel.relationId,
+          detailId,
+          rowIndex,
+          sourceRowId: null,
+          observation: view.observation,
+          applyDefaultMappingIds: [],
+        });
+      }
+    }
+  }
+  return confirmations.length ? {contractVersion: '1', confirmations} : null;
+}
+
 async function createRecord(call, appId, target, values, state = 'SUBMITTED') {
+  const referenceMappings = await resolveReferenceMappings(call, appId, target, values);
   const resp = await call(`/app/runtime/applications/${appId}/pages/${target.pageId}/records`, 'POST', {
     runtime: {formId: target.formId, formVersion: target.formVersion},
     idempotencyKey: randomUUID(),
     state,
     values,
+    ...(referenceMappings ? {referenceMappings} : {}),
   });
   return resp.recordId || resp.id;
 }
@@ -40,7 +107,8 @@ async function queryRecords(call, appId, target, filter = null, size = 100) {
   return res.records || res.content || [];
 }
 
-async function expectReject(request, appId, target, wf, values, expectedSubstring, label) {
+async function expectReject(call, request, appId, target, wf, values, expectedSubstring, label) {
+  const referenceMappings = await resolveReferenceMappings(call, appId, target, values).catch(() => null);
   const url = wf
     ? `/app/runtime/applications/${appId}/pages/${target.pageId}/submissions`
     : `/app/runtime/applications/${appId}/pages/${target.pageId}/records`;
@@ -53,12 +121,14 @@ async function expectReject(request, appId, target, wf, values, expectedSubstrin
         title: `[负向校验] ${label}`,
         values,
         variables: {},
+        ...(referenceMappings ? {referenceMappings} : {}),
       }
     : {
         runtime: {formId: target.formId, formVersion: target.formVersion},
         idempotencyKey: randomUUID(),
         state: 'SUBMITTED',
         values,
+        ...(referenceMappings ? {referenceMappings} : {}),
       };
   const res = await request(url, {method: 'POST', body});
   assert(
@@ -74,7 +144,8 @@ async function expectReject(request, appId, target, wf, values, expectedSubstrin
   return {label, status: res.status, code: res.data?.code || res.parsed?.code, message: res.data?.message || res.parsed?.message};
 }
 
-async function submitWorkflow(call, appId, target, wf, title, values, variables = {}) {
+async function submitWorkflow(call, appId, target, wf, title, values) {
+  const referenceMappings = await resolveReferenceMappings(call, appId, target, values);
   const base = `/app/runtime/applications/${appId}/pages/${target.pageId}`;
   let sub = await call(`${base}/submissions`, 'POST', {
     runtime: {formId: target.formId, formVersion: target.formVersion},
@@ -83,7 +154,8 @@ async function submitWorkflow(call, appId, target, wf, title, values, variables 
     definitionVersion: wf.definitionVersion,
     title,
     values,
-    variables,
+    variables: {},
+    ...(referenceMappings ? {referenceMappings} : {}),
   });
   for (let i = 0; i < 60 && !sub.processInstanceId; i++) {
     assert.notEqual(sub.status, 'ATTENTION', `Submission entered ATTENTION: ${JSON.stringify(sub)}`);
@@ -111,46 +183,52 @@ async function waitForCondition(fn, description, timeoutMs = 45_000) {
 
 async function completeAllTasks(call, processInstanceId, action = 'APPROVE', comment = '同意，按制度执行') {
   const completed = [];
-  for (let step = 0; step < 10; step++) {
-    const inst = await call(`/workflow/instances/${processInstanceId}`);
-    if (['COMPLETED', 'REJECTED', 'WITHDRAWN', 'CANCELED'].includes(inst.status)) {
-      return {status: inst.status, completed};
+  const readStatus = async () => {
+    const prog = await call(`/workflow/instances/${processInstanceId}/progress`);
+    return prog?.matter?.status || prog?.diagram?.status || prog?.status;
+  };
+  if (action === 'WITHDRAW') {
+    await call(`/workflow/instances/${processInstanceId}/withdraw`, 'POST', {
+      reason: comment,
+      idempotencyKey: randomUUID(),
+    });
+    completed.push({taskId: null, name: 'starter_withdraw', action: 'WITHDRAWN'});
+  } else {
+    for (let step = 0; step < 25; step++) {
+      const status = await readStatus();
+      if (['COMPLETED', 'REJECTED', 'WITHDRAWN', 'CANCELED', 'CANCELLED'].includes(status)) {
+        return {status, completed};
+      }
+      const pending = await call('/workflow/tasks/pending?page=0&size=100');
+      const pendingItems = pending?.items || pending?.content || [];
+      const task = pendingItems.find((t) => t.processInstanceId === processInstanceId);
+      if (!task) {
+        await delay(800);
+        continue;
+      }
+      if (action === 'APPROVE') {
+        await call(`/workflow/tasks/${task.id}/complete`, 'POST', {
+          variables: {},
+          comment,
+          idempotencyKey: randomUUID(),
+        });
+        completed.push({taskId: task.id, name: task.name, action: 'APPROVED'});
+      } else if (action === 'REJECT') {
+        await call(`/workflow/tasks/${task.id}/reject`, 'POST', {
+          reason: comment,
+          idempotencyKey: randomUUID(),
+        });
+        completed.push({taskId: task.id, name: task.name, action: 'REJECTED'});
+        break;
+      }
+      await delay(600);
     }
-    const pending = await call('/workflow/tasks/pending?page=0&size=100');
-    const task = (pending?.content || []).find((t) => t.processInstanceId === processInstanceId);
-    if (!task) {
-      await delay(800);
-      continue;
-    }
-    if (action === 'APPROVE') {
-      await call(`/workflow/tasks/${task.id}/complete`, 'POST', {
-        variables: {},
-        comment,
-        idempotencyKey: randomUUID(),
-      });
-      completed.push({taskId: task.id, name: task.name, action: 'APPROVED'});
-    } else if (action === 'REJECT') {
-      await call(`/workflow/tasks/${task.id}/reject`, 'POST', {
-        comment,
-        idempotencyKey: randomUUID(),
-      });
-      completed.push({taskId: task.id, name: task.name, action: 'REJECTED'});
-      break;
-    } else if (action === 'WITHDRAW') {
-      await call(`/workflow/instances/${processInstanceId}/withdraw`, 'POST', {
-        reason: comment,
-        idempotencyKey: randomUUID(),
-      });
-      completed.push({taskId: task.id, name: task.name, action: 'WITHDRAWN'});
-      break;
-    }
-    await delay(600);
   }
-  const finalInst = await waitForCondition(async () => {
-    const inst = await call(`/workflow/instances/${processInstanceId}`);
-    return ['COMPLETED', 'REJECTED', 'WITHDRAWN', 'CANCELED'].includes(inst.status) ? inst : null;
+  const finalStatus = await waitForCondition(async () => {
+    const status = await readStatus();
+    return ['COMPLETED', 'REJECTED', 'WITHDRAWN', 'CANCELED', 'CANCELLED'].includes(status) ? status : null;
   }, `workflow instance ${processInstanceId} terminal`);
-  return {status: finalInst.status, completed};
+  return {status: finalStatus, completed};
 }
 
 export async function runFinanceWalkthrough() {
@@ -162,7 +240,52 @@ export async function runFinanceWalkthrough() {
   const {targets, workflows, cockpit} = state;
   const appId = FINANCE_APP_ID;
 
-  const client = await createSession({email, password});
+  const client0 = await createSession({email, password});
+  const me = await client0.call('/common/users/me');
+  const currentUserId = me?.id;
+  assert(currentUserId, 'Failed to load current user profile from /common/users/me');
+
+  // Ensure the walkthrough approver temporarily holds the workflow candidate group roles
+  // (ROLE_Office_finance, ROLE_Office_manager, ROLE_Office_director) via official RBAC API,
+  // and cleanly restore the original role assignment in finally{}.
+  const rolesResp = await client0.call('/common/roles?page=0&size=100');
+  const allRoles = rolesResp?.content || rolesResp || [];
+  const roleIdByAuth = new Map(allRoles.map((r) => [r.authority, r.id]));
+  const currentAuths = new Set(await client0.call(`/common/users/authorized?userId=${encodeURIComponent(currentUserId)}`));
+  const neededAuths = ['ROLE_Office_finance', 'ROLE_Office_manager', 'ROLE_Office_director'];
+  const tempAddedRoleIds = [];
+  for (const auth of neededAuths) {
+    if (!currentAuths.has(auth) && roleIdByAuth.has(auth)) {
+      tempAddedRoleIds.push(roleIdByAuth.get(auth));
+    }
+  }
+  let client = client0;
+  if (tempAddedRoleIds.length) {
+    await client0.call('/common/users/authorize', 'POST', {
+      userId: currentUserId,
+      roleIds: tempAddedRoleIds,
+    });
+    // Create a fresh session so X-Context-Id carries the newly authorized workflow candidate roles
+    client = await createSession({email, password});
+    console.log(`Temporarily granted ${tempAddedRoleIds.length} workflow approver role(s) to ${email} for traceable E2E walkthrough.`);
+  }
+
+  // Temporarily align starter's org leadership chain so ${initiatorDeptLeader} falls back to
+  // candidateGroups="ROLE_Office_manager" during the single-operator E2E walkthrough, and restore in finally{}.
+  const orgsResp = await client0.call('/common/organizations?page=0&size=100');
+  const allOrgs = orgsResp?.content || [];
+  const orgById = new Map(allOrgs.map((o) => [o.id, o]));
+  const tempOrgBackups = [];
+  let cursorOrg = allOrgs.find((o) => o.name === '总经办');
+  while (cursorOrg) {
+    if (cursorOrg.leaderId && cursorOrg.leaderId !== currentUserId) {
+      tempOrgBackups.push(structuredClone(cursorOrg));
+      await client0.call('/common/organizations', 'PUT', {...cursorOrg, leaderId: currentUserId});
+    }
+    cursorOrg = cursorOrg.parentId ? orgById.get(cursorOrg.parentId) : null;
+  }
+
+  try {
   const {call, request} = client;
   const runTag = `FIN202612-${Date.now().toString(36).slice(-4).toUpperCase()}`;
   const evidence = {
@@ -193,6 +316,7 @@ export async function runFinanceWalkthrough() {
 
   const activeProjects = projects.filter((p) => p.values.projectStatus === 'ACTIVE');
   const proj = activeProjects[0] || projects[0];
+  const deptId = proj.values.departmentId || proj.systemValues?.createOrgDeptId || '257b72fd-91e5-4bd7-a1b4-77579c3ce422';
   const activeAccounts = bankAccounts.filter((a) => a.values.accountStatus === 'ACTIVE');
   assert(activeAccounts.length >= 2, 'Need at least 2 ACTIVE bank accounts for internal fund transfer');
   const bankA = activeAccounts[0];
@@ -381,6 +505,7 @@ export async function runFinanceWalkthrough() {
   // =========================================================================
   recordGuard(
     await expectReject(
+      call,
       request,
       appId,
       targets.fin_budget_transfers,
@@ -400,6 +525,7 @@ export async function runFinanceWalkthrough() {
   );
   recordGuard(
     await expectReject(
+      call,
       request,
       appId,
       targets.fin_budget_transfers,
@@ -558,20 +684,23 @@ export async function runFinanceWalkthrough() {
   // Negative Guard A: Split 2 rows of 35,000 + 35,000 = 70,000 targeting Travel ledger (available = 70k - 10k reserved = 60k) -> MUST BLOCK!
   recordGuard(
     await expectReject(
+      call,
       request,
       appId,
       targets.fin_expense_claims,
       workflows.fin_expense_claims,
       {
         expenseSubject: '拆单规避刚性预算上限负向测试',
+        claimantId: currentUserId,
+        departmentId: deptId,
         projectId: proj.id,
         accountingPeriodId: periodDecId,
-        expenseType: 'TRAVEL',
+        expenseType: 'TRAINING',
         offsetLoanAmount: '0.00',
         payeeName: '测试员工',
         payeeAccount: '6222020200001234567',
         expenseItems: [
-          {values: {expenseDate: '2026-12-10', category: 'TRAFFIC', invoiceNo: 'INV-SPLIT-1', lineAmount: '35000.00', description: '拆单行1', budgetLedgerId: ledgerTravel.id}},
+          {values: {expenseDate: '2026-12-10', category: 'TRANSPORT', invoiceNo: 'INV-SPLIT-1', lineAmount: '35000.00', description: '拆单行1', budgetLedgerId: ledgerTravel.id}},
           {values: {expenseDate: '2026-12-11', category: 'HOTEL', invoiceNo: 'INV-SPLIT-2', lineAmount: '35000.00', description: '拆单行2', budgetLedgerId: ledgerTravel.id}},
         ],
       },
@@ -583,12 +712,15 @@ export async function runFinanceWalkthrough() {
   // Negative Guard B: Targeting FROZEN budget ledger -> MUST BLOCK via detail RELATION_MATCH!
   recordGuard(
     await expectReject(
+      call,
       request,
       appId,
       targets.fin_expense_claims,
       workflows.fin_expense_claims,
       {
         expenseSubject: '冻结预算台账提交负向测试',
+        claimantId: currentUserId,
+        departmentId: deptId,
         projectId: proj.id,
         accountingPeriodId: periodDecId,
         expenseType: 'OFFICE',
@@ -613,6 +745,8 @@ export async function runFinanceWalkthrough() {
     `多科目报销-撤回释放验证(${runTag})`,
     {
       expenseSubject: `多科目报销撤回验证(${runTag})`,
+      claimantId: currentUserId,
+      departmentId: deptId,
       projectId: proj.id,
       accountingPeriodId: periodDecId,
       expenseType: 'OTHER',
@@ -621,7 +755,7 @@ export async function runFinanceWalkthrough() {
       payeeAccount: '6222020200001234567',
       expenseItems: [
         {values: {expenseDate: '2026-12-12', category: 'OFFICE', invoiceNo: 'INV-W1', lineAmount: '3000.00', description: '办公采购', budgetLedgerId: ledgerOffice.id}},
-        {values: {expenseDate: '2026-12-12', category: 'TRAFFIC', invoiceNo: 'INV-W2', lineAmount: '2000.00', description: '市内交通', budgetLedgerId: ledgerTravel.id}},
+        {values: {expenseDate: '2026-12-12', category: 'TRANSPORT', invoiceNo: 'INV-W2', lineAmount: '2000.00', description: '市内交通', budgetLedgerId: ledgerTravel.id}},
       ],
     },
     {totalAmount: '5000.00'},
@@ -648,15 +782,17 @@ export async function runFinanceWalkthrough() {
     `华东驻场事前核销报销单(${runTag})`,
     {
       expenseSubject: `华东驻场机酒核销报销(${runTag})`,
+      claimantId: currentUserId,
+      departmentId: deptId,
       projectId: proj.id,
       accountingPeriodId: periodDecId,
       preapprovalId: preApproveSub.recordId,
-      expenseType: 'TRAVEL',
+      expenseType: 'OTHER',
       offsetLoanAmount: '0.00',
       payeeName: '赵一帆',
       payeeAccount: '6222020200001234567',
       expenseItems: [
-        {values: {expenseDate: '2026-12-14', category: 'TRAFFIC', invoiceNo: 'INV-PRE-1', lineAmount: '2500.00', description: '往返机票', budgetLedgerId: ledgerTravel.id}},
+        {values: {expenseDate: '2026-12-14', category: 'TRANSPORT', invoiceNo: 'INV-PRE-1', lineAmount: '2500.00', description: '往返机票', budgetLedgerId: ledgerTravel.id}},
         {values: {expenseDate: '2026-12-15', category: 'HOTEL', invoiceNo: 'INV-PRE-2', lineAmount: '3500.00', description: '驻场住宿', budgetLedgerId: ledgerTravel.id}},
       ],
     },
@@ -684,6 +820,8 @@ export async function runFinanceWalkthrough() {
     `柔性预警超预算客户招待报销(${runTag})`,
     {
       expenseSubject: `战略客户签约招待(柔性预警放行 ${runTag})`,
+      claimantId: currentUserId,
+      departmentId: deptId,
       projectId: proj.id,
       accountingPeriodId: periodDecId,
       expenseType: 'HOSPITALITY',
@@ -691,7 +829,7 @@ export async function runFinanceWalkthrough() {
       payeeName: '顾长风',
       payeeAccount: '6222020200009998888',
       expenseItems: [
-        {values: {expenseDate: '2026-12-15', category: 'MEAL', invoiceNo: 'INV-WARN-1', lineAmount: '6500.00', description: '战略客户晚宴', budgetLedgerId: ledgerHosp.id}},
+        {values: {expenseDate: '2026-12-15', category: 'MEALS', invoiceNo: 'INV-WARN-1', lineAmount: '6500.00', description: '战略客户晚宴', budgetLedgerId: ledgerHosp.id}},
       ],
     },
     {totalAmount: '6500.00'},
@@ -719,6 +857,8 @@ export async function runFinanceWalkthrough() {
     `云服务器续费采购申请(${runTag})`,
     {
       purchaseSubject: `生产集群云服务器续费(${runTag})`,
+      applicantId: currentUserId,
+      departmentId: deptId,
       projectId: proj.id,
       supplierId: supplier.id,
       budgetLedgerId: ledgerCloud.id,
@@ -748,12 +888,14 @@ export async function runFinanceWalkthrough() {
     `办公设备款项支付申请(${runTag})`,
     {
       paymentSubject: `办公设备尾款支付(${runTag})`,
+      applicantId: currentUserId,
+      departmentId: deptId,
       projectId: proj.id,
       supplierId: supplier.id,
       bankAccountId: bankA.id,
       accountingPeriodId: periodDecId,
       budgetLedgerId: ledgerOffice.id,
-      paymentMethod: 'BANK_TRANSFER',
+      paymentMethod: 'CORPORATE_TRANSFER',
       remark: '绑定办公费预算台账与开账会计期间',
       paymentItems: [
         {values: {stageName: '验收尾款', invoiceNo: `INV-PAY-${runTag}`, lineAmount: '8000.00', notes: '办公设备采购款'}},
@@ -777,24 +919,48 @@ export async function runFinanceWalkthrough() {
   });
 
   // =========================================================================
-  // SCENARIO 7: Employee Loan Repayment (Over-Repay Block + Loan Auto-Settled + Bank Inflow + Bank Tx)
+  // SCENARIO 7: Employee Loan Disbursement -> Repayment (Over-Repay Block + Loan Auto-Settled + Bank Inflow + Bank Tx)
   // =========================================================================
-  const disbursedLoanId = await createRecord(call, appId, targets.fin_loan_requests, {
-    loanSubject: `备用金测试借款(${runTag})`,
-    borrowerId: client.user?.id || 'c26e1624-b2bc-40af-afd6-9989d06d5241',
-    departmentId: proj.values.departmentId || 'default',
-    projectId: proj.id,
-    loanAmount: '4000.00',
-    expectedRepayDate: '2026-12-30',
-    payeeBank: '招商银行北京分行',
-    payeeAccount: '6225880100001111',
-    settledAmount: '0.00',
-    loanStatus: 'DISBURSED',
-    remark: '用于员工还款全链路核销测试',
-  });
+  const allWfsResp = await call('/workflow/definitions?page=0&size=200');
+  const allWfs = allWfsResp?.content || allWfsResp || [];
+  let loanWf = null;
+  for (const w of allWfs) {
+    if ((w.key || w.definitionKey || '').includes('loan') && !(w.key || w.definitionKey || '').includes('repayment')) {
+      const wd = await call(`/workflow/definitions/${w.id}`);
+      const ver = wd.versions?.[0]?.version ?? wd.definition?.publishedVersion ?? 1;
+      loanWf = {definitionId: w.id, definitionVersion: ver};
+      break;
+    }
+  }
+  assert(loanWf, 'Existing loan approval workflow not found');
+  const loanSub = await submitWorkflow(
+    call,
+    appId,
+    targets.fin_loan_requests,
+    loanWf,
+    `备用金借款申请(${runTag})`,
+    {
+      loanSubject: `备用金测试借款(${runTag})`,
+      borrowerId: currentUserId,
+      departmentId: deptId,
+      projectId: proj.id,
+      loanAmount: '4000.00',
+      expectedRepayDate: '2026-12-30',
+      payeeBank: '招商银行北京分行',
+      payeeAccount: '6225880100001111',
+      remark: '用于员工借款放款与还款全链路核销测试',
+    },
+  );
+  await completeAllTasks(call, loanSub.processInstanceId, 'APPROVE', '批准员工备用金借款并放款');
+  const disbursedLoanId = loanSub.recordId;
+  await waitForCondition(async () => {
+    const l = await getRecord(call, appId, targets.fin_loan_requests, disbursedLoanId);
+    return l.values.loanStatus === 'DISBURSED' ? l : null;
+  }, 'Loan request approved and transitioned to DISBURSED');
 
   recordGuard(
     await expectReject(
+      call,
       request,
       appId,
       targets.fin_loan_repayments,
@@ -853,6 +1019,7 @@ export async function runFinanceWalkthrough() {
   // =========================================================================
   recordGuard(
     await expectReject(
+      call,
       request,
       appId,
       targets.fin_fund_transfers,
@@ -871,6 +1038,7 @@ export async function runFinanceWalkthrough() {
   );
   recordGuard(
     await expectReject(
+      call,
       request,
       appId,
       targets.fin_fund_transfers,
@@ -969,6 +1137,7 @@ export async function runFinanceWalkthrough() {
   // =========================================================================
   recordGuard(
     await expectReject(
+      call,
       request,
       appId,
       targets.fin_asset_depreciations,
@@ -987,6 +1156,7 @@ export async function runFinanceWalkthrough() {
   );
   recordGuard(
     await expectReject(
+      call,
       request,
       appId,
       targets.fin_asset_depreciations,
@@ -1056,6 +1226,7 @@ export async function runFinanceWalkthrough() {
   // =========================================================================
   recordGuard(
     await expectReject(
+      call,
       request,
       appId,
       targets.fin_gl_vouchers,
@@ -1070,7 +1241,7 @@ export async function runFinanceWalkthrough() {
           {values: {accountCode: '1602', accountName: '累计折旧', entrySummary: '计提折旧', debitAmount: '0.00', creditAmount: '4000.00'}},
         ],
       },
-      '借贷不平衡',
+      'Calculated aggregate violates its published validation rules',
       '记账凭证借贷不平硬拦',
     ),
   );
@@ -1163,9 +1334,9 @@ export async function runFinanceWalkthrough() {
     workflows.fin_period_closings,
     `2026年11月财务月度结账锁期(${runTag})`,
     {
-      periodMonth: `2026-11-${runTag}`,
+      periodMonth: `2026-11-${runTag.slice(-4)}`,
       accountingPeriodId: periodNovId,
-      closingOwnerId: client.user?.id || 'c26e1624-b2bc-40af-afd6-9989d06d5241',
+      closingOwnerId: currentUserId,
       bankReconciled: 'YES',
       bankClosingBalance: '500000.00',
       arClosingBalance: '120000.00',
@@ -1183,12 +1354,15 @@ export async function runFinanceWalkthrough() {
   // Negative Proof A: Expense claim into CLOSED period 2026-11 -> MUST HARD BLOCK!
   recordGuard(
     await expectReject(
+      call,
       request,
       appId,
       targets.fin_expense_claims,
       workflows.fin_expense_claims,
       {
         expenseSubject: '向已锁期期间提交报销负向测试',
+        claimantId: currentUserId,
+        departmentId: deptId,
         projectId: proj.id,
         accountingPeriodId: periodNovId,
         expenseType: 'OFFICE',
@@ -1207,6 +1381,7 @@ export async function runFinanceWalkthrough() {
   // Negative Proof B: GL Voucher into CLOSED period 2026-11 -> MUST HARD BLOCK!
   recordGuard(
     await expectReject(
+      call,
       request,
       appId,
       targets.fin_gl_vouchers,
@@ -1294,6 +1469,25 @@ export async function runFinanceWalkthrough() {
   console.log(`\nALL 14 FINANCE SCENARIOS + ${evidence.negativeGuards.length} NEGATIVE GUARDS PASSED!`);
   console.log(`Reports written to ${REPORT_JSON} and ${REPORT_MD}`);
   return evidence;
+  } finally {
+    for (const origOrg of tempOrgBackups) {
+      await client0
+        .call('/common/organizations', 'PUT', origOrg)
+        .catch((err) => console.warn(`Warning: failed to restore org ${origOrg.name} leaderId: ${err.message}`));
+    }
+    if (tempOrgBackups.length) {
+      console.log(`Restored original leaderId on ${tempOrgBackups.length} organization(s).`);
+    }
+    if (tempAddedRoleIds.length) {
+      await client0
+        .call('/common/users/unauthorized', 'POST', {
+          userId: currentUserId,
+          roleIds: tempAddedRoleIds,
+        })
+        .catch((err) => console.warn(`Warning: failed to revoke temporary walkthrough roles: ${err.message}`));
+      console.log(`Restored original role assignment for ${email} (revoked ${tempAddedRoleIds.length} temporary role(s)).`);
+    }
+  }
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

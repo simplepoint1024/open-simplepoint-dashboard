@@ -18,13 +18,7 @@ export type ChartType =
 
 export type TimeGranularity = 'DAY' | 'WEEK' | 'MONTH' | 'QUARTER' | 'YEAR';
 
-export type DateRangePreset =
-  | 'ALL'
-  | 'LAST_7_DAYS'
-  | 'LAST_30_DAYS'
-  | 'THIS_MONTH'
-  | 'THIS_QUARTER'
-  | 'THIS_YEAR';
+export type DateRangePreset = 'ALL' | 'LAST_7_DAYS' | 'LAST_30_DAYS' | 'THIS_MONTH' | 'THIS_QUARTER' | 'THIS_YEAR';
 
 export type Aggregation = 'COUNT' | 'SUM' | 'AVG' | 'MIN' | 'MAX';
 export type Tone = 'DEFAULT' | 'PRIMARY' | 'SUCCESS' | 'WARNING' | 'DANGER';
@@ -153,6 +147,8 @@ export interface WidgetResult {
   timeGranularity?: TimeGranularity | null;
   targetValue?: number | string | null;
   subtitle?: string | null;
+  /** Optional plugin drill-through route (e.g. /invoice/pool, /invoice/risks). */
+  drillRoute?: string | null;
 }
 
 export interface DashboardEvaluationView {

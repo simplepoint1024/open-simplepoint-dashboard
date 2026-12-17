@@ -6,8 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -154,7 +157,7 @@ class ApplicationAnalyticsServiceTest {
                 rec3,
                 Map.of("warehouseId", wh2, "stockStatus", "LOW", "inventoryValue", new BigDecimal("250.00")),
                 List.of(new FormReferenceSnapshot("rel-wh", null, rec3, "warehouseId", wh2, 1, "name", "华南分仓"))));
-    when(queries.page(eq(inventoryForm), any()))
+    when(queries.page(eq(inventoryForm), any(), isNull(), eq(false)))
         .thenReturn(new ApplicationFormRecordPageView(0, 500, 3L, rows));
 
     WidgetSpec kpiSpec =
@@ -315,7 +318,7 @@ class ApplicationAnalyticsServiceTest {
     when(contexts.forForm(inventoryForm)).thenReturn(ctx);
     String rec1 = UUID.randomUUID().toString();
     String wh1 = UUID.randomUUID().toString();
-    when(queries.page(eq(inventoryForm), any()))
+    when(queries.page(eq(inventoryForm), any(), isNull(), eq(false)))
         .thenReturn(
             new ApplicationFormRecordPageView(
                 0,
@@ -382,7 +385,7 @@ class ApplicationAnalyticsServiceTest {
                 UUID.randomUUID().toString(),
                 Map.of("bizDate", "2026-12-09", "inventoryValue", new BigDecimal("350")),
                 List.of()));
-    when(queries.page(eq(inventoryForm), any()))
+    when(queries.page(eq(inventoryForm), any(), isNull(), eq(false)))
         .thenReturn(new ApplicationFormRecordPageView(0, 500, 4L, rows));
 
     WidgetSpec trendSpec =
@@ -420,7 +423,7 @@ class ApplicationAnalyticsServiceTest {
 
     ArgumentCaptor<ApplicationFormRecordPageQuery> captor =
         ArgumentCaptor.forClass(ApplicationFormRecordPageQuery.class);
-    verify(queries).page(eq(inventoryForm), captor.capture());
+    verify(queries).page(eq(inventoryForm), captor.capture(), isNull(), eq(false));
     assertEquals(
         ApplicationFormRecordFilterOperator.GREATER_THAN_OR_EQUAL,
         captor.getValue().filter().operator());
@@ -780,7 +783,8 @@ class ApplicationAnalyticsServiceTest {
     var fieldCtx = contextWithFieldPolicy(Map.of());
     when(resolver.resolve(APP_ID, PAGE_ID)).thenReturn(inventoryForm);
     when(contexts.forForm(inventoryForm)).thenReturn(fieldCtx);
-    when(queries.page(eq(inventoryForm), any(ApplicationFormRecordPageQuery.class), eq(selfScope)))
+    when(queries.page(
+            eq(inventoryForm), any(ApplicationFormRecordPageQuery.class), eq(selfScope), eq(false)))
         .thenReturn(new ApplicationFormRecordPageView(0, 1, 3L, List.of()));
 
     var eval = svc.evaluateDashboard("dash-002");
@@ -788,7 +792,409 @@ class ApplicationAnalyticsServiceTest {
     assertTrue(eval.widgets().getFirst().accessible());
     assertEquals(3L, eval.widgets().getFirst().recordCount());
     verify(queries)
-        .page(eq(inventoryForm), any(ApplicationFormRecordPageQuery.class), eq(selfScope));
+        .page(
+            eq(inventoryForm), any(ApplicationFormRecordPageQuery.class), eq(selfScope), eq(false));
+  }
+
+  @Test
+  void previewDashboardCoalescesMultipleWidgetsOnSameFormIntoSingleScan() {
+    FormRequestContext mockReqCtx = mock(FormRequestContext.class);
+    when(mockReqCtx.requireActor()).thenReturn(new FormRequestContext.FormActor(TENANT, "user-1"));
+    EntityManager mockEm = mock(EntityManager.class);
+    @SuppressWarnings("unchecked")
+    TypedQuery<Object[]> appQuery = mock(TypedQuery.class);
+    when(mockEm.createQuery(any(String.class), eq(Object[].class))).thenReturn(appQuery);
+    when(appQuery.setParameter(any(String.class), any())).thenReturn(appQuery);
+    when(appQuery.getResultList()).thenReturn(List.<Object[]>of(new Object[] {APP_ID, "供应链"}));
+
+    var svc =
+        new ApplicationAnalyticsServiceImpl(
+            mockEm,
+            mockReqCtx,
+            resolver,
+            queries,
+            contexts,
+            new ObjectMapper(),
+            Clock.fixed(Instant.parse("2026-12-13T12:00:00Z"), ZoneOffset.UTC));
+    var ctx = contextWithFieldPolicy(Map.of());
+    when(resolver.resolve(APP_ID, PAGE_ID)).thenReturn(inventoryForm);
+    when(contexts.forForm(inventoryForm)).thenReturn(ctx);
+    var rows =
+        List.of(
+            record(
+                "r1",
+                Map.of(
+                    "stockStatus",
+                    "NORMAL",
+                    "inventoryValue",
+                    new BigDecimal("100.00"),
+                    "bizDate",
+                    "2026-11-10"),
+                List.of()),
+            record(
+                "r2",
+                Map.of(
+                    "stockStatus",
+                    "LOW",
+                    "inventoryValue",
+                    new BigDecimal("200.00"),
+                    "bizDate",
+                    "2026-12-01"),
+                List.of()));
+    when(queries.page(eq(inventoryForm), any(), isNull(), eq(false)))
+        .thenReturn(new ApplicationFormRecordPageView(0, 500, 2L, rows));
+
+    var def =
+        new DashboardDefinition(
+            List.of(
+                new WidgetSpec(
+                    "w_count",
+                    "总单数",
+                    WidgetKind.KPI,
+                    APP_ID,
+                    PAGE_ID,
+                    Aggregation.COUNT,
+                    null,
+                    null,
+                    List.of(),
+                    null,
+                    null,
+                    null,
+                    10,
+                    "笔",
+                    Tone.PRIMARY,
+                    6),
+                new WidgetSpec(
+                    "w_sum",
+                    "总货值",
+                    WidgetKind.KPI,
+                    APP_ID,
+                    PAGE_ID,
+                    Aggregation.SUM,
+                    "inventoryValue",
+                    null,
+                    List.of(),
+                    null,
+                    null,
+                    null,
+                    10,
+                    "元",
+                    Tone.SUCCESS,
+                    6),
+                new WidgetSpec(
+                    "w_avg",
+                    "平均货值",
+                    WidgetKind.KPI,
+                    APP_ID,
+                    PAGE_ID,
+                    Aggregation.AVG,
+                    "inventoryValue",
+                    null,
+                    List.of(),
+                    null,
+                    null,
+                    null,
+                    10,
+                    "元",
+                    Tone.PRIMARY,
+                    6),
+                new WidgetSpec(
+                    "w_bd",
+                    "状态分布",
+                    WidgetKind.BREAKDOWN,
+                    APP_ID,
+                    PAGE_ID,
+                    Aggregation.SUM,
+                    "inventoryValue",
+                    "stockStatus",
+                    List.of(),
+                    null,
+                    null,
+                    null,
+                    10,
+                    "元",
+                    Tone.PRIMARY,
+                    12),
+                new WidgetSpec(
+                    "w_trend",
+                    "月度趋势",
+                    WidgetKind.TREND,
+                    APP_ID,
+                    PAGE_ID,
+                    Aggregation.SUM,
+                    "inventoryValue",
+                    null,
+                    List.of(),
+                    null,
+                    null,
+                    null,
+                    12,
+                    "元",
+                    Tone.PRIMARY,
+                    12,
+                    ChartType.LINE,
+                    "bizDate",
+                    TimeGranularity.MONTH,
+                    null,
+                    null)));
+
+    var eval = svc.previewDashboard(def, DateRangePreset.ALL);
+    assertEquals(5, eval.widgets().size());
+    assertEquals(0, new BigDecimal("2").compareTo(eval.widgets().get(0).value()));
+    assertEquals(0, new BigDecimal("300.00").compareTo(eval.widgets().get(1).value()));
+    assertEquals(0, new BigDecimal("150.00").compareTo(eval.widgets().get(2).value()));
+    assertEquals(2, eval.widgets().get(3).buckets().size());
+    assertEquals(2, eval.widgets().get(4).buckets().size());
+
+    // All 5 widgets must coalesce into exactly 1 form resolution, 1 context lookup, and 1 scan.
+    verify(resolver, times(1)).resolve(APP_ID, PAGE_ID);
+    verify(contexts, times(1)).forForm(inventoryForm);
+    ArgumentCaptor<ApplicationFormRecordPageQuery> captor =
+        ArgumentCaptor.forClass(ApplicationFormRecordPageQuery.class);
+    verify(queries, times(1)).page(eq(inventoryForm), captor.capture(), isNull(), eq(false));
+    assertTrue(
+        captor.getValue().fieldIds().containsAll(List.of("inventoryValue", "stockStatus", "bizDate")));
+  }
+
+  @Test
+  void previewDashboardExecutesIndependentScansInParallelAndPropagatesContext() {
+    var auth = new AuthorizationContext();
+    auth.setUserId("user-parallel");
+    RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, auth);
+    org.simplepoint.core.ResourcePolicyContext.set("app.analytics.dashboard.parallel");
+    try {
+      FormRequestContext mockReqCtx = mock(FormRequestContext.class);
+      when(mockReqCtx.requireActor())
+          .thenReturn(new FormRequestContext.FormActor(TENANT, "user-parallel"));
+      EntityManager mockEm = mock(EntityManager.class);
+      @SuppressWarnings("unchecked")
+      TypedQuery<Object[]> appQuery = mock(TypedQuery.class);
+      when(mockEm.createQuery(any(String.class), eq(Object[].class))).thenReturn(appQuery);
+      when(appQuery.setParameter(any(String.class), any())).thenReturn(appQuery);
+      when(appQuery.getResultList()).thenReturn(List.<Object[]>of(new Object[] {APP_ID, "供应链"}));
+
+      var secondForm =
+          new PublishedApplicationForm(
+              TENANT,
+              APP_ID,
+              "page-second",
+              "采购台账",
+              "form-second",
+              "采购台账",
+              1,
+              "app.page.second",
+              "model-second",
+              1,
+              "chk-2",
+              inventoryForm.document());
+      var ctx1 = contextWithFieldPolicy(Map.of());
+      var ctx2 = contextWithFieldPolicy(Map.of());
+      when(resolver.resolve(APP_ID, PAGE_ID)).thenReturn(inventoryForm);
+      when(resolver.resolve(APP_ID, "page-second")).thenReturn(secondForm);
+      when(contexts.forForm(inventoryForm)).thenReturn(ctx1);
+      when(contexts.forForm(secondForm)).thenReturn(ctx2);
+
+      var bothRunning = new java.util.concurrent.CountDownLatch(2);
+      var sawParallel = new java.util.concurrent.atomic.AtomicBoolean(false);
+      var sawAuth = new java.util.concurrent.atomic.AtomicInteger(0);
+      when(queries.page(any(), any(), isNull(), anyBoolean()))
+          .thenAnswer(
+              invocation -> {
+                if (AuthorizationContextHolder.getContext() != null
+                    && "user-parallel".equals(AuthorizationContextHolder.getContext().getUserId())
+                    && "app.analytics.dashboard.parallel"
+                        .equals(org.simplepoint.core.ResourcePolicyContext.get())) {
+                  sawAuth.incrementAndGet();
+                }
+                bothRunning.countDown();
+                if (bothRunning.await(3, java.util.concurrent.TimeUnit.SECONDS)) {
+                  sawParallel.set(true);
+                }
+                return new ApplicationFormRecordPageView(
+                    0,
+                    500,
+                    1L,
+                    List.of(record("r1", Map.of("inventoryValue", BigDecimal.TEN), List.of())));
+              });
+
+      var svc =
+          new ApplicationAnalyticsServiceImpl(
+              mockEm,
+              mockReqCtx,
+              resolver,
+              queries,
+              contexts,
+              new ObjectMapper(),
+              Clock.fixed(Instant.parse("2026-12-13T12:00:00Z"), ZoneOffset.UTC));
+      var def =
+          new DashboardDefinition(
+              List.of(
+                  new WidgetSpec(
+                      "w1",
+                      "库存",
+                      WidgetKind.KPI,
+                      APP_ID,
+                      PAGE_ID,
+                      Aggregation.SUM,
+                      "inventoryValue",
+                      null,
+                      List.of(),
+                      null,
+                      null,
+                      null,
+                      10,
+                      "元",
+                      Tone.PRIMARY,
+                      12),
+                  new WidgetSpec(
+                      "w2",
+                      "采购",
+                      WidgetKind.KPI,
+                      APP_ID,
+                      "page-second",
+                      Aggregation.SUM,
+                      "inventoryValue",
+                      null,
+                      List.of(),
+                      null,
+                      null,
+                      null,
+                      10,
+                      "元",
+                      Tone.SUCCESS,
+                      12)));
+
+      var eval = svc.previewDashboard(def, DateRangePreset.ALL);
+      assertEquals(2, eval.widgets().size());
+      assertTrue(sawParallel.get(), "Independent dataset scans should execute concurrently");
+      assertEquals(2, sawAuth.get(), "Worker threads must receive AuthorizationContext and ResourcePolicyContext");
+      assertEquals(
+          "app.analytics.dashboard.parallel",
+          org.simplepoint.core.ResourcePolicyContext.get(),
+          "Caller thread context must remain intact");
+    } finally {
+      org.simplepoint.core.ResourcePolicyContext.clear();
+      RequestContextHolder.clearContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY);
+    }
+  }
+
+  @Test
+  void evaluateWidgetOnlyRequestsIdentityLabelsWhenIdentityFieldIsProjected() {
+    var ownerComponent =
+        new org.simplepoint.plugin.app.form.api.model.FormComponentDefinition(
+            "c-owner",
+            "field.user",
+            "1",
+            "ownerId",
+            12,
+            "负责人",
+            null,
+            null,
+            null,
+            false,
+            Map.of(),
+            List.of());
+    var scene =
+        new org.simplepoint.plugin.app.form.api.model.FormSceneDefinition(
+            "scene-main",
+            "main",
+            "主表单",
+            org.simplepoint.plugin.app.form.api.model.FormSceneType.MAIN,
+            null,
+            new org.simplepoint.plugin.app.form.api.model.FormComponentDefinition(
+                "root",
+                "layout.page",
+                "1",
+                null,
+                24,
+                "Root",
+                null,
+                null,
+                null,
+                false,
+                Map.of(),
+                List.of(ownerComponent)));
+    var docWithUser =
+        new ApplicationFormDocument(
+            "1.0",
+            List.of(
+                field("ownerId", "负责人", FormFieldType.STRING, List.of()),
+                field("inventoryValue", "货值", FormFieldType.DECIMAL, List.of())),
+            List.of(),
+            List.of(scene),
+            List.of(),
+            List.of(),
+            List.of());
+    var userForm =
+        new PublishedApplicationForm(
+            TENANT,
+            APP_ID,
+            "page-user",
+            "责任台账",
+            "form-user",
+            "责任台账",
+            1,
+            "app.page.user",
+            "model-user",
+            1,
+            "chk-u",
+            docWithUser);
+    var userCtx = contextWithFieldPolicy(Map.of());
+    when(resolver.resolve(APP_ID, "page-user")).thenReturn(userForm);
+    when(contexts.forForm(userForm)).thenReturn(userCtx);
+    when(queries.page(eq(userForm), any(), isNull(), anyBoolean()))
+        .thenReturn(
+            new ApplicationFormRecordPageView(
+                0,
+                500,
+                1L,
+                List.of(
+                    record(
+                        "r1",
+                        Map.of("ownerId", "u-1", "inventoryValue", new BigDecimal("50")),
+                        List.of()))));
+
+    WidgetSpec numericKpi =
+        new WidgetSpec(
+            "w_num",
+            "货值汇总",
+            WidgetKind.KPI,
+            APP_ID,
+            "page-user",
+            Aggregation.SUM,
+            "inventoryValue",
+            null,
+            List.of(),
+            null,
+            null,
+            null,
+            10,
+            "元",
+            Tone.PRIMARY,
+            6);
+    service.evaluateWidget(numericKpi, "应用");
+    verify(queries).page(eq(userForm), any(), isNull(), eq(false));
+
+    WidgetSpec ownerBreakdown =
+        new WidgetSpec(
+            "w_owner",
+            "按负责人分布",
+            WidgetKind.BREAKDOWN,
+            APP_ID,
+            "page-user",
+            Aggregation.SUM,
+            "inventoryValue",
+            "ownerId",
+            List.of(),
+            null,
+            null,
+            null,
+            10,
+            "元",
+            Tone.PRIMARY,
+            12);
+    service.evaluateWidget(ownerBreakdown, "应用");
+    verify(queries).page(eq(userForm), any(), isNull(), eq(true));
   }
 
   private static FormFieldDefinition field(

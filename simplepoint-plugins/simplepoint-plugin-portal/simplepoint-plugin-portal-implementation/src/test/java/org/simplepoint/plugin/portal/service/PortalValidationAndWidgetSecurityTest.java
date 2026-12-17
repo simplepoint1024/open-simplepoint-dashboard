@@ -1,6 +1,7 @@
 package org.simplepoint.plugin.portal.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -8,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.simplepoint.plugin.portal.service.PortalTestHarness.doc;
 import static org.simplepoint.plugin.portal.service.PortalTestHarness.widget;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -29,11 +31,13 @@ import org.simplepoint.plugin.portal.api.PortalModels.PortalAudience;
 import org.simplepoint.plugin.portal.api.PortalModels.PortalDefinitionView;
 import org.simplepoint.plugin.portal.api.PortalModels.PortalDocument;
 import org.simplepoint.plugin.portal.api.PortalModels.PortalLayoutConfig;
+import org.simplepoint.plugin.portal.api.PortalModels.PortalPersonalOverlayView;
 import org.simplepoint.plugin.portal.api.PortalModels.PortalTemplateView;
 import org.simplepoint.plugin.portal.api.PortalModels.PortalWidgetInstance;
 import org.simplepoint.plugin.portal.api.PortalModels.PortalWidgetVisibility;
 import org.simplepoint.plugin.portal.api.PortalModels.WidgetLayoutSpec;
 import org.simplepoint.plugin.portal.api.PortalModels.WidgetMobileSpec;
+import org.simplepoint.plugin.portal.api.entity.PortalPersonalOverlayEntity;
 
 class PortalValidationAndWidgetSecurityTest {
 
@@ -750,6 +754,452 @@ class PortalValidationAndWidgetSecurityTest {
               tpl.suggestedCode(), tpl.name(), tpl.suggestedPriority(), PortalAudience.all(), tpl.document());
       assertEquals(1, pub.publishedVersion());
     }
+  }
+
+  @Test
+  void builtinWidgetContributorCoversLocalizedMarkdownNestedTabsUrlAndConfigEdgeCases() {
+    final BuiltinPortalWidgetContributor contributor = new BuiltinPortalWidgetContributor();
+
+    // Null widget / null widgetType / null config short-circuit safely
+    contributor.validateConfig(null);
+    contributor.validateDraftSecurity(null);
+    final PortalWidgetInstance nullTypeWidget =
+        new PortalWidgetInstance(
+            "w-null", null, null, null, null, null, null, null, null, false, null, null, null);
+    contributor.validateConfig(nullTypeWidget);
+    contributor.validateDraftSecurity(nullTypeWidget);
+    contributor.validateConfigByType("personal.overview", null, false);
+    contributor.validateDraftSecurity(
+        new PortalWidgetInstance(
+            "w-null-cfg",
+            "extension.trusted-embed",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            false,
+            null,
+            null,
+            null));
+
+    // isSafeUrl bounds & schemes
+    assertFalse(BuiltinPortalWidgetContributor.isSafeUrl("   "));
+    assertFalse(BuiltinPortalWidgetContributor.isSafeUrl("/" + "a".repeat(500)));
+    assertFalse(BuiltinPortalWidgetContributor.isSafeUrl("//evil.example/path"));
+    assertTrue(BuiltinPortalWidgetContributor.isSafeUrl("/workspace/home"));
+    assertTrue(BuiltinPortalWidgetContributor.isSafeUrl("http://intra.example/doc"));
+    assertTrue(BuiltinPortalWidgetContributor.isSafeUrl("https://intra.example/doc"));
+
+    // Markdown contentLocalization: valid, blank, non-string, non-map, and unsafe defaultValue/translations
+    contributor.validateConfigByType(
+        "content.markdown",
+        Map.of(
+            "contentLocalization",
+            Map.of(
+                "defaultValue", "正常公告内容",
+                "translations", Map.of("en-US", "Safe announcement", "ja-JP", "   "))),
+        false);
+    final Map<String, Object> nonStringLoc = new LinkedHashMap<>();
+    nonStringLoc.put("defaultValue", 123);
+    nonStringLoc.put("translations", Map.of("en-US", 456));
+    contributor.validateConfigByType("content.markdown", Map.of("contentLocalization", nonStringLoc), false);
+    contributor.validateConfigByType(
+        "content.markdown",
+        Map.of("contentLocalization", Map.of("defaultValue", "   ", "translations", "not-a-map")),
+        false);
+    assertEquals(
+        "PORTAL_MARKDOWN_UNSAFE",
+        assertThrows(
+                PortalException.class,
+                () ->
+                    contributor.validateConfigByType(
+                        "content.markdown",
+                        Map.of("contentLocalization", Map.of("defaultValue", "<script>x()</script>")),
+                        false))
+            .code());
+    assertEquals(
+        "PORTAL_MARKDOWN_UNSAFE",
+        assertThrows(
+                PortalException.class,
+                () ->
+                    contributor.validateConfigByType(
+                        "content.markdown",
+                        Map.of(
+                            "contentLocalization",
+                            Map.of("translations", Map.of("en-US", "<iframe src='x'></iframe>"))),
+                        false))
+            .code());
+
+    // Draft security inside layout.tabs: non-list, non-map, nested quick-links / banner / trusted-embed / nested tabs
+    contributor.validateDraftSecurity(widget("t-nonlist", "layout.tabs", false, Map.of("tabs", "bad")));
+    contributor.validateDraftSecurity(
+        widget(
+            "t-mixed",
+            "layout.tabs",
+            false,
+            Map.of(
+                "tabs",
+                List.of(
+                    "not-a-map",
+                    Map.of("widgetType", "platform.quick-links", "config", Map.of("items", List.of())),
+                    Map.of("widgetType", "content.banner-carousel", "config", Map.of("slides", List.of())),
+                    Map.of("widgetType", "extension.trusted-embed", "config", Map.of()),
+                    Map.of(
+                        "widgetType",
+                        "extension.trusted-embed",
+                        "config",
+                        Map.of(
+                            "url", "https://bi.example.com/view",
+                            "allowedHosts", List.of("bi.example.com"))),
+                    Map.of("widgetType", "personal.notifications")))));
+    assertEquals(
+        "PORTAL_TABS_NESTING_FORBIDDEN",
+        assertThrows(
+                PortalException.class,
+                () ->
+                    contributor.validateDraftSecurity(
+                        widget(
+                            "t-nest",
+                            "layout.tabs",
+                            false,
+                            Map.of("tabs", List.of(Map.of("widgetType", "layout.tabs"))))))
+            .code());
+    assertEquals(
+        "PORTAL_EMBED_HTTPS_REQUIRED",
+        assertThrows(
+                PortalException.class,
+                () ->
+                    contributor.validateDraftSecurity(
+                        widget(
+                            "t-bad-embed",
+                            "layout.tabs",
+                            false,
+                            Map.of(
+                                "tabs",
+                                List.of(
+                                    Map.of(
+                                        "widgetType",
+                                        "extension.trusted-embed",
+                                        "config",
+                                        Map.of("url", "http://bad.example.com")))))))
+            .code());
+
+    // validateTabContainer publish-time branches: insideTab=true, non-list, >8 tabs, non-map entry, missing childType, nested tabs
+    assertEquals(
+        "PORTAL_TABS_NESTING_FORBIDDEN",
+        assertThrows(
+                PortalException.class,
+                () -> contributor.validateConfigByType("layout.tabs", Map.of(), true))
+            .code());
+    assertEquals(
+        "PORTAL_TABS_EMPTY",
+        assertThrows(
+                PortalException.class,
+                () -> contributor.validateConfigByType("layout.tabs", Map.of("tabs", "bad"), false))
+            .code());
+    assertEquals(
+        "PORTAL_TABS_LIMIT",
+        assertThrows(
+                PortalException.class,
+                () ->
+                    contributor.validateConfigByType(
+                        "layout.tabs",
+                        Map.of("tabs", Collections.nCopies(9, Map.of("widgetType", "personal.overview"))),
+                        false))
+            .code());
+    assertEquals(
+        "PORTAL_TABS_INVALID",
+        assertThrows(
+                PortalException.class,
+                () -> contributor.validateConfigByType("layout.tabs", Map.of("tabs", List.of("bad")), false))
+            .code());
+    assertEquals(
+        "PORTAL_TABS_CHILD_INVALID",
+        assertThrows(
+                PortalException.class,
+                () -> contributor.validateConfigByType("layout.tabs", Map.of("tabs", List.of(Map.of("title", "NoType"))), false))
+            .code());
+    assertEquals(
+        "PORTAL_TABS_CHILD_INVALID",
+        assertThrows(
+                PortalException.class,
+                () ->
+                    contributor.validateConfigByType(
+                        "layout.tabs",
+                        Map.of("tabs", List.of(Map.of("widgetType", "layout.tabs"))),
+                        false))
+            .code());
+    contributor.validateConfigByType(
+        "layout.tabs",
+        Map.of(
+            "tabs",
+            List.of(
+                Map.of("widgetType", "personal.overview"),
+                Map.of("widgetType", "personal.overview", "config", Map.of()))),
+        false);
+
+    // Trusted embed: missing url, invalid URI, non-list hosts, blank host entry, exact host match, height > 1200
+    assertEquals(
+        "PORTAL_EMBED_URL_REQUIRED",
+        assertThrows(
+                PortalException.class,
+                () -> contributor.validateConfigByType("extension.trusted-embed", Map.of(), false))
+            .code());
+    assertEquals(
+        "PORTAL_EMBED_INVALID_URL",
+        assertThrows(
+                PortalException.class,
+                () ->
+                    contributor.validateConfigByType(
+                        "extension.trusted-embed", Map.of("url", "https://[bad uri"), false))
+            .code());
+    assertEquals(
+        "PORTAL_EMBED_HTTPS_REQUIRED",
+        assertThrows(
+                PortalException.class,
+                () ->
+                    contributor.validateConfigByType(
+                        "extension.trusted-embed", Map.of("url", "https:///no-host"), false))
+            .code());
+    assertEquals(
+        "PORTAL_EMBED_ALLOWLIST_REQUIRED",
+        assertThrows(
+                PortalException.class,
+                () ->
+                    contributor.validateConfigByType(
+                        "extension.trusted-embed",
+                        Map.of("url", "https://ok.example.com", "allowedHosts", "not-list"),
+                        false))
+            .code());
+    assertEquals(
+        "PORTAL_EMBED_INVALID_HEIGHT",
+        assertThrows(
+                PortalException.class,
+                () ->
+                    contributor.validateConfigByType(
+                        "extension.trusted-embed",
+                        Map.of(
+                            "url", "https://ok.example.com/view",
+                            "allowedHosts", Arrays.asList("   ", "ok.example.com"),
+                            "height", 1500),
+                        false))
+            .code());
+
+    // Preset filters, featured docs, banners, form quick-create, form list, metric card, ai prompts, directory, agenda
+    assertEquals(
+        "PORTAL_FILTER_INVALID",
+        assertThrows(
+                PortalException.class,
+                () ->
+                    contributor.validateConfigByType(
+                        "app.form-list",
+                        Map.of("applicationId", "a1", "pageId", "p1", "presetFilters", "not-list"),
+                        false))
+            .code());
+    assertEquals(
+        "PORTAL_FILTER_INVALID",
+        assertThrows(
+                PortalException.class,
+                () ->
+                    contributor.validateConfigByType(
+                        "app.form-list",
+                        Map.of("applicationId", "a1", "pageId", "p1", "presetFilters", List.of("bad")),
+                        false))
+            .code());
+    contributor.validateConfigByType(
+        "app.form-list",
+        Map.of(
+            "applicationId", "a1",
+            "pageId", "p1",
+            "limit", 10,
+            "sortDirection", "ASC",
+            "presetFilters", List.of(Map.of("field", "status"), Map.of("field", "dept", "operator", "EQ"))),
+        false);
+    assertEquals(
+        "PORTAL_FORM_LIST_INVALID_LIMIT",
+        assertThrows(
+                PortalException.class,
+                () ->
+                    contributor.validateConfigByType(
+                        "app.form-list",
+                        Map.of("applicationId", "a1", "pageId", "p1", "limit", 0),
+                        false))
+            .code());
+
+    contributor.validateConfigByType("app.form-quick-create", Map.of(), false);
+    assertEquals(
+        "PORTAL_QUICK_CREATE_INVALID",
+        assertThrows(
+                PortalException.class,
+                () -> contributor.validateConfigByType("app.form-quick-create", Map.of("items", "bad"), false))
+            .code());
+    assertEquals(
+        "PORTAL_QUICK_CREATE_INVALID",
+        assertThrows(
+                PortalException.class,
+                () -> contributor.validateConfigByType("app.form-quick-create", Map.of("items", List.of("bad")), false))
+            .code());
+
+    contributor.validateConfigByType("storage.featured-docs", Map.of(), false);
+    assertEquals(
+        "PORTAL_DOCS_INVALID",
+        assertThrows(
+                PortalException.class,
+                () -> contributor.validateConfigByType("storage.featured-docs", Map.of("items", "bad"), false))
+            .code());
+    assertEquals(
+        "PORTAL_DOCS_LIMIT",
+        assertThrows(
+                PortalException.class,
+                () ->
+                    contributor.validateConfigByType(
+                        "storage.featured-docs",
+                        Map.of("items", Collections.nCopies(21, Map.of("objectId", "o1"))),
+                        false))
+            .code());
+    assertEquals(
+        "PORTAL_DOCS_INVALID",
+        assertThrows(
+                PortalException.class,
+                () -> contributor.validateConfigByType("storage.featured-docs", Map.of("items", List.of("bad")), false))
+            .code());
+    contributor.validateConfigByType(
+        "storage.featured-docs",
+        Map.of("items", List.of(Map.of("objectId", "o1"), Map.of("url", "https://docs.example.com/1"))),
+        false);
+
+    contributor.validateConfigByType("content.banner-carousel", Map.of(), false);
+    assertEquals(
+        "PORTAL_BANNER_INVALID",
+        assertThrows(
+                PortalException.class,
+                () -> contributor.validateConfigByType("content.banner-carousel", Map.of("slides", "bad"), false))
+            .code());
+    assertEquals(
+        "PORTAL_BANNER_INVALID",
+        assertThrows(
+                PortalException.class,
+                () -> contributor.validateConfigByType("content.banner-carousel", Map.of("slides", List.of("bad")), false))
+            .code());
+    contributor.validateConfigByType(
+        "content.banner-carousel",
+        Map.of("slides", List.of(Map.of("imageUrl", "https://cdn.example.com/1.png", "linkUrl", "/home"))),
+        false);
+
+    contributor.validateConfigByType("ai.assistant-entry", Map.of(), false);
+    assertEquals(
+        "PORTAL_AI_PROMPTS_INVALID",
+        assertThrows(
+                PortalException.class,
+                () -> contributor.validateConfigByType("ai.assistant-entry", Map.of("quickPrompts", "bad"), false))
+            .code());
+    contributor.validateConfigByType(
+        "ai.assistant-entry", Map.of("quickPrompts", List.of("总结本周待办")), false);
+  }
+
+  @Test
+  void portalDocumentSupportCoversLocalizationOverlayNullPayloadsAndParsingDefaults() {
+    // normalizeLocalizedText edge cases
+    final LocalizedText fallbackDef =
+        PortalDocumentSupport.normalizeLocalizedText(
+            new LocalizedText("   ", "   ", null), "默认名称", 120);
+    assertEquals("默认名称", fallbackDef.defaultValue());
+    assertEquals("zh-CN", fallbackDef.defaultLocale());
+
+    final Map<String, String> dirtyTranslations = new LinkedHashMap<>();
+    dirtyTranslations.put("   ", "ignored-key");
+    dirtyTranslations.put("en-US", "   ");
+    dirtyTranslations.put("fr-FR", "Portail");
+    final LocalizedText cleaned =
+        PortalDocumentSupport.normalizeLocalizedText(
+            new LocalizedText("门户", "zh-CN", dirtyTranslations), "fallback", 120);
+    assertEquals("Portail", cleaned.translations().get("fr-FR"));
+    assertFalse(cleaned.translations().containsKey("en-US"));
+
+    assertEquals(
+        "PORTAL_LOCALIZED_INVALID",
+        assertThrows(
+                PortalException.class,
+                () ->
+                    PortalDocumentSupport.normalizeLocalizedText(
+                        new LocalizedText("   ", "zh-CN", Map.of()), null, 120))
+            .code());
+    assertEquals(
+        "PORTAL_LOCALIZED_INVALID",
+        assertThrows(
+                PortalException.class,
+                () ->
+                    PortalDocumentSupport.normalizeLocalizedText(
+                        new LocalizedText("A".repeat(11), "zh-CN", Map.of()), "ok", 10))
+            .code());
+
+    // normalizeOptionalLocalizedText edge cases
+    assertNull(PortalDocumentSupport.normalizeOptionalLocalizedText(null, null, 120));
+    assertEquals(
+        "备选说明",
+        PortalDocumentSupport.normalizeOptionalLocalizedText(null, "备选说明", 120).defaultValue());
+    assertNull(
+        PortalDocumentSupport.normalizeOptionalLocalizedText(
+            new LocalizedText("   ", "zh-CN", null), null, 120));
+    assertNull(
+        PortalDocumentSupport.normalizeOptionalLocalizedText(
+            new LocalizedText("   ", "zh-CN", Map.of()), null, 120));
+    final LocalizedText transOnly =
+        PortalDocumentSupport.normalizeOptionalLocalizedText(
+            new LocalizedText("   ", "zh-CN", Map.of("en-US", "English Desc")), null, 120);
+    assertNotNull(transOnly);
+    assertEquals("English Desc", transOnly.translations().get("en-US"));
+    final LocalizedText withFallback =
+        PortalDocumentSupport.normalizeOptionalLocalizedText(
+            new LocalizedText("   ", "zh-CN", Map.of()), "说明", 120);
+    assertEquals("说明", withFallback.defaultValue());
+    final LocalizedText explicitVal =
+        PortalDocumentSupport.normalizeOptionalLocalizedText(
+            new LocalizedText("明确说明", "zh-CN", Map.of()), "备选", 120);
+    assertEquals("明确说明", explicitVal.defaultValue());
+
+    // resolveLocale edge cases
+    assertEquals("fb", PortalDocumentSupport.resolveLocale(null, "en-US", "fb"));
+    assertEquals(
+        "默认",
+        PortalDocumentSupport.resolveLocale(
+            new LocalizedText("默认", "zh-CN", Map.of("en-US", "   ")), "en-US", "fb"));
+    assertEquals(
+        "默认",
+        PortalDocumentSupport.resolveLocale(
+            new LocalizedText("默认", "zh-CN", Map.of("zh-CN", "默认")), "fr-FR", "fb"));
+    assertEquals(
+        "fb",
+        PortalDocumentSupport.resolveLocale(
+            new LocalizedText("   ", "zh-CN", Map.of()), "en-US", "fb"));
+    assertEquals(
+        "fb",
+        PortalDocumentSupport.resolveLocale(
+            new LocalizedText(null, "zh-CN", Map.of()), "en-US", "fb"));
+
+    // trimMax truncation
+    assertEquals("abcd", PortalDocumentSupport.trimMax("  abcdef  ", 4));
+
+    // toOverlayView with null/blank overlayJson, parseAudience & parseDocument fallbacks
+    final PortalDocumentSupport support =
+        new PortalDocumentSupport(List.of(new BuiltinPortalWidgetContributor()), new ObjectMapper());
+    final PortalPersonalOverlayEntity emptyOverlay = new PortalPersonalOverlayEntity();
+    emptyOverlay.setPortalId("p-1");
+    emptyOverlay.setOverlayJson("   ");
+    emptyOverlay.setVersion(1L);
+    final PortalPersonalOverlayView overlayView = support.toOverlayView(emptyOverlay);
+    assertTrue(overlayView.hiddenInstanceIds().isEmpty());
+    assertTrue(overlayView.widgetOrder().isEmpty());
+    assertTrue(overlayView.widgetSpans().isEmpty());
+    assertTrue(overlayView.mobileHiddenInstanceIds().isEmpty());
+    assertTrue(overlayView.mobileWidgetOrder().isEmpty());
+    assertTrue(overlayView.widgetConfigOverrides().isEmpty());
+
+    assertEquals(PortalAudience.all(), support.parseAudience(null));
+    assertEquals(PortalDocumentSupport.buildEmptyStarterDocument(), support.parseDocument("  "));
   }
 
   private PortalDefinitionView createDraft(final String code, final PortalDocument document) {

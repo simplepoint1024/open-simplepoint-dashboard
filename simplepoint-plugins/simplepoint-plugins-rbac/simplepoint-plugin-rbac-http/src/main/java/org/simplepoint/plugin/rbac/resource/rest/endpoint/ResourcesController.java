@@ -58,7 +58,9 @@ public class ResourcesController extends BaseController<ResourceService, Resourc
 
   /** Returns one paginated level of child resources for lazy loading. */
   @GetMapping("/children")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('resources.view')")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAnyAuthority('resources.view',"
+          + " 'applications.config.resource', 'applications.view')")
   @Operation(summary = "分页查询资源子节点", description = "按父资源分页查询一层资源节点，用于懒加载分配界面")
   public Response<Page<ResourceNode>> children(
       @RequestParam Map<String, String> attributes, Pageable pageable) {
@@ -74,7 +76,9 @@ public class ResourcesController extends BaseController<ResourceService, Resourc
 
   /** Returns assigned resources together with the ancestors needed to form a tree. */
   @PostMapping("/assigned-tree")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('resources.view')")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAnyAuthority('resources.view',"
+          + " 'applications.config.resource', 'applications.view')")
   @Operation(summary = "分页查询已分配资源树", description = "按已分配资源编码查询资源及必要父级结构，用于懒加载分配界面")
   public Response<Page<ResourceNode>> assignedTree(
       @RequestBody Set<String> codes,
@@ -92,7 +96,9 @@ public class ResourcesController extends BaseController<ResourceService, Resourc
 
   /** Returns resource details for the supplied resource codes. */
   @PostMapping("/by-codes")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('resources.view')")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAnyAuthority('resources.view',"
+          + " 'applications.config.resource', 'applications.view')")
   @Operation(summary = "按编码查询资源", description = "根据资源编码批量查询资源明细")
   public Response<Collection<Resource>> byCodes(@RequestBody Set<String> codes) {
     return ok(service.findDirectoryResourcesByCodes(codes));
@@ -100,7 +106,9 @@ public class ResourcesController extends BaseController<ResourceService, Resourc
 
   /** Returns grantable resource codes in the requested subtree. */
   @GetMapping("/subtree-codes")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('resources.view')")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAnyAuthority('resources.view',"
+          + " 'applications.config.resource', 'applications.view')")
   @Operation(summary = "查询资源子树编码", description = "查询指定资源及其子资源下可授权的资源编码")
   public Response<Collection<String>> subtreeCodes(
       @RequestParam("rootId") String rootId,

@@ -1,10 +1,13 @@
 package org.simplepoint.plugin.app.form.service;
 
+import java.time.Instant;
 import org.jspecify.annotations.Nullable;
+import org.simplepoint.calculation.WorkCalendarLookup;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeIdentity;
 import org.simplepoint.plugin.app.form.api.model.CreateApplicationFormRecordCommand;
+import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.TriggerKind;
 import org.simplepoint.security.context.AuthorizationContextService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -366,11 +369,23 @@ public class FormApprovalWorker {
           || plan.targetFormVersion() != target.formVersion()) {
         throw FormApprovalMapping.invalid("The approved target form binding changed");
       }
+      var decidedAt =
+          work.signal() != null && work.signal().decidedAt() != null
+              ? work.signal().decidedAt()
+              : snapshot.view().updatedAt();
+      var decision =
+          work.signal() != null && work.signal().decision() != null
+              ? work.signal().decision()
+              : TriggerKind.APPROVED;
+      var calendars = contexts.workCalendars(source.tenantId());
       if (plan.detail() != null && plan.detail().fanOut()) {
-        executeFanOutReceipt(work, plan, source, target, record, policy, current);
+        executeFanOutReceipt(
+            work, plan, source, target, record, policy, decidedAt, decision, calendars, current);
         return;
       }
-      var input = FormApprovalMapping.create(plan, source, target, record, policy);
+      var input =
+          FormApprovalMapping.create(
+              plan, source, target, record, policy, decidedAt, decision, calendars);
       String createdId;
       try (var targetAuth = new FormSubmissionAuthorization(current, target.resourceCode())) {
         var command =
@@ -393,6 +408,9 @@ public class FormApprovalWorker {
       PublishedApplicationFormResolver.PublishedApplicationForm target,
       org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView record,
       java.util.Map<String, String> policy,
+      @Nullable Instant decidedAt,
+      TriggerKind decision,
+      @Nullable WorkCalendarLookup calendars,
       org.simplepoint.core.AuthorizationContext current) {
     try (var targetAuth = new FormSubmissionAuthorization(current, target.resourceCode())) {
       FanOutProgress progress =
@@ -401,7 +419,9 @@ public class FormApprovalWorker {
               : null;
       java.util.List<FanOutItem> items;
       if (progress == null) {
-        var entries = FormApprovalMapping.createFanOut(plan, source, target, record, policy);
+        var entries =
+            FormApprovalMapping.createFanOut(
+                plan, source, target, record, policy, decidedAt, decision, calendars);
         items = new java.util.ArrayList<>(entries.size());
         for (var entry : entries) {
           String rowKey = "approval:" + work.id() + ":row:" + entry.rowId();

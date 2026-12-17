@@ -129,5 +129,15 @@
   "menu.workflow.center": "Workflow Management",
   "menu.navigation.ai.navigation.models.view": "Model Services",
   "menu.navigation.ai.navigation.extensions.view": "Knowledge and Extensions",
-  "menu.navigation.ai.navigation.usage.view": "Access and Usage"
+  "menu.navigation.ai.navigation.usage.view": "Access and Usage",
+  "menu.platform.pluginGovernance": "Plugin Governance",
+  "menu.plugins.audits": "Plugin Lifecycle Audits",
+  "menu.system.pluginCenter": "Plugin Center",
+  "menu.invoice": "Invoice Management",
+  "menu.invoice.wallet": "My Invoice Wallet",
+  "menu.invoice.pool": "Enterprise Invoice Pool",
+  "menu.invoice.risks": "Invoice Risk Alerts",
+  "menu.invoice.settings": "Compliance & Patrol Settings",
+  "menu.invoice.entities": "Billing Entities",
+  "menu.invoice.providers": "OCR & Verification Channels"
 }

@@ -89,7 +89,7 @@ class SupportModuleMigrationPostgresTest {
       assertEquals(List.of(), plan.undeclaredModules());
       assertEquals(split ? 9 : 7, plan.schemas().size());
       assertEquals(
-          split ? 73 : 67,
+          split ? 78 : 72,
           plan.schemas().stream().mapToInt(schema -> schema.tables().size()).sum());
       assertEquals(
           persistence.bindings().require("identity"), persistence.bindings().require("storage"));
@@ -105,13 +105,20 @@ class SupportModuleMigrationPostgresTest {
         var em = context.getBean(store.binding().entityManager(), EntityManager.class);
         entities += em.getMetamodel().getEntities().size();
         for (var entity : em.getMetamodel().getEntities()) {
+          long expected =
+              switch (entity.getName()) {
+                case "PlatformSecurityState" -> 1L;
+                case "WorkCalendarEntity" -> 2L;
+                case "WorkCalendarDayEntity" -> 39L;
+                default -> 0L;
+              };
           assertEquals(
-              entity.getName().equals("PlatformSecurityState") ? 1L : 0L,
+              expected,
               em.createQuery("select count(e) from " + entity.getName() + " e", Long.class)
                   .getSingleResult());
         }
       }
-      assertEquals(53, entities);
+      assertEquals(57, entities);
       var personalStore = split ? personal.jdbc() : identity.jdbc();
       var notifications = split ? notification.jdbc() : identity.jdbc();
       var rateLimits = split ? limits.jdbc() : identity.jdbc();

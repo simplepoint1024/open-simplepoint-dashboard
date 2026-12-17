@@ -37,6 +37,11 @@ final class RecordCurrentCopyRead {
     this.projection = new RecordReferenceCopyProjection(parent, children, Map.of());
   }
 
+  static RecordCurrentCopyRead empty(
+      final RuntimeRecordModel parent, final RecordAccessContext access) {
+    return new RecordCurrentCopyRead(parent, access, List.of(), List.of(), Map.of());
+  }
+
   static RecordCurrentCopyRead capture(
       RuntimeRecordModel parent,
       RecordAccessContext access,
@@ -124,6 +129,10 @@ final class RecordCurrentCopyRead {
 
   List<org.simplepoint.plugin.dna.runtime.api.record.RecordSnapshotTarget> targets(
       RecordReferenceCopyAuthorization authorization, RecordExecutionDeadline deadline) {
+    if (origins.isEmpty()) {
+      deadline.remainingMillis();
+      return List.of();
+    }
     Set<RecordReferenceReadRequirement> required = new LinkedHashSet<>();
     Map<String, Set<RecordDerivedCopyOrigin>> derived = new LinkedHashMap<>();
     for (var value : values) {

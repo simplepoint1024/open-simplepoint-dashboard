@@ -1,12 +1,15 @@
 package org.simplepoint.plugin.app.form.service;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.ArrayDeque;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView;
 import org.simplepoint.plugin.app.form.api.model.FormCondition;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionPlan;
+import org.simplepoint.plugin.app.form.api.model.FormExecutionRule.DetailRowTemplate;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Receipt;
 import org.simplepoint.plugin.app.form.api.model.FormExecutionRule.Spec;
 import org.simplepoint.plugin.app.form.api.model.FormFieldType;
@@ -48,7 +51,9 @@ final class FormExecutionRules {
                   r.fields(),
                   detailMapping(r),
                   r.targetState(),
-                  r.constants()),
+                  r.constants(),
+                  r.valueFields(),
+                  r.detailRowTemplates()),
               null,
               null);
         }
@@ -141,9 +146,7 @@ final class FormExecutionRules {
       int sourceFormVersion,
       String definitionId,
       int definitionVersion,
-      @com.fasterxml.jackson.annotation.JsonInclude(
-              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-          String targetApplicationId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String targetApplicationId,
       String targetPageId,
       String targetFormId,
       int targetFormVersion,
@@ -151,7 +154,10 @@ final class FormExecutionRules {
       Map<String, String> fields,
       ReceiptDetail detail,
       FormRecordState targetState,
-      Map<String, FormValue> constants) {
+      Map<String, FormValue> constants,
+      @JsonInclude(JsonInclude.Include.NON_EMPTY)
+          Map<String, FormExecutionPlan.Value> valueFields,
+      @JsonInclude(JsonInclude.Include.NON_EMPTY) List<DetailRowTemplate> detailRowTemplates) {
     ReceiptPlan(
         int revision,
         String tenantId,
@@ -184,7 +190,9 @@ final class FormExecutionRules {
           fields,
           detail,
           null,
-          Map.of());
+          Map.of(),
+          Map.of(),
+          List.of());
     }
 
     ReceiptPlan(
@@ -221,7 +229,49 @@ final class FormExecutionRules {
           fields,
           detail,
           targetState,
-          constants);
+          constants,
+          Map.of(),
+          List.of());
+    }
+
+    ReceiptPlan(
+        int revision,
+        String tenantId,
+        String applicationId,
+        String sourcePageId,
+        String sourceFormId,
+        int sourceFormVersion,
+        String definitionId,
+        int definitionVersion,
+        String targetApplicationId,
+        String targetPageId,
+        String targetFormId,
+        int targetFormVersion,
+        String sourceRecordField,
+        Map<String, String> fields,
+        ReceiptDetail detail,
+        FormRecordState targetState,
+        Map<String, FormValue> constants) {
+      this(
+          revision,
+          tenantId,
+          applicationId,
+          sourcePageId,
+          sourceFormId,
+          sourceFormVersion,
+          definitionId,
+          definitionVersion,
+          targetApplicationId,
+          targetPageId,
+          targetFormId,
+          targetFormVersion,
+          sourceRecordField,
+          fields,
+          detail,
+          targetState,
+          constants,
+          Map.of(),
+          List.of());
     }
 
     ReceiptPlan {
@@ -279,13 +329,51 @@ final class FormExecutionRules {
         identifier(entry.getKey());
         if (entry.getValue() == null
             || entry.getKey().equals(sourceRecordField)
-            || mappedTargets.contains(entry.getKey())) {
+            || !mappedTargets.add(entry.getKey())) {
           throw new IllegalArgumentException("Conflicting downstream constant target");
         }
+      }
+      if (valueFields == null || valueFields.isEmpty()) {
+        valueFields = Map.of();
+      } else {
+        if (valueFields.size() > Receipt.MAX_VALUE_FIELDS) {
+          throw new IllegalArgumentException("Too many downstream dynamic value assignments");
+        }
+        var normalized = new LinkedHashMap<String, FormExecutionPlan.Value>(valueFields.size());
+        for (var entry : valueFields.entrySet()) {
+          identifier(entry.getKey());
+          if (entry.getValue() == null
+              || entry.getValue().source() == FormExecutionPlan.Source.RECEIPT
+              || entry.getKey().equals(sourceRecordField)
+              || !mappedTargets.add(entry.getKey())) {
+            throw new IllegalArgumentException("Conflicting or invalid downstream value target");
+          }
+          normalized.put(entry.getKey(), entry.getValue());
+        }
+        valueFields = Collections.unmodifiableMap(normalized);
+      }
+      if (detailRowTemplates == null || detailRowTemplates.isEmpty()) {
+        detailRowTemplates = List.of();
+      } else {
+        if (detailRowTemplates.size() > Receipt.MAX_DETAIL_ROW_TEMPLATES) {
+          throw new IllegalArgumentException("Too many downstream detail row templates");
+        }
+        for (var template : detailRowTemplates) {
+          if (template == null) {
+            throw new IllegalArgumentException("Downstream detail row template cannot be null");
+          }
+        }
+        detailRowTemplates = List.copyOf(detailRowTemplates);
+      }
+      if (!detailRowTemplates.isEmpty() && detail != null) {
+        throw new IllegalArgumentException(
+            "Detail row templates cannot be combined with source detail mapping");
       }
       if (sourceRecordField == null
           && fields.isEmpty()
           && constants.isEmpty()
+          && valueFields.isEmpty()
+          && detailRowTemplates.isEmpty()
           && (detail == null || !detail.fanOut())) {
         throw new IllegalArgumentException("Downstream receipt requires at least one target value");
       }

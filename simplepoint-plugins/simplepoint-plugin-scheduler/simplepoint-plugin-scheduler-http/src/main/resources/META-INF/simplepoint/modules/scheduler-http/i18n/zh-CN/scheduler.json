@@ -68,6 +68,7 @@
   "scheduler.handler.APP_FORM_CALLBACK": "APP 表单回调",
   "scheduler.handler.NOTIFICATION_DISPATCH": "站内通知提醒",
   "scheduler.handler.PLATFORM_BUILTIN": "平台内置维护",
+  "scheduler.handler.INVOICE_RED_FLUSH_PATROL": "发票红冲定时巡检",
   "scheduler.builtin.heartbeat": "调度中心心跳自检",
   "scheduler.builtin.prune": "清理过期执行历史日志",
   "scheduler.status.ACTIVE": "运行中",

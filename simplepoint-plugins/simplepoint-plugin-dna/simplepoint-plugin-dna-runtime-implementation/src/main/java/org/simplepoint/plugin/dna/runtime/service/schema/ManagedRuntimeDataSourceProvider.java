@@ -5,8 +5,10 @@ import java.io.StringReader;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.WeakHashMap;
 import org.simplepoint.data.datasource.jdbc.SimpleDataSource;
 import org.simplepoint.plugin.dna.core.api.entity.JdbcDataSourceDefinition;
 import org.simplepoint.plugin.dna.core.api.entity.JdbcDriverDefinition;
@@ -27,6 +29,8 @@ public class ManagedRuntimeDataSourceProvider {
   private final JdbcDriverDefinitionService driverService;
   private final JdbcDialectManagementService coreDialectService;
   private final RuntimeSchemaDialectResolver runtimeDialectResolver;
+  private final Map<SimpleDataSource, CachedIdentity> identityCache =
+      Collections.synchronizedMap(new WeakHashMap<>());
 
   /** Creates the provider from platform managed datasource services. */
   public ManagedRuntimeDataSourceProvider(
@@ -49,8 +53,8 @@ public class ManagedRuntimeDataSourceProvider {
     JdbcDriverDefinition driver = driverService.findActiveById(definition.getDriverId())
         .orElseThrow(() -> unavailable("Managed JDBC driver was not found"));
     SimpleDataSource managed = dataSourceService.requireSimpleDataSource(dataSourceId);
-    try (Connection connection = managed.getConnection()) {
-      ConnectionIdentity identity = identity(connection, driver, definition);
+    try {
+      ConnectionIdentity identity = resolveIdentity(managed, driver, definition);
       String targetCatalog = normalize(target.metadataTarget().catalogName());
       if (targetCatalog == null
           || !identity.coreDialect().requiresCatalogConnection(
@@ -87,6 +91,30 @@ public class ManagedRuntimeDataSourceProvider {
           "Managed datasource resolution failed",
           exception
       );
+    }
+  }
+
+  private ConnectionIdentity resolveIdentity(
+      final SimpleDataSource managed,
+      final JdbcDriverDefinition driver,
+      final JdbcDataSourceDefinition definition
+  ) throws SQLException {
+    IdentitySignature signature = new IdentitySignature(
+        definition.getId(),
+        driver.getId(),
+        driver.getDatabaseType(),
+        driver.getDriverClassName(),
+        definition.getJdbcUrl(),
+        normalize(definition.getConnectionProperties())
+    );
+    CachedIdentity cached = identityCache.get(managed);
+    if (cached != null && cached.signature().equals(signature)) {
+      return cached.identity();
+    }
+    try (Connection connection = managed.getConnection()) {
+      ConnectionIdentity computed = identity(connection, driver, definition);
+      identityCache.put(managed, new CachedIdentity(signature, computed));
+      return computed;
     }
   }
 
@@ -191,6 +219,22 @@ public class ManagedRuntimeDataSourceProvider {
     }
     String trimmed = value.trim();
     return trimmed.isEmpty() ? null : trimmed;
+  }
+
+  private record IdentitySignature(
+      String dataSourceId,
+      String driverId,
+      String databaseType,
+      String driverClassName,
+      String jdbcUrl,
+      String connectionProperties
+  ) {
+  }
+
+  private record CachedIdentity(
+      IdentitySignature signature,
+      ConnectionIdentity identity
+  ) {
   }
 
   private record ConnectionIdentity(

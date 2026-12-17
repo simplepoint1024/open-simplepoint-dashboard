@@ -83,6 +83,9 @@ public class TwoFactorSetupServiceImpl implements TwoFactorSetupService {
     protection.reserve("totp", user.getId());
     if (!Boolean.TRUE.equals(user.getTwoFactorEnabled())
         || password == null
+        || password.isBlank()
+        || user.getPassword() == null
+        || user.getPassword().isBlank()
         || !passwords.matches(password, user.getPassword())) {
       throw invalid();
     }

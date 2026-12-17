@@ -191,7 +191,8 @@ public record ScheduledJobView(
             allowableValues = {
               "APP_FORM_CALLBACK",
               "NOTIFICATION_DISPATCH",
-              "PLATFORM_BUILTIN"
+              "PLATFORM_BUILTIN",
+              "INVOICE_RED_FLUSH_PATROL"
             },
             accessMode = Schema.AccessMode.READ_ONLY,
             extensions =

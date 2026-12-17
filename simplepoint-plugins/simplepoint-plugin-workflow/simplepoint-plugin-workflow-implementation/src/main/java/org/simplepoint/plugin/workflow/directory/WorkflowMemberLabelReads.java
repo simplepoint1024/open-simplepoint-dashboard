@@ -85,8 +85,6 @@ public class WorkflowMemberLabelReads implements WorkflowMemberLabelReader {
   }
 
   private static WorkflowMemberLabelException unavailable(RuntimeException cause) {
-    var failure = new WorkflowMemberLabelException(Reason.SOURCE_UNAVAILABLE);
-    failure.initCause(cause);
-    return failure;
+    return new WorkflowMemberLabelException(Reason.SOURCE_UNAVAILABLE, cause);
   }
 }

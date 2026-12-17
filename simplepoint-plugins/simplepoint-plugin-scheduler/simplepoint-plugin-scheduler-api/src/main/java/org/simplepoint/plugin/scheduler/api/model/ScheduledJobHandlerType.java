@@ -7,5 +7,7 @@ public enum ScheduledJobHandlerType {
   /** Dispatches a tenant- or user-scoped in-app notification via NotificationDeliveryService. */
   NOTIFICATION_DISPATCH,
   /** Invokes an allowlisted platform maintenance task (PLATFORM scope only). */
-  PLATFORM_BUILTIN
+  PLATFORM_BUILTIN,
+  /** Invokes tenant-scoped invoice red-flush/void re-verification patrol via trusted RPC. */
+  INVOICE_RED_FLUSH_PATROL
 }

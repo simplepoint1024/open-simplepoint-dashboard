@@ -1,0 +1,143 @@
+{
+  "startedAt": "2026-12-17T09:04:23.410Z",
+  "origin": "http://127.0.0.1:18089",
+  "tenantId": "27063092-5412-49b6-96e2-f6fa89bf82ac",
+  "appId": "5dc4b9c6-1a95-4bca-8b1a-0442dae85b2a",
+  "infrastructure": {
+    "readiness": "UP",
+    "mobileDiscovery": {
+      "deploymentMode": "standalone",
+      "capabilities": {
+        "plugins": true,
+        "invoice": true
+      },
+      "endpoints": {
+        "plugins": "/common/plugins/extensions",
+        "invoice": "/common/invoice"
+      }
+    },
+    "commonMfExposes": [
+      "./plugins/PluginGovernance",
+      "./plugins/PluginCenter",
+      "./invoice/Wallet",
+      "./invoice/Pool",
+      "./invoice/Risks",
+      "./invoice/Settings"
+    ]
+  },
+  "financeUpgrades": {
+    "upgradedForms": {
+      "fin_expense_claims": {
+        "formId": "7b91c109-8acf-4679-87f3-9c3ab303d0a8",
+        "pageId": "2abc8ce7-7bd7-4bc1-8929-eda4a74f3c94",
+        "formVersion": 8,
+        "upgradedNow": false
+      },
+      "fin_payment_requests": {
+        "formId": "99a03157-97a7-40a7-9049-ab3dcfc568b5",
+        "pageId": "075c99a3-e92e-4c50-bfe2-2842527ec09f",
+        "formVersion": 9,
+        "upgradedNow": false
+      },
+      "fin_supplier_statements": {
+        "formId": "9da46414-0acb-4012-9301-60ea85a10245",
+        "pageId": "1f62ba28-c176-4737-9117-2be30215960d",
+        "formVersion": 2,
+        "upgradedNow": false
+      }
+    },
+    "cockpitId": "91d53806-80db-47c6-b147-7b08c7c057da",
+    "pluginCockpitWidgetCount": 4,
+    "pluginCockpitWidgetsAccessible": true
+  },
+  "scenarios": {
+    "V02": {
+      "status": "PASS",
+      "invoiceId": "8a510012-2bbf-4726-9085-bc234f462e70",
+      "invoiceNo": "26119999000100263410",
+      "extractionConfidence": "EXACT",
+      "extractionSource": "L1_DIGITAL_XML",
+      "lineCount": 2,
+      "verifyStatus": "SANDBOX_VERIFIED"
+    },
+    "V03": {
+      "status": "PASS",
+      "selfReuseGuided": true,
+      "colleagueBlockedHttp": 409,
+      "colleagueErrorMessage": "该发票已由同事登记，如需合用请联系持票人发起共享",
+      "fuzzyAlertId": "aa3880f1-a78b-4adf-971c-2a99d1ca8379"
+    },
+    "V04": {
+      "status": "PASS",
+      "shareGrantId": "04ca3afa-b2e0-4aca-a5f8-0b1aa8e08832",
+      "wf1": {
+        "recordId": "fin-exp-v04-263410",
+        "gross": "636.00",
+        "expenseBook": "600.00",
+        "deductibleTax": "36.00"
+      },
+      "wf2": {
+        "recordId": "fin-pay-v04-263410",
+        "gross": "424.00",
+        "expenseBook": "424.00",
+        "deductibleTax": "0.00"
+      },
+      "traceBalanced": true,
+      "balanceSummary": "已核销 ¥1060.00 + 审批中 ¥0.00 + 剩余 ¥0.00 = 票面 ¥1060.00（账目平衡）"
+    },
+    "V05": {
+      "status": "PASS",
+      "splitNets": [
+        "31.44",
+        "31.44",
+        "31.46"
+      ],
+      "splitTaxes": [
+        "1.89",
+        "1.89",
+        "1.88"
+      ],
+      "releasedAvailableGross": "33.34",
+      "finalBalanced": true
+    },
+    "V06": {
+      "status": "PASS",
+      "httpStatuses": [
+        200,
+        409
+      ],
+      "remainingAvailableGross": "20.00"
+    },
+    "V07": {
+      "status": "PASS",
+      "invoiceId": "bb39968f-9683-48e6-909b-7897fbe5c931",
+      "verifyStatus": "RED_FLUSHED",
+      "cascadedAllocationStatus": "RISK_FLAGGED",
+      "riskAlertId": "4f6a657d-af0f-45ef-aa59-33eba5461d80",
+      "blockedNewClaimHttp": 409,
+      "resolvedStatus": "RESOLVED"
+    },
+    "V08": {
+      "status": "PASS",
+      "exclDeductibleTaxBookTotal": "1000.00",
+      "grossBudgetBasisBookTotal": "1060.00",
+      "deductibleTaxTotal": "60.00",
+      "liveFormRecordId": "c47d7882-b452-5ea6-8e69-2452e30dd87b",
+      "liveFormAutoFilledAndSnapshotPersisted": true
+    },
+    "V01": {
+      "status": "PASS",
+      "platformCatalogInvoiceExtensions": 9,
+      "tier3LowCodePluginTested": "com.tenant.custom.e2e263410",
+      "portalWidgetsChecked": true,
+      "blockedUninstallHttp": 409,
+      "blockedPreflightItems": 2,
+      "uninstalledStatus": "UNINSTALLED",
+      "degradedErrorReason": "PLUGIN_UNINSTALLED",
+      "historicalSnapshotPreserved": true,
+      "reinstalledStatus": "ACTIVE"
+    }
+  },
+  "passed": true,
+  "completedAt": "2026-12-17T09:04:27.627Z"
+}

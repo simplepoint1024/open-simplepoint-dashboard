@@ -10,23 +10,10 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
-import {
-  SortableContext,
-  rectSortingStrategy,
-  sortableKeyboardCoordinates,
-} from '@dnd-kit/sortable';
+import {SortableContext, rectSortingStrategy, sortableKeyboardCoordinates} from '@dnd-kit/sortable';
 import type {RJSFSchema} from '@rjsf/utils';
 import {createIcon} from '@simplepoint/shared/types/icon';
-import {
-  Alert,
-  App,
-  Collapse,
-  Empty,
-  Input,
-  Segmented,
-  Tag,
-  Typography,
-} from 'antd';
+import {Alert, App, Collapse, Empty, Input, Segmented, Tag, Typography} from 'antd';
 import {useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent} from 'react';
 import ResizableSidebar from '../ResizableSidebar';
 import ResourceDrawer from '../ResourceDrawer';
@@ -72,6 +59,8 @@ import {
   type DragPayload,
 } from './DesignerDndItems';
 import WidgetProperties from './WidgetProperties';
+import PluginAnalyticsPanel from './PluginAnalyticsPanel';
+import {fetchActiveAnalyticsPluginSources, type AnalyticsPluginExtension} from './pluginSources';
 import './style.css';
 
 export interface DashboardDesignerProps {
@@ -161,6 +150,16 @@ export default function DashboardDesigner({
   const [activeDrag, setActiveDrag] = useState<DragPayload | null>(null);
   const [resizing, setResizing] = useState<{widgetId: string; span: number} | null>(null);
   const [saveError, setSaveError] = useState('');
+  const [pluginSources, setPluginSources] = useState<AnalyticsPluginExtension[]>([]);
+  const [pluginPreviewOpen, setPluginPreviewOpen] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchActiveAnalyticsPluginSources(controller.signal).then((list) => {
+      if (!controller.signal.aborted) setPluginSources(list);
+    });
+    return () => controller.abort();
+  }, []);
 
   // Cache evaluated preview data by widgetPreviewKey so style/span/chartType switches render instantaneously.
   const [previewCache, setPreviewCache] = useState<Record<string, WidgetResult>>(() => {
@@ -178,15 +177,9 @@ export default function DashboardDesigner({
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   const widgets = history.present;
-  const selectedWidget = useMemo(
-    () => widgets.find(w => w.widgetId === selectedId),
-    [widgets, selectedId],
-  );
+  const selectedWidget = useMemo(() => widgets.find((w) => w.widgetId === selectedId), [widgets, selectedId]);
   const diagnostics = useMemo(() => diagnoseDashboard(widgets, targets), [widgets, targets]);
-  const blockingErrors = useMemo(
-    () => diagnostics.filter(d => d.severity === 'error'),
-    [diagnostics],
-  );
+  const blockingErrors = useMemo(() => diagnostics.filter((d) => d.severity === 'error'), [diagnostics]);
   const dirty = useMemo(
     () =>
       JSON.stringify(widgets) !== JSON.stringify(initialWidgets) ||
@@ -200,7 +193,7 @@ export default function DashboardDesigner({
   );
 
   const commitWidgets = useCallback((next: WidgetSpec[]) => {
-    setHistory(prev => recordHistory(prev, next));
+    setHistory((prev) => recordHistory(prev, next));
     setSaveError('');
   }, []);
 
@@ -212,10 +205,10 @@ export default function DashboardDesigner({
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
         event.preventDefault();
-        setHistory(prev => (event.shiftKey ? redoHistory(prev) : undoHistory(prev)));
+        setHistory((prev) => (event.shiftKey ? redoHistory(prev) : undoHistory(prev)));
       } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
         event.preventDefault();
-        setHistory(prev => redoHistory(prev));
+        setHistory((prev) => redoHistory(prev));
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -235,18 +228,18 @@ export default function DashboardDesigner({
         timersRef.current.delete(key);
         const controller = new AbortController();
         inflightRef.current.set(key, controller);
-        setLoadingKeys(prev => ({...prev, [key]: true}));
+        setLoadingKeys((prev) => ({...prev, [key]: true}));
         onPreviewWidget(widget, controller.signal)
-          .then(result => {
+          .then((result) => {
             if (controller.signal.aborted) return;
-            setPreviewCache(prev => ({...prev, [key]: result}));
+            setPreviewCache((prev) => ({...prev, [key]: result}));
           })
           .catch(() => {
             // Keep prior/empty preview gracefully when cancelled or unavailable.
           })
           .finally(() => {
             inflightRef.current.delete(key);
-            setLoadingKeys(prev => {
+            setLoadingKeys((prev) => {
               const next = {...prev};
               delete next[key];
               return next;
@@ -270,10 +263,13 @@ export default function DashboardDesigner({
     }
   }, [widgets, previewCache, onPreviewWidget]);
 
-  useEffect(() => () => {
-    for (const timer of timersRef.current.values()) clearTimeout(timer);
-    for (const controller of inflightRef.current.values()) controller.abort();
-  }, []);
+  useEffect(
+    () => () => {
+      for (const timer of timersRef.current.values()) clearTimeout(timer);
+      for (const controller of inflightRef.current.values()) controller.abort();
+    },
+    [],
+  );
 
   const refreshAllPreviews = useCallback(() => {
     for (const timer of timersRef.current.values()) clearTimeout(timer);
@@ -284,45 +280,60 @@ export default function DashboardDesigner({
     setLoadingKeys({});
   }, []);
 
-  const addWidgetAt = useCallback((widget: WidgetSpec, index?: number) => {
-    try {
-      const next = insertWidget(widgets, widget, index);
+  const addWidgetAt = useCallback(
+    (widget: WidgetSpec, index?: number) => {
+      try {
+        const next = insertWidget(widgets, widget, index);
+        commitWidgets(next);
+        setSelectedId(widget.widgetId);
+      } catch (err) {
+        message.warning(err instanceof Error ? err.message : `最多配置 ${MAX_WIDGETS} 个组件`);
+      }
+    },
+    [widgets, commitWidgets, message],
+  );
+
+  const handleUpdateWidget = useCallback(
+    (widgetId: string, patch: Partial<WidgetSpec>) => {
+      commitWidgets(updateWidget(widgets, widgetId, patch));
+    },
+    [widgets, commitWidgets],
+  );
+
+  const handleReplaceWidget = useCallback(
+    (widgetId: string, replacement: WidgetSpec) => {
+      const next = widgets.map((w) => (w.widgetId === widgetId ? replacement : w));
       commitWidgets(next);
-      setSelectedId(widget.widgetId);
-    } catch (err) {
-      message.warning(err instanceof Error ? err.message : `最多配置 ${MAX_WIDGETS} 个组件`);
-    }
-  }, [widgets, commitWidgets, message]);
+      if (selectedId === widgetId && replacement.widgetId !== widgetId) {
+        setSelectedId(replacement.widgetId);
+      }
+    },
+    [widgets, commitWidgets, selectedId],
+  );
 
-  const handleUpdateWidget = useCallback((widgetId: string, patch: Partial<WidgetSpec>) => {
-    commitWidgets(updateWidget(widgets, widgetId, patch));
-  }, [widgets, commitWidgets]);
+  const handleDuplicate = useCallback(
+    (widgetId: string) => {
+      try {
+        const {widgets: next, duplicatedId} = duplicateWidget(widgets, widgetId);
+        commitWidgets(next);
+        setSelectedId(duplicatedId);
+      } catch (err) {
+        message.warning(err instanceof Error ? err.message : `最多配置 ${MAX_WIDGETS} 个组件`);
+      }
+    },
+    [widgets, commitWidgets, message],
+  );
 
-  const handleReplaceWidget = useCallback((widgetId: string, replacement: WidgetSpec) => {
-    const next = widgets.map(w => (w.widgetId === widgetId ? replacement : w));
-    commitWidgets(next);
-    if (selectedId === widgetId && replacement.widgetId !== widgetId) {
-      setSelectedId(replacement.widgetId);
-    }
-  }, [widgets, commitWidgets, selectedId]);
-
-  const handleDuplicate = useCallback((widgetId: string) => {
-    try {
-      const {widgets: next, duplicatedId} = duplicateWidget(widgets, widgetId);
+  const handleRemove = useCallback(
+    (widgetId: string) => {
+      const next = removeWidget(widgets, widgetId);
       commitWidgets(next);
-      setSelectedId(duplicatedId);
-    } catch (err) {
-      message.warning(err instanceof Error ? err.message : `最多配置 ${MAX_WIDGETS} 个组件`);
-    }
-  }, [widgets, commitWidgets, message]);
-
-  const handleRemove = useCallback((widgetId: string) => {
-    const next = removeWidget(widgets, widgetId);
-    commitWidgets(next);
-    if (selectedId === widgetId) {
-      setSelectedId(next[0]?.widgetId ?? '');
-    }
-  }, [widgets, commitWidgets, selectedId]);
+      if (selectedId === widgetId) {
+        setSelectedId(next[0]?.widgetId ?? '');
+      }
+    },
+    [widgets, commitWidgets, selectedId],
+  );
 
   const handleResizeStart = useCallback(
     (widget: WidgetSpec, event: ReactPointerEvent<HTMLDivElement>) => {
@@ -372,9 +383,8 @@ export default function DashboardDesigner({
     if (!payload) return;
 
     const overId = String(over.id);
-    const dropIndex = overId === 'dashboard-canvas-dropzone'
-      ? widgets.length
-      : widgets.findIndex(w => w.widgetId === overId);
+    const dropIndex =
+      overId === 'dashboard-canvas-dropzone' ? widgets.length : widgets.findIndex((w) => w.widgetId === overId);
 
     if (payload.source === 'widget') {
       if (overId !== 'dashboard-canvas-dropzone' && payload.widgetId !== overId) {
@@ -405,7 +415,9 @@ export default function DashboardDesigner({
     }
     if (blockingErrors.length > 0) {
       setSelectedId(blockingErrors[0].widgetId);
-      setSaveError(`存在 ${blockingErrors.length} 项配置错误：${blockingErrors[0].widgetTitle} — ${blockingErrors[0].message}`);
+      setSaveError(
+        `存在 ${blockingErrors.length} 项配置错误：${blockingErrors[0].widgetTitle} — ${blockingErrors[0].message}`,
+      );
       return;
     }
     setSaveError('');
@@ -441,14 +453,13 @@ export default function DashboardDesigner({
     const keyword = dataSearch.trim().toLowerCase();
     if (!keyword) return targets;
     return targets
-      .map(target => {
+      .map((target) => {
         const pageHit =
-          target.applicationName.toLowerCase().includes(keyword) ||
-          target.pageName.toLowerCase().includes(keyword);
+          target.applicationName.toLowerCase().includes(keyword) || target.pageName.toLowerCase().includes(keyword);
         const matchingFields = pageHit
           ? target.fields
           : target.fields.filter(
-              f => f.label.toLowerCase().includes(keyword) || f.fieldId.toLowerCase().includes(keyword),
+              (f) => f.label.toLowerCase().includes(keyword) || f.fieldId.toLowerCase().includes(keyword),
             );
         if (!pageHit && matchingFields.length === 0) return null;
         return {...target, fields: matchingFields};
@@ -469,7 +480,15 @@ export default function DashboardDesigner({
             selectedKeys={[]}
             selectedRows={[]}
             buttons={[
-              {key: 'back', sort: 0, text: '返回', icon: 'ArrowLeftOutlined', argumentMinSize: 0, argumentMaxSize: 0, disabled: saving},
+              {
+                key: 'back',
+                sort: 0,
+                text: '返回',
+                icon: 'ArrowLeftOutlined',
+                argumentMinSize: 0,
+                argumentMaxSize: 0,
+                disabled: saving,
+              },
             ]}
             onButtonEvents={{back: handleBackClick}}
           />
@@ -477,7 +496,9 @@ export default function DashboardDesigner({
             <Typography.Text strong ellipsis={{tooltip: meta.name}}>
               {meta.name || '未命名经营驾驶舱'}
             </Typography.Text>
-            <Tag>{widgets.length} / {MAX_WIDGETS} 组件</Tag>
+            <Tag>
+              {widgets.length} / {MAX_WIDGETS} 组件
+            </Tag>
             {blockingErrors.length > 0 && (
               <Tag color="red" icon={createIcon('WarningOutlined')}>
                 {blockingErrors.length} 项待补齐
@@ -490,19 +511,69 @@ export default function DashboardDesigner({
             selectedKeys={[]}
             selectedRows={[]}
             buttons={[
-              {key: 'meta', sort: 0, text: '驾驶舱信息', icon: 'SettingOutlined', argumentMinSize: 0, argumentMaxSize: 0, disabled: saving},
-              {key: 'undo', sort: 1, text: '撤销', icon: 'UndoOutlined', argumentMinSize: 0, argumentMaxSize: 0, disabled: saving || previewMode || history.past.length === 0},
-              {key: 'redo', sort: 2, text: '重做', icon: 'RedoOutlined', argumentMinSize: 0, argumentMaxSize: 0, disabled: saving || previewMode || history.future.length === 0},
-              {key: 'refresh', sort: 3, text: '刷新试算', icon: 'ReloadOutlined', argumentMinSize: 0, argumentMaxSize: 0, disabled: saving},
-              {key: 'preview', sort: 4, text: previewMode ? '退出预览' : '预览效果', icon: 'EyeOutlined', type: previewMode ? 'primary' : 'default', argumentMinSize: 0, argumentMaxSize: 0, disabled: saving},
-              {key: 'save', sort: 5, text: '保存驾驶舱', icon: 'SaveOutlined', type: 'primary', argumentMinSize: 0, argumentMaxSize: 0, disabled: saving},
+              {
+                key: 'meta',
+                sort: 0,
+                text: '驾驶舱信息',
+                icon: 'SettingOutlined',
+                argumentMinSize: 0,
+                argumentMaxSize: 0,
+                disabled: saving,
+              },
+              {
+                key: 'undo',
+                sort: 1,
+                text: '撤销',
+                icon: 'UndoOutlined',
+                argumentMinSize: 0,
+                argumentMaxSize: 0,
+                disabled: saving || previewMode || history.past.length === 0,
+              },
+              {
+                key: 'redo',
+                sort: 2,
+                text: '重做',
+                icon: 'RedoOutlined',
+                argumentMinSize: 0,
+                argumentMaxSize: 0,
+                disabled: saving || previewMode || history.future.length === 0,
+              },
+              {
+                key: 'refresh',
+                sort: 3,
+                text: '刷新试算',
+                icon: 'ReloadOutlined',
+                argumentMinSize: 0,
+                argumentMaxSize: 0,
+                disabled: saving,
+              },
+              {
+                key: 'preview',
+                sort: 4,
+                text: previewMode ? '退出预览' : '预览效果',
+                icon: 'EyeOutlined',
+                type: previewMode ? 'primary' : 'default',
+                argumentMinSize: 0,
+                argumentMaxSize: 0,
+                disabled: saving,
+              },
+              {
+                key: 'save',
+                sort: 5,
+                text: '保存驾驶舱',
+                icon: 'SaveOutlined',
+                type: 'primary',
+                argumentMinSize: 0,
+                argumentMaxSize: 0,
+                disabled: saving,
+              },
             ]}
             onButtonEvents={{
               meta: () => setMetaModalOpen(true),
-              undo: () => setHistory(prev => undoHistory(prev)),
-              redo: () => setHistory(prev => redoHistory(prev)),
+              undo: () => setHistory((prev) => undoHistory(prev)),
+              redo: () => setHistory((prev) => redoHistory(prev)),
               refresh: refreshAllPreviews,
-              preview: () => setPreviewMode(prev => !prev),
+              preview: () => setPreviewMode((prev) => !prev),
               save: () => void handleSaveClick(),
             }}
           />
@@ -538,7 +609,7 @@ export default function DashboardDesigner({
                     {label: '图表物料', value: 'palette', icon: createIcon('AppstoreOutlined')},
                     {label: '业务数据', value: 'data', icon: createIcon('DatabaseOutlined')},
                   ]}
-                  onChange={val => setLeftTab(val as 'palette' | 'data')}
+                  onChange={(val) => setLeftTab(val as 'palette' | 'data')}
                 />
               </div>
 
@@ -547,8 +618,8 @@ export default function DashboardDesigner({
                   <Collapse
                     ghost
                     size="small"
-                    defaultActiveKey={PALETTE_GROUPS.map(g => g.key)}
-                    items={PALETTE_GROUPS.map(group => ({
+                    defaultActiveKey={PALETTE_GROUPS.map((g) => g.key)}
+                    items={PALETTE_GROUPS.map((group) => ({
                       key: group.key,
                       label: (
                         <span className="sp-palette-group-label">
@@ -558,7 +629,7 @@ export default function DashboardDesigner({
                       ),
                       children: (
                         <div className="sp-dashboard-palette-grid">
-                          {WIDGET_PRESETS.filter(p => p.group === group.key).map(preset => (
+                          {WIDGET_PRESETS.filter((p) => p.group === group.key).map((preset) => (
                             <DraggablePresetItem
                               key={preset.key}
                               preset={preset}
@@ -579,18 +650,18 @@ export default function DashboardDesigner({
                       allowClear
                       placeholder="搜索应用、页面或字段…"
                       value={dataSearch}
-                      onChange={e => setDataSearch(e.target.value)}
+                      onChange={(e) => setDataSearch(e.target.value)}
                     />
                   </div>
                   <div className="sp-dashboard-palette-scroll">
                     {filteredTargets.length === 0 ? (
-                      <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无可用已发布页面"/>
+                      <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无可用已发布页面" />
                     ) : (
                       <Collapse
                         ghost
                         size="small"
-                        defaultActiveKey={filteredTargets.slice(0, 2).map(t => `${t.applicationId}::${t.pageId}`)}
-                        items={filteredTargets.map(target => ({
+                        defaultActiveKey={filteredTargets.slice(0, 2).map((t) => `${t.applicationId}::${t.pageId}`)}
+                        items={filteredTargets.map((target) => ({
                           key: `${target.applicationId}::${target.pageId}`,
                           label: (
                             <DraggablePageHeader
@@ -601,7 +672,7 @@ export default function DashboardDesigner({
                           ),
                           children: (
                             <div className="sp-data-field-list">
-                              {target.fields.map(field => (
+                              {target.fields.map((field) => (
                                 <DraggableFieldItem
                                   key={field.fieldId}
                                   target={target}
@@ -615,6 +686,73 @@ export default function DashboardDesigner({
                         }))}
                       />
                     )}
+                    {pluginSources.length > 0 && (
+                      <div style={{marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(0,0,0,0.08)'}}>
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            marginBottom: 6,
+                          }}
+                        >
+                          <Typography.Text strong style={{fontSize: 12}}>
+                            {createIcon('ApiOutlined')} 插件扩展指标源 ({pluginSources.length})
+                          </Typography.Text>
+                          <TableActions
+                            appearance="row"
+                            selectedKeys={[]}
+                            selectedRows={[]}
+                            buttons={[
+                              {
+                                key: 'previewPlugins',
+                                sort: 0,
+                                icon: 'EyeOutlined',
+                                text: '预览',
+                                onClick: () => setPluginPreviewOpen(true),
+                              },
+                            ]}
+                          />
+                        </div>
+                        <div style={{display: 'flex', flexDirection: 'column', gap: 6}}>
+                          {pluginSources.map((src) => (
+                            <div
+                              key={src.extensionKey}
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => setPluginPreviewOpen(true)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  setPluginPreviewOpen(true);
+                                }
+                              }}
+                              style={{
+                                padding: '6px 8px',
+                                borderRadius: 6,
+                                border: '1px solid rgba(250, 173, 20, 0.35)',
+                                background: 'rgba(250, 173, 20, 0.06)',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <div
+                                style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6}}
+                              >
+                                <Typography.Text strong ellipsis style={{fontSize: 12}}>
+                                  {src.title}
+                                </Typography.Text>
+                                <Tag color="gold" style={{marginInlineEnd: 0, fontSize: 10}}>
+                                  {src.pluginName}
+                                </Tag>
+                              </div>
+                              <Typography.Text type="secondary" ellipsis style={{fontSize: 11, display: 'block'}}>
+                                {src.extensionKey}
+                              </Typography.Text>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -626,11 +764,11 @@ export default function DashboardDesigner({
               <div className="sp-dashboard-canvas-scroll">
                 {widgets.length === 0 ? (
                   <div className="sp-dashboard-empty-canvas">
-                    <Empty description="当前尚未配置任何统计组件"/>
+                    <Empty description="当前尚未配置任何统计组件" />
                   </div>
                 ) : (
                   <div ref={canvasGridRef} className="sp-dashboard-grid">
-                    {widgets.map(widget => {
+                    {widgets.map((widget) => {
                       const pKey = widgetPreviewKey(widget);
                       const previewResult = mergeVisualOverlay(widget, previewCache[pKey]);
                       return (
@@ -670,33 +808,26 @@ export default function DashboardDesigner({
                       disabled={saving}
                       onUpdate={handleUpdateWidget}
                       onReplace={handleReplaceWidget}
-                      onSelectWidget={id => setSelectedId(id)}
+                      onSelectWidget={(id) => setSelectedId(id)}
                     />
                   </aside>
                 }
               >
                 <main className="sp-dashboard-designer-center">
-                  <div
-                    ref={setDropzoneRef}
-                    className={`sp-dashboard-canvas-scroll${isOverCanvas ? ' is-over' : ''}`}
-                  >
+                  <div ref={setDropzoneRef} className={`sp-dashboard-canvas-scroll${isOverCanvas ? ' is-over' : ''}`}>
                     {widgets.length === 0 ? (
                       <div className="sp-dashboard-empty-canvas">
-                        <Empty
-                          description="从左侧拖拽图表组件或业务字段到此处，或直接点击左侧物料快速添加"
-                        />
+                        <Empty description="从左侧拖拽图表组件或业务字段到此处，或直接点击左侧物料快速添加" />
                       </div>
                     ) : (
-                      <SortableContext items={widgets.map(w => w.widgetId)} strategy={rectSortingStrategy}>
+                      <SortableContext items={widgets.map((w) => w.widgetId)} strategy={rectSortingStrategy}>
                         <div ref={canvasGridRef} className="sp-dashboard-grid">
-                          {widgets.map(widget => {
+                          {widgets.map((widget) => {
                             const effectiveSpan =
-                              resizing && resizing.widgetId === widget.widgetId
-                                ? resizing.span
-                                : (widget.span ?? 12);
+                              resizing && resizing.widgetId === widget.widgetId ? resizing.span : (widget.span ?? 12);
                             const pKey = widgetPreviewKey(widget);
                             const previewResult = mergeVisualOverlay(widget, previewCache[pKey]);
-                            const hasError = blockingErrors.some(d => d.widgetId === widget.widgetId);
+                            const hasError = blockingErrors.some((d) => d.widgetId === widget.widgetId);
                             return (
                               <SortableWidgetTile
                                 key={widget.widgetId}
@@ -710,10 +841,10 @@ export default function DashboardDesigner({
                                 loading={Boolean(loadingKeys[pKey])}
                                 disabled={saving}
                                 onSelect={() => setSelectedId(widget.widgetId)}
-                                onQuickSpan={span => commitWidgets(resizeWidget(widgets, widget.widgetId, span))}
+                                onQuickSpan={(span) => commitWidgets(resizeWidget(widgets, widget.widgetId, span))}
                                 onDuplicate={() => handleDuplicate(widget.widgetId)}
                                 onRemove={() => handleRemove(widget.widgetId)}
-                                onResizeStart={e => handleResizeStart(widget, e)}
+                                onResizeStart={(e) => handleResizeStart(widget, e)}
                               />
                             );
                           })}
@@ -745,13 +876,15 @@ export default function DashboardDesigner({
               {activeDrag.source === 'field' && (
                 <>
                   {createIcon('DatabaseOutlined')}
-                  <span>{activeDrag.target.pageName} · {activeDrag.field.label}</span>
+                  <span>
+                    {activeDrag.target.pageName} · {activeDrag.field.label}
+                  </span>
                 </>
               )}
               {activeDrag.source === 'widget' && (
                 <>
                   {createIcon('AppstoreOutlined')}
-                  <span>{widgets.find(w => w.widgetId === activeDrag.widgetId)?.title ?? '移动组件'}</span>
+                  <span>{widgets.find((w) => w.widgetId === activeDrag.widgetId)?.title ?? '移动组件'}</span>
                 </>
               )}
             </div>
@@ -792,12 +925,25 @@ export default function DashboardDesigner({
           hideSubmit
           schema={META_SCHEMA}
           formData={meta}
-          onChange={e => setMeta((e.formData ?? meta) as DashboardMeta)}
-          onSubmit={e => {
+          onChange={(e) => setMeta((e.formData ?? meta) as DashboardMeta)}
+          onSubmit={(e) => {
             setMeta((e.formData ?? meta) as DashboardMeta);
             setMetaModalOpen(false);
           }}
         />
+      </ResourceDrawer>
+
+      <ResourceDrawer
+        placement="right"
+        defaultWidth={920}
+        title="已启用插件驾驶舱指标源预览 (EP-04)"
+        open={pluginPreviewOpen}
+        onClose={() => setPluginPreviewOpen(false)}
+      >
+        <Typography.Text type="secondary" style={{display: 'block', marginBottom: 12}}>
+          已激活的插件指标源将在驾驶舱运行时自动融合呈现；插件停用或卸载时相关卡片自动降级隐藏。
+        </Typography.Text>
+        <PluginAnalyticsPanel dateRange="THIS_MONTH" />
       </ResourceDrawer>
     </div>
   );

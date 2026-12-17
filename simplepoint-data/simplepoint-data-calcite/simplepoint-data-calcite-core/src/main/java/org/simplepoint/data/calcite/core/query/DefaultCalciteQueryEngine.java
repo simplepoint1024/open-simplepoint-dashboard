@@ -56,8 +56,37 @@ public class DefaultCalciteQueryEngine implements CalciteQueryEngine {
 
   /** {@inheritDoc} */
   @Override
+  public CalciteQuerySession openSession(
+      final String defaultSchema, final CalciteSchemaConfigurer schemaConfigurer) {
+    if (schemaConfigurer == null) {
+      throw new IllegalArgumentException("schemaConfigurer 不能为空");
+    }
+    String normalizedDefaultSchema = trimToNull(defaultSchema);
+    CalciteSession session = createSession(normalizedDefaultSchema, schemaConfigurer);
+    String initialDefaultSchema = normalizedDefaultSchema;
+    if (initialDefaultSchema == null) {
+      try {
+        initialDefaultSchema = session.calciteConnection().getSchema();
+      } catch (SQLException ignored) {
+        initialDefaultSchema = null;
+      }
+    }
+    return new DefaultCalciteQuerySession(session, schemaConfigurer, initialDefaultSchema);
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public CalciteUpdateResult executeUpdate(
       final CalciteUpdateRequest request, final CalciteSchemaConfigurer schemaConfigurer) {
+    try (CalciteQuerySession session = openSession(request == null ? null : request.defaultSchema(), schemaConfigurer)) {
+      return session.executeUpdate(request);
+    }
+  }
+
+  private CalciteUpdateResult executeUpdateOnSession(
+      final CalciteSession session,
+      final CalciteUpdateRequest request,
+      final CalciteSchemaConfigurer schemaConfigurer) {
     if (request == null) {
       throw new IllegalArgumentException("更新请求不能为空");
     }
@@ -71,67 +100,62 @@ public class DefaultCalciteQueryEngine implements CalciteQueryEngine {
       throw new IllegalArgumentException("timeoutMs 必须大于 0");
     }
     String normalizedSql = sql;
-    return withSession(
-        trimToNull(request.defaultSchema()),
-        schemaConfigurer,
-        session -> {
-          CapturedValue<CalciteUpdateResult> captured =
-              captureBackendQueries(
-                  () -> {
-                    long startedAt = System.nanoTime();
-                    List<Object> params = request.parameters();
-                    try {
-                      int affectedRows;
-                      CalciteWriteAdmission admission = schemaConfigurer.writeAdmission();
-                      if (admission != null) {
-                        affectedRows =
-                            executeAdmittedUpdate(
-                                session.connection(),
-                                normalizedSql,
-                                params,
-                                request.timeoutMs(),
-                                request.executionId(),
-                                admission);
-                      } else if (params != null && !params.isEmpty()) {
-                        try (PreparedStatement statement =
-                            session.connection().prepareStatement(normalizedSql);
-                            AutoCloseable ignored =
-                                ActiveSqlStatementRegistry.attach(
-                                    request.executionId(), statement)) {
-                          statement.setQueryTimeout(toQueryTimeoutSeconds(request.timeoutMs()));
-                          bindParameters(statement, params);
-                          affectedRows = statement.executeUpdate();
-                        }
-                      } else {
-                        try (Statement statement = session.connection().createStatement();
-                            AutoCloseable ignored =
-                                ActiveSqlStatementRegistry.attach(
-                                    request.executionId(), statement)) {
-                          statement.setQueryTimeout(toQueryTimeoutSeconds(request.timeoutMs()));
-                          affectedRows = statement.executeUpdate(normalizedSql);
-                        }
-                      }
-                      return new CalciteUpdateResult(
-                          affectedRows, toElapsedMs(startedAt), List.of());
-                    } catch (SQLException ex) {
-                      boolean cancelled =
-                          ActiveSqlStatementRegistry.isCancelled(request.executionId());
-                      SqlDiagnostic diagnostic =
-                          SqlDiagnosticExtractor.fromThrowable(
-                              ex,
-                              normalizedSql,
-                              SqlDiagnostic.Stage.EXECUTION,
-                              List.of(),
-                              true,
-                              cancelled);
-                      throw new SqlExecutionDiagnosticException(
-                          "Calcite 更新执行失败: " + diagnostic.detail(), diagnostic, ex);
-                    }
-                  });
-          CalciteUpdateResult result = captured.value();
-          return new CalciteUpdateResult(
-              result.affectedRows(), result.executionTimeMs(), captured.capturedQueries());
-        });
+    CapturedValue<CalciteUpdateResult> captured =
+        captureBackendQueries(
+            () -> {
+              long startedAt = System.nanoTime();
+              List<Object> params = request.parameters();
+              try {
+                int affectedRows;
+                CalciteWriteAdmission admission = schemaConfigurer.writeAdmission();
+                if (admission != null) {
+                  affectedRows =
+                      executeAdmittedUpdate(
+                          session.connection(),
+                          normalizedSql,
+                          params,
+                          request.timeoutMs(),
+                          request.executionId(),
+                          admission);
+                } else if (params != null && !params.isEmpty()) {
+                  try (PreparedStatement statement =
+                      session.connection().prepareStatement(normalizedSql);
+                      AutoCloseable ignored =
+                          ActiveSqlStatementRegistry.attach(
+                              request.executionId(), statement)) {
+                    statement.setQueryTimeout(toQueryTimeoutSeconds(request.timeoutMs()));
+                    bindParameters(statement, params);
+                    affectedRows = statement.executeUpdate();
+                  }
+                } else {
+                  try (Statement statement = session.connection().createStatement();
+                      AutoCloseable ignored =
+                          ActiveSqlStatementRegistry.attach(
+                              request.executionId(), statement)) {
+                    statement.setQueryTimeout(toQueryTimeoutSeconds(request.timeoutMs()));
+                    affectedRows = statement.executeUpdate(normalizedSql);
+                  }
+                }
+                return new CalciteUpdateResult(
+                    affectedRows, toElapsedMs(startedAt), List.of());
+              } catch (SQLException ex) {
+                boolean cancelled =
+                    ActiveSqlStatementRegistry.isCancelled(request.executionId());
+                SqlDiagnostic diagnostic =
+                    SqlDiagnosticExtractor.fromThrowable(
+                        ex,
+                        normalizedSql,
+                        SqlDiagnostic.Stage.EXECUTION,
+                        List.of(),
+                        true,
+                        cancelled);
+                throw new SqlExecutionDiagnosticException(
+                    "Calcite 更新执行失败: " + diagnostic.detail(), diagnostic, ex);
+              }
+            });
+    CalciteUpdateResult result = captured.value();
+    return new CalciteUpdateResult(
+        result.affectedRows(), result.executionTimeMs(), captured.capturedQueries());
   }
 
   private static int executeAdmittedUpdate(
@@ -204,98 +228,105 @@ public class DefaultCalciteQueryEngine implements CalciteQueryEngine {
     return withSession(
         normalizedRequest.defaultSchema(),
         schemaConfigurer,
-        session -> {
-          CapturedValue<ExecutionPayload> captured =
-              captureBackendQueries(
-                  () -> {
-                    CalciteQueryAnalysis analysis =
-                        preComputedAnalysis != null
-                            ? preComputedAnalysis
-                            : explainInternal(session.connection(), normalizedRequest);
-                    long startedAt = System.nanoTime();
-                    List<Object> params = normalizedRequest.parameters();
-                    boolean hasParams = params != null && !params.isEmpty();
-                    try {
-                      ResultSet resultSet;
-                      Statement statement;
-                      if (hasParams) {
-                        PreparedStatement ps =
-                            session.connection().prepareStatement(normalizedRequest.sql());
-                        try (AutoCloseable ignored =
-                            ActiveSqlStatementRegistry.attach(
-                                normalizedRequest.executionId(), ps)) {
-                          ps.setQueryTimeout(toQueryTimeoutSeconds(normalizedRequest.timeoutMs()));
-                          ps.setMaxRows(toStatementMaxRows(normalizedRequest.maxRows()));
-                          bindParameters(ps, params);
-                          resultSet = ps.executeQuery();
-                          statement = ps;
-                          try (statement;
-                              resultSet) {
-                            ExtractedRows extracted =
-                                extractRows(resultSet, normalizedRequest.maxRows());
-                            return new ExecutionPayload(
-                                extracted, toElapsedMs(startedAt), analysis);
-                          }
-                        } catch (Exception ex) {
-                          if (ex instanceof SQLException sqlEx) {
-                            throw sqlEx;
-                          }
-                          if (ex instanceof RuntimeException runtimeEx) {
-                            throw runtimeEx;
-                          }
-                          throw new SQLException(ex.getMessage(), ex);
-                        }
-                      } else {
-                        Statement st = session.connection().createStatement();
-                        try (AutoCloseable ignored =
-                            ActiveSqlStatementRegistry.attach(
-                                normalizedRequest.executionId(), st)) {
-                          st.setQueryTimeout(toQueryTimeoutSeconds(normalizedRequest.timeoutMs()));
-                          st.setMaxRows(toStatementMaxRows(normalizedRequest.maxRows()));
-                          resultSet = st.executeQuery(normalizedRequest.sql());
-                          statement = st;
-                          try (statement;
-                              resultSet) {
-                            ExtractedRows extracted =
-                                extractRows(resultSet, normalizedRequest.maxRows());
-                            return new ExecutionPayload(
-                                extracted, toElapsedMs(startedAt), analysis);
-                          }
-                        } catch (Exception ex) {
-                          if (ex instanceof SQLException sqlEx) {
-                            throw sqlEx;
-                          }
-                          if (ex instanceof RuntimeException runtimeEx) {
-                            throw runtimeEx;
-                          }
-                          throw new SQLException(ex.getMessage(), ex);
-                        }
-                      }
-                    } catch (SQLException ex) {
-                      boolean cancelled =
-                          ActiveSqlStatementRegistry.isCancelled(normalizedRequest.executionId());
-                      SqlDiagnostic diagnostic =
-                          SqlDiagnosticExtractor.fromThrowable(
-                              ex,
-                              normalizedRequest.sql(),
-                              SqlDiagnostic.Stage.EXECUTION,
-                              List.of(),
-                              true,
-                              cancelled);
-                      throw new SqlExecutionDiagnosticException(
-                          "Calcite 查询执行失败: " + diagnostic.detail(), diagnostic, ex);
-                    }
-                  });
-          CalciteQueryAnalysis analysis =
-              enrichAnalysis(captured.value().analysis(), captured.capturedQueries());
-          return new CalciteQueryResult(
-              captured.value().extractedRows().columns(),
-              captured.value().extractedRows().rows(),
-              captured.value().extractedRows().truncated(),
-              captured.value().extractedRows().returnedRows(),
-              captured.value().executionTimeMs(),
-              analysis);
-        });
+        session -> executeQueryOnSession(session, normalizedRequest, preComputedAnalysis, true));
+  }
+
+  private CalciteQueryResult executeQueryOnSession(
+      final CalciteSession session,
+      final CalciteQueryRequest normalizedRequest,
+      final CalciteQueryAnalysis preComputedAnalysis,
+      final boolean includeAnalysis) {
+    if (!includeAnalysis) {
+      ExecutionPayload payload = runStatement(session.connection(), normalizedRequest, null);
+      return new CalciteQueryResult(
+          payload.extractedRows().columns(),
+          payload.extractedRows().rows(),
+          payload.extractedRows().truncated(),
+          payload.extractedRows().returnedRows(),
+          payload.executionTimeMs(),
+          null);
+    }
+    CapturedValue<ExecutionPayload> captured =
+        captureBackendQueries(
+            () -> {
+              CalciteQueryAnalysis analysis =
+                  preComputedAnalysis != null
+                      ? preComputedAnalysis
+                      : explainInternal(session.connection(), normalizedRequest);
+              return runStatement(session.connection(), normalizedRequest, analysis);
+            });
+    CalciteQueryAnalysis analysis =
+        enrichAnalysis(captured.value().analysis(), captured.capturedQueries());
+    return new CalciteQueryResult(
+        captured.value().extractedRows().columns(),
+        captured.value().extractedRows().rows(),
+        captured.value().extractedRows().truncated(),
+        captured.value().extractedRows().returnedRows(),
+        captured.value().executionTimeMs(),
+        analysis);
+  }
+
+  private static ExecutionPayload runStatement(
+      final Connection connection,
+      final CalciteQueryRequest normalizedRequest,
+      final CalciteQueryAnalysis analysis) {
+    long startedAt = System.nanoTime();
+    List<Object> params = normalizedRequest.parameters();
+    boolean hasParams = params != null && !params.isEmpty();
+    try {
+      if (hasParams) {
+        try (PreparedStatement ps = connection.prepareStatement(normalizedRequest.sql());
+            AutoCloseable ignored =
+                ActiveSqlStatementRegistry.attach(normalizedRequest.executionId(), ps)) {
+          ps.setQueryTimeout(toQueryTimeoutSeconds(normalizedRequest.timeoutMs()));
+          ps.setMaxRows(toStatementMaxRows(normalizedRequest.maxRows()));
+          bindParameters(ps, params);
+          try (ResultSet resultSet = ps.executeQuery()) {
+            ExtractedRows extracted = extractRows(resultSet, normalizedRequest.maxRows());
+            return new ExecutionPayload(extracted, toElapsedMs(startedAt), analysis);
+          }
+        } catch (Exception ex) {
+          if (ex instanceof SQLException sqlEx) {
+            throw sqlEx;
+          }
+          if (ex instanceof RuntimeException runtimeEx) {
+            throw runtimeEx;
+          }
+          throw new SQLException(ex.getMessage(), ex);
+        }
+      } else {
+        try (Statement st = connection.createStatement();
+            AutoCloseable ignored =
+                ActiveSqlStatementRegistry.attach(normalizedRequest.executionId(), st)) {
+          st.setQueryTimeout(toQueryTimeoutSeconds(normalizedRequest.timeoutMs()));
+          st.setMaxRows(toStatementMaxRows(normalizedRequest.maxRows()));
+          try (ResultSet resultSet = st.executeQuery(normalizedRequest.sql())) {
+            ExtractedRows extracted = extractRows(resultSet, normalizedRequest.maxRows());
+            return new ExecutionPayload(extracted, toElapsedMs(startedAt), analysis);
+          }
+        } catch (Exception ex) {
+          if (ex instanceof SQLException sqlEx) {
+            throw sqlEx;
+          }
+          if (ex instanceof RuntimeException runtimeEx) {
+            throw runtimeEx;
+          }
+          throw new SQLException(ex.getMessage(), ex);
+        }
+      }
+    } catch (SQLException ex) {
+      boolean cancelled = ActiveSqlStatementRegistry.isCancelled(normalizedRequest.executionId());
+      SqlDiagnostic diagnostic =
+          SqlDiagnosticExtractor.fromThrowable(
+              ex,
+              normalizedRequest.sql(),
+              SqlDiagnostic.Stage.EXECUTION,
+              List.of(),
+              true,
+              cancelled);
+      throw new SqlExecutionDiagnosticException(
+          "Calcite 查询执行失败: " + diagnostic.detail(), diagnostic, ex);
+    }
   }
 
   private static CalciteQueryRequest normalizeRequest(final CalciteQueryRequest request) {
@@ -681,6 +712,16 @@ public class DefaultCalciteQueryEngine implements CalciteQueryEngine {
       final String defaultSchema,
       final CalciteSchemaConfigurer schemaConfigurer,
       final SessionCallback<T> callback) {
+    CalciteSession session = createSession(defaultSchema, schemaConfigurer);
+    try {
+      return callback.execute(session);
+    } finally {
+      closeQuietly(session.connection());
+    }
+  }
+
+  private static CalciteSession createSession(
+      final String defaultSchema, final CalciteSchemaConfigurer schemaConfigurer) {
     if (schemaConfigurer == null) {
       throw new IllegalArgumentException("schemaConfigurer 不能为空");
     }
@@ -697,20 +738,107 @@ public class DefaultCalciteQueryEngine implements CalciteQueryEngine {
     properties.setProperty(CalciteConnectionProperty.CASE_SENSITIVE.camelName(), "false");
     properties.setProperty(
         CalciteConnectionProperty.FUN.camelName(), "standard,postgresql,mysql,oracle,mssql");
-    try (Connection connection = DriverManager.getConnection(CALCITE_JDBC_URL, properties)) {
+    Connection connection = null;
+    try {
+      connection = DriverManager.getConnection(CALCITE_JDBC_URL, properties);
       CalciteConnection calciteConnection = connection.unwrap(CalciteConnection.class);
       SchemaPlus rootSchema = calciteConnection.getRootSchema();
       schemaConfigurer.configure(rootSchema);
       if (defaultSchema != null) {
         calciteConnection.setSchema(defaultSchema);
       }
-      return callback.execute(new CalciteSession(connection, calciteConnection));
+      return new CalciteSession(connection, calciteConnection);
     } catch (SQLException ex) {
+      closeQuietly(connection);
       SqlDiagnostic diagnostic =
           SqlDiagnosticExtractor.fromThrowable(
               ex, null, SqlDiagnostic.Stage.CONNECTION, List.of(), true, false);
       throw new SqlExecutionDiagnosticException(
           "创建 Calcite 会话失败: " + diagnostic.detail(), diagnostic, ex);
+    } catch (RuntimeException ex) {
+      closeQuietly(connection);
+      throw ex;
+    }
+  }
+
+  private static void closeQuietly(final Connection connection) {
+    if (connection == null) {
+      return;
+    }
+    try {
+      connection.close();
+    } catch (SQLException ignored) {
+      // Best-effort cleanup of transient Calcite session.
+    }
+  }
+
+  private final class DefaultCalciteQuerySession implements CalciteQuerySession {
+    private final CalciteSession session;
+    private final CalciteSchemaConfigurer schemaConfigurer;
+    private final String initialDefaultSchema;
+    private boolean closed;
+
+    private DefaultCalciteQuerySession(
+        final CalciteSession session,
+        final CalciteSchemaConfigurer schemaConfigurer,
+        final String initialDefaultSchema) {
+      this.session = session;
+      this.schemaConfigurer = schemaConfigurer;
+      this.initialDefaultSchema = initialDefaultSchema;
+    }
+
+    @Override
+    public CalciteQueryResult execute(final CalciteQueryRequest request) {
+      ensureOpen();
+      CalciteQueryRequest normalizedRequest = normalizeRequest(request);
+      validateReadOnlyQuery(normalizedRequest.sql());
+      applyDefaultSchema(normalizedRequest.defaultSchema());
+      return executeQueryOnSession(session, normalizedRequest, null, true);
+    }
+
+    @Override
+    public CalciteQueryResult executeWithoutExplain(final CalciteQueryRequest request) {
+      ensureOpen();
+      CalciteQueryRequest normalizedRequest = normalizeRequest(request);
+      validateReadOnlyQuery(normalizedRequest.sql());
+      applyDefaultSchema(normalizedRequest.defaultSchema());
+      return executeQueryOnSession(session, normalizedRequest, null, false);
+    }
+
+    @Override
+    public CalciteUpdateResult executeUpdate(final CalciteUpdateRequest request) {
+      ensureOpen();
+      if (request != null) {
+        applyDefaultSchema(trimToNull(request.defaultSchema()));
+      }
+      return executeUpdateOnSession(session, request, schemaConfigurer);
+    }
+
+    @Override
+    public void close() {
+      if (!closed) {
+        closed = true;
+        closeQuietly(session.connection());
+      }
+    }
+
+    private void ensureOpen() {
+      if (closed) {
+        throw new IllegalStateException("Calcite 会话已关闭");
+      }
+    }
+
+    private void applyDefaultSchema(final String defaultSchema) {
+      String targetSchema = defaultSchema != null ? defaultSchema : initialDefaultSchema;
+      try {
+        session.calciteConnection().setSchema(targetSchema == null ? "" : targetSchema);
+      } catch (SQLException ex) {
+        SqlDiagnostic diagnostic =
+            SqlDiagnosticExtractor.fromThrowable(
+                ex, null, SqlDiagnostic.Stage.CONNECTION, List.of(), true, false);
+        throw new SqlExecutionDiagnosticException(
+            "切换 Calcite 默认 Schema 失败: " + diagnostic.detail(), diagnostic, ex);
+      }
     }
   }
 

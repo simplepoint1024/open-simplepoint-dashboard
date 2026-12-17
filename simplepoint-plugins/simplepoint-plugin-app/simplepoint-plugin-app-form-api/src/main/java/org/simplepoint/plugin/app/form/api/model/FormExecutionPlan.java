@@ -10,11 +10,15 @@ import java.util.Set;
 
 /** A bounded graph of local business operations bound to one published approval rule. */
 public record FormExecutionPlan(List<Step> steps) {
+  /** Maximum number of bounded steps permitted within a single published execution plan. */
+  public static final int MAX_STEPS = 48;
+
   /** Validates step uniqueness, dependency graph acyclicity, and external receipt ordering. */
   public FormExecutionPlan {
     steps = List.copyOf(steps);
-    if (steps.isEmpty() || steps.size() > 24) {
-      throw new IllegalArgumentException("An execution plan requires one to twenty-four steps");
+    if (steps.isEmpty() || steps.size() > MAX_STEPS) {
+      throw new IllegalArgumentException(
+          "An execution plan requires one to " + MAX_STEPS + " steps");
     }
     Map<String, Step> byKey = new HashMap<>();
     for (Step step : steps) {

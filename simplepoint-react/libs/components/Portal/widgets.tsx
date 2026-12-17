@@ -1,25 +1,11 @@
 import {get, post} from '@simplepoint/shared/api/methods';
 import {formatTemporal} from '@simplepoint/shared/format/temporal';
 import {createIcon} from '@simplepoint/shared/types/icon';
-import {
-  Alert,
-  Card,
-  Descriptions,
-  Empty,
-  Segmented,
-  Space,
-  Spin,
-  Tag,
-  Typography,
-} from 'antd';
+import {Alert, Card, Descriptions, Empty, Segmented, Space, Spin, Tag, Typography} from 'antd';
 import {lazy, Suspense, useCallback, useEffect, useMemo, useState} from 'react';
 import AnalyticsWidgetCard from '../DashboardDesigner/WidgetCard';
 import {TONE_COLOR} from '../DashboardDesigner/charts';
-import type {
-  DashboardEvaluationView,
-  DateRangePreset,
-  Tone,
-} from '../DashboardDesigner/types';
+import type {DashboardEvaluationView, DateRangePreset, Tone} from '../DashboardDesigner/types';
 import DataTable, {type ColumnsType} from '../DataTable';
 import type {ApplicationFormRuntimeView} from '../FormRuntime/contracts';
 import ResourceDrawer from '../ResourceDrawer';
@@ -29,13 +15,11 @@ import PortalWidgetFrame from './PortalWidgetFrame';
 import {resolvePortalText} from './model';
 import {registerPortalWidget} from './registry';
 import SafeMarkdown from './SafeMarkdown';
-import type {
-  PortalPresetFilterItem,
-  PortalQuickLinkItem,
-  PortalWidgetRendererProps,
-} from './types';
+import type {PortalPresetFilterItem, PortalQuickLinkItem, PortalWidgetRendererProps} from './types';
 import {
   FormQuickCreatePortalWidget,
+  InvoiceMyWalletPortalWidget,
+  InvoiceRiskAlertsPortalWidget,
   MetricCardPortalWidget,
   TabContainerPortalWidget,
   WorkflowApprovalCenterWidget,
@@ -71,9 +55,8 @@ function isSafeLink(url: string): boolean {
 
 export function WelcomePortalWidget({instance, context}: PortalWidgetRendererProps) {
   const showSearch = instance.config?.showSearch !== false;
-  const customSubtitle = typeof instance.config?.greetingSubtitle === 'string'
-    ? instance.config.greetingSubtitle.trim()
-    : '';
+  const customSubtitle =
+    typeof instance.config?.greetingSubtitle === 'string' ? instance.config.greetingSubtitle.trim() : '';
   const subtitle =
     resolvePortalText(instance.subtitleLocalization, instance.subtitle, context.locale) ||
     customSubtitle ||
@@ -197,7 +180,7 @@ export function QuickLinksPortalWidget({instance, context}: PortalWidgetRenderer
                 target={internal && !item.openInNewTab ? undefined : '_blank'}
                 rel={internal && !item.openInNewTab ? undefined : 'noopener noreferrer'}
                 className="sp-portal-quick-link-tile"
-                onClick={event => {
+                onClick={(event) => {
                   if (context.designMode) {
                     event.preventDefault();
                     return;
@@ -209,14 +192,10 @@ export function QuickLinksPortalWidget({instance, context}: PortalWidgetRenderer
                   }
                 }}
               >
-                <span className="sp-portal-quick-link-icon">
-                  {createIcon(item.icon || 'LinkOutlined')}
-                </span>
+                <span className="sp-portal-quick-link-icon">{createIcon(item.icon || 'LinkOutlined')}</span>
                 <span className="sp-portal-quick-link-text">
                   <span className="sp-portal-quick-link-name">{item.title || item.url}</span>
-                  {item.subtitle && (
-                    <span className="sp-portal-quick-link-sub">{item.subtitle}</span>
-                  )}
+                  {item.subtitle && <span className="sp-portal-quick-link-sub">{item.subtitle}</span>}
                 </span>
               </a>
             );
@@ -234,11 +213,11 @@ export function QuickAppsPortalWidget({instance, context}: PortalWidgetRendererP
     return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string' && v.trim().length > 0) : [];
   }, [instance.config?.recommendedPaths]);
 
-  const routeMap = useMemo(() => new Map(context.routes.map(r => [r.path, r])), [context.routes]);
+  const routeMap = useMemo(() => new Map(context.routes.map((r) => [r.path, r])), [context.routes]);
   const visibleApps = useMemo(() => {
     if (recommendedPaths.length > 0) {
       return recommendedPaths
-        .map(path => routeMap.get(path))
+        .map((path) => routeMap.get(path))
         .filter((route): route is NonNullable<typeof route> => Boolean(route));
     }
     return context.routes.slice(0, 8);
@@ -280,12 +259,12 @@ export function QuickAppsPortalWidget({instance, context}: PortalWidgetRendererP
         />
       ) : (
         <div className="sp-portal-apps-grid">
-          {visibleApps.map(app => (
+          {visibleApps.map((app) => (
             <a
               key={app.path}
               href={`#${app.path}`}
               className="sp-portal-app-tile"
-              onClick={event => {
+              onClick={(event) => {
                 if (context.designMode) {
                   event.preventDefault();
                   return;
@@ -296,9 +275,7 @@ export function QuickAppsPortalWidget({instance, context}: PortalWidgetRendererP
               }}
             >
               <span className="sp-portal-app-icon">{createIcon(app.icon || 'AppstoreOutlined')}</span>
-              <span className="sp-portal-app-label">
-                {context.t(app.title || '', app.label || app.path)}
-              </span>
+              <span className="sp-portal-app-label">{context.t(app.title || '', app.label || app.path)}</span>
             </a>
           ))}
         </div>
@@ -321,23 +298,26 @@ export function AttendanceQuickPunchPortalWidget({instance, context}: PortalWidg
   const [loading, setLoading] = useState(!context.designMode);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback((signal?: AbortSignal) => {
-    if (context.designMode) return;
-    setLoading(true);
-    setError(null);
-    get<TodayAttendanceSnapshot>('/common/attendance/today', undefined, {signal, notifyOnError: false})
-      .then(res => {
-        if (!signal?.aborted) setData(res);
-      })
-      .catch(err => {
-        if (!signal?.aborted) {
-          setError(err instanceof Error ? err.message : context.t('portal.widget.noAccess', '考勤数据暂不可用'));
-        }
-      })
-      .finally(() => {
-        if (!signal?.aborted) setLoading(false);
-      });
-  }, [context]);
+  const load = useCallback(
+    (signal?: AbortSignal) => {
+      if (context.designMode) return;
+      setLoading(true);
+      setError(null);
+      get<TodayAttendanceSnapshot>('/common/attendance/today', undefined, {signal, notifyOnError: false})
+        .then((res) => {
+          if (!signal?.aborted) setData(res);
+        })
+        .catch((err) => {
+          if (!signal?.aborted) {
+            setError(err instanceof Error ? err.message : context.t('portal.widget.noAccess', '考勤数据暂不可用'));
+          }
+        })
+        .finally(() => {
+          if (!signal?.aborted) setLoading(false);
+        });
+    },
+    [context],
+  );
 
   useEffect(() => {
     if (context.designMode) return;
@@ -377,9 +357,7 @@ export function AttendanceQuickPunchPortalWidget({instance, context}: PortalWidg
     >
       {context.designMode ? (
         <Descriptions size="small" column={1}>
-          <Descriptions.Item label={context.t('attendance.shift', '今日班次')}>
-            09:00 - 18:00
-          </Descriptions.Item>
+          <Descriptions.Item label={context.t('attendance.shift', '今日班次')}>09:00 - 18:00</Descriptions.Item>
           <Descriptions.Item label={context.t('attendance.status', '打卡状态')}>
             <StatusTag tone="processing" label={context.t('portal.designer.preview', '运行时实时展示今日打卡状态')} />
           </Descriptions.Item>
@@ -463,27 +441,32 @@ export function AnalyticsPortalWidget({instance, context}: PortalWidgetRendererP
     setDateRange(defaultDateRange);
   }, [defaultDateRange]);
 
-  const loadEvaluation = useCallback((signal?: AbortSignal) => {
-    if (!dashboardId) return;
-    setLoading(true);
-    setError(null);
-    post<DashboardEvaluationView>(
-      `/app/analytics/dashboards/${encodeURIComponent(dashboardId)}/evaluate`,
-      {dateRange},
-      {signal, notifyOnError: false},
-    )
-      .then(res => {
-        if (!signal?.aborted) setEvaluation(res);
-      })
-      .catch(err => {
-        if (!signal?.aborted) {
-          setError(err instanceof Error ? err.message : context.t('portal.widget.noAccess', '当前账号无权查看该驾驶舱'));
-        }
-      })
-      .finally(() => {
-        if (!signal?.aborted) setLoading(false);
-      });
-  }, [dashboardId, dateRange, context]);
+  const loadEvaluation = useCallback(
+    (signal?: AbortSignal) => {
+      if (!dashboardId) return;
+      setLoading(true);
+      setError(null);
+      post<DashboardEvaluationView>(
+        `/app/analytics/dashboards/${encodeURIComponent(dashboardId)}/evaluate`,
+        {dateRange},
+        {signal, notifyOnError: false},
+      )
+        .then((res) => {
+          if (!signal?.aborted) setEvaluation(res);
+        })
+        .catch((err) => {
+          if (!signal?.aborted) {
+            setError(
+              err instanceof Error ? err.message : context.t('portal.widget.noAccess', '当前账号无权查看该驾驶舱'),
+            );
+          }
+        })
+        .finally(() => {
+          if (!signal?.aborted) setLoading(false);
+        });
+    },
+    [dashboardId, dateRange, context],
+  );
 
   useEffect(() => {
     if (!dashboardId) {
@@ -499,10 +482,10 @@ export function AnalyticsPortalWidget({instance, context}: PortalWidgetRendererP
     const all = evaluation?.widgets ?? [];
     if (!isSlice) return all;
     if (sliceIds.length > 0) {
-      const byId = new Map(all.map(w => [w.widgetId, w]));
-      return sliceIds.map(id => byId.get(id)).filter((item): item is NonNullable<typeof item> => Boolean(item));
+      const byId = new Map(all.map((w) => [w.widgetId, w]));
+      return sliceIds.map((id) => byId.get(id)).filter((item): item is NonNullable<typeof item> => Boolean(item));
     }
-    return all.filter(w => w.kind !== 'SECTION').slice(0, 4);
+    return all.filter((w) => w.kind !== 'SECTION').slice(0, 4);
   }, [evaluation, isSlice, sliceIds]);
 
   const isEn = context.locale.toLowerCase().startsWith('en');
@@ -513,11 +496,11 @@ export function AnalyticsPortalWidget({instance, context}: PortalWidgetRendererP
         <Segmented
           size="small"
           value={dateRange}
-          options={DATE_RANGE_OPTIONS.map(opt => ({
+          options={DATE_RANGE_OPTIONS.map((opt) => ({
             value: opt.value,
             label: isEn ? opt.labelEn : opt.labelZh,
           }))}
-          onChange={val => setDateRange(val as DateRangePreset)}
+          onChange={(val) => setDateRange(val as DateRangePreset)}
         />
       )}
       {!context.designMode && (
@@ -576,11 +559,8 @@ export function AnalyticsPortalWidget({instance, context}: PortalWidgetRendererP
             <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />
           ) : (
             <div className="sp-portal-embedded-analytics-grid">
-              {displayedWidgets.map(widget => (
-                <div
-                  key={widget.widgetId}
-                  style={{gridColumn: `span ${Math.max(6, Math.min(24, widget.span || 12))}`}}
-                >
+              {displayedWidgets.map((widget) => (
+                <div key={widget.widgetId} style={{gridColumn: `span ${Math.max(6, Math.min(24, widget.span || 12))}`}}>
                   <AnalyticsWidgetCard
                     widget={widget}
                     designMode={context.designMode}
@@ -608,7 +588,13 @@ interface RuntimePageMeta extends Partial<ApplicationFormRuntimeView> {
 
 interface RuntimeRecordPage {
   total: number;
-  records: Array<{id?: string; recordId?: string; values: Record<string, unknown>; valueLabels?: Record<string, unknown>; createdAt?: string}>;
+  records: Array<{
+    id?: string;
+    recordId?: string;
+    values: Record<string, unknown>;
+    valueLabels?: Record<string, unknown>;
+    createdAt?: string;
+  }>;
 }
 
 /**
@@ -629,7 +615,8 @@ export function FormListPortalWidget({instance, context}: PortalWidgetRendererPr
     return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string' && v.trim().length > 0) : [];
   }, [instance.config?.displayFieldIds]);
   const presetFilters = useMemo(
-    () => (Array.isArray(instance.config?.presetFilters) ? (instance.config.presetFilters as PortalPresetFilterItem[]) : []),
+    () =>
+      Array.isArray(instance.config?.presetFilters) ? (instance.config.presetFilters as PortalPresetFilterItem[]) : [],
     [instance.config?.presetFilters],
   );
 
@@ -640,39 +627,44 @@ export function FormListPortalWidget({instance, context}: PortalWidgetRendererPr
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
   const [detailRecordId, setDetailRecordId] = useState<string | null>(null);
 
-  const load = useCallback((signal?: AbortSignal) => {
-    if (!applicationId || !pageId) return;
-    setLoading(true);
-    setError(null);
-    const filter = compilePortalPresetFilters(presetFilters);
-    const sorts = sortField ? [{fieldId: sortField, direction: sortDirection}] : [];
-    Promise.all([
-      get<RuntimePageMeta>(
-        `/app/runtime/applications/${encodeURIComponent(applicationId)}/pages/${encodeURIComponent(pageId)}`,
-        undefined,
-        {signal, notifyOnError: false},
-      ).catch(() => null),
-      post<RuntimeRecordPage>(
-        `/app/runtime/applications/${encodeURIComponent(applicationId)}/pages/${encodeURIComponent(pageId)}/records/query`,
-        {page: 0, size: limit, fieldIds: configuredFields, filter, sorts},
-        {signal, notifyOnError: false},
-      ),
-    ])
-      .then(([metaRes, recRes]) => {
-        if (signal?.aborted) return;
-        setMeta(metaRes);
-        setPageData(recRes);
-        setLastUpdatedAt(new Date().toISOString());
-      })
-      .catch(err => {
-        if (!signal?.aborted) {
-          setError(err instanceof Error ? err.message : context.t('portal.widget.noAccess', '当前账号无权查看该业务数据'));
-        }
-      })
-      .finally(() => {
-        if (!signal?.aborted) setLoading(false);
-      });
-  }, [applicationId, pageId, limit, configuredFields, presetFilters, sortField, sortDirection, context]);
+  const load = useCallback(
+    (signal?: AbortSignal) => {
+      if (!applicationId || !pageId) return;
+      setLoading(true);
+      setError(null);
+      const filter = compilePortalPresetFilters(presetFilters);
+      const sorts = sortField ? [{fieldId: sortField, direction: sortDirection}] : [];
+      Promise.all([
+        get<RuntimePageMeta>(
+          `/app/runtime/applications/${encodeURIComponent(applicationId)}/pages/${encodeURIComponent(pageId)}`,
+          undefined,
+          {signal, notifyOnError: false},
+        ).catch(() => null),
+        post<RuntimeRecordPage>(
+          `/app/runtime/applications/${encodeURIComponent(applicationId)}/pages/${encodeURIComponent(pageId)}/records/query`,
+          {page: 0, size: limit, fieldIds: configuredFields, filter, sorts},
+          {signal, notifyOnError: false},
+        ),
+      ])
+        .then(([metaRes, recRes]) => {
+          if (signal?.aborted) return;
+          setMeta(metaRes);
+          setPageData(recRes);
+          setLastUpdatedAt(new Date().toISOString());
+        })
+        .catch((err) => {
+          if (!signal?.aborted) {
+            setError(
+              err instanceof Error ? err.message : context.t('portal.widget.noAccess', '当前账号无权查看该业务数据'),
+            );
+          }
+        })
+        .finally(() => {
+          if (!signal?.aborted) setLoading(false);
+        });
+    },
+    [applicationId, pageId, limit, configuredFields, presetFilters, sortField, sortDirection, context],
+  );
 
   useEffect(() => {
     if (!applicationId || !pageId) {
@@ -695,18 +687,17 @@ export function FormListPortalWidget({instance, context}: PortalWidgetRendererPr
   const columns: ColumnsType<Record<string, unknown>> = useMemo(() => {
     const docFields = meta?.document?.fields ?? [];
     const fieldSource = docFields.length > 0 ? docFields : (meta?.fields ?? []);
-    const fieldLabelMap = new Map(fieldSource.map(f => [f.fieldId, f.label]));
-    const keys =
-      configuredFields.length > 0
-        ? configuredFields
-        : fieldSource.map(f => f.fieldId).slice(0, 4);
+    const fieldLabelMap = new Map(fieldSource.map((f) => [f.fieldId, f.label]));
+    const keys = configuredFields.length > 0 ? configuredFields : fieldSource.map((f) => f.fieldId).slice(0, 4);
     const inferredKeys =
       keys.length > 0
         ? keys
         : rows.length > 0
-          ? Object.keys(rows[0]).filter(k => !k.startsWith('_')).slice(0, 4)
+          ? Object.keys(rows[0])
+              .filter((k) => !k.startsWith('_'))
+              .slice(0, 4)
           : [];
-    const baseCols: ColumnsType<Record<string, unknown>> = inferredKeys.map(fieldId => ({
+    const baseCols: ColumnsType<Record<string, unknown>> = inferredKeys.map((fieldId) => ({
       key: fieldId,
       dataIndex: fieldId,
       title: fieldLabelMap.get(fieldId) || fieldId,
@@ -748,9 +739,8 @@ export function FormListPortalWidget({instance, context}: PortalWidgetRendererPr
     return baseCols;
   }, [meta, configuredFields, rows, enableDetailDrawer, context]);
 
-  const fullDescriptor = meta?.document && meta?.applicationId && meta?.pageId
-    ? (meta as ApplicationFormRuntimeView)
-    : null;
+  const fullDescriptor =
+    meta?.document && meta?.applicationId && meta?.pageId ? (meta as ApplicationFormRuntimeView) : null;
 
   return (
     <PortalWidgetFrame
@@ -771,9 +761,7 @@ export function FormListPortalWidget({instance, context}: PortalWidgetRendererPr
                 icon: 'ExportOutlined',
                 text: context.t('portal.action.openPage', '进入台账'),
                 onClick: () =>
-                  context.navigate(
-                    `/app/runtime/${encodeURIComponent(applicationId)}/${encodeURIComponent(pageId)}`,
-                  ),
+                  context.navigate(`/app/runtime/${encodeURIComponent(applicationId)}/${encodeURIComponent(pageId)}`),
               },
             ]
           : undefined
@@ -800,7 +788,7 @@ export function FormListPortalWidget({instance, context}: PortalWidgetRendererPr
           scroll={{x: 'max-content', y: 240}}
           onRow={
             enableDetailDrawer && !context.designMode && fullDescriptor
-              ? record => ({
+              ? (record) => ({
                   onClick: () => setDetailRecordId(String(record._recordId)),
                   style: {cursor: 'pointer'},
                 })
@@ -879,21 +867,25 @@ export function ensureBuiltinPortalWidgetsRegistered() {
   registerPortalWidget('storage.featured-docs', FeaturedDocsPortalWidget);
   registerPortalWidget('ops.admin-health', OpsAdminHealthWidget);
   registerPortalWidget('extension.trusted-embed', TrustedEmbedPortalWidget);
-  registerPortalWidget('personal.overview', props => (
+  registerPortalWidget('invoice.my_wallet', InvoiceMyWalletPortalWidget);
+  registerPortalWidget('invoice.my_wallet@1', InvoiceMyWalletPortalWidget);
+  registerPortalWidget('invoice.risk_alerts', InvoiceRiskAlertsPortalWidget);
+  registerPortalWidget('invoice.risk_alerts@1', InvoiceRiskAlertsPortalWidget);
+  registerPortalWidget('personal.overview', (props) => (
     <DesignerPlaceholderWidget
       {...props}
       icon="CheckSquareOutlined"
       hint={props.context.t('portal.preview.overview', '运行时展示当前登录人的待处理审批、发起事项与个人待办')}
     />
   ));
-  registerPortalWidget('personal.notifications', props => (
+  registerPortalWidget('personal.notifications', (props) => (
     <DesignerPlaceholderWidget
       {...props}
       icon="BellOutlined"
       hint={props.context.t('portal.preview.notifications', '运行时展示实时未读消息收件箱与公告列表')}
     />
   ));
-  registerPortalWidget('platform.local-context', props => (
+  registerPortalWidget('platform.local-context', (props) => (
     <DesignerPlaceholderWidget
       {...props}
       icon="CalendarOutlined"

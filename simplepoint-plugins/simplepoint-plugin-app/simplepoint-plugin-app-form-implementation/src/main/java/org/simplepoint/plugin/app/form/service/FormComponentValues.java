@@ -18,6 +18,7 @@ import org.simplepoint.plugin.app.form.api.model.FormComponentDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldType;
 import org.simplepoint.plugin.app.form.component.IdentityComponentsContributor;
+import org.simplepoint.plugin.app.form.component.InvoiceComponentContributor;
 import org.simplepoint.plugin.app.form.component.LocationComponentContributor;
 import org.simplepoint.plugin.app.form.component.PhoneComponentContributor;
 import org.simplepoint.plugin.app.form.component.ScheduleRuleComponentContributor;
@@ -114,6 +115,14 @@ final class FormComponentValues {
                   PhoneComponentContributor.allowedRegions(node),
                   PhoneComponentContributor.allowInternational(node),
                   PhoneComponentContributor.requireMobile(node));
+          case InvoiceComponentContributor.INVOICE_TYPE ->
+              List.of(
+                  node.componentType(),
+                  InvoiceComponentContributor.allowPartialSplit(node),
+                  InvoiceComponentContributor.allowMultiple(node),
+                  InvoiceComponentContributor.allowCrossUserShared(node),
+                  InvoiceComponentContributor.budgetBasisOverride(node),
+                  InvoiceComponentContributor.requireVerifiedOverride(node));
           default -> null;
         };
     if (value != null) {
@@ -152,6 +161,7 @@ final class FormComponentValues {
             validateScheduleRuleValue(node, value);
         case LocationComponentContributor.LOCATION_TYPE -> validateLocationValue(node, value);
         case PhoneComponentContributor.PHONE_TYPE -> validatePhoneValue(node, value);
+        case InvoiceComponentContributor.INVOICE_TYPE -> validateInvoiceValue(node, value);
         default -> {}
       }
     }
@@ -162,6 +172,15 @@ final class FormComponentValues {
     try {
       JsonNode tree = value instanceof String text ? JSON.readTree(text) : JSON.valueToTree(value);
       LocationComponentContributor.validatePayload(tree, node);
+    } catch (Exception error) {
+      fail(node);
+    }
+  }
+
+  private static void validateInvoiceValue(FormComponentDefinition node, Object value) {
+    try {
+      JsonNode tree = value instanceof String text ? JSON.readTree(text) : JSON.valueToTree(value);
+      InvoiceComponentContributor.validatePayload(tree, node);
     } catch (Exception error) {
       fail(node);
     }

@@ -450,12 +450,20 @@ public class UsersController extends BaseController<UserManagementService, User,
   @PreAuthorize("isAuthenticated()")
   public Response<TwoFactorSetupResponse> setupTwoFactor() {
     User user = requireCurrentUser();
+    if (Boolean.TRUE.equals(user.getTwoFactorEnabled())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "当前账号已开启两步验证");
+    }
     TwoFactorSetupService setupService =
         twoFactorSetupServiceProvider == null ? null : twoFactorSetupServiceProvider.getIfAvailable();
     if (setupService == null) {
       throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "两步验证配置服务暂不可用");
     }
-    TwoFactorSetupService.EnableResult result = setupService.enable(user);
+    TwoFactorSetupService.EnableResult result;
+    try {
+      result = setupService.enable(user);
+    } catch (org.springframework.security.authentication.BadCredentialsException ex) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "当前账号暂无法初始化两步验证");
+    }
     String qrSvg = QrCodeSvgGenerator.generateSvg(result.otpauthUrl(), TWO_FACTOR_QR_SIZE);
     return ok(
         new TwoFactorSetupResponse(
@@ -477,11 +485,55 @@ public class UsersController extends BaseController<UserManagementService, User,
     if (setupService == null) {
       throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "两步验证配置服务暂不可用");
     }
-    boolean confirmed = setupService.confirm(user, request.code().trim());
+    boolean confirmed;
+    try {
+      confirmed = setupService.confirm(user, request.code().trim());
+    } catch (org.springframework.security.authentication.LockedException ex) {
+      throw new ResponseStatusException(
+          HttpStatus.TOO_MANY_REQUESTS, "两步验证尝试过于频繁，请稍后再试");
+    }
     if (!confirmed) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "两步验证码错误或绑定已过期，请重试");
     }
     return ok(new TwoFactorConfirmResponse(true, false));
+  }
+
+  /** Disables TOTP 2FA after verifying current password and TOTP code unless platform-enforced. */
+  @PostMapping("/me/2fa/disable")
+  @Operation(summary = "关闭当前用户 2FA", description = "校验当前登录密码和 6 位动态口令后关闭两步验证")
+  @PreAuthorize("isAuthenticated()")
+  public Response<TwoFactorStatusResponse> disableTwoFactor(
+      @RequestBody final TwoFactorDisableRequest request) {
+    User user = requireCurrentUser();
+    if (isTwoFactorEnforced()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "系统已开启强制两步验证策略，当前不允许关闭两步验证");
+    }
+    if (!Boolean.TRUE.equals(user.getTwoFactorEnabled())) {
+      return ok(new TwoFactorStatusResponse(false, false, false, false));
+    }
+    if (request == null
+        || request.password() == null
+        || request.password().isBlank()
+        || request.code() == null
+        || request.code().trim().length() != 6) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请输入当前登录密码和 6 位动态验证码");
+    }
+    TwoFactorSetupService setupService =
+        twoFactorSetupServiceProvider == null ? null : twoFactorSetupServiceProvider.getIfAvailable();
+    if (setupService == null) {
+      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "两步验证配置服务暂不可用");
+    }
+    try {
+      setupService.disable(user, request.password(), request.code().trim());
+    } catch (org.springframework.security.authentication.LockedException ex) {
+      throw new ResponseStatusException(
+          HttpStatus.TOO_MANY_REQUESTS, "验证失败次数过多，请稍后再试");
+    } catch (org.springframework.security.authentication.BadCredentialsException ex) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "当前登录密码或 6 位动态验证码不正确，请检查后重试");
+    }
+    return ok(new TwoFactorStatusResponse(false, false, false, false));
   }
 
   private User requireCurrentUser() {
@@ -531,6 +583,9 @@ public class UsersController extends BaseController<UserManagementService, User,
 
   /** Single 6-digit verification code confirmation request body. */
   public record VerificationCodeConfirmRequest(String code) {}
+
+  /** Password + 6-digit TOTP code verification payload to disable 2FA. */
+  public record TwoFactorDisableRequest(String password, String code) {}
 
   /** Combined 2FA enrollment and enforcement status for the authenticated user. */
   public record TwoFactorStatusResponse(

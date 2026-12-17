@@ -9,6 +9,19 @@ docker build -f docker/runtime/Dockerfile.standalone -t simplepoint-standalone:<
 
 发行构建必须包含前端。健康检查之后还要验证实际登录、标准列表、表单/明细/计算、文件、审批、租户与权限，以及所有 federation 清单和声明资源。
 
+## 首次空库初始化
+
+首次使用空库启动单体前，应先通过安装器执行全部模块迁移，再启动单体宿主。单体默认内置环境变量参数化的初始账号与示例组织配置，避免空库启动因缺少初始所有者账号而失败：
+
+| 环境变量 | 说明 |
+| --- | --- |
+| `SIMPLEPOINT_ADMIN_EMAIL` / `SIMPLEPOINT_ADMIN_PASSWORD` | 初始超级管理员与示例组织所有者凭据（生产环境务必覆盖默认密码） |
+| `SIMPLEPOINT_TENANT_MANAGER_EMAIL` / `SIMPLEPOINT_TENANT_MANAGER_PASSWORD` | 示例组织管理员账号凭据 |
+| `SIMPLEPOINT_TENANT_MEMBER_EMAIL` / `SIMPLEPOINT_TENANT_MEMBER_PASSWORD` | 示例组织普通成员账号凭据 |
+| `SIMPLEPOINT_TENANT_BOOTSTRAP_ENABLED` | 是否初始化内置示例组织，默认 `true`；生产环境不需要示例组织时设为 `false` |
+| `SIMPLEPOINT_TENANT_BOOTSTRAP_SYNC_STANDARD_PACKAGE` | 启动就绪后是否为示例组织幂等补齐标准套餐及 6 个内置应用资源，默认 `true` |
+| `SIMPLEPOINT_STORAGE_BOOTSTRAP_MINIO_ENABLED` | 是否按 `SIMPLEPOINT_STORAGE_BOOTSTRAP_MINIO_ENDPOINT`、`SIMPLEPOINT_MINIO_ROOT_USER`、`SIMPLEPOINT_MINIO_ROOT_PASSWORD`、`SIMPLEPOINT_MINIO_BUCKET` 自动初始化默认 MinIO 存储通道，默认 `false` |
+
 ## 复用现有环境
 
 本项目正式部署使用原 PostgreSQL 业务库、Redis、RabbitMQ、MinIO、Consul，以及原签名密钥、已有数据对应的加密密钥和 DNA JDBC 驱动文件。原库副本、测试 Redis database、测试 MQ vhost 和测试对象桶仅用于演练。不得把这些测试隔离配置当成正式连接参数。

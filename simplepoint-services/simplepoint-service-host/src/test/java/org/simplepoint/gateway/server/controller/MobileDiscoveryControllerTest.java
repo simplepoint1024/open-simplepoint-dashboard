@@ -49,5 +49,28 @@ class MobileDiscoveryControllerTest {
         .containsEntry("releaseNotes", "Offline cache and global search")
         .containsEntry("androidDownloadUrl", "https://cdn.example.com/app.apk")
         .doesNotContainKey("iosDownloadUrl");
+    Map<String, Object> capabilities = (Map<String, Object>) response.getBody().get("capabilities");
+    assertThat(capabilities).containsEntry("plugins", true);
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void discoverRespectsConfigurablePluginsCapability() {
+    MobileGatewayProperties props = new MobileGatewayProperties();
+    assertThat(props.getCapabilities().isPlugins()).isTrue();
+    props.getCapabilities().setPlugins(false);
+
+    ObjectProvider<ReactiveClientRegistrationRepository> registrations = mock(ObjectProvider.class);
+    when(registrations.getIfAvailable()).thenReturn(null);
+
+    MobileDiscoveryController controller = new MobileDiscoveryController(props, registrations);
+    MockServerHttpRequest request = MockServerHttpRequest
+        .get("https://gateway.example.com/.well-known/simplepoint-mobile")
+        .build();
+
+    ResponseEntity<Map<String, Object>> response = controller.discover(request).block();
+    assertThat(response).isNotNull();
+    Map<String, Object> capabilities = (Map<String, Object>) response.getBody().get("capabilities");
+    assertThat(capabilities).containsEntry("plugins", false);
   }
 }

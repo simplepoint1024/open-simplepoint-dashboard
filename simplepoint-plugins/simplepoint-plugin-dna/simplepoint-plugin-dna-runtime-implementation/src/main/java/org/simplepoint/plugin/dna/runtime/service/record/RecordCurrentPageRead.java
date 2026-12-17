@@ -25,7 +25,7 @@ final class RecordCurrentPageRead {
       RecordAccessContext access,
       RecordPageQuery query,
       RecordExecutionDeadline deadline) {
-    return backend.read(
+    return backend.readFast(
         parent,
         List.of(),
         access,
@@ -34,6 +34,10 @@ final class RecordCurrentPageRead {
           var rules = calculations.resolve(parent, access, session.calculation());
           var visible = rules.apply(parent, access);
           var plan = compiler.page(parent, visible, query);
+          if (session.calculation() == null
+              || session.calculation().policy().queryProtection().isEmpty()) {
+            return RecordCurrentCopyRead.empty(parent, visible);
+          }
           var records =
               RecordQueryServiceImpl.views(session.query().apply(plan), plan, parent, visible);
           return RecordCurrentCopyRead.capture(

@@ -657,6 +657,59 @@ class ContactsExternalAndFavoriteTest {
         service
             .queryFavoritesPage(Map.of("email", "like:huayun.cn"), PageRequest.of(0, 50))
             .getTotalElements());
+
+    // Null pageable/filters default cleanly; tied favoritedAt exercises targetType comparator;
+    // mixed partial visibility (phone-only visible, email-only visible, member without profile, external without phone)
+    ContactFavoriteEntity favMemberTie = favorite("MEMBER", "u-3", FIXED_NOW);
+    ContactFavoriteEntity favExtTie = favorite("EXTERNAL", "ext-1", FIXED_NOW);
+    ContactFavoriteEntity favExtNoPhone = favorite("EXTERNAL", "ext-nophone", FIXED_NOW.minusSeconds(10));
+    when(repository.findFavorites("TENANT:t-org", "u-1"))
+        .thenReturn(List.of(favMember, favMemberTie, favExtTie, favExtNoPhone));
+
+    final MemberSnapshot carol =
+        new MemberSnapshot(
+            "u-3", "Carol", null, null, "carol@acme.com", "13700001111", "org-1", "研发部", "INTERNAL");
+    ContactMemberProfileEntity bobPhoneOnly = new ContactMemberProfileEntity();
+    bobPhoneOnly.setUserId("u-2");
+    bobPhoneOnly.setJobTitle("架构师");
+    bobPhoneOnly.setPhoneVisibility(FieldVisibility.VISIBLE.name());
+    bobPhoneOnly.setEmailVisibility(FieldVisibility.HIDDEN.name());
+    when(directory.listActiveMembers("t-org")).thenReturn(List.of(bob, carol));
+    when(repository.findProfilesByTenant("t-org")).thenReturn(List.of(bobPhoneOnly));
+
+    ExternalContactEntity noPhoneExt =
+        external("ext-nophone", "TENANT:t-org", "u-1", "PERSONAL", "无电话客户", "测试公司", null, null, "  ", null, "VIP组", null, null);
+    when(repository.findAccessibleExternalContacts("TENANT:t-org", "u-1", true))
+        .thenReturn(List.of(olderPersonal, newerShared, noPhoneExt));
+
+    Page<ExternalContactView> nullExternalPage = service.queryExternalPage(null, null);
+    assertEquals(3L, nullExternalPage.getTotalElements());
+    assertEquals(50, nullExternalPage.getSize());
+
+    // Keyword matching on name and groupName
+    assertEquals(1L, service.externalContacts("张客户", null, null, false, 0, 50).totalElements());
+    assertEquals(1L, service.externalContacts("VIP组", null, null, false, 0, 50).totalElements());
+
+    Page<ContactFavoriteItemView> nullFavPage = service.queryFavoritesPage(null, null);
+    assertEquals(4L, nullFavPage.getTotalElements());
+    assertEquals(50, nullFavPage.getSize());
+    assertEquals(
+        1L,
+        service
+            .queryFavoritesPage(Map.of("phone", "like:1389999"), null)
+            .getTotalElements());
+
+    // Own PERSONAL external contact can be favorited and deleted in PERSONAL workspace
+    setScope("u-1", AuthorizationScopeType.PERSONAL, "t-p", "ROLE_User");
+    when(directory.findTenant("t-p"))
+        .thenReturn(Optional.of(new TenantSummary("t-p", "Personal", "PERSONAL", null, "u-1")));
+    ExternalContactEntity ownPersonalExt =
+        external("ext-own", "PERSONAL:t-p", "u-1", "PERSONAL", "我的联系人", null, null, null, null, null, null, null, null);
+    when(repository.findExternalContact("PERSONAL:t-p", "ext-own"))
+        .thenReturn(Optional.of(ownPersonalExt));
+    service.addFavorite(FavoriteTargetType.EXTERNAL, "ext-own");
+    service.deleteExternalContact("ext-own");
+    verify(repository).softDeleteExternalContact("PERSONAL:t-p", "ext-own", "u-1", FIXED_NOW);
   }
 
   private void assertScopeUnsupported(final Runnable action) {

@@ -53,7 +53,7 @@ class FormRecordQueries {
   /** Internal view adapter retains the exact resolved form instead of resolving another version. */
   ApplicationFormRecordPageView page(
       final PublishedApplicationForm form, final ApplicationFormRecordPageQuery query) {
-    return page(form, query, null);
+    return page(form, query, null, true);
   }
 
   /**
@@ -64,7 +64,20 @@ class FormRecordQueries {
       final PublishedApplicationForm form,
       final ApplicationFormRecordPageQuery query,
       final @Nullable ResourceDataScope additionalDataScope) {
-    return pageRelated(form, query, null, null, null, additionalDataScope);
+    return page(form, query, additionalDataScope, true);
+  }
+
+  /**
+   * Executes a form record page query with optional identity-label decoration (analytics numeric
+   * scans and summary aggregations can skip identity directory lookups when no identity fields are
+   * projected).
+   */
+  ApplicationFormRecordPageView page(
+      final PublishedApplicationForm form,
+      final ApplicationFormRecordPageQuery query,
+      final @Nullable ResourceDataScope additionalDataScope,
+      final boolean includeIdentityLabels) {
+    return pageRelated(form, query, null, null, null, additionalDataScope, includeIdentityLabels);
   }
 
   /** The installed relation predicate is applied in DNA, before count, ordering and pagination. */
@@ -74,7 +87,7 @@ class FormRecordQueries {
       final String relationId,
       final String targetModelId,
       final String targetRecordId) {
-    return pageRelated(form, query, relationId, targetModelId, targetRecordId, null);
+    return pageRelated(form, query, relationId, targetModelId, targetRecordId, null, true);
   }
 
   private ApplicationFormRecordPageView pageRelated(
@@ -83,7 +96,8 @@ class FormRecordQueries {
       final String relationId,
       final String targetModelId,
       final String targetRecordId,
-      final @Nullable ResourceDataScope additionalDataScope) {
+      final @Nullable ResourceDataScope additionalDataScope,
+      final boolean includeIdentityLabels) {
     resolver.requireRead(form);
     if (query == null) {
       throw invalid("Record page query is required");
@@ -133,14 +147,15 @@ class FormRecordQueries {
                     ? dna.pageRecords(authority, request)
                     : details.pageRelated(authority, related);
               });
+      List<ApplicationFormRecordView> views =
+          page.records().stream().map(record -> view(record, mapping)).toList();
       return new ApplicationFormRecordPageView(
           page.page(),
           page.size(),
           page.total(),
-          identityLabels.decorate(
-              form.tenantId(),
-              form.document(),
-              page.records().stream().map(record -> view(record, mapping)).toList()));
+          includeIdentityLabels
+              ? identityLabels.decorate(form.tenantId(), form.document(), views)
+              : views);
     } catch (DnaRuntimeException exception) {
       throw FormRecordFailures.fromDna(exception);
     } catch (IllegalArgumentException exception) {

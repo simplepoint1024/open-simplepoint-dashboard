@@ -73,10 +73,16 @@ public class RecordQueryServiceImpl implements RecordQueryService {
               compiler.count(
                   invocation.model(), invocation.access(), query.filter(), query.condition());
           CalciteQueryResult pageResult = invocation.reader().apply(pagePlan);
-          CalciteQueryResult countResult = invocation.reader().apply(countPlan);
           List<RecordView> records =
               views(pageResult, pagePlan, invocation.model(), invocation.access());
-          long total = countValue(countResult);
+          long total;
+          if (query.page() == 0 && records.size() < query.size()) {
+            total = records.size();
+          } else if (query.page() > 0 && !records.isEmpty() && records.size() < query.size()) {
+            total = (long) query.page() * query.size() + records.size();
+          } else {
+            total = countValue(invocation.reader().apply(countPlan));
+          }
 
           var page = new RecordPageView(query.page(), query.size(), total, records);
           return new Authorized<>(
@@ -180,7 +186,7 @@ public class RecordQueryServiceImpl implements RecordQueryService {
     try (RecordAdmissionController.Permit ignored =
         admission.enter(invocation.access().actor().tenantId())) {
       Authorized<T> captured =
-          backend.read(
+          backend.readFast(
               invocation.model(),
               List.of(),
               invocation.access(),

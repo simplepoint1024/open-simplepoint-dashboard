@@ -15,7 +15,7 @@
       "sort": 10,
       "publicAccess": false,
       "requireOrgTenant": false,
-      "grantable": true,
+      "grantable": false,
       "disabled": false,
       "scopeTypes": [
         "SYSTEM"
@@ -59,7 +59,7 @@
           "sort": 0,
           "publicAccess": false,
           "requireOrgTenant": false,
-          "grantable": true,
+          "grantable": false,
           "disabled": false,
           "scopeTypes": [
             "SYSTEM"
@@ -98,7 +98,7 @@
               "sort": 10,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "grantable": true,
+              "grantable": false,
               "disabled": false,
               "children": [
                 {
@@ -109,7 +109,7 @@
                   "type": "ACTION",
                   "description": "允许新增 JDBC 驱动定义",
                   "sort": 101,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -122,7 +122,7 @@
                   "type": "ACTION",
                   "description": "允许修改 JDBC 驱动定义",
                   "sort": 102,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -135,7 +135,7 @@
                   "type": "ACTION",
                   "description": "允许删除 JDBC 驱动定义",
                   "sort": 103,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -148,7 +148,7 @@
                   "type": "ACTION",
                   "description": "允许远程下载 JDBC 驱动",
                   "sort": 104,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -161,7 +161,7 @@
                   "type": "ACTION",
                   "description": "允许手动上传 JDBC 驱动 JAR",
                   "sort": 105,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -182,7 +182,7 @@
               "sort": 20,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "grantable": true,
+              "grantable": false,
               "disabled": false,
               "children": [
                 {
@@ -193,7 +193,7 @@
                   "type": "ACTION",
                   "description": "允许新增 JDBC 数据源定义",
                   "sort": 101,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -206,7 +206,7 @@
                   "type": "ACTION",
                   "description": "允许修改 JDBC 数据源定义",
                   "sort": 102,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -219,7 +219,7 @@
                   "type": "ACTION",
                   "description": "允许删除 JDBC 数据源定义",
                   "sort": 103,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -232,7 +232,7 @@
                   "type": "ACTION",
                   "description": "允许测试 JDBC 数据源连接",
                   "sort": 104,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -253,7 +253,7 @@
               "sort": 30,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "grantable": true,
+              "grantable": false,
               "disabled": false
             },
             {
@@ -270,7 +270,7 @@
               "sort": 35,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "grantable": true,
+              "grantable": false,
               "disabled": false,
               "children": [
                 {
@@ -281,7 +281,7 @@
                   "type": "ACTION",
                   "description": "允许新增 URL 方言源",
                   "sort": 101,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -294,7 +294,7 @@
                   "type": "ACTION",
                   "description": "允许上传方言 JAR",
                   "sort": 102,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -307,7 +307,7 @@
                   "type": "ACTION",
                   "description": "允许删除方言源",
                   "sort": 103,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -328,7 +328,7 @@
               "sort": 40,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "grantable": true,
+              "grantable": false,
               "disabled": false,
               "children": [
                 {
@@ -339,7 +339,7 @@
                   "type": "ACTION",
                   "description": "允许预览数据库表和视图数据",
                   "sort": 101,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -352,7 +352,7 @@
                   "type": "ACTION",
                   "description": "允许创建数据库或 schema",
                   "sort": 102,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -365,7 +365,7 @@
                   "type": "ACTION",
                   "description": "允许创建数据表",
                   "sort": 103,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -378,7 +378,7 @@
                   "type": "ACTION",
                   "description": "允许创建视图",
                   "sort": 104,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -391,7 +391,7 @@
                   "type": "ACTION",
                   "description": "允许删除数据库对象",
                   "sort": 105,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -404,7 +404,7 @@
                   "type": "ACTION",
                   "description": "允许新增或修改字段",
                   "sort": 106,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -417,7 +417,7 @@
                   "type": "ACTION",
                   "description": "允许删除字段",
                   "sort": 107,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -430,7 +430,7 @@
                   "type": "ACTION",
                   "description": "允许新增约束",
                   "sort": 108,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -443,7 +443,7 @@
                   "type": "ACTION",
                   "description": "允许删除约束",
                   "sort": 109,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -486,7 +486,7 @@
               "sort": 10,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "grantable": true,
+              "grantable": false,
               "disabled": false,
               "scopeTypes": [
                 "SYSTEM"
@@ -499,7 +499,7 @@
                   "alias": "i18n:table.button.create",
                   "type": "ACTION",
                   "sort": 101,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -511,7 +511,7 @@
                   "alias": "i18n:table.button.edit",
                   "type": "ACTION",
                   "sort": 102,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -523,7 +523,7 @@
                   "alias": "i18n:table.button.delete",
                   "type": "ACTION",
                   "sort": 103,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -693,7 +693,7 @@
               "sort": 0,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "grantable": true,
+              "grantable": false,
               "disabled": false,
               "children": [
                 {
@@ -704,7 +704,7 @@
                   "type": "ACTION",
                   "description": "允许新增数据目录定义",
                   "sort": 101,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -717,7 +717,7 @@
                   "type": "ACTION",
                   "description": "允许修改数据目录定义",
                   "sort": 102,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -730,7 +730,7 @@
                   "type": "ACTION",
                   "description": "允许删除数据目录定义",
                   "sort": 103,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -743,7 +743,7 @@
                   "type": "FEATURE",
                   "description": "允许查看联邦目录下的逻辑 Schema",
                   "sort": 104,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false,
@@ -756,7 +756,7 @@
                       "type": "ACTION",
                       "description": "允许新增联邦逻辑 Schema",
                       "sort": 101,
-                      "grantable": true,
+                      "grantable": false,
                       "publicAccess": false,
                       "requireOrgTenant": false,
                       "disabled": false
@@ -769,7 +769,7 @@
                       "type": "ACTION",
                       "description": "允许修改联邦逻辑 Schema",
                       "sort": 102,
-                      "grantable": true,
+                      "grantable": false,
                       "publicAccess": false,
                       "requireOrgTenant": false,
                       "disabled": false
@@ -782,7 +782,7 @@
                       "type": "ACTION",
                       "description": "允许删除联邦逻辑 Schema",
                       "sort": 103,
-                      "grantable": true,
+                      "grantable": false,
                       "publicAccess": false,
                       "requireOrgTenant": false,
                       "disabled": false
@@ -805,7 +805,7 @@
               "sort": 10,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "grantable": true,
+              "grantable": false,
               "disabled": false,
               "children": [
                 {
@@ -816,7 +816,7 @@
                   "type": "ACTION",
                   "description": "允许新增联邦视图",
                   "sort": 101,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -829,7 +829,7 @@
                   "type": "ACTION",
                   "description": "允许修改联邦视图",
                   "sort": 102,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -842,7 +842,7 @@
                   "type": "ACTION",
                   "description": "允许删除联邦视图",
                   "sort": 103,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -863,7 +863,7 @@
               "sort": 20,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "grantable": true,
+              "grantable": false,
               "disabled": false,
               "children": [
                 {
@@ -874,7 +874,7 @@
                   "type": "ACTION",
                   "description": "允许查看数据源 SQL 执行计划",
                   "sort": 101,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -887,7 +887,7 @@
                   "type": "ACTION",
                   "description": "允许执行数据源只读 SQL",
                   "sort": 102,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -900,7 +900,7 @@
                   "type": "ACTION",
                   "description": "允许执行 DML 语句（INSERT / UPDATE / DELETE / UPSERT）",
                   "sort": 103,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -913,7 +913,7 @@
                   "type": "ACTION",
                   "description": "允许执行 DDL 语句（CREATE / ALTER / DROP / TRUNCATE）",
                   "sort": 104,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -926,7 +926,7 @@
                   "type": "ACTION",
                   "description": "允许执行 FLUSH CACHE 清理元数据缓存",
                   "sort": 105,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -947,7 +947,7 @@
               "sort": 30,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "grantable": true,
+              "grantable": false,
               "disabled": false,
               "children": [
                 {
@@ -958,7 +958,7 @@
                   "type": "ACTION",
                   "description": "允许新增查询模板",
                   "sort": 101,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -971,7 +971,7 @@
                   "type": "ACTION",
                   "description": "允许修改查询模板",
                   "sort": 102,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -984,7 +984,7 @@
                   "type": "ACTION",
                   "description": "允许删除查询模板",
                   "sort": 103,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -1026,7 +1026,7 @@
               "sort": 10,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "grantable": true,
+              "grantable": false,
               "disabled": false,
               "children": [
                 {
@@ -1037,7 +1037,7 @@
                   "type": "ACTION",
                   "description": "允许新增数据资产",
                   "sort": 101,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -1050,7 +1050,7 @@
                   "type": "ACTION",
                   "description": "允许修改数据资产",
                   "sort": 102,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -1063,7 +1063,7 @@
                   "type": "ACTION",
                   "description": "允许删除数据资产",
                   "sort": 103,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -1084,7 +1084,7 @@
               "sort": 20,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "grantable": true,
+              "grantable": false,
               "disabled": false,
               "children": [
                 {
@@ -1095,7 +1095,7 @@
                   "type": "ACTION",
                   "description": "允许新增数据质量规则",
                   "sort": 101,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -1108,7 +1108,7 @@
                   "type": "ACTION",
                   "description": "允许修改数据质量规则",
                   "sort": 102,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -1121,7 +1121,7 @@
                   "type": "ACTION",
                   "description": "允许删除数据质量规则",
                   "sort": 103,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -1134,7 +1134,7 @@
                   "type": "ACTION",
                   "description": "允许执行数据质量规则",
                   "sort": 104,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -1155,7 +1155,7 @@
               "sort": 40,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "grantable": true,
+              "grantable": false,
               "disabled": false,
               "scopeTypes": [
                 "SYSTEM"
@@ -1169,7 +1169,7 @@
                   "type": "ACTION",
                   "description": "允许新增数据源 JDBC连接用户",
                   "sort": 101,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -1182,7 +1182,7 @@
                   "type": "ACTION",
                   "description": "允许修改数据源 JDBC连接用户",
                   "sort": 102,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -1195,7 +1195,7 @@
                   "type": "ACTION",
                   "description": "允许删除数据源 JDBC连接用户",
                   "sort": 103,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -1216,7 +1216,7 @@
               "sort": 50,
               "publicAccess": false,
               "requireOrgTenant": false,
-              "grantable": true,
+              "grantable": false,
               "disabled": false,
               "scopeTypes": [
                 "SYSTEM"
@@ -1230,7 +1230,7 @@
                   "type": "ACTION",
                   "description": "允许新增查询策略",
                   "sort": 101,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -1243,7 +1243,7 @@
                   "type": "ACTION",
                   "description": "允许修改查询策略",
                   "sort": 102,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -1256,7 +1256,7 @@
                   "type": "ACTION",
                   "description": "允许删除查询策略",
                   "sort": 103,
-                  "grantable": true,
+                  "grantable": false,
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
@@ -1281,7 +1281,7 @@
       "sort": 50,
       "publicAccess": false,
       "requireOrgTenant": false,
-      "grantable": true,
+      "grantable": false,
       "disabled": false,
       "scopeTypes": [
         "SYSTEM"

@@ -88,28 +88,25 @@ public class AiBillingQuotaController {
   public Response<Map<String, Object>> pageSchema() {
     AuthorizationContext context = AuthorizationContextHolder.getContext();
     Map<String, Object> base = schemas.schema(BillingQuotaView.class, context);
-    if (context != null
-        && (AuthorizationScopeGuards.hasEffectiveAuthority(context, "ai.workbench.billing.view")
-            || AuthorizationScopeGuards.hasEffectiveAuthority(
-                context, "ai.workbench.quotas.view"))) {
+    Set<Map<String, Object>> buttons = new java.util.LinkedHashSet<>();
+    if (AuthorizationScopeGuards.hasEffectiveAuthority(context, "ai.workbench.quotas.manage")) {
       ButtonDeclarations declarations =
           BillingQuotaView.class.getAnnotation(ButtonDeclarations.class);
       if (declarations != null) {
-        Set<Map<String, Object>> buttons = new java.util.LinkedHashSet<>();
         for (var declaration : declarations.value()) {
-          buttons.add(schemas.annotationAttributes(declaration));
+          Map<String, Object> attrs =
+              new java.util.LinkedHashMap<>(schemas.annotationAttributes(declaration));
+          attrs.put("authority", "ai.workbench.quotas.manage");
+          buttons.add(attrs);
         }
-        return Response.okay(Map.of("schema", base.get("schema"), "buttons", buttons));
       }
     }
-    return Response.okay(base);
+    return Response.okay(Map.of("schema", base.get("schema"), "buttons", buttons));
   }
 
   /** Creates a new AI budget quota rule. */
   @PostMapping
-  @PreAuthorize(
-      "hasRole('Administrator') or hasAuthority('ai.workbench.billing.view')"
-          + " or hasAuthority('ai.workbench.quotas.view')")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.quotas.manage')")
   @Operation(summary = "新增 AI 预算配额")
   public Response<?> create(@RequestBody final SaveBillingQuotaRequest request) {
     try {
@@ -121,9 +118,7 @@ public class AiBillingQuotaController {
 
   /** Updates an existing AI budget quota rule. */
   @PutMapping("/{id}")
-  @PreAuthorize(
-      "hasRole('Administrator') or hasAuthority('ai.workbench.billing.view')"
-          + " or hasAuthority('ai.workbench.quotas.view')")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.quotas.manage')")
   @Operation(summary = "更新 AI 预算配额")
   public Response<?> update(
       @PathVariable("id") final String id, @RequestBody final SaveBillingQuotaRequest request) {
@@ -138,9 +133,7 @@ public class AiBillingQuotaController {
 
   /** Deletes an AI budget quota rule. */
   @DeleteMapping("/{id}")
-  @PreAuthorize(
-      "hasRole('Administrator') or hasAuthority('ai.workbench.billing.view')"
-          + " or hasAuthority('ai.workbench.quotas.view')")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.quotas.manage')")
   @Operation(summary = "删除 AI 预算配额")
   public Response<?> delete(@PathVariable("id") final String id) {
     try {

@@ -9,7 +9,9 @@ public class WorkflowException extends org.simplepoint.remoting.RemoteBusinessEx
 
   /** Creates a domain exception without a transport dependency. */
   public WorkflowException(final Code code, final String message) {
-    this(code, null, message, null);
+    super(message);
+    this.code = code;
+    this.messageKey = null;
   }
 
   /** Creates a domain exception while retaining its internal cause. */

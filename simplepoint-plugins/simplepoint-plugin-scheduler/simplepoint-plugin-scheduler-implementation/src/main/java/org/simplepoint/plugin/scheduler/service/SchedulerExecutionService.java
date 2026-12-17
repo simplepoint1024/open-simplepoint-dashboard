@@ -11,10 +11,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.simplepoint.plugin.app.form.api.model.FormScheduleCallbackCommand;
 import org.simplepoint.plugin.app.form.api.service.AppFormScheduleCallbackPort;
+import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoicePatrolExecutionCommand;
+import org.simplepoint.plugin.invoice.api.service.InvoicePatrolCallbackPort;
 import org.simplepoint.plugin.notification.api.model.NotificationPriority;
 import org.simplepoint.plugin.notification.api.service.NotificationDeliveryService;
 import org.simplepoint.plugin.notification.api.vo.NotificationDeliveryCommand;
@@ -23,6 +26,7 @@ import org.simplepoint.plugin.scheduler.api.model.ExecutionStatus;
 import org.simplepoint.plugin.scheduler.api.model.HolidayPolicy;
 import org.simplepoint.plugin.scheduler.api.model.ScheduleMode;
 import org.simplepoint.plugin.scheduler.api.model.ScheduleRuleSpec;
+import org.simplepoint.plugin.scheduler.api.model.ScheduledJobHandlerType;
 import org.simplepoint.plugin.scheduler.api.model.ScheduledJobStatus;
 import org.simplepoint.plugin.scheduler.api.model.SchedulerScope;
 import org.simplepoint.plugin.scheduler.config.SchedulerProperties;
@@ -33,9 +37,11 @@ import org.simplepoint.plugin.scheduler.entity.ScheduledJobExecutionEntity;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Executes due scheduled tasks with generation fencing, holiday deferral, typed handler dispatch,
@@ -53,9 +59,42 @@ public class SchedulerExecutionService {
   private final ObjectProvider<SchedulerDispatchBackend> backendProvider;
   private final @Nullable NotificationDeliveryService notifications;
   private final @Nullable AppFormScheduleCallbackPort appFormCallbacks;
+  private final @Nullable InvoicePatrolCallbackPort invoicePatrolCallbacks;
+  private final @Nullable PlatformTransactionManager transactionManager;
   private final ObjectMapper json;
 
-  /** Creates the scheduler task execution coordinator. */
+  /** Creates the scheduler task execution coordinator without invoice patrol callback (test convenience). */
+  public SchedulerExecutionService(
+      final EntityManager em,
+      final SchedulerCalendarService calendars,
+      final SchedulerProperties properties,
+      final ObjectProvider<SchedulerDispatchBackend> backendProvider,
+      @Nullable final NotificationDeliveryService notifications,
+      @Nullable final AppFormScheduleCallbackPort appFormCallbacks) {
+    this(em, calendars, properties, backendProvider, notifications, appFormCallbacks, null, null);
+  }
+
+  /** Creates the scheduler task execution coordinator without an explicit transaction manager (test convenience). */
+  public SchedulerExecutionService(
+      final EntityManager em,
+      final SchedulerCalendarService calendars,
+      final SchedulerProperties properties,
+      final ObjectProvider<SchedulerDispatchBackend> backendProvider,
+      @Nullable final NotificationDeliveryService notifications,
+      @Nullable final AppFormScheduleCallbackPort appFormCallbacks,
+      @Nullable final InvoicePatrolCallbackPort invoicePatrolCallbacks) {
+    this(
+        em,
+        calendars,
+        properties,
+        backendProvider,
+        notifications,
+        appFormCallbacks,
+        invoicePatrolCallbacks,
+        null);
+  }
+
+  /** Creates the scheduler task execution coordinator with module-owned transaction boundaries. */
   @Autowired
   public SchedulerExecutionService(
       final EntityManager em,
@@ -63,45 +102,110 @@ public class SchedulerExecutionService {
       final SchedulerProperties properties,
       final ObjectProvider<SchedulerDispatchBackend> backendProvider,
       @Autowired(required = false) @Nullable final NotificationDeliveryService notifications,
-      @Autowired(required = false) @Nullable final AppFormScheduleCallbackPort appFormCallbacks) {
+      @Autowired(required = false) @Nullable final AppFormScheduleCallbackPort appFormCallbacks,
+      @Autowired(required = false) @Nullable final InvoicePatrolCallbackPort invoicePatrolCallbacks,
+      @Autowired(required = false) @Nullable final PlatformTransactionManager transactionManager) {
     this.em = em;
     this.calendars = calendars;
     this.properties = properties;
     this.backendProvider = backendProvider;
     this.notifications = notifications;
     this.appFormCallbacks = appFormCallbacks;
+    this.invoicePatrolCallbacks = invoicePatrolCallbacks;
+    this.transactionManager = transactionManager;
     this.json = new ObjectMapper();
   }
 
-  /** Entry point called by db-scheduler worker threads when a scheduled or manual task fires. */
-  @Transactional(rollbackFor = Exception.class)
+  /**
+   * Entry point called by db-scheduler worker threads or manual triggers.
+   *
+   * <p>Uses short {@link TransactionTemplate} phases so all outbound remote RPC/HTTP callbacks
+   * (work calendars, invoice red-flush patrols, APP form callbacks, and notifications) execute
+   * strictly outside database transactions and {@code PESSIMISTIC_WRITE} row locks.
+   */
   public void executeTask(final SchedulerTaskPayload payload, final Instant scheduledAt) {
     if (payload == null || payload.jobId() == null) {
       return;
     }
+    boolean manual = "MANUAL".equalsIgnoreCase(payload.triggerType());
+
+    // Phase 0 (short read tx): check existence/generation and read calendar coordinates.
+    CalendarProbe probe =
+        inReadTx(
+            () -> {
+              ScheduledJobDefinitionEntity job =
+                  em.find(ScheduledJobDefinitionEntity.class, payload.jobId());
+              if (job == null || job.getDeletedAt() != null) {
+                return null;
+              }
+              if (!manual
+                  && (job.getStatus() != ScheduledJobStatus.ACTIVE
+                      || payload.generation() != job.getGeneration())) {
+                return null;
+              }
+              return new CalendarProbe(job.getTenantId(), job.getCalendarCode());
+            });
+    if (probe == null) {
+      return;
+    }
+
+    // Resolve optional remote work calendar strictly outside any DB transaction or lock.
+    WorkCalendarSnapshot calendar =
+        probe.calendarCode() == null || probe.calendarCode().isBlank()
+            ? null
+            : calendars.resolve(probe.tenantId(), probe.calendarCode());
+
+    SchedulerDispatchBackend backend = backendProvider.getIfAvailable();
+    String node = backend == null ? "local" : backend.nodeName();
+
+    // Phase 1 (short write tx): lock job row, evaluate holiday deferral, insert RUNNING execution.
+    ClaimedExecution claimed =
+        inWriteTx(() -> claimExecution(payload, scheduledAt, manual, calendar, backend, node));
+    if (claimed == null) {
+      return;
+    }
+
+    // Phase 2 (OUTSIDE any DB transaction / row lock): dispatch handler and remote callbacks.
+    HandlerOutcome outcome = invokeHandlerOutsideTx(claimed, scheduledAt, payload.attempt());
+
+    // Phase 3 (short write tx): finalize execution log and advance job schedule / circuit breaker.
+    CircuitAlertContext circuitAlert =
+        inWriteTx(
+            () ->
+                finalizeExecution(
+                    claimed, payload, manual, calendar, backend, outcome));
+
+    // Phase 4 (OUTSIDE any DB transaction): deliver circuit-open notification if tripped.
+    if (circuitAlert != null) {
+      notifyCircuitOpen(circuitAlert);
+    }
+  }
+
+  private @Nullable ClaimedExecution claimExecution(
+      final SchedulerTaskPayload payload,
+      final Instant scheduledAt,
+      final boolean manual,
+      final @Nullable WorkCalendarSnapshot calendar,
+      final @Nullable SchedulerDispatchBackend backend,
+      final String node) {
     ScheduledJobDefinitionEntity job =
         em.find(ScheduledJobDefinitionEntity.class, payload.jobId(), LockModeType.PESSIMISTIC_WRITE);
     if (job == null || job.getDeletedAt() != null) {
-      return;
+      return null;
     }
-    boolean manual = "MANUAL".equalsIgnoreCase(payload.triggerType());
     if (!manual) {
       if (job.getStatus() != ScheduledJobStatus.ACTIVE) {
-        return;
+        return null;
       }
       if (payload.generation() != job.getGeneration()) {
         // Stale generation from an older update or pause/resume cycle.
-        return;
+        return null;
       }
     }
 
     Instant startedAt = Instant.now();
     String executionId = UUID.randomUUID().toString();
-    SchedulerDispatchBackend backend = backendProvider.getIfAvailable();
-    String node = backend == null ? "local" : backend.nodeName();
-
     ScheduleRuleSpec rule = toRuleSpec(job);
-    WorkCalendarSnapshot calendar = calendars.resolve(job.getTenantId(), job.getCalendarCode());
 
     // Holiday policy evaluation for scheduled runs (manual triggers bypass holiday skip).
     if (!manual && calendar != null && rule.holidayPolicy() != HolidayPolicy.RUN) {
@@ -147,47 +251,9 @@ public class SchedulerExecutionService {
               new SchedulerTaskPayload(job.getId(), job.getGeneration(), "SCHEDULED", 1, null),
               nextAt);
         }
-        return;
+        return null;
       }
     }
-
-    ExecutionStatus status;
-    String summary = null;
-    String errorMessage = null;
-    boolean terminalCancelled = false;
-    try {
-      summary = dispatchHandler(job, executionId, scheduledAt);
-      status = ExecutionStatus.SUCCEEDED;
-    } catch (TerminalJobCancelledException cancelled) {
-      status = ExecutionStatus.FAILED;
-      terminalCancelled = true;
-      errorMessage = truncate(cancelled.getMessage(), 950);
-      log.info(
-          "Scheduled job permanently cancelled by callback: jobId={}, name={}, reason={}",
-          job.getId(),
-          job.getName(),
-          errorMessage);
-    } catch (RuntimeException failure) {
-      status = ExecutionStatus.FAILED;
-      errorMessage = truncate(failure.getMessage(), 950);
-      if (errorMessage == null || errorMessage.isBlank()) {
-        errorMessage = failure.getClass().getSimpleName();
-      }
-      log.warn(
-          "Scheduled job execution failed: jobId={}, name={}, attempt={}, error={}",
-          job.getId(),
-          job.getName(),
-          payload.attempt(),
-          errorMessage);
-    }
-
-    Instant finishedAt = Instant.now();
-    boolean willRetry =
-        !manual
-            && !terminalCancelled
-            && status == ExecutionStatus.FAILED
-            && payload.attempt() <= job.getMaxRetries();
-    ExecutionStatus recordedStatus = willRetry ? ExecutionStatus.RETRYING : status;
 
     persistExecution(
         executionId,
@@ -195,38 +261,159 @@ public class SchedulerExecutionService {
         manual ? "MANUAL" : "SCHEDULED",
         scheduledAt,
         startedAt,
-        finishedAt,
+        null,
         payload.attempt(),
-        recordedStatus,
-        summary,
-        errorMessage,
+        ExecutionStatus.RUNNING,
+        null,
+        null,
         node,
         payload.triggeredBy());
-
     job.setLastFireAt(startedAt);
+    job.setLastStatus(ExecutionStatus.RUNNING);
+    job.setUpdatedAt(startedAt);
+    em.merge(job);
+    em.flush();
+
+    return new ClaimedExecution(
+        executionId,
+        job.getId(),
+        job.getScope(),
+        job.getTenantId(),
+        job.getName(),
+        job.getDescription(),
+        job.getHandlerType(),
+        job.getPayloadJson(),
+        job.getSourceRecordId(),
+        job.getCreatedBy(),
+        job.getGeneration(),
+        job.getMaxRetries(),
+        startedAt,
+        node);
+  }
+
+  private HandlerOutcome invokeHandlerOutsideTx(
+      final ClaimedExecution claimed, final Instant scheduledAt, final int attempt) {
+    try {
+      String summary = dispatchHandler(claimed, scheduledAt);
+      return new HandlerOutcome(ExecutionStatus.SUCCEEDED, summary, null, false);
+    } catch (TerminalJobCancelledException cancelled) {
+      String errorMessage = truncate(cancelled.getMessage(), 950);
+      log.info(
+          "Scheduled job permanently cancelled by callback: jobId={}, name={}, reason={}",
+          claimed.jobId(),
+          claimed.name(),
+          errorMessage);
+      return new HandlerOutcome(ExecutionStatus.FAILED, null, errorMessage, true);
+    } catch (RuntimeException failure) {
+      String errorMessage = truncate(failure.getMessage(), 950);
+      if (errorMessage == null || errorMessage.isBlank()) {
+        errorMessage = failure.getClass().getSimpleName();
+      }
+      log.warn(
+          "Scheduled job execution failed: jobId={}, name={}, attempt={}, error={}",
+          claimed.jobId(),
+          claimed.name(),
+          attempt,
+          errorMessage);
+      return new HandlerOutcome(ExecutionStatus.FAILED, null, errorMessage, false);
+    }
+  }
+
+  private @Nullable CircuitAlertContext finalizeExecution(
+      final ClaimedExecution claimed,
+      final SchedulerTaskPayload payload,
+      final boolean manual,
+      final @Nullable WorkCalendarSnapshot calendar,
+      final @Nullable SchedulerDispatchBackend backend,
+      final HandlerOutcome outcome) {
+    ScheduledJobDefinitionEntity job =
+        em.find(ScheduledJobDefinitionEntity.class, claimed.jobId(), LockModeType.PESSIMISTIC_WRITE);
+    Instant finishedAt = Instant.now();
+    int effectiveMaxRetries = job != null ? job.getMaxRetries() : claimed.maxRetries();
+    boolean generationUnchanged =
+        job != null
+            && job.getDeletedAt() == null
+            && job.getGeneration() == claimed.generation()
+            && job.getStatus() == ScheduledJobStatus.ACTIVE;
+    boolean circuitTripped =
+        !manual
+            && generationUnchanged
+            && !outcome.terminalCancelled()
+            && outcome.status() == ExecutionStatus.FAILED
+            && (job.getConsecutiveFailures() + 1) >= job.getCircuitBreakerThreshold();
+    boolean willRetry =
+        !manual
+            && generationUnchanged
+            && !circuitTripped
+            && !outcome.terminalCancelled()
+            && outcome.status() == ExecutionStatus.FAILED
+            && payload.attempt() <= effectiveMaxRetries;
+    ExecutionStatus recordedStatus = willRetry ? ExecutionStatus.RETRYING : outcome.status();
+
+    ScheduledJobExecutionEntity executionRow =
+        em.find(ScheduledJobExecutionEntity.class, claimed.executionId());
+    if (executionRow != null) {
+      executionRow.setFinishedAt(finishedAt);
+      executionRow.setDurationMs(
+          Math.max(0L, Duration.between(claimed.startedAt(), finishedAt).toMillis()));
+      executionRow.setStatus(recordedStatus);
+      executionRow.setResultSummary(truncate(outcome.summary(), 500));
+      executionRow.setErrorMessage(truncate(outcome.errorMessage(), 950));
+      em.merge(executionRow);
+    } else if (job != null) {
+      persistExecution(
+          claimed.executionId(),
+          job,
+          manual ? "MANUAL" : "SCHEDULED",
+          finishedAt,
+          claimed.startedAt(),
+          finishedAt,
+          payload.attempt(),
+          recordedStatus,
+          outcome.summary(),
+          outcome.errorMessage(),
+          claimed.node(),
+          payload.triggeredBy());
+    }
+
+    if (job == null || job.getDeletedAt() != null) {
+      return null;
+    }
+
+    job.setLastFireAt(claimed.startedAt());
     job.setLastStatus(recordedStatus);
-    job.setLastError(status == ExecutionStatus.SUCCEEDED ? null : errorMessage);
+    job.setLastError(outcome.status() == ExecutionStatus.SUCCEEDED ? null : outcome.errorMessage());
     job.setUpdatedAt(finishedAt);
 
-    if (terminalCancelled) {
+    CircuitAlertContext circuitAlert = null;
+
+    if (outcome.terminalCancelled()) {
       job.setStatus(ScheduledJobStatus.CANCELLED);
       job.setNextFireAt(null);
       job.setGeneration(job.getGeneration() + 1L);
       if (backend != null) {
         cancelAfterCommit(backend, job.getId());
       }
-    } else if (status == ExecutionStatus.SUCCEEDED) {
+    } else if (outcome.status() == ExecutionStatus.SUCCEEDED) {
       job.setConsecutiveFailures(0);
-      if (!manual) {
-        advanceAfterRun(job, rule, calendar, finishedAt, backend);
+      if (!manual && generationUnchanged) {
+        advanceAfterRun(job, toRuleSpec(job), calendar, finishedAt, backend);
       }
-    } else if (!manual) {
+    } else if (!manual && generationUnchanged) {
       int failures = job.getConsecutiveFailures() + 1;
       job.setConsecutiveFailures(failures);
       if (failures >= job.getCircuitBreakerThreshold()) {
         job.setStatus(ScheduledJobStatus.CIRCUIT_OPEN);
         job.setNextFireAt(null);
-        notifyCircuitOpen(job, executionId, errorMessage);
+        circuitAlert =
+            new CircuitAlertContext(
+                job.getId(),
+                job.getName(),
+                job.getTenantId(),
+                job.getCreatedBy(),
+                failures,
+                claimed.executionId(),
+                outcome.errorMessage());
       } else if (willRetry) {
         long backoff =
             (long) job.getRetryBackoffSeconds() * (1L << Math.min(payload.attempt() - 1, 6));
@@ -241,10 +428,11 @@ public class SchedulerExecutionService {
               retryAt);
         }
       } else {
-        advanceAfterRun(job, rule, calendar, finishedAt, backend);
+        advanceAfterRun(job, toRuleSpec(job), calendar, finishedAt, backend);
       }
     }
     em.merge(job);
+    return circuitAlert;
   }
 
   private void advanceAfterRun(
@@ -275,33 +463,32 @@ public class SchedulerExecutionService {
   }
 
   private String dispatchHandler(
-      final ScheduledJobDefinitionEntity job,
-      final String executionId,
-      final Instant scheduledAt) {
-    Map<String, Object> payload = readPayload(job.getPayloadJson());
-    return switch (job.getHandlerType()) {
-      case NOTIFICATION_DISPATCH -> dispatchNotification(job, executionId, payload);
-      case APP_FORM_CALLBACK -> dispatchAppFormCallback(job, executionId, scheduledAt, payload);
-      case PLATFORM_BUILTIN -> dispatchPlatformBuiltin(job, payload);
+      final ClaimedExecution claimed, final Instant scheduledAt) {
+    Map<String, Object> payload = readPayload(claimed.payloadJson());
+    return switch (claimed.handlerType()) {
+      case NOTIFICATION_DISPATCH -> dispatchNotification(claimed, payload);
+      case APP_FORM_CALLBACK -> dispatchAppFormCallback(claimed, scheduledAt, payload);
+      case PLATFORM_BUILTIN -> dispatchPlatformBuiltin(claimed, payload);
+      case INVOICE_RED_FLUSH_PATROL -> dispatchInvoiceRedFlushPatrol(claimed);
     };
   }
 
   private String dispatchNotification(
-      final ScheduledJobDefinitionEntity job,
-      final String executionId,
-      final Map<String, Object> payload) {
+      final ClaimedExecution claimed, final Map<String, Object> payload) {
     if (notifications == null) {
       throw new IllegalStateException("Notification delivery service is unavailable");
     }
-    String title = stringVal(payload.get("title"), job.getName());
+    String title = stringVal(payload.get("title"), claimed.name());
     String content =
-        stringVal(payload.get("content"), job.getDescription() != null ? job.getDescription() : job.getName());
+        stringVal(
+            payload.get("content"),
+            claimed.description() != null ? claimed.description() : claimed.name());
     String priorityRaw = stringVal(payload.get("priority"), "NORMAL").toUpperCase();
     NotificationPriority priority = NotificationPriority.valueOf(priorityRaw);
     String linkUrl = stringVal(payload.get("linkUrl"), "/scheduler/jobs");
     List<String> recipients = extractRecipients(payload);
-    if (recipients.isEmpty() && job.getCreatedBy() != null && !job.getCreatedBy().isBlank()) {
-      recipients = List.of(job.getCreatedBy());
+    if (recipients.isEmpty() && claimed.createdBy() != null && !claimed.createdBy().isBlank()) {
+      recipients = List.of(claimed.createdBy());
     }
     if (recipients.isEmpty()) {
       throw new IllegalArgumentException("Notification job requires at least one recipient userId");
@@ -310,21 +497,20 @@ public class SchedulerExecutionService {
       notifications.deliver(
           new NotificationDeliveryCommand(
               "scheduler",
-              "scheduler:" + executionId + ":" + recipient,
+              "scheduler:" + claimed.executionId() + ":" + recipient,
               recipient,
               title,
               content,
               linkUrl,
               priority,
               null,
-              job.getTenantId()));
+              claimed.tenantId()));
     }
     return "已向 " + recipients.size() + " 位用户发送定时站内通知";
   }
 
   private String dispatchAppFormCallback(
-      final ScheduledJobDefinitionEntity job,
-      final String executionId,
+      final ClaimedExecution claimed,
       final Instant scheduledAt,
       final Map<String, Object> payload) {
     if (appFormCallbacks == null) {
@@ -335,11 +521,11 @@ public class SchedulerExecutionService {
     String formId = stringVal(payload.get("formId"), null);
     Integer formVersion =
         payload.get("formVersion") instanceof Number n ? n.intValue() : null;
-    String recordId = stringVal(payload.get("recordId"), job.getSourceRecordId());
+    String recordId = stringVal(payload.get("recordId"), claimed.sourceRecordId());
     String submissionId = stringVal(payload.get("submissionId"), null);
     String triggerKey = requireString(payload, "triggerKey");
     String callbackKind = stringVal(payload.get("callbackKind"), "RECORD_STEP");
-    String actorId = stringVal(payload.get("actorId"), job.getCreatedBy());
+    String actorId = stringVal(payload.get("actorId"), claimed.createdBy());
     Map<String, String> params = new LinkedHashMap<>();
     if (payload.get("parameters") instanceof Map<?, ?> rawMap) {
       rawMap.forEach(
@@ -352,9 +538,9 @@ public class SchedulerExecutionService {
     var result =
         appFormCallbacks.onScheduleTriggered(
             new FormScheduleCallbackCommand(
-                executionId,
-                job.getId(),
-                job.getTenantId(),
+                claimed.executionId(),
+                claimed.jobId(),
+                claimed.tenantId(),
                 applicationId,
                 pageId,
                 formId,
@@ -380,8 +566,8 @@ public class SchedulerExecutionService {
   }
 
   private String dispatchPlatformBuiltin(
-      final ScheduledJobDefinitionEntity job, final Map<String, Object> payload) {
-    if (job.getScope() != SchedulerScope.PLATFORM) {
+      final ClaimedExecution claimed, final Map<String, Object> payload) {
+    if (claimed.scope() != SchedulerScope.PLATFORM) {
       throw new IllegalStateException("PLATFORM_BUILTIN handler is restricted to PLATFORM scope");
     }
     String taskKey = stringVal(payload.get("taskKey"), "scheduler.heartbeat.ping");
@@ -394,14 +580,47 @@ public class SchedulerExecutionService {
                 : properties.getDefaultExecutionRetentionDays();
         Instant cutoff = Instant.now().minus(Duration.ofDays(days));
         int deleted =
-            em.createQuery("delete from ScheduledJobExecutionEntity e where e.startedAt < :cutoff")
-                .setParameter("cutoff", cutoff)
-                .executeUpdate();
+            inWriteTx(
+                () ->
+                    em.createQuery(
+                            "delete from ScheduledJobExecutionEntity e where e.startedAt < :cutoff")
+                        .setParameter("cutoff", cutoff)
+                        .executeUpdate());
         yield "已清理 " + days + " 天前的执行日志 " + deleted + " 条";
       }
       default ->
           throw new IllegalArgumentException("Unsupported platform built-in taskKey: " + taskKey);
     };
+  }
+
+  private String dispatchInvoiceRedFlushPatrol(final ClaimedExecution claimed) {
+    if (invoicePatrolCallbacks == null) {
+      throw new IllegalStateException("Invoice red-flush patrol callback service is unavailable");
+    }
+    if (claimed.tenantId() == null || claimed.tenantId().isBlank()) {
+      throw new IllegalStateException("INVOICE_RED_FLUSH_PATROL requires a tenant-scoped job");
+    }
+    var result =
+        invoicePatrolCallbacks.executeRedFlushPatrol(
+            new InvoicePatrolExecutionCommand(
+                claimed.tenantId(), claimed.jobId(), claimed.executionId(), claimed.payloadJson()));
+    if (result == null) {
+      return "发票红冲定时巡检执行完成";
+    }
+    if (result.summary() != null && !result.summary().isBlank()) {
+      return result.summary();
+    }
+    return "发票红冲巡检完成：扫描 "
+        + result.scannedCount()
+        + " 张，核验通过 "
+        + result.verifiedCount()
+        + " 张，风险标记 "
+        + result.riskFlaggedCount()
+        + " 张，新增预警 "
+        + result.alertsCreatedCount()
+        + " 条，失败 "
+        + result.failedCount()
+        + " 张";
   }
 
   private void persistExecution(
@@ -410,7 +629,7 @@ public class SchedulerExecutionService {
       final String triggerType,
       final Instant scheduledAt,
       final Instant startedAt,
-      final Instant finishedAt,
+      final @Nullable Instant finishedAt,
       final int attempt,
       final ExecutionStatus status,
       final @Nullable String summary,
@@ -428,7 +647,8 @@ public class SchedulerExecutionService {
     row.setScheduledAt(scheduledAt);
     row.setStartedAt(startedAt);
     row.setFinishedAt(finishedAt);
-    row.setDurationMs(Math.max(0L, Duration.between(startedAt, finishedAt).toMillis()));
+    row.setDurationMs(
+        finishedAt == null ? null : Math.max(0L, Duration.between(startedAt, finishedAt).toMillis()));
     row.setAttempt(attempt);
     row.setStatus(status);
     row.setResultSummary(truncate(summary, 500));
@@ -529,36 +749,55 @@ public class SchedulerExecutionService {
     return text.isEmpty() ? fallback : text;
   }
 
-  private void notifyCircuitOpen(
-      final ScheduledJobDefinitionEntity job,
-      final String executionId,
-      final @Nullable String errorMessage) {
-    if (notifications == null || job.getCreatedBy() == null || job.getCreatedBy().isBlank()) {
+  private void notifyCircuitOpen(final CircuitAlertContext alert) {
+    if (notifications == null || alert.createdBy() == null || alert.createdBy().isBlank()) {
       return;
     }
     try {
       notifications.deliver(
           new NotificationDeliveryCommand(
               "scheduler",
-              "scheduler:circuit-open:" + executionId + ":" + job.getCreatedBy().trim(),
-              job.getCreatedBy().trim(),
-              "【定时任务已熔断】" + job.getName(),
+              "scheduler:circuit-open:" + alert.executionId() + ":" + alert.createdBy().trim(),
+              alert.createdBy().trim(),
+              "【定时任务已熔断】" + alert.jobName(),
               "定时任务「"
-                  + job.getName()
+                  + alert.jobName()
                   + "」连续失败 "
-                  + job.getConsecutiveFailures()
+                  + alert.consecutiveFailures()
                   + " 次，已自动熔断暂停调度。最近错误："
-                  + (errorMessage == null || errorMessage.isBlank() ? "未知错误" : errorMessage),
+                  + (alert.errorMessage() == null || alert.errorMessage().isBlank()
+                      ? "未知错误"
+                      : alert.errorMessage()),
               "/scheduler/jobs",
               NotificationPriority.HIGH,
               null,
-              job.getTenantId()));
+              alert.tenantId()));
     } catch (RuntimeException warning) {
       log.warn(
           "Failed to deliver circuit-open alert for jobId={}: {}",
-          job.getId(),
+          alert.jobId(),
           warning.getMessage());
     }
+  }
+
+  private <T> @Nullable T inReadTx(final Supplier<T> supplier) {
+    if (transactionManager == null) {
+      return supplier.get();
+    }
+    TransactionTemplate template = new TransactionTemplate(transactionManager);
+    template.setReadOnly(true);
+    template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+    return template.execute(status -> supplier.get());
+  }
+
+  private <T> @Nullable T inWriteTx(final Supplier<T> supplier) {
+    if (transactionManager == null) {
+      return supplier.get();
+    }
+    TransactionTemplate template = new TransactionTemplate(transactionManager);
+    template.setReadOnly(false);
+    template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+    return template.execute(status -> supplier.get());
   }
 
   private static String truncate(final @Nullable String text, final int max) {
@@ -567,6 +806,39 @@ public class SchedulerExecutionService {
     }
     return text.length() <= max ? text : text.substring(0, max);
   }
+
+  private record CalendarProbe(@Nullable String tenantId, @Nullable String calendarCode) {}
+
+  private record ClaimedExecution(
+      String executionId,
+      String jobId,
+      SchedulerScope scope,
+      @Nullable String tenantId,
+      String name,
+      @Nullable String description,
+      ScheduledJobHandlerType handlerType,
+      @Nullable String payloadJson,
+      @Nullable String sourceRecordId,
+      @Nullable String createdBy,
+      long generation,
+      int maxRetries,
+      Instant startedAt,
+      String node) {}
+
+  private record HandlerOutcome(
+      ExecutionStatus status,
+      @Nullable String summary,
+      @Nullable String errorMessage,
+      boolean terminalCancelled) {}
+
+  private record CircuitAlertContext(
+      String jobId,
+      String jobName,
+      @Nullable String tenantId,
+      @Nullable String createdBy,
+      int consecutiveFailures,
+      String executionId,
+      @Nullable String errorMessage) {}
 
   private static final class TerminalJobCancelledException extends RuntimeException {
     TerminalJobCancelledException(final String message) {

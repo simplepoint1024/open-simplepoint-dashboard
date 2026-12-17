@@ -27,6 +27,7 @@
   "ai.billing.quota.hintTitle": "Gateway Real-Time Budget Quota Control",
   "ai.billing.quota.listTitle": "Budget Quota Policies",
   "ai.billing.quota.loadFailed": "Failed to load budget quotas",
+  "ai.billing.quota.manage": "Manage Quotas",
   "ai.billing.quota.name": "Quota Name",
   "ai.billing.quota.period": "Period",
   "ai.billing.quota.period.DAILY": "Daily (UTC)",

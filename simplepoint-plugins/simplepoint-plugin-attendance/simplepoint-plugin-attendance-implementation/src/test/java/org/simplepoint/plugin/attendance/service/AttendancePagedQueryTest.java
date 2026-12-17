@@ -21,6 +21,8 @@ import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationScopeType;
 import org.simplepoint.core.RequestContextHolder;
 import org.simplepoint.core.query.InvalidQueryException;
+import org.simplepoint.plugin.attendance.api.AttendanceException;
+import org.simplepoint.plugin.attendance.api.AttendanceModels.CoordinateSystem;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.DailyStatus;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.DayType;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchResultStatus;
@@ -276,6 +278,169 @@ class AttendancePagedQueryTest {
                 service.queryRostersPage(
                     "2026-05", null, null, Map.of("days", "is:not:null"), PageRequest.of(0, 50)))
         .isInstanceOf(InvalidQueryException.class);
+  }
+
+  @Test
+  void capabilitiesRecognizeEveryIndividualTeamViewAuthority() {
+    when(repository.findGroups(WORKSPACE)).thenReturn(List.of());
+    for (String authority :
+        List.of(
+            "attendance.daily.view",
+            "attendance.punches.view",
+            "attendance.team-monthly.view",
+            "attendance.rosters.view")) {
+      setContext("u-viewer", AuthorizationScopeType.TENANT, TENANT_ID, false, Set.of(authority));
+      assertThat(service.capabilities().canViewTeam()).as("authority=%s", authority).isTrue();
+    }
+  }
+
+  @Test
+  void queryDailyPunchesAndTeamMonthlyCoverDateFallbacksScopeFilteringAndMemberFallbacks() {
+    when(contacts.listActiveMembers(TENANT_ID))
+        .thenReturn(
+            List.of(
+                new MemberSnapshot("u-nick", "  ", "小昵", null, "nick@acme.com", null, "dept-rd", "研发部", null),
+                new MemberSnapshot("u-email", null, "  ", null, "mail@acme.com", null, "dept-ops", "运维部", null),
+                new MemberSnapshot("u-id", null, null, null, null, null, "dept-ops", "运维部", null),
+                new MemberSnapshot("u-nodept", "无部门", null, null, null, null, null, null, null)));
+    AttendanceGroupEntity g1 =
+        group("g-1", "研发考勤组", null, SchedulingMode.FIXED, true, Instant.parse("2026-05-01T00:00:00Z"));
+    when(repository.findGroups(WORKSPACE)).thenReturn(List.of(g1));
+    when(repository.findShifts(WORKSPACE)).thenReturn(List.of());
+
+    // Direct memberDisplayName fallback verification
+    assertThat(AttendanceSettlementSupport.memberDisplayName(null)).isEmpty();
+    assertThat(
+            AttendanceSettlementSupport.memberDisplayName(
+                new MemberSnapshot("u-nick", "  ", "小昵", null, "nick@acme.com", null, null, null, null)))
+        .isEqualTo("小昵");
+    assertThat(
+            AttendanceSettlementSupport.memberDisplayName(
+                new MemberSnapshot("u-email", null, "  ", null, "mail@acme.com", null, null, null, null)))
+        .isEqualTo("mail@acme.com");
+    assertThat(
+            AttendanceSettlementSupport.memberDisplayName(
+                new MemberSnapshot("u-id", null, null, null, null, null, null, null, null)))
+        .isEqualTo("u-id");
+
+    // Daily ledgers: includes unknown member, null groupId, null leaveDays/tripDays, MAKEUP_WORKDAY
+    AttendanceDailyLedgerEntity rdLedger =
+        ledger("d-rd", "u-nick", "2026-05-10", DailyStatus.NORMAL, false, 0, 480);
+    rdLedger.setDayType(DayType.MAKEUP_WORKDAY.name());
+    rdLedger.setLeaveDays(null);
+    rdLedger.setTripDays(null);
+
+    AttendanceDailyLedgerEntity opsLedger =
+        ledger("d-ops", "u-email", "2026-05-11", DailyStatus.LATE, true, 10, 470);
+    opsLedger.setGroupId(null);
+
+    AttendanceDailyLedgerEntity ghostLedger =
+        ledger("d-ghost", "u-ghost", "2026-05-12", DailyStatus.ABSENT, true, 0, 0);
+    ghostLedger.setGroupId(null);
+
+    when(repository.findDailyLedgersByDateRange(WORKSPACE, "2026-05-01", "2026-05-20"))
+        .thenReturn(List.of(rdLedger, opsLedger, ghostLedger));
+    when(repository.findDailyLedgersByDateRange(WORKSPACE, "2026-05-10", "2026-05-15"))
+        .thenReturn(List.of(rdLedger, opsLedger, ghostLedger));
+    when(repository.findDailyLedgersByDateRange(WORKSPACE, "2026-05-01", "2026-05-31"))
+        .thenReturn(List.of(rdLedger, opsLedger, ghostLedger));
+
+    // Default month-to-date range (null startDate/endDate/month), null filters & null pageable
+    var defaultRangePage = service.queryDailyPage(null, null, null, null, null, null);
+    assertThat(defaultRangePage.getTotalElements()).isEqualTo(3);
+    assertThat(defaultRangePage.getSize()).isEqualTo(50);
+
+    // Explicit startDate & endDate + orgId filter
+    var explicitRangeOrgPage =
+        service.queryDailyPage("2026-05-10", "2026-05-15", null, "dept-rd", Map.of(), null);
+    assertThat(explicitRangeOrgPage.getTotalElements()).isEqualTo(1);
+    assertThat(explicitRangeOrgPage.getContent().get(0).userName()).isEqualTo("小昵");
+
+    // Reversed date range throws AttendanceException
+    assertThatThrownBy(
+            () -> service.queryDailyPage("2026-05-15", "2026-05-10", null, null, Map.of(), null))
+        .isInstanceOf(AttendanceException.class);
+
+    // Punches: explicit range, default month-to-date, reversed range, > 62 days range,
+    // unknown member, null groupId, non-null coordinateSystem, orgId filter
+    AttendancePunchEntity gcPunch =
+        punch("p-gc", "u-nick", "2026-05-10", PunchType.CHECK_IN, PunchResultStatus.NORMAL,
+            Instant.parse("2026-05-10T01:00:00Z"), false, false, "ios-1");
+    gcPunch.setCoordinateSystem(CoordinateSystem.GCJ02.name());
+    AttendancePunchEntity ghostPunch =
+        punch("p-ghost", "u-ghost", "2026-05-11", PunchType.CHECK_OUT, PunchResultStatus.SUSPECTED_MOCK,
+            Instant.parse("2026-05-11T09:00:00Z"), false, true, "emu-1");
+    ghostPunch.setGroupId(null);
+
+    when(repository.findPunchesByDateRange(WORKSPACE, "2026-05-01", "2026-05-20"))
+        .thenReturn(List.of(gcPunch, ghostPunch));
+    when(repository.findPunchesByDateRange(WORKSPACE, "2026-05-10", "2026-05-12"))
+        .thenReturn(List.of(gcPunch, ghostPunch));
+
+    var defaultPunches = service.queryPunchesPage(null, null, null, null, null, null);
+    assertThat(defaultPunches.getTotalElements()).isEqualTo(2);
+
+    var orgFilteredPunches =
+        service.queryPunchesPage("2026-05-10", "2026-05-12", null, "dept-rd", Map.of(), null);
+    assertThat(orgFilteredPunches.getTotalElements()).isEqualTo(1);
+    assertThat(orgFilteredPunches.getContent().get(0).coordinateSystem())
+        .isEqualTo(CoordinateSystem.GCJ02);
+
+    assertThatThrownBy(
+            () -> service.queryPunchesPage("2026-05-12", "2026-05-10", null, null, Map.of(), null))
+        .isInstanceOf(AttendanceException.class);
+    assertThatThrownBy(
+            () -> service.queryPunchesPage("2026-01-01", "2026-05-10", null, null, Map.of(), null))
+        .isInstanceOf(AttendanceException.class);
+
+    // DEPT dataScope filtering across daily, punches, and team monthly (with & without requestedOrg)
+    AuthorizationContext deptCtx = new AuthorizationContext();
+    deptCtx.setUserId("u-mgr");
+    deptCtx.setScopeType(AuthorizationScopeType.TENANT);
+    deptCtx.setIsAdministrator(false);
+    deptCtx.setResources(Set.of("attendance.team.view"));
+    deptCtx.setAttributes(Map.of("X-Tenant-Id", TENANT_ID));
+    deptCtx.setDataScopeType("DEPT");
+    deptCtx.setDeptIds(Set.of("dept-rd", "dept-ops"));
+    deptCtx.setDataScopeIncludeSelf(false);
+    RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, deptCtx);
+
+    var deptAll = service.queryDailyPage(null, null, "2026-05", null, Map.of(), null);
+    assertThat(deptAll.getTotalElements()).isEqualTo(2);
+
+    var deptRequested = service.queryDailyPage(null, null, "2026-05", "dept-rd", Map.of(), null);
+    assertThat(deptRequested.getTotalElements()).isEqualTo(1);
+    assertThat(deptRequested.getContent().get(0).userId()).isEqualTo("u-nick");
+
+    // Team monthly under DEPT scope + keyword filtering (match orgName, match userName, mismatch)
+    var teamByOrgKw = service.teamMonthlySummary("2026-05", null, "运维");
+    assertThat(teamByOrgKw.rows()).hasSize(2);
+    var teamByUserKw = service.teamMonthlySummary("2026-05", null, "小昵");
+    assertThat(teamByUserKw.rows()).hasSize(1);
+    var teamNoMatch = service.teamMonthlySummary("2026-05", null, "不存在关键词");
+    assertThat(teamNoMatch.rows()).isEmpty();
+
+    // DEPT scope with null deptIds falls back safely to self
+    AuthorizationContext nullDeptCtx = new AuthorizationContext();
+    nullDeptCtx.setUserId("u-mgr");
+    nullDeptCtx.setScopeType(AuthorizationScopeType.TENANT);
+    nullDeptCtx.setIsAdministrator(false);
+    nullDeptCtx.setResources(Set.of("attendance.team.view"));
+    nullDeptCtx.setAttributes(Map.of("X-Tenant-Id", TENANT_ID));
+    nullDeptCtx.setDataScopeType("DEPT");
+    nullDeptCtx.setDataScopeIncludeSelf(false);
+    RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, nullDeptCtx);
+    var deptNullIds = service.queryDailyPage(null, null, "2026-05", null, Map.of(), null);
+    assertThat(deptNullIds.getTotalElements()).isEqualTo(0);
+
+    // PLATFORM admin with requestedOrg filters memberMap by orgId
+    setContext("plat-root", AuthorizationScopeType.PLATFORM, null, true, Set.of());
+    when(contacts.listActiveMembers(null)).thenReturn(List.of());
+    when(repository.findGroups("PLATFORM:__platform__")).thenReturn(List.of());
+    when(repository.findDailyLedgersByDateRange("PLATFORM:__platform__", "2026-05-01", "2026-05-31"))
+        .thenReturn(List.of());
+    assertThat(service.queryDailyPage(null, null, "2026-05", "dept-rd", Map.of(), null).getTotalElements())
+        .isEqualTo(0);
   }
 
   private static void setContext(

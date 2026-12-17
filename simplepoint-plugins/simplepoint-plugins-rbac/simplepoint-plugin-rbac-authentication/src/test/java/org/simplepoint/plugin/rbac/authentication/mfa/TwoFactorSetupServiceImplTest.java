@@ -96,6 +96,21 @@ class TwoFactorSetupServiceImplTest {
   }
 
   @Test
+  void disableRejectsPasswordlessOidcAccountsWithoutCallingPasswordEncoder() {
+    service.enable(user);
+    user.setTwoFactorEnabled(true);
+    user.setPassword(null);
+
+    assertThatThrownBy(() -> service.disable(user, "any-pass", "123456"))
+        .isInstanceOf(BadCredentialsException.class);
+    user.setPassword("   ");
+    assertThatThrownBy(() -> service.disable(user, "any-pass", "123456"))
+        .isInstanceOf(BadCredentialsException.class);
+    verify(passwords, never()).matches(any(), any());
+    assertThat(user.getTwoFactorEnabled()).isTrue();
+  }
+
+  @Test
   void deletedUserCannotBeResurrectedFromSession() {
     when(em.find(User.class, "alice", LockModeType.PESSIMISTIC_WRITE)).thenReturn(null);
     assertThatThrownBy(() -> service.enable(user)).isInstanceOf(BadCredentialsException.class);

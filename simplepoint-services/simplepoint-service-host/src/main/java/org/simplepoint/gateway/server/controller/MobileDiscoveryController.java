@@ -114,6 +114,8 @@ public class MobileDiscoveryController {
     endpoints.put("attendance", "/common/attendance");
     endpoints.put("contacts", "/common/contacts");
     endpoints.put("portal", "/common/portal");
+    endpoints.put("plugins", "/common/plugins/extensions");
+    endpoints.put("invoice", "/common/invoice");
     endpoints.put("accountSessions", "/common/oidc/account/sessions");
     endpoints.put("externalIdentities", "/common/oidc/account/external-identities");
     endpoints.put("qrLogin", "/common/oidc/account/qr-login");
@@ -134,6 +136,8 @@ public class MobileDiscoveryController {
     capabilities.put("attendance", capProps.isAttendance());
     capabilities.put("contacts", capProps.isContacts());
     capabilities.put("portal", capProps.isPortal());
+    capabilities.put("plugins", capProps.isPlugins());
+    capabilities.put("invoice", capProps.isInvoice());
     capabilities.put("accountSecurity", true);
     capabilities.put("qrLogin", true);
 

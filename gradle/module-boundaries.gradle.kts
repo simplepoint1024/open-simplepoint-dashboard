@@ -82,6 +82,14 @@ val optionalHttpAdapters = mapOf(
         ":simplepoint-plugins:simplepoint-plugin-mobile-release:simplepoint-plugin-mobile-release-rest",
     ":simplepoint-plugins:simplepoint-plugin-mobile-release:simplepoint-plugin-mobile-release-implementation" to
         ":simplepoint-plugins:simplepoint-plugin-mobile-release:simplepoint-plugin-mobile-release-rest",
+    ":simplepoint-plugins:simplepoint-plugin-registry:simplepoint-plugin-registry-module" to
+        ":simplepoint-plugins:simplepoint-plugin-registry:simplepoint-plugin-registry-rest",
+    ":simplepoint-plugins:simplepoint-plugin-registry:simplepoint-plugin-registry-implementation" to
+        ":simplepoint-plugins:simplepoint-plugin-registry:simplepoint-plugin-registry-rest",
+    ":simplepoint-plugins:simplepoint-plugin-invoice:simplepoint-plugin-invoice-module" to
+        ":simplepoint-plugins:simplepoint-plugin-invoice:simplepoint-plugin-invoice-rest",
+    ":simplepoint-plugins:simplepoint-plugin-invoice:simplepoint-plugin-invoice-implementation" to
+        ":simplepoint-plugins:simplepoint-plugin-invoice:simplepoint-plugin-invoice-rest",
     ":simplepoint-plugins:simplepoint-plugin-notification:simplepoint-plugin-notification-module" to
         ":simplepoint-plugins:simplepoint-plugin-notification:simplepoint-plugin-notification-rest",
     ":simplepoint-plugins:simplepoint-plugins-rbac:simplepoint-plugin-rbac-module" to

@@ -7,6 +7,7 @@ dependencies {
     implementation(project(":simplepoint-plugins:simplepoint-plugins-rbac:simplepoint-plugin-rbac-tenant-api"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-notification:simplepoint-plugin-notification-api"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-app:simplepoint-plugin-app-form-api"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-invoice:simplepoint-plugin-invoice-api"))
     implementation(libs.db.scheduler)
     implementation("org.springframework.boot:spring-boot-autoconfigure")
     implementation("org.springframework:spring-tx")

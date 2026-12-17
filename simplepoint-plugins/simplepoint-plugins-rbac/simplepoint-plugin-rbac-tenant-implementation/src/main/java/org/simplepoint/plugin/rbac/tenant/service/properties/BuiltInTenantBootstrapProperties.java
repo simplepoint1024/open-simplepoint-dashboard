@@ -12,6 +12,10 @@ import org.springframework.context.annotation.Configuration;
 @ConfigurationProperties(prefix = "simplepoint.tenant.bootstrap")
 public class BuiltInTenantBootstrapProperties {
 
+  private boolean enabled = true;
+
+  private boolean syncStandardPackage = true;
+
   private String organizationName = "SimplePoint 示例组织";
 
   private String organizationDescription = "系统初始化的组织租户，用于展示租户资源、角色和成员授权";

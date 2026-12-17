@@ -7,11 +7,10 @@ import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormDocument;
 import org.simplepoint.plugin.app.form.api.model.FormChoiceOption;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
-import org.simplepoint.plugin.app.form.api.model.FormStorageMode;
 
 /**
  * Prevents implicitly dropping or mutating owned detail structures while allowing strictly
- * backward-compatible additive optional or computed detail columns.
+ * backward-compatible additive optional, computed, or nullable reference detail columns.
  */
 final class FormDetailEvolutionPolicy {
   private FormDetailEvolutionPolicy() {}
@@ -69,13 +68,12 @@ final class FormDetailEvolutionPolicy {
     if (!nextPersistent.subList(0, oldPersistent.size()).equals(oldPersistent)) {
       return false;
     }
-    // Newly appended persistent detail columns must be nullable/optional (or computed) so existing
-    // owned detail rows never fail schema migration or runtime reads.
+    // Newly appended persistent detail columns must be nullable/optional (including nullable
+    // REFERENCE columns whose ADD_FOREIGN_KEY migration still requires explicit DNA schema review)
+    // so existing owned detail rows never fail schema migration or runtime reads.
     for (int i = oldPersistent.size(); i < nextPersistent.size(); i++) {
       FormFieldDefinition added = nextPersistent.get(i);
-      if (added.storageRequired()
-          || added.submitRequired()
-          || added.storageMode() == FormStorageMode.REFERENCE) {
+      if (added.storageRequired() || added.submitRequired()) {
         return false;
       }
     }

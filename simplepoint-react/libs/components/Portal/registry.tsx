@@ -1,11 +1,46 @@
+import {PLUGINS_CHANGED_EVENT} from '@simplepoint/shared/plugins/dynamicRemoteRuntime';
 import {Alert, Card, Spin} from 'antd';
-import React, {Component, Suspense, type ComponentType, type ReactNode} from 'react';
+import React, {Component, Suspense, useSyncExternalStore, type ComponentType, type ReactNode} from 'react';
 import type {PortalWidgetRendererProps} from './types';
 
 export type PortalWidgetRenderer = ComponentType<PortalWidgetRendererProps>;
 
 const widgetRegistry = new Map<string, PortalWidgetRenderer>();
 const remoteComponentCache = new Map<string, React.LazyExoticComponent<PortalWidgetRenderer>>();
+const remoteCacheListeners = new Set<() => void>();
+let remoteCacheGeneration = 0;
+let pluginsChangedSubscribed = false;
+
+function notifyRemoteCacheListeners() {
+  remoteCacheListeners.forEach((listener) => listener());
+}
+
+/** Clears cached lazy wrappers for remote portal widgets so upgraded/uninstalled plugins take effect immediately. */
+export function clearPortalRemoteWidgetCache() {
+  remoteComponentCache.clear();
+  remoteCacheGeneration += 1;
+  notifyRemoteCacheListeners();
+}
+
+function ensurePluginsChangedSubscription() {
+  if (pluginsChangedSubscribed || typeof window === 'undefined') return;
+  pluginsChangedSubscribed = true;
+  window.addEventListener(PLUGINS_CHANGED_EVENT, () => {
+    clearPortalRemoteWidgetCache();
+  });
+}
+
+function subscribeRemoteCacheGeneration(listener: () => void) {
+  ensurePluginsChangedSubscription();
+  remoteCacheListeners.add(listener);
+  return () => {
+    remoteCacheListeners.delete(listener);
+  };
+}
+
+function getRemoteCacheGeneration() {
+  return remoteCacheGeneration;
+}
 
 /** Registers a local built-in or host-provided widget renderer by stable widgetType. */
 export function registerPortalWidget(widgetType: string, renderer: PortalWidgetRenderer) {
@@ -98,6 +133,7 @@ function getRemoteLazyWidget(
  * Wrapped in a per-widget ErrorBoundary and Suspense boundary.
  */
 export function PortalWidgetHost(props: PortalWidgetRendererProps) {
+  const cacheGeneration = useSyncExternalStore(subscribeRemoteCacheGeneration, getRemoteCacheGeneration, () => 0);
   const {instance, definition, context} = props;
   const hostSlot = context.hostSlots?.[instance.widgetType];
   const localRenderer = getPortalWidgetRenderer(instance.widgetType);
@@ -149,6 +185,7 @@ export function PortalWidgetHost(props: PortalWidgetRendererProps) {
 
   return (
     <PortalWidgetErrorBoundary
+      key={`${instance.instanceId}::${remoteSpec ?? instance.widgetType}::${cacheGeneration}`}
       title={instance.title}
       errorMessage={context.t('portal.widget.remoteLoadError', '扩展组件加载失败，不影响其他区块正常使用')}
     >

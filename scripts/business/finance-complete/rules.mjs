@@ -501,6 +501,27 @@ export function buildNewFinanceExecutionPlans(targets) {
  */
 export function buildUpgradedExecutionPlan(code, existingSpec, targets) {
   const existingSteps = structuredClone(existingSpec?.plan?.steps || []);
+  const latestVersionByFormId = new Map(
+    Object.values(targets)
+      .filter((t) => t?.formId && t?.formVersion)
+      .map((t) => [t.formId, t.formVersion]),
+  );
+  for (const step of existingSteps) {
+    if (step?.action?.receipt?.targetFormId && latestVersionByFormId.has(step.action.receipt.targetFormId)) {
+      step.action.receipt.targetFormVersion = latestVersionByFormId.get(step.action.receipt.targetFormId);
+    }
+    if (step?.action?.targetFormId && latestVersionByFormId.has(step.action.targetFormId)) {
+      step.action.targetFormVersion = latestVersionByFormId.get(step.action.targetFormId);
+    }
+    if (
+      step?.writeback?.relatedTarget?.targetFormId &&
+      latestVersionByFormId.has(step.writeback.relatedTarget.targetFormId)
+    ) {
+      step.writeback.relatedTarget.targetFormVersion = latestVersionByFormId.get(
+        step.writeback.relatedTarget.targetFormId,
+      );
+    }
+  }
   const upsert = (step) => {
     const idx = existingSteps.findIndex((s) => s.key === step.key);
     if (idx >= 0) existingSteps[idx] = step;

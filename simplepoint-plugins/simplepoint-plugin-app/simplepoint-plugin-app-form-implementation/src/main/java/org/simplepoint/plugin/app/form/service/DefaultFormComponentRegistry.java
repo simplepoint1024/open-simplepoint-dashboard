@@ -67,6 +67,7 @@ public class DefaultFormComponentRegistry implements FormComponentRegistry {
     extensions.add(new org.simplepoint.plugin.app.form.component.AttachmentComponentContributor());
     extensions.add(new org.simplepoint.plugin.app.form.component.LocationComponentContributor());
     extensions.add(new org.simplepoint.plugin.app.form.component.PhoneComponentContributor());
+    extensions.add(new org.simplepoint.plugin.app.form.component.InvoiceComponentContributor());
     extensions.add(new org.simplepoint.plugin.app.form.component.StandardComponentsContributor());
     extensions.addAll(contributors);
     extensions.forEach(

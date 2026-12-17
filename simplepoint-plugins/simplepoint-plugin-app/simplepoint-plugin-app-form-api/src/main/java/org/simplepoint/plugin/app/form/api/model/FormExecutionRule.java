@@ -1,11 +1,17 @@
 package org.simplepoint.plugin.app.form.api.model;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /** Workbench contract for an approval-triggered action on an exact published binding. */
 public final class FormExecutionRule {
+  private static final String FIELD_ID_PATTERN = "[A-Za-z0-9_-]{1,64}";
+
   private FormExecutionRule() {}
 
   /** Action kind executed when an approval rule triggers. */
@@ -46,28 +52,65 @@ public final class FormExecutionRule {
     }
   }
 
+  /** Declarative conditional detail row synthesized from the source record snapshot. */
+  public record DetailRowTemplate(
+      String targetDetailId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable FormCondition when,
+      Map<String, FormExecutionPlan.Value> fields) {
+    /** Maximum number of field value assignments permitted per detail row template. */
+    public static final int MAX_FIELDS = 32;
+
+    /** Validates target detail identity and field value assignments. */
+    public DetailRowTemplate {
+      if (targetDetailId == null || !targetDetailId.matches(FIELD_ID_PATTERN)) {
+        throw new IllegalArgumentException(
+            "Detail row template requires a valid target detail identifier");
+      }
+      if (fields == null || fields.isEmpty() || fields.size() > MAX_FIELDS) {
+        throw new IllegalArgumentException(
+            "Detail row template requires one to " + MAX_FIELDS + " field values");
+      }
+      var normalized = new LinkedHashMap<String, FormExecutionPlan.Value>(fields.size());
+      for (var entry : fields.entrySet()) {
+        String fieldId = entry.getKey();
+        FormExecutionPlan.Value value = entry.getValue();
+        if (fieldId == null || !fieldId.matches(FIELD_ID_PATTERN) || value == null) {
+          throw new IllegalArgumentException(
+              "Detail row template requires valid target field identifiers and values");
+        }
+        if (value.source() == FormExecutionPlan.Source.RECEIPT) {
+          throw new IllegalArgumentException(
+              "Detail row template does not support preceding receipt value sources");
+        }
+        normalized.put(fieldId, value);
+      }
+      fields = Collections.unmodifiableMap(normalized);
+    }
+  }
+
   /** Configuration for creating a receipt record in a target published form. */
   public record Receipt(
       String targetPageId,
       String targetFormId,
       int targetFormVersion,
-      @com.fasterxml.jackson.annotation.JsonInclude(
-              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-          String sourceRecordField,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String sourceRecordField,
       Map<String, String> fields,
       String sourceDetailId,
       String targetDetailId,
       String sourceRowField,
       Map<String, String> detailFields,
-      @com.fasterxml.jackson.annotation.JsonInclude(
-              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-          FormRecordState targetState,
-      @com.fasterxml.jackson.annotation.JsonInclude(
-              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
-          Map<String, FormValue> constants,
-      @com.fasterxml.jackson.annotation.JsonInclude(
-              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-          String targetApplicationId) {
+      @JsonInclude(JsonInclude.Include.NON_NULL) FormRecordState targetState,
+      @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, FormValue> constants,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String targetApplicationId,
+      @JsonInclude(JsonInclude.Include.NON_EMPTY)
+          Map<String, FormExecutionPlan.Value> valueFields,
+      @JsonInclude(JsonInclude.Include.NON_EMPTY) List<DetailRowTemplate> detailRowTemplates) {
+    /** Maximum number of dynamic main-field value assignments permitted on a receipt. */
+    public static final int MAX_VALUE_FIELDS = 32;
+
+    /** Maximum number of declarative detail row templates permitted on a receipt. */
+    public static final int MAX_DETAIL_ROW_TEMPLATES = 40;
+
     /** Creates a legacy draft receipt mapping with an explicit source record identity field. */
     public Receipt(
         String targetPageId,
@@ -91,7 +134,9 @@ public final class FormExecutionRule {
           detailFields,
           null,
           Map.of(),
-          null);
+          null,
+          Map.of(),
+          List.of());
     }
 
     /** Creates a same-application receipt mapping with optional target state and constants. */
@@ -119,10 +164,43 @@ public final class FormExecutionRule {
           detailFields,
           targetState,
           constants,
-          null);
+          null,
+          Map.of(),
+          List.of());
     }
 
-    /** Normalizes field, detail-field, constant maps, and optional target application ID. */
+    /** Creates a receipt mapping without dynamic value fields or detail row templates. */
+    public Receipt(
+        String targetPageId,
+        String targetFormId,
+        int targetFormVersion,
+        String sourceRecordField,
+        Map<String, String> fields,
+        String sourceDetailId,
+        String targetDetailId,
+        String sourceRowField,
+        Map<String, String> detailFields,
+        FormRecordState targetState,
+        Map<String, FormValue> constants,
+        String targetApplicationId) {
+      this(
+          targetPageId,
+          targetFormId,
+          targetFormVersion,
+          sourceRecordField,
+          fields,
+          sourceDetailId,
+          targetDetailId,
+          sourceRowField,
+          detailFields,
+          targetState,
+          constants,
+          targetApplicationId,
+          Map.of(),
+          List.of());
+    }
+
+    /** Normalizes field, detail-field, constant, value-field, template, and target app fields. */
     public Receipt {
       fields = fields == null ? Map.of() : Map.copyOf(fields);
       detailFields = detailFields == null ? Map.of() : Map.copyOf(detailFields);
@@ -131,6 +209,51 @@ public final class FormExecutionRule {
           targetApplicationId == null || targetApplicationId.isBlank()
               ? null
               : targetApplicationId.trim();
+      if (valueFields == null || valueFields.isEmpty()) {
+        valueFields = Map.of();
+      } else {
+        if (valueFields.size() > MAX_VALUE_FIELDS) {
+          throw new IllegalArgumentException(
+              "Receipt supports at most " + MAX_VALUE_FIELDS + " dynamic value fields");
+        }
+        var normalized = new LinkedHashMap<String, FormExecutionPlan.Value>(valueFields.size());
+        for (var entry : valueFields.entrySet()) {
+          String fieldId = entry.getKey();
+          FormExecutionPlan.Value value = entry.getValue();
+          if (fieldId == null || !fieldId.matches(FIELD_ID_PATTERN) || value == null) {
+            throw new IllegalArgumentException(
+                "Receipt value fields require valid target field identifiers and values");
+          }
+          if (value.source() == FormExecutionPlan.Source.RECEIPT) {
+            throw new IllegalArgumentException(
+                "Receipt value fields do not support preceding receipt value sources");
+          }
+          normalized.put(fieldId, value);
+        }
+        valueFields = Collections.unmodifiableMap(normalized);
+      }
+      if (detailRowTemplates == null || detailRowTemplates.isEmpty()) {
+        detailRowTemplates = List.of();
+      } else {
+        if (detailRowTemplates.size() > MAX_DETAIL_ROW_TEMPLATES) {
+          throw new IllegalArgumentException(
+              "Receipt supports at most " + MAX_DETAIL_ROW_TEMPLATES + " detail row templates");
+        }
+        for (var template : detailRowTemplates) {
+          if (template == null) {
+            throw new IllegalArgumentException("Detail row template cannot be null");
+          }
+        }
+        detailRowTemplates = List.copyOf(detailRowTemplates);
+      }
+      if (!detailRowTemplates.isEmpty()
+          && (sourceDetailId != null
+              || targetDetailId != null
+              || sourceRowField != null
+              || !detailFields.isEmpty())) {
+        throw new IllegalArgumentException(
+            "Detail row templates cannot be combined with source detail mapping");
+      }
     }
 
     /** Returns the effective target application ID, defaulting to the source application. */

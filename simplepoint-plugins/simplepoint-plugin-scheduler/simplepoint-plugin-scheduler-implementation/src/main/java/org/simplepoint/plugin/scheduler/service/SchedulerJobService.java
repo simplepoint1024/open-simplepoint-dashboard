@@ -16,6 +16,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
@@ -48,7 +49,10 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Dual-scope (PLATFORM & TENANT) scheduled job lifecycle manager with tenant isolation, quotas,
@@ -62,21 +66,34 @@ public class SchedulerJobService {
   private final SchedulerProperties properties;
   private final ObjectProvider<SchedulerDispatchBackend> backendProvider;
   private final SchedulerExecutionService executionService;
+  private final @Nullable PlatformTransactionManager transactionManager;
   private final ObjectMapper json;
 
-  /** Creates the scheduler management service. */
-  @Autowired
+  /** Creates the scheduler management service without an explicit transaction manager (test convenience). */
   public SchedulerJobService(
       final EntityManager em,
       final SchedulerCalendarService calendars,
       final SchedulerProperties properties,
       final ObjectProvider<SchedulerDispatchBackend> backendProvider,
       final SchedulerExecutionService executionService) {
+    this(em, calendars, properties, backendProvider, executionService, null);
+  }
+
+  /** Creates the scheduler management service with module-owned transaction support. */
+  @Autowired
+  public SchedulerJobService(
+      final EntityManager em,
+      final SchedulerCalendarService calendars,
+      final SchedulerProperties properties,
+      final ObjectProvider<SchedulerDispatchBackend> backendProvider,
+      final SchedulerExecutionService executionService,
+      @Autowired(required = false) @Nullable final PlatformTransactionManager transactionManager) {
     this.em = em;
     this.calendars = calendars;
     this.properties = properties;
     this.backendProvider = backendProvider;
     this.executionService = executionService;
+    this.transactionManager = transactionManager;
     this.json = new ObjectMapper();
   }
 
@@ -337,18 +354,23 @@ public class SchedulerJobService {
     return toView(entity);
   }
 
-  /** Triggers one immediate manual execution of the job and returns its updated state. */
-  @Transactional(rollbackFor = Exception.class)
+  /**
+   * Triggers one immediate manual execution of the job strictly outside any outer database
+   * transaction so remote handler callbacks never retain database connections or row locks.
+   */
   public ScheduledJobView triggerNow(final String jobId) {
     WorkspaceScope ws = resolveWorkspaceScope();
-    ScheduledJobDefinitionEntity entity = requireVisibleJob(ws, jobId, true);
+    TriggerTarget target =
+        inReadTx(
+            () -> {
+              ScheduledJobDefinitionEntity entity = requireVisibleJob(ws, jobId, false);
+              return new TriggerTarget(entity.getId(), entity.getGeneration());
+            });
     Instant now = Instant.now();
     executionService.executeTask(
-        new SchedulerTaskPayload(entity.getId(), entity.getGeneration(), "MANUAL", 1, ws.actorId()),
+        new SchedulerTaskPayload(target.id(), target.generation(), "MANUAL", 1, ws.actorId()),
         now);
-    ScheduledJobDefinitionEntity refreshed =
-        em.find(ScheduledJobDefinitionEntity.class, entity.getId());
-    return toView(refreshed == null ? entity : refreshed);
+    return inReadTx(() -> toView(requireVisibleJob(ws, target.id(), false)));
   }
 
   /** Pages durable execution history for one job in the active workspace. */
@@ -977,6 +999,18 @@ public class SchedulerJobService {
   private static String likePattern(final String keyword) {
     return SchedulerJobSupport.likePattern(keyword);
   }
+
+  private <T> T inReadTx(final Supplier<T> supplier) {
+    if (transactionManager == null) {
+      return supplier.get();
+    }
+    TransactionTemplate template = new TransactionTemplate(transactionManager);
+    template.setReadOnly(true);
+    template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+    return template.execute(status -> supplier.get());
+  }
+
+  private record TriggerTarget(String id, long generation) {}
 
   private static @Nullable String trimBounded(final @Nullable String value, final int max) {
     return SchedulerJobSupport.trimBounded(value, max);

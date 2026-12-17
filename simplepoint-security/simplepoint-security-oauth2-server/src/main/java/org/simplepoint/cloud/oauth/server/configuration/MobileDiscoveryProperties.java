@@ -146,6 +146,8 @@ public class MobileDiscoveryProperties {
 
     private boolean portal = true;
 
+    private boolean invoice = true;
+
     public boolean isMobilePush() {
       return mobilePush;
     }
@@ -176,6 +178,14 @@ public class MobileDiscoveryProperties {
 
     public void setPortal(final boolean portal) {
       this.portal = portal;
+    }
+
+    public boolean isInvoice() {
+      return invoice;
+    }
+
+    public void setInvoice(final boolean invoice) {
+      this.invoice = invoice;
     }
   }
 

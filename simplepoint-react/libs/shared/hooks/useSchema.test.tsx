@@ -274,9 +274,9 @@ describe('useSchema', () => {
     });
 
     it('reacts to tenant, role, and context events for tenant schemas and ignores them for global schemas', async () => {
-      const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () =>
-        jsonResponse({schema: {type: 'object', properties: {}}, buttons: []}),
-      );
+      const fetchMock = vi
+        .fn<typeof fetch>()
+        .mockImplementation(async () => jsonResponse({schema: {type: 'object', properties: {}}, buttons: []}));
       globalThis.fetch = fetchMock;
 
       const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
@@ -333,11 +333,11 @@ describe('useSchema', () => {
 
       // Switch to global URL -> clears tenant/role/context state
       act(() => {
-        baseUrl = '/common/i18n/languages';
+        baseUrl = '/common/mobile-releases';
         rerender();
       });
       await waitFor(() =>
-        expect(fetchMock.mock.calls.some(([url]) => String(url) === '/common/i18n/languages/schema')).toBe(true),
+        expect(fetchMock.mock.calls.some(([url]) => String(url) === '/common/mobile-releases/schema')).toBe(true),
       );
       client.clear();
     });
@@ -352,7 +352,7 @@ describe('useSchema', () => {
       );
 
       const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
-      const {result: globalResult} = renderHook(() => useSchema('/common/i18n/languages'), {
+      const {result: globalResult} = renderHook(() => useSchema('/common/mobile-releases'), {
         wrapper: createWrapper(client),
       });
       await waitFor(() => expect(globalResult.current.isSuccess).toBe(true));

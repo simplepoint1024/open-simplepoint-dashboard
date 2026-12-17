@@ -102,6 +102,9 @@ public class BuiltInTenantWorkspaceWriter {
         || SecurityContextHolder.getContext().getAuthentication() != null) {
       throw new AccessDeniedException("Workspace bootstrap is unavailable in request contexts");
     }
+    if (!properties.isEnabled()) {
+      return;
+    }
     final User owner = requireUser(properties.getOwnerSubject(), "组织所有者");
     final User manager = requireUser(properties.getManagerSubject(), "租户管理员");
     final User member = requireUser(properties.getMemberSubject(), "普通成员");

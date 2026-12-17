@@ -138,6 +138,62 @@ class FormDetailEvolutionPolicyTest {
                     "items", "items", "明细", List.of(existing, requiredAdded), List.of())));
     assertThatThrownBy(() -> FormDetailEvolutionPolicy.validate(previous, withRequired, compiler))
         .isInstanceOf(ApplicationFormException.class);
+
+    var optionalRef =
+        new FormFieldDefinition(
+            "budgetLedgerId",
+            "budget_ledger_id",
+            "归属预算台账",
+            "归属预算台账",
+            FormFieldType.STRING,
+            FormStorageMode.REFERENCE,
+            false,
+            false,
+            64,
+            null,
+            null,
+            null,
+            List.of());
+    var withOptionalRef =
+        new ApplicationFormDocument(
+            "1",
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(
+                new FormDetailDefinition(
+                    "items", "items", "明细", List.of(existing, optionalRef), List.of())));
+    assertThatCode(() -> FormDetailEvolutionPolicy.validate(previous, withOptionalRef, compiler))
+        .doesNotThrowAnyException();
+
+    var requiredRef =
+        new FormFieldDefinition(
+            "budgetLedgerId",
+            "budget_ledger_id",
+            "归属预算台账",
+            "归属预算台账",
+            FormFieldType.STRING,
+            FormStorageMode.REFERENCE,
+            true,
+            false,
+            64,
+            null,
+            null,
+            null,
+            List.of());
+    var withRequiredRef =
+        new ApplicationFormDocument(
+            "1",
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(
+                new FormDetailDefinition(
+                    "items", "items", "明细", List.of(existing, requiredRef), List.of())));
+    assertThatThrownBy(() -> FormDetailEvolutionPolicy.validate(previous, withRequiredRef, compiler))
+        .isInstanceOf(ApplicationFormException.class);
   }
 
   private ApplicationFormDocument document() {

@@ -45,6 +45,8 @@ class PlatformDeploymentPlanTest {
           "mail-http",
           "settings-http",
           "mobile-release-http",
+          "plugin-registry-http",
+          "invoice-http",
           "bootstrap-registry");
   private static final List<String> AI = List.of("ai-http");
   private static final List<String> AUDIT = List.of("auditing-http");
@@ -99,7 +101,9 @@ class PlatformDeploymentPlanTest {
                 "notification-http",
                 "mail-http",
                 "settings-http",
-                "mobile-release-http"));
+                "mobile-release-http",
+                "plugin-registry-http",
+                "invoice-http"));
     var paths = ModuleHttpPlan.from(adapter).routes();
     assertEquals(
         Set.of("/common/oidc/clients", "/common/oidc/external-providers", "/common/oidc/account"),
@@ -119,6 +123,14 @@ class PlatformDeploymentPlanTest {
     assertEquals(
         Set.of("/common/system/mobile-releases", "/common/mobile-releases"),
         paths.get("mobile-release-http"));
+    assertEquals(
+        Set.of(
+            "/common/plugins/capabilities",
+            "/common/plugins/platform",
+            "/common/plugins/tenant",
+            "/common/plugins/extensions"),
+        paths.get("plugin-registry-http"));
+    assertTrue(paths.get("invoice-http").contains("/common/invoice"));
     assertTrue(
         paths
             .get("identity-http")
@@ -184,7 +196,7 @@ class PlatformDeploymentPlanTest {
             .flatMap(d -> d.dictionaries().stream())
             .mapToInt(d -> d.items().size())
             .sum());
-    assertEquals(49, all.size());
+    assertEquals(53, all.size());
     assertEquals(
         all.size(),
         distributed.hosts().values().stream().mapToInt(plan -> plan.modules().size()).sum());
@@ -287,7 +299,7 @@ class PlatformDeploymentPlanTest {
       actual.add(contract);
     }
     assertEquals(actual, declared);
-    assertEquals(33, actual.size());
+    assertEquals(38, actual.size());
   }
 
   @Test
@@ -347,6 +359,10 @@ class PlatformDeploymentPlanTest {
             "settings-http",
             "mobile-release",
             "mobile-release-http",
+            "plugin-registry",
+            "plugin-registry-http",
+            "invoice",
+            "invoice-http",
             "bootstrap-registry"),
         catalog.plan(COMMON).modules().stream()
             .map(ModuleDescriptor::id)

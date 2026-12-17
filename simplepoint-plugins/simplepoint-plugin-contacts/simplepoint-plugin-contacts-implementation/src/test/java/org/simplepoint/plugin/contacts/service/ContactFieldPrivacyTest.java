@@ -83,6 +83,12 @@ class ContactFieldPrivacyTest {
     assertEquals(FieldVisibility.VISIBLE, visibleForOther.visibility());
     assertTrue(visibleForOther.visible());
 
+    ProjectedField nullVisDefaultsVisible =
+        ContactFieldPrivacy.projectEmail("alice@acme.com", null, false);
+    assertEquals("alice@acme.com", nullVisDefaultsVisible.value());
+    assertEquals(FieldVisibility.VISIBLE, nullVisDefaultsVisible.visibility());
+    assertTrue(nullVisDefaultsVisible.visible());
+
     ProjectedField maskedForOther =
         ContactFieldPrivacy.projectEmail("alice@acme.com", FieldVisibility.MASKED, false);
     assertEquals("a***@acme.com", maskedForOther.value());

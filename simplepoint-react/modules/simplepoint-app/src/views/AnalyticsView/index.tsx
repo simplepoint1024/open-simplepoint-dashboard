@@ -1,5 +1,6 @@
 import {DATE_RANGE_LABELS} from '@simplepoint/components/DashboardDesigner/registry';
 import AnalyticsWidgetCard from '@simplepoint/components/DashboardDesigner/WidgetCard';
+import PluginAnalyticsPanel from '@simplepoint/components/DashboardDesigner/PluginAnalyticsPanel';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
 import {useData} from '@simplepoint/shared/api/methods';
@@ -10,13 +11,9 @@ import {usePageLocation} from '@simplepoint/shared/page/hooks';
 import {Alert, Card, Col, Empty, Row, Segmented, Space, Spin, Typography} from 'antd';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {useNavigate} from 'react-router';
-import {
-  evaluateDashboard,
-  fetchDashboard,
-  type DateRangePreset,
-} from '../Analytics/analyticsApi';
+import {evaluateDashboard, fetchDashboard, type DateRangePreset} from '../Analytics/analyticsApi';
 
-const DATE_RANGE_OPTIONS = (Object.keys(DATE_RANGE_LABELS) as DateRangePreset[]).map(value => ({
+const DATE_RANGE_OPTIONS = (Object.keys(DATE_RANGE_LABELS) as DateRangePreset[]).map((value) => ({
   value,
   label: DATE_RANGE_LABELS[value],
 }));
@@ -40,6 +37,7 @@ function AnalyticsViewWorkspace({location}: {location: string}) {
   const navigate = useNavigate();
   const dashboardId = useMemo(() => parseDashboardIdFromLocation(location), [location]);
   const [dateRange, setDateRange] = useState<DateRangePreset>('ALL');
+  const [pluginRefreshTick, setPluginRefreshTick] = useState(0);
 
   useEffect(() => {
     void ensure(['app-workbench', 'common']);
@@ -48,12 +46,12 @@ function AnalyticsViewWorkspace({location}: {location: string}) {
   const dashboardQuery = useData(
     ['app', 'analytics', 'dashboard', dashboardId],
     ({signal}) => fetchDashboard(dashboardId!, signal),
-    {enabled: Boolean(dashboardId), retry: false},
+    {enabled: Boolean(dashboardId), retry: false, staleTime: 30_000},
   );
   const dashboard = dashboardQuery.data;
 
   const supportsDateRange = useMemo(
-    () => Boolean(dashboard?.definition.widgets.some(w => Boolean(w.timeFieldId))),
+    () => Boolean(dashboard?.definition.widgets.some((w) => Boolean(w.timeFieldId))),
     [dashboard],
   );
   const effectiveRange: DateRangePreset = supportsDateRange ? dateRange : 'ALL';
@@ -61,7 +59,7 @@ function AnalyticsViewWorkspace({location}: {location: string}) {
   const evaluationQuery = useData(
     ['app', 'analytics', 'view-evaluate', dashboardId, effectiveRange],
     ({signal}) => evaluateDashboard(dashboardId!, effectiveRange, signal),
-    {enabled: Boolean(dashboardId) && !dashboardQuery.isError, retry: false},
+    {enabled: Boolean(dashboardId) && !dashboardQuery.isError, retry: false, staleTime: 15_000},
   );
 
   const openRuntimePage = useCallback(
@@ -109,7 +107,7 @@ function AnalyticsViewWorkspace({location}: {location: string}) {
                 size="small"
                 value={dateRange}
                 options={DATE_RANGE_OPTIONS}
-                onChange={val => setDateRange(val as DateRangePreset)}
+                onChange={(val) => setDateRange(val as DateRangePreset)}
               />
             )}
             <TableActions
@@ -123,6 +121,7 @@ function AnalyticsViewWorkspace({location}: {location: string}) {
                   text: t('action.refresh', '刷新'),
                   disabled: dashboardQuery.isFetching || evaluationQuery.isFetching,
                   onClick: () => {
+                    setPluginRefreshTick((tick) => tick + 1);
                     void dashboardQuery.refetch();
                     void evaluationQuery.refetch();
                   },
@@ -143,7 +142,10 @@ function AnalyticsViewWorkspace({location}: {location: string}) {
         <Alert
           type="error"
           showIcon
-          title={resolveApiErrorMessage(loadError, t('app.analytics.view.loadFailed', '无权访问或无法加载该经营分析驾驶舱'))}
+          title={resolveApiErrorMessage(
+            loadError,
+            t('app.analytics.view.loadFailed', '无权访问或无法加载该经营分析驾驶舱'),
+          )}
         />
       ) : (
         <Spin spinning={dashboardQuery.isLoading || evaluationQuery.isFetching}>
@@ -153,18 +155,22 @@ function AnalyticsViewWorkspace({location}: {location: string}) {
             </Card>
           ) : (
             <Row gutter={[16, 16]}>
-              {(evaluation?.widgets ?? []).map(widget => (
-                <Col
-                  key={widget.widgetId}
-                  xs={24}
-                  md={Math.min(24, Math.max(widget.span, 12))}
-                  lg={widget.span}
-                >
-                  <AnalyticsWidgetCard widget={widget} onOpenPage={openRuntimePage} />
+              {(evaluation?.widgets ?? []).map((widget) => (
+                <Col key={widget.widgetId} xs={24} md={Math.min(24, Math.max(widget.span, 12))} lg={widget.span}>
+                  <AnalyticsWidgetCard
+                    widget={widget}
+                    onOpenPage={openRuntimePage}
+                    onDrillRoute={(route) => void navigate(route)}
+                  />
                 </Col>
               ))}
             </Row>
           )}
+          <PluginAnalyticsPanel
+            dateRange={effectiveRange}
+            refreshToken={pluginRefreshTick}
+            onDrillRoute={(route) => void navigate(route)}
+          />
         </Spin>
       )}
     </section>

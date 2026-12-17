@@ -5,7 +5,10 @@ import static org.simplepoint.plugin.app.form.service.FormRecordProjection.schem
 import static org.simplepoint.plugin.app.form.service.FormRecordProjection.view;
 
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
@@ -65,6 +68,7 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
   private final @Nullable FormScheduleExecutor scheduleExecutor;
   private final @Nullable FormReferenceAutoSelect referenceAutoSelect;
   private final @Nullable FormAutomatedReferenceMappingResolver automatedMappings;
+  private final @Nullable FormInvoiceLifecycleCoordinator invoiceCoordinator;
 
   /** Creates the runtime record facade. */
   public ApplicationFormRecordServiceImpl(
@@ -254,6 +258,44 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
   }
 
   /** Creates the runtime record facade with all optional extension hooks. */
+  public ApplicationFormRecordServiceImpl(
+      final PublishedApplicationFormResolver resolver,
+      final FormRecordPayloadCompiler payloads,
+      final DnaFormRuntimeService dna,
+      final DnaInvocationContextFactory contexts,
+      final FormRecordInvariantValidator invariants,
+      final FormDetailRecordCoordinator details,
+      final FormRecordQueries queries,
+      final FormRecordPreview previews,
+      final FormRecordReadAuthority readAuthority,
+      final FormReferenceMappingAuthority mappingAuthority,
+      @Nullable final FormRecordAutomationDispatcher automation,
+      @Nullable final FormCrossRecordConstraintValidator crossRecordValidator,
+      @Nullable final FormRoleValueValidator roleValidator,
+      @Nullable final FormScheduleExecutor scheduleExecutor,
+      @Nullable final FormReferenceAutoSelect referenceAutoSelect,
+      @Nullable final FormAutomatedReferenceMappingResolver automatedMappings) {
+    this(
+        resolver,
+        payloads,
+        dna,
+        contexts,
+        invariants,
+        details,
+        queries,
+        previews,
+        readAuthority,
+        mappingAuthority,
+        automation,
+        crossRecordValidator,
+        roleValidator,
+        scheduleExecutor,
+        referenceAutoSelect,
+        automatedMappings,
+        null);
+  }
+
+  /** Creates the runtime record facade with all optional extension and plugin lifecycle hooks. */
   @Autowired
   public ApplicationFormRecordServiceImpl(
       final PublishedApplicationFormResolver resolver,
@@ -273,7 +315,9 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
       @Autowired(required = false) @Nullable final FormScheduleExecutor scheduleExecutor,
       @Autowired(required = false) @Nullable final FormReferenceAutoSelect referenceAutoSelect,
       @Autowired(required = false) @Nullable
-          final FormAutomatedReferenceMappingResolver automatedMappings) {
+          final FormAutomatedReferenceMappingResolver automatedMappings,
+      @Autowired(required = false) @Nullable
+          final FormInvoiceLifecycleCoordinator invoiceCoordinator) {
     this.resolver = resolver;
     this.payloads = payloads;
     this.dna = dna;
@@ -290,6 +334,7 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
     this.scheduleExecutor = scheduleExecutor;
     this.referenceAutoSelect = referenceAutoSelect;
     this.automatedMappings = automatedMappings;
+    this.invoiceCoordinator = invoiceCoordinator;
   }
 
   @Override
@@ -502,26 +547,88 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
               ? null
               : FormReferenceMappedIntent.bind(
                   form, owned, relatedScope, effective.referenceMappings());
+      final var initialIntent = intent;
+      final var initialOwned = owned;
+      final var initialMapped = mappedIntent;
       Supplier<RecordCommandResult> find =
           () ->
+              initialMapped != null
+                  ? details.findMappedResult(context, initialMapped)
+                  : initialOwned == null
+                      ? dna.findRecordCreateResult(context, initialIntent)
+                      : details.findResult(context, initialOwned, relatedScope);
+      Supplier<RecordCommandResult> execute =
+          () ->
+              initialMapped != null
+                  ? details.executeMapped(
+                      mappingAuthority.forWrite(form, initialMapped), initialMapped)
+                  : initialOwned == null
+                      ? dna.createRecord(context, initialIntent)
+                      : details.execute(context, initialOwned, relatedScope);
+      RecordCommandResult committed = null;
+      try {
+        committed = find.get();
+      } catch (DnaRuntimeException conflict) {
+        if (conflict.errorCode()
+                != org.simplepoint.plugin.dna.runtime.api.error.DnaRuntimeErrorCode
+                    .RECORD_IDEMPOTENCY_CONFLICT
+            || invoiceCoordinator == null
+            || !FormInvoiceLifecycleCoordinator.hasInvoicePayload(
+                form.document(), effective.state(), effective.values())) {
+          throw conflict;
+        }
+        var replayed =
+            invoiceCoordinator.reserveBeforeSubmit(
+                form,
+                context.actorId(),
+                null,
+                effective.idempotencyKey(),
+                effective.state(),
+                effective.values());
+        try {
+          if (!replayed.hasReservations() || replayed.effectiveValues() == effective.values()) {
+            throw conflict;
+          }
+          effective =
+              new CreateApplicationFormRecordCommand(
+                  effective.runtime(),
+                  effective.idempotencyKey(),
+                  effective.state(),
+                  replayed.effectiveValues(),
+                  effective.referenceMappings());
+          intent = createIntent(form, effective);
+          owned =
+              effective.referenceMappings() == null
+                      && relatedScope == null
+                      && mode == CreateMode.STANDARD
+                      && form.document().details().isEmpty()
+                  ? null
+                  : ownedCreateIntent(
+                      form, effective, intent, mode == CreateMode.SNAPSHOT, requirements);
+          mappedIntent =
+              effective.referenceMappings() == null
+                  ? null
+                  : FormReferenceMappedIntent.bind(
+                      form, owned, relatedScope, effective.referenceMappings());
+          committed =
               mappedIntent != null
                   ? details.findMappedResult(context, mappedIntent)
                   : owned == null
                       ? dna.findRecordCreateResult(context, intent)
                       : details.findResult(context, owned, relatedScope);
-      Supplier<RecordCommandResult> execute =
-          () ->
-              mappedIntent != null
-                  ? details.executeMapped(
-                      mappingAuthority.forWrite(form, mappedIntent), mappedIntent)
-                  : owned == null
-                      ? dna.createRecord(context, intent)
-                      : details.execute(context, owned, relatedScope);
-      RecordCommandResult committed = find.get();
+          if (committed == null) {
+            throw conflict;
+          }
+        } catch (RuntimeException recoveryFailure) {
+          invoiceCoordinator.compensateNewlyReserved(replayed);
+          throw recoveryFailure;
+        }
+      }
       if (committed != null) {
         return mutationView(
             form, mapping, context, committed, effective.state(), owned, relatedScope, mappedIntent);
       }
+      FormInvoiceLifecycleCoordinator.ReservationContext invoiceReservation = null;
       try {
         payloads.compile(
             form.document(),
@@ -552,6 +659,58 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
         if (roleValidator != null) {
           roleValidator.validate(form, effective.values());
         }
+        if (invoiceCoordinator != null) {
+          invoiceReservation =
+              invoiceCoordinator.reserveBeforeSubmit(
+                  form,
+                  context.actorId(),
+                  null,
+                  effective.idempotencyKey(),
+                  effective.state(),
+                  effective.values());
+          if (invoiceReservation.hasReservations()
+              && invoiceReservation.effectiveValues() != effective.values()) {
+            effective =
+                new CreateApplicationFormRecordCommand(
+                    effective.runtime(),
+                    effective.idempotencyKey(),
+                    effective.state(),
+                    invoiceReservation.effectiveValues(),
+                    effective.referenceMappings());
+            intent = createIntent(form, effective);
+            owned =
+                effective.referenceMappings() == null
+                        && relatedScope == null
+                        && mode == CreateMode.STANDARD
+                        && form.document().details().isEmpty()
+                    ? null
+                    : ownedCreateIntent(
+                        form, effective, intent, mode == CreateMode.SNAPSHOT, requirements);
+            mappedIntent =
+                effective.referenceMappings() == null
+                    ? null
+                    : FormReferenceMappedIntent.bind(
+                        form, owned, relatedScope, effective.referenceMappings());
+            final var patchedIntent = intent;
+            final var patchedOwned = owned;
+            final var patchedMapped = mappedIntent;
+            find =
+                () ->
+                    patchedMapped != null
+                        ? details.findMappedResult(context, patchedMapped)
+                        : patchedOwned == null
+                            ? dna.findRecordCreateResult(context, patchedIntent)
+                            : details.findResult(context, patchedOwned, relatedScope);
+            execute =
+                () ->
+                    patchedMapped != null
+                        ? details.executeMapped(
+                            mappingAuthority.forWrite(form, patchedMapped), patchedMapped)
+                        : patchedOwned == null
+                            ? dna.createRecord(context, patchedIntent)
+                            : details.execute(context, patchedOwned, relatedScope);
+          }
+        }
         var created =
             mutationView(
                 form,
@@ -570,7 +729,20 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
         }
         return created;
       } catch (RuntimeException failure) {
-        RecordCommandResult recovered = recoverResult(find, failure);
+        RecordCommandResult recovered;
+        try {
+          recovered = recoverResult(find, failure);
+        } catch (RuntimeException recoveryFailure) {
+          if (invoiceCoordinator != null && invoiceReservation != null) {
+            if (recoveryFailure instanceof DnaRuntimeException dnaEx
+                && dnaEx.errorCode() == DnaRuntimeErrorCode.RECORD_IDEMPOTENCY_CONFLICT) {
+              invoiceCoordinator.compensateNewlyReserved(invoiceReservation);
+            } else {
+              invoiceCoordinator.compensateRelease(invoiceReservation);
+            }
+          }
+          throw recoveryFailure;
+        }
         if (recovered != null) {
           return mutationView(
               form,
@@ -581,6 +753,9 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
               owned,
               relatedScope,
               mappedIntent);
+        }
+        if (invoiceCoordinator != null && invoiceReservation != null) {
+          invoiceCoordinator.compensateRelease(invoiceReservation);
         }
         throw failure;
       }
@@ -754,26 +929,100 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
               ? null
               : FormReferenceMappedIntent.bind(
                   form, owned, relatedScope, command.referenceMappings());
+      final var initialIntent = intent;
+      final var initialOwned = owned;
+      final var initialMapped = mappedIntent;
       Supplier<RecordCommandResult> find =
           () ->
+              initialMapped != null
+                  ? details.findMappedResult(context, initialMapped)
+                  : initialOwned == null
+                      ? dna.findRecordUpdateResult(context, initialIntent)
+                      : details.findResult(context, initialOwned, relatedScope);
+      Supplier<RecordCommandResult> execute =
+          () ->
+              initialMapped != null
+                  ? details.executeMapped(
+                      mappingAuthority.forWrite(form, initialMapped), initialMapped)
+                  : initialOwned == null
+                      ? dna.updateRecord(context, initialIntent)
+                      : details.execute(context, initialOwned, relatedScope);
+      RecordCommandResult committed = null;
+      try {
+        committed = find.get();
+      } catch (DnaRuntimeException conflict) {
+        if (conflict.errorCode()
+                != org.simplepoint.plugin.dna.runtime.api.error.DnaRuntimeErrorCode
+                    .RECORD_IDEMPOTENCY_CONFLICT
+            || invoiceCoordinator == null
+            || !FormInvoiceLifecycleCoordinator.hasInvoicePayload(
+                form.document(), command.state(), command.values())) {
+          throw conflict;
+        }
+        var replayed =
+            invoiceCoordinator.reserveBeforeSubmit(
+                form,
+                context.actorId(),
+                recordId,
+                command.idempotencyKey(),
+                command.state(),
+                command.values());
+        try {
+          if (!replayed.hasReservations() || replayed.effectiveValues() == command.values()) {
+            throw conflict;
+          }
+          var patchedValues = replayed.effectiveValues();
+          intent =
+              new RecordUpdateCommand(
+                  form.physicalModelId(),
+                  schema(form),
+                  recordId,
+                  command.expectedVersion(),
+                  payloads.project(
+                      form.document(),
+                      details.parentValues(form, patchedValues),
+                      command.state()),
+                  command.idempotencyKey(),
+                  form.writeAdmissionVersion());
+          owned =
+              command.referenceMappings() == null
+                      && relatedScope == null
+                      && !captureSnapshot
+                      && form.document().details().isEmpty()
+                  ? null
+                  : details.intent(
+                      form,
+                      new org.simplepoint.plugin.dna.runtime.api.record.RecordUpdateMutation(
+                          "parent", recordId, command.expectedVersion(), intent.values()),
+                      command.idempotencyKey(),
+                      patchedValues,
+                      command.state(),
+                      captureSnapshot,
+                      requirements);
+          mappedIntent =
+              command.referenceMappings() == null
+                  ? null
+                  : FormReferenceMappedIntent.bind(
+                      form, owned, relatedScope, command.referenceMappings());
+          committed =
               mappedIntent != null
                   ? details.findMappedResult(context, mappedIntent)
                   : owned == null
                       ? dna.findRecordUpdateResult(context, intent)
                       : details.findResult(context, owned, relatedScope);
-      Supplier<RecordCommandResult> execute =
-          () ->
-              mappedIntent != null
-                  ? details.executeMapped(
-                      mappingAuthority.forWrite(form, mappedIntent), mappedIntent)
-                  : owned == null
-                      ? dna.updateRecord(context, intent)
-                      : details.execute(context, owned, relatedScope);
-      RecordCommandResult committed = find.get();
+          if (committed == null) {
+            throw conflict;
+          }
+        } catch (RuntimeException recoveryFailure) {
+          invoiceCoordinator.compensateNewlyReserved(replayed);
+          throw recoveryFailure;
+        }
+      }
       if (committed != null) {
         return mutationView(
             form, mapping, context, committed, command.state(), owned, relatedScope, mappedIntent);
       }
+      FormInvoiceLifecycleCoordinator.ReservationContext invoiceReservation = null;
       try {
         var validationContext = contexts.forResourceValidation(form.resourceCode());
         ApplicationFormRecordView current =
@@ -816,6 +1065,70 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
         if (roleValidator != null) {
           roleValidator.validate(form, command.values());
         }
+        if (invoiceCoordinator != null) {
+          invoiceReservation =
+              invoiceCoordinator.reserveBeforeSubmit(
+                  form,
+                  context.actorId(),
+                  recordId,
+                  command.idempotencyKey(),
+                  command.state(),
+                  command.values());
+          if (invoiceReservation.hasReservations()
+              && invoiceReservation.effectiveValues() != command.values()) {
+            var patchedValues = invoiceReservation.effectiveValues();
+            intent =
+                new RecordUpdateCommand(
+                    form.physicalModelId(),
+                    schema(form),
+                    recordId,
+                    command.expectedVersion(),
+                    payloads.project(
+                        form.document(),
+                        details.parentValues(form, patchedValues),
+                        command.state()),
+                    command.idempotencyKey(),
+                    form.writeAdmissionVersion());
+            owned =
+                command.referenceMappings() == null
+                        && relatedScope == null
+                        && !captureSnapshot
+                        && form.document().details().isEmpty()
+                    ? null
+                    : details.intent(
+                        form,
+                        new org.simplepoint.plugin.dna.runtime.api.record.RecordUpdateMutation(
+                            "parent", recordId, command.expectedVersion(), intent.values()),
+                        command.idempotencyKey(),
+                        patchedValues,
+                        command.state(),
+                        captureSnapshot,
+                        requirements);
+            mappedIntent =
+                command.referenceMappings() == null
+                    ? null
+                    : FormReferenceMappedIntent.bind(
+                        form, owned, relatedScope, command.referenceMappings());
+            final var patchedIntent = intent;
+            final var patchedOwned = owned;
+            final var patchedMapped = mappedIntent;
+            find =
+                () ->
+                    patchedMapped != null
+                        ? details.findMappedResult(context, patchedMapped)
+                        : patchedOwned == null
+                            ? dna.findRecordUpdateResult(context, patchedIntent)
+                            : details.findResult(context, patchedOwned, relatedScope);
+            execute =
+                () ->
+                    patchedMapped != null
+                        ? details.executeMapped(
+                            mappingAuthority.forWrite(form, patchedMapped), patchedMapped)
+                        : patchedOwned == null
+                            ? dna.updateRecord(context, patchedIntent)
+                            : details.execute(context, patchedOwned, relatedScope);
+          }
+        }
         var updated =
             mutationView(
                 form,
@@ -837,7 +1150,20 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
       } catch (RuntimeException failure) {
         // A concurrent retry may commit between the first probe and validation/read/write.
         // Only the exact committed receipt can turn that failure into a successful acknowledgement.
-        RecordCommandResult recovered = recoverResult(find, failure);
+        RecordCommandResult recovered;
+        try {
+          recovered = recoverResult(find, failure);
+        } catch (RuntimeException recoveryFailure) {
+          if (invoiceCoordinator != null && invoiceReservation != null) {
+            if (recoveryFailure instanceof DnaRuntimeException dnaEx
+                && dnaEx.errorCode() == DnaRuntimeErrorCode.RECORD_IDEMPOTENCY_CONFLICT) {
+              invoiceCoordinator.compensateNewlyReserved(invoiceReservation);
+            } else {
+              invoiceCoordinator.compensateRelease(invoiceReservation);
+            }
+          }
+          throw recoveryFailure;
+        }
         if (recovered != null) {
           return mutationView(
               form,
@@ -848,6 +1174,9 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
               owned,
               relatedScope,
               mappedIntent);
+        }
+        if (invoiceCoordinator != null && invoiceReservation != null) {
+          invoiceCoordinator.compensateRelease(invoiceReservation);
         }
         throw failure;
       }
@@ -945,6 +1274,8 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
               command.idempotencyKey(),
               form.writeAdmissionVersion());
       var authority = contexts.forForm(form);
+      Map<String, List<String>> persistedInvoiceSources =
+          collectPersistedInvoiceSources(form, seen);
       if (form.document().details().isEmpty()) {
         dna.executeRecordTransaction(authority, transaction);
       } else {
@@ -958,6 +1289,15 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
       if (scheduleExecutor != null) {
         for (String deletedId : seen) {
           scheduleExecutor.cancelJobsForRecord(form.tenantId(), deletedId, authority.actorId());
+        }
+      }
+      if (invoiceCoordinator != null) {
+        for (String deletedId : seen) {
+          invoiceCoordinator.releaseOnRecordDelete(
+              form,
+              authority.actorId(),
+              deletedId,
+              persistedInvoiceSources.getOrDefault(deletedId, List.of()));
         }
       }
     } catch (DnaRuntimeException failure) {
@@ -995,6 +1335,7 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
     ApplicationFormRuntimeIdentity.requireCurrent(runtime, form.formId(), form.formVersion());
     requireOperationKey(idempotencyKey);
     try {
+      List<String> persistedInvoiceSources = collectPersistedInvoiceSources(form, recordId);
       if (relatedScope != null || !form.document().details().isEmpty()) {
         var intent =
             details.intent(
@@ -1008,6 +1349,10 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
         details.execute(authority, intent, relatedScope);
         if (scheduleExecutor != null) {
           scheduleExecutor.cancelJobsForRecord(form.tenantId(), recordId, authority.actorId());
+        }
+        if (invoiceCoordinator != null) {
+          invoiceCoordinator.releaseOnRecordDelete(
+              form, authority.actorId(), recordId, persistedInvoiceSources);
         }
         return;
       }
@@ -1024,10 +1369,51 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
       if (scheduleExecutor != null) {
         scheduleExecutor.cancelJobsForRecord(form.tenantId(), recordId, authority.actorId());
       }
+      if (invoiceCoordinator != null) {
+        invoiceCoordinator.releaseOnRecordDelete(
+            form, authority.actorId(), recordId, persistedInvoiceSources);
+      }
     } catch (DnaRuntimeException exception) {
       throw FormRecordFailures.fromDna(exception);
     } catch (IllegalArgumentException exception) {
       throw invalid("Record delete command is invalid", exception);
+    }
+  }
+
+  private Map<String, List<String>> collectPersistedInvoiceSources(
+      final PublishedApplicationForm form, final Set<String> recordIds) {
+    if (invoiceCoordinator == null
+        || recordIds == null
+        || recordIds.isEmpty()
+        || !FormInvoiceLifecycleCoordinator.hasInvoiceComponent(form.document())) {
+      return Map.of();
+    }
+    Map<String, List<String>> result = new LinkedHashMap<>();
+    for (String id : recordIds) {
+      List<String> sources = collectPersistedInvoiceSources(form, id);
+      if (!sources.isEmpty()) {
+        result.put(id, sources);
+      }
+    }
+    return result;
+  }
+
+  private List<String> collectPersistedInvoiceSources(
+      final PublishedApplicationForm form, final String recordId) {
+    if (invoiceCoordinator == null
+        || recordId == null
+        || recordId.isBlank()
+        || !FormInvoiceLifecycleCoordinator.hasInvoiceComponent(form.document())) {
+      return List.of();
+    }
+    try {
+      var validationContext = contexts.forResourceValidation(form.resourceCode());
+      var mapping = mapping(form);
+      var existing = view(queries.loadRecord(form, mapping, recordId, validationContext), mapping);
+      return invoiceCoordinator.extractPersistedSourceRecordIds(
+          form.document(), existing.values());
+    } catch (RuntimeException ignored) {
+      return List.of();
     }
   }
 

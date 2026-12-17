@@ -361,7 +361,15 @@ public class FormExecutionRuleService {
     return new FormExecutionRule.Preview(
         command.spec().action(),
         matched,
-        matched ? previewInput(form, validated, data.record(), policy) : Map.of());
+        matched
+            ? previewInput(
+                form,
+                validated,
+                data.record(),
+                policy,
+                data.decidedAt(),
+                FormExecutionPlan.TriggerKind.APPROVED)
+            : Map.of());
   }
 
   private record PreviewData(
@@ -391,19 +399,36 @@ public class FormExecutionRuleService {
       PublishedApplicationForm form,
       Validation validated,
       org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView record,
-      Map<String, String> policy) {
+      Map<String, String> policy,
+      java.time.Instant decidedAt,
+      FormExecutionPlan.TriggerKind decision) {
     if (validated.rule().receipt() != null) {
       var receiptPlan = validated.rule().receipt();
+      var calendars = contexts.workCalendars(form.tenantId());
       if (receiptPlan.detail() != null && receiptPlan.detail().fanOut()) {
         var entries =
             FormApprovalMapping.createFanOut(
-                receiptPlan, form, validated.target(), record, policy);
+                receiptPlan,
+                form,
+                validated.target(),
+                record,
+                policy,
+                decidedAt,
+                decision,
+                calendars);
         return Map.of(
             "fanOutRecords",
             entries.stream().map(FormApprovalMapping.FanOutEntry::values).toList());
       }
       return FormApprovalMapping.create(
-          receiptPlan, form, validated.target(), record, policy);
+          receiptPlan,
+          form,
+          validated.target(),
+          record,
+          policy,
+          decidedAt,
+          decision,
+          calendars);
     }
     if (validated.rule().externalClient() != null) {
       return Map.of("clientId", validated.rule().externalClient());
@@ -644,7 +669,9 @@ public class FormExecutionRuleService {
         } else if (step.contacts() != null && contactsSyncs != null) {
           input = contactsSyncs.preview(form, step.contacts(), record, actorId, policy);
         } else if (sample && step.action() != null) {
-          input = previewInput(form, actions.get(step.key()), record, policy);
+          input =
+              previewInput(
+                  form, actions.get(step.key()), record, policy, data.decidedAt(), decision);
         }
       }
       previews.add(
@@ -737,6 +764,16 @@ public class FormExecutionRuleService {
     }
     forms.requireAction(target, "records.create");
     var targetPolicy = contexts.forForm(target).fieldPermissions();
+    validateReceiptBindings(source, target, plan, sourcePolicy, targetPolicy);
+    return target;
+  }
+
+  static void validateReceiptBindings(
+      PublishedApplicationForm source,
+      PublishedApplicationForm target,
+      ReceiptPlan plan,
+      Map<String, String> sourcePolicy,
+      Map<String, String> targetPolicy) {
     if (plan.sourceRecordField() != null) {
       requireWritableReceipt(
           target.document().fields(),
@@ -772,8 +809,52 @@ public class FormExecutionRuleService {
         throw invalid("Downstream constant value must match an authored field choice");
       }
     }
+    for (var valueField : plan.valueFields().entrySet()) {
+      validateReceiptValue(
+          source,
+          sourcePolicy,
+          target,
+          null,
+          target.document().fields(),
+          target.physicalModelId(),
+          targetPolicy,
+          valueField.getKey(),
+          valueField.getValue());
+    }
+    if (!plan.detailRowTemplates().isEmpty()) {
+      if (plan.detail() != null) {
+        throw invalid("Detail row templates cannot be combined with source detail mapping");
+      }
+      var sourceConditionFields =
+          source.document().fields().stream().filter(FormExecutionRules::conditionField).toList();
+      for (var template : plan.detailRowTemplates()) {
+        var targetDetail = FormApprovalMapping.detail(target, template.targetDetailId());
+        String targetDetailModel =
+            FormDetailRecordCoordinator.reference(target, targetDetail.detailId())
+                .physicalModelId();
+        if (template.when() != null) {
+          FormDocumentValidator.validateRelationCondition(template.when(), sourceConditionFields);
+          for (String fieldId : FormExecutionRules.fieldIds(template.when())) {
+            requireReadableCondition(
+                source.document().fields(), source.physicalModelId(), fieldId, sourcePolicy);
+          }
+        }
+        for (var entry : template.fields().entrySet()) {
+          validateReceiptValue(
+              source,
+              sourcePolicy,
+              target,
+              targetDetail.detailId(),
+              targetDetail.fields(),
+              targetDetailModel,
+              targetPolicy,
+              entry.getKey(),
+              entry.getValue());
+        }
+      }
+    }
     if (plan.detail() == null) {
-      return target;
+      return;
     }
     var sourceDetail = FormApprovalMapping.detail(source, plan.detail().sourceId());
     String from =
@@ -799,7 +880,7 @@ public class FormExecutionRuleService {
           target.document().fields(),
           target.physicalModelId(),
           targetPolicy);
-      return target;
+      return;
     }
     var targetDetail = FormApprovalMapping.detail(target, plan.detail().targetId());
     String to =
@@ -818,7 +899,85 @@ public class FormExecutionRuleService {
         targetDetail.fields(),
         to,
         targetPolicy);
-    return target;
+  }
+
+  private static void validateReceiptValue(
+      PublishedApplicationForm source,
+      Map<String, String> sourcePolicy,
+      PublishedApplicationForm target,
+      @org.jspecify.annotations.Nullable String targetDetailId,
+      List<FormFieldDefinition> targetFields,
+      String targetModelId,
+      Map<String, String> targetPolicy,
+      String targetFieldId,
+      FormExecutionPlan.Value value) {
+    switch (value.source()) {
+      case CONSTANT -> {
+        var targetField = requireWritable(targetFields, targetModelId, targetFieldId, targetPolicy);
+        Object resolved = FormWritebackMapping.constant(value.constant(), targetField);
+        if (resolved != null
+            && !targetField.choices().isEmpty()
+            && targetField.choices().stream()
+                .noneMatch(
+                    choice ->
+                        FormChoiceValues.canonical(targetField.type(), choice.value())
+                            .equals(FormChoiceValues.canonical(targetField.type(), resolved)))) {
+          throw invalid("Downstream constant value must match an authored field choice");
+        }
+      }
+      case SNAPSHOT -> {
+        var snap = value.snapshot();
+        if (snap.detailId() != null) {
+          throw invalid("Receipt snapshot value must reference a main source field");
+        }
+        var sourceField =
+            requireReadableReceipt(
+                source.document().fields(), source.physicalModelId(), snap.fieldId(), sourcePolicy);
+        var targetField =
+            requireWritableReceipt(targetFields, targetModelId, targetFieldId, targetPolicy);
+        FormApprovalMapping.requireCompatibleReference(
+            source, null, sourceField, target, targetDetailId, targetField);
+        if (!FormExecutionFields.assignable(sourceField, targetField)) {
+          throw invalid("Execution field mappings must preserve type, length and precision");
+        }
+      }
+      case DECIDED_AT -> {
+        var targetField = requireWritable(targetFields, targetModelId, targetFieldId, targetPolicy);
+        FormApprovalMapping.requireTimeTarget(targetField);
+      }
+      case DECISION -> {
+        var targetField = requireWritable(targetFields, targetModelId, targetFieldId, targetPolicy);
+        FormApprovalMapping.requireTextTarget(targetField);
+      }
+      case CALCULATION -> {
+        requireWritable(targetFields, targetModelId, targetFieldId, targetPolicy);
+        var compiled =
+            FormApprovalMapping.compileFormula(
+                value.calculation().expression(),
+                java.time.Instant.EPOCH,
+                org.simplepoint.calculation.WorkCalendarLookup.DEFAULT);
+        for (String ref : compiled.references()) {
+          var refTarget = FormApprovalMapping.receiptReference(ref);
+          if (refTarget.detailId() == null) {
+            requireReadableReceipt(
+                source.document().fields(),
+                source.physicalModelId(),
+                refTarget.fieldId(),
+                sourcePolicy);
+          } else {
+            var sourceDetail = FormApprovalMapping.detail(source, refTarget.detailId());
+            String detailModel =
+                FormDetailRecordCoordinator.reference(source, sourceDetail.detailId())
+                    .physicalModelId();
+            requireReadableReceipt(
+                sourceDetail.fields(), detailModel, refTarget.fieldId(), sourcePolicy);
+          }
+        }
+      }
+      case RECEIPT ->
+          throw invalid("Receipt value source is not supported for receipt creation");
+      default -> throw invalid("Unsupported receipt value source");
+    }
   }
 
   private static void validateMap(

@@ -50,6 +50,8 @@ import org.simplepoint.plugin.portal.service.PortalActorAccess.ActorScope;
 import org.simplepoint.plugin.portal.service.PortalDocumentSupport.OverlayPayload;
 import org.simplepoint.plugin.rbac.tenant.api.service.ContactsDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.service.ManagedTenantResourceService;
+import org.simplepoint.plugin.registry.api.service.PluginRegistryPort;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -78,12 +80,14 @@ public class PortalServiceImpl implements PortalService {
       final PortalRepository repository,
       final ContactsDirectory directory,
       final ManagedTenantResourceService managedResources,
-      final List<PortalWidgetContributor> contributors) {
+      final List<PortalWidgetContributor> contributors,
+      final ObjectProvider<PluginRegistryPort> pluginRegistryProvider) {
     this(
         repository,
         directory,
         managedResources,
         contributors,
+        pluginRegistryProvider == null ? null : pluginRegistryProvider.getIfAvailable(),
         JsonMapper.builder().findAndAddModules().build(),
         Clock.systemUTC());
   }
@@ -94,7 +98,7 @@ public class PortalServiceImpl implements PortalService {
       final List<PortalWidgetContributor> contributors,
       final ObjectMapper objectMapper,
       final Clock clock) {
-    this(repository, directory, null, contributors, objectMapper, clock);
+    this(repository, directory, null, contributors, null, objectMapper, clock);
   }
 
   PortalServiceImpl(
@@ -104,11 +108,22 @@ public class PortalServiceImpl implements PortalService {
       final List<PortalWidgetContributor> contributors,
       final ObjectMapper objectMapper,
       final Clock clock) {
+    this(repository, directory, managedResources, contributors, null, objectMapper, clock);
+  }
+
+  PortalServiceImpl(
+      final PortalRepository repository,
+      final ContactsDirectory directory,
+      final ManagedTenantResourceService managedResources,
+      final List<PortalWidgetContributor> contributors,
+      final PluginRegistryPort pluginRegistry,
+      final ObjectMapper objectMapper,
+      final Clock clock) {
     this.repository = repository;
     this.directory = directory;
     this.clock = clock;
     this.actorAccess = new PortalActorAccess(directory);
-    this.documentSupport = new PortalDocumentSupport(contributors, objectMapper);
+    this.documentSupport = new PortalDocumentSupport(contributors, pluginRegistry, objectMapper);
     this.audienceResolver =
         new PortalAudienceResolver(repository, actorAccess, documentSupport, clock);
     this.navigationCoordinator =

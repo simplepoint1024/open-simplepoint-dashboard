@@ -1,5 +1,10 @@
 package org.simplepoint.data.migration;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -17,6 +22,8 @@ import org.simplepoint.data.migration.ModuleMigrationPlan.ModuleSchema;
  * atomicity.
  */
 public final class ModuleMigrationEngine {
+  private static final String POSTGRESQL_DIALECT = "postgresql";
+
   /** Checks that every declared migration is applied and unchanged, without running SQL scripts. */
   public void verify(ModuleMigrationPlan plan, Map<String, DataSource> sources) {
     requireComplete(plan);
@@ -66,19 +73,94 @@ public final class ModuleMigrationEngine {
       } catch (FlywayException invalid) {
         throw failure("MIGRATION_VALIDATION_FAILED", schema, invalid);
       }
-      prepared.add(new Prepared(schema, migration));
+      prepared.add(new Prepared(schema, source, state, migration));
     }
     var outcomes = new ArrayList<Outcome>();
     for (var work : prepared) {
-      try {
-        var result = work.flyway().migrate();
-        outcomes.add(
-            new Outcome(work.schema().module(), work.schema().store(), result.migrationsExecuted));
-      } catch (FlywayException failed) {
-        throw failure("MODULE_MIGRATION_FAILED", work.schema(), failed);
-      }
+      outcomes.add(execute(work));
     }
     return List.copyOf(outcomes);
+  }
+
+  private static Outcome execute(Prepared work) {
+    if (!POSTGRESQL_DIALECT.equals(work.state().dialect())) {
+      return runFlyway(work);
+    }
+    long lockKey = advisoryLockKey(work.state().namespace(), work.schema().historyTable());
+    try (var connection = work.source().getConnection()) {
+      boolean locked = false;
+      RuntimeException failure = null;
+      try {
+        acquireAdvisoryLock(connection, lockKey);
+        locked = true;
+        return runFlyway(work);
+      } catch (RuntimeException exception) {
+        failure = exception;
+        throw exception;
+      } finally {
+        if (locked) {
+          try {
+            releaseAdvisoryLock(connection, lockKey);
+          } catch (SQLException unlockFailure) {
+            if (failure != null) {
+              failure.addSuppressed(unlockFailure);
+            } else {
+              throw failure("MIGRATION_DATABASE_UNAVAILABLE", work.schema(), unlockFailure);
+            }
+          }
+        }
+      }
+    } catch (SQLException failed) {
+      throw failure("MIGRATION_DATABASE_UNAVAILABLE", work.schema(), failed);
+    }
+  }
+
+  private static Outcome runFlyway(Prepared work) {
+    try {
+      var result = work.flyway().migrate();
+      return new Outcome(work.schema().module(), work.schema().store(), result.migrationsExecuted);
+    } catch (FlywayException failed) {
+      throw failure("MODULE_MIGRATION_FAILED", work.schema(), failed);
+    }
+  }
+
+  private static void acquireAdvisoryLock(Connection connection, long key) throws SQLException {
+    try (var statement = connection.prepareStatement("select pg_advisory_lock(?)")) {
+      statement.setLong(1, key);
+      try (var rows = statement.executeQuery()) {
+        if (!rows.next()) {
+          throw new SQLException("PostgreSQL advisory lock returned no row");
+        }
+      }
+    }
+    if (!connection.getAutoCommit()) {
+      connection.commit();
+    }
+  }
+
+  private static void releaseAdvisoryLock(Connection connection, long key) throws SQLException {
+    try (var statement = connection.prepareStatement("select pg_advisory_unlock(?)")) {
+      statement.setLong(1, key);
+      try (var rows = statement.executeQuery()) {
+        if (!rows.next() || !rows.getBoolean(1)) {
+          throw new SQLException("PostgreSQL advisory lock was not held on unlock");
+        }
+      }
+    }
+    if (!connection.getAutoCommit()) {
+      connection.commit();
+    }
+  }
+
+  private static long advisoryLockKey(String namespace, String historyTable) {
+    try {
+      byte[] digest =
+          MessageDigest.getInstance("SHA-256")
+              .digest((namespace + "." + historyTable).getBytes(StandardCharsets.UTF_8));
+      return ByteBuffer.wrap(digest).getLong();
+    } catch (NoSuchAlgorithmException impossible) {
+      throw new IllegalStateException("SHA-256 unavailable", impossible);
+    }
   }
 
   private static void requireComplete(ModuleMigrationPlan plan) {
@@ -143,6 +225,7 @@ public final class ModuleMigrationEngine {
       }
       return new State(
           dialect,
+          namespace,
           names.contains(schema.historyTable()),
           schema.tables().stream().anyMatch(names::contains));
     } catch (SQLException failed) {
@@ -181,9 +264,9 @@ public final class ModuleMigrationEngine {
     return new ModuleMigrationException(code, schema.module(), cause);
   }
 
-  private record State(String dialect, boolean history, boolean ownedTables) {}
+  private record State(String dialect, String namespace, boolean history, boolean ownedTables) {}
 
-  private record Prepared(ModuleSchema schema, Flyway flyway) {}
+  private record Prepared(ModuleSchema schema, DataSource source, State state, Flyway flyway) {}
 
   /** Reports actual committed migration work without exposing SQL or connection details. */
   public record Outcome(String module, String store, int applied) {}

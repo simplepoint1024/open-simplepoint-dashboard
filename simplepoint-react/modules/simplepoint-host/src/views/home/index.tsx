@@ -1,4 +1,4 @@
-import {loadRemote} from '@module-federation/runtime';
+import {loadDynamicPluginRemote} from '@simplepoint/shared/plugins/dynamicRemoteRuntime';
 import {
   PortalRenderer,
   fetchActivePortal,
@@ -75,10 +75,10 @@ function HomeSession({routes, tenantType, remoteRegistryKey}: HomeProps) {
       setPortalLoading(true);
       setPortalError(null);
       fetchActivePortal({client: 'WEB', portalId: requestedPortalId, signal})
-        .then(res => {
+        .then((res) => {
           if (!signal?.aborted) setBundle(res);
         })
-        .catch(err => {
+        .catch((err) => {
           if (!signal?.aborted) {
             setPortalError(err instanceof Error ? err.message : t('home.loadError', '门户加载失败'));
           }
@@ -97,13 +97,13 @@ function HomeSession({routes, tenantType, remoteRegistryKey}: HomeProps) {
   }, [scope, loadPortal]);
 
   const apps = useMemo(() => availableApps(routes, tenantType), [routes, tenantType]);
-  const appMap = useMemo(() => new Map(apps.map(app => [app.path, app])), [apps]);
+  const appMap = useMemo(() => new Map(apps.map((app) => [app.path, app])), [apps]);
   const appLabel = useCallback((app: RouteInfo) => t(app.title || '', app.label || app.path || ''), [t]);
   const groups = prefs.data?.groups || [];
-  const favorites = new Set(groups.flatMap(group => group.paths.filter(path => appMap.has(path)))).size;
-  const workspace = tenants.data?.find(tenant => tenant.tenantId === scope[0])?.tenantName || '—';
+  const favorites = new Set(groups.flatMap((group) => group.paths.filter((path) => appMap.has(path)))).size;
+  const workspace = tenants.data?.find((tenant) => tenant.tenantId === scope[0])?.tenantName || '—';
   const username = userDisplayName(user.data) || '';
-  const availablePathSet = useMemo(() => new Set(apps.map(app => app.path)), [apps]);
+  const availablePathSet = useMemo(() => new Set(apps.map((app) => app.path)), [apps]);
 
   const style = {
     '--home-bg': token.colorBgContainer,
@@ -202,18 +202,13 @@ function HomeSession({routes, tenantType, remoteRegistryKey}: HomeProps) {
           </section>
         );
       },
-      'platform.local-context': () => (
-        <LocalContext region={prefs.data?.region} timeZone={prefs.data?.timeZone} />
-      ),
+      'platform.local-context': () => <LocalContext region={prefs.data?.region} timeZone={prefs.data?.timeZone} />,
       'platform.quick-apps': ({instance}: PortalWidgetRendererProps) => {
         const heading =
-          resolvePortalText(instance.titleLocalization, instance.title, locale) ||
-          t('home.apps', '常用应用');
+          resolvePortalText(instance.titleLocalization, instance.title, locale) || t('home.apps', '常用应用');
         const rawRec = instance.config?.recommendedPaths;
         const recommendedApps = Array.isArray(rawRec)
-          ? rawRec
-              .filter((p): p is string => typeof p === 'string' && appMap.has(p))
-              .map(p => appMap.get(p)!)
+          ? rawRec.filter((p): p is string => typeof p === 'string' && appMap.has(p)).map((p) => appMap.get(p)!)
           : [];
         const includePersonalGroups = instance.config?.includePersonalGroups !== false;
 
@@ -261,13 +256,14 @@ function HomeSession({routes, tenantType, remoteRegistryKey}: HomeProps) {
                 <section className="sp-home-group">
                   <h3>{t('portal.switcher.defaultBadge', '推荐入口')}</h3>
                   <div className="sp-home-apps">
-                    {recommendedApps.map(app => (
+                    {recommendedApps.map((app) => (
                       <a
                         key={app.path}
                         href={`#${app.path}`}
                         className="sp-home-app"
-                        onClick={event => {
-                          if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                        onClick={(event) => {
+                          if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+                            return;
                           event.preventDefault();
                           void navigate(app.path);
                         }}
@@ -285,21 +281,28 @@ function HomeSession({routes, tenantType, remoteRegistryKey}: HomeProps) {
               )}
 
               {includePersonalGroups &&
-                groups.map(group => (
+                groups.map((group) => (
                   <section className="sp-home-group" key={group.id}>
                     <h3>{group.name}</h3>
                     <div className="sp-home-apps">
                       {group.paths
-                        .filter(path => appMap.has(path))
-                        .map(path => {
+                        .filter((path) => appMap.has(path))
+                        .map((path) => {
                           const app = appMap.get(path)!;
                           return (
                             <a
                               key={path}
                               href={`#${path}`}
                               className="sp-home-app"
-                              onClick={event => {
-                                if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                              onClick={(event) => {
+                                if (
+                                  event.button !== 0 ||
+                                  event.ctrlKey ||
+                                  event.metaKey ||
+                                  event.shiftKey ||
+                                  event.altKey
+                                )
+                                  return;
                                 event.preventDefault();
                                 void navigate(path);
                               }}
@@ -308,15 +311,13 @@ function HomeSession({routes, tenantType, remoteRegistryKey}: HomeProps) {
                               onMouseLeave={() => cancelPrefetchLazyComponent(app.component, remoteRegistryKey)}
                               onBlur={() => cancelPrefetchLazyComponent(app.component, remoteRegistryKey)}
                             >
-                              <span className="sp-home-app-icon">
-                                {createIcon(app.icon || 'AppstoreOutlined')}
-                              </span>
+                              <span className="sp-home-app-icon">{createIcon(app.icon || 'AppstoreOutlined')}</span>
                               <span>{appLabel(app)}</span>
                             </a>
                           );
                         })}
                     </div>
-                    {!group.paths.some(path => appMap.has(path)) && (
+                    {!group.paths.some((path) => appMap.has(path)) && (
                       <p className="sp-home-muted">
                         {t('home.groupEmpty', '此分组暂无当前角色可访问的应用，请在配置应用分组中添加。')}
                       </p>
@@ -385,7 +386,7 @@ function HomeSession({routes, tenantType, remoteRegistryKey}: HomeProps) {
       workspaceName: workspace,
       userDisplayName: username,
       navigate: (path: string) => navigate(path),
-      routes: apps.map(app => ({
+      routes: apps.map((app) => ({
         path: app.path,
         label: app.label,
         title: app.title,
@@ -397,7 +398,7 @@ function HomeSession({routes, tenantType, remoteRegistryKey}: HomeProps) {
       onOpenNotifications: () => setOpen(true),
       onOpenHomePreferences: () => setEditingApps(true),
       hostSlots,
-      loadRemoteWidget: (spec: string) => loadRemote<{default: PortalWidgetRenderer}>(spec),
+      loadRemoteWidget: (spec: string) => loadDynamicPluginRemote<{default: PortalWidgetRenderer}>(spec),
     }),
     [locale, t, scope, workspace, username, navigate, apps, remoteRegistryKey, setOpen, hostSlots],
   );
@@ -434,9 +435,7 @@ function HomeSession({routes, tenantType, remoteRegistryKey}: HomeProps) {
             onSavePersonalOverlay={handleSaveOverlay}
             onResetPersonalOverlay={handleResetOverlay}
             onOpenManage={
-              (bundle.capabilities?.manageView ?? bundle.canManage)
-                ? () => navigate('/portal/manage')
-                : undefined
+              (bundle.capabilities?.manageView ?? bundle.canManage) ? () => navigate('/portal/manage') : undefined
             }
           />
         ) : (
@@ -448,7 +447,7 @@ function HomeSession({routes, tenantType, remoteRegistryKey}: HomeProps) {
         <Suspense fallback={<Spin />}>
           <HomeEditor
             initial={prefs.data}
-            options={apps.map(app => ({label: appLabel(app), value: app.path}))}
+            options={apps.map((app) => ({label: appLabel(app), value: app.path}))}
             saving={prefs.saving}
             onSave={prefs.save}
             onClose={() => setEditingApps(false)}

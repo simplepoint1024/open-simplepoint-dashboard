@@ -57,15 +57,14 @@ class DnaModuleMigrationPostgresTest {
       assertEquals(
           List.of("dna-core", "dna-federation", "dna-runtime", "platform-events"),
           plan.schemas().stream().map(ModuleMigrationPlan.ModuleSchema::module).toList());
-      assertEquals(31, plan.schemas().stream().mapToInt(schema -> schema.tables().size()).sum());
+      assertEquals(32, plan.schemas().stream().mapToInt(schema -> schema.tables().size()).sum());
       Map<String, javax.sql.DataSource> sources =
           split
               ? Map.of("default", primary.source(), "runtime", runtime.source())
               : Map.of("default", primary.source());
       assertTrue(
           migrations.migrate(plan, sources).stream()
-              .allMatch(
-                  result -> result.applied() == (result.module().equals("dna-runtime") ? 7 : 1)));
+              .allMatch(result -> result.applied() == expectedApplied(result.module())));
       context.registerBean(ModulePlan.class, () -> modules);
       context.registerBean("dataSource", javax.sql.DataSource.class, primary::source);
       if (split) {
@@ -85,7 +84,7 @@ class DnaModuleMigrationPostgresTest {
                   .getSingleResult());
         }
       }
-      assertEquals(26, entityCount);
+      assertEquals(27, entityCount);
       primary
           .jdbc()
           .update(
@@ -257,6 +256,14 @@ class DnaModuleMigrationPostgresTest {
     } catch (java.io.IOException exception) {
       throw new java.io.UncheckedIOException(exception);
     }
+  }
+
+  private static int expectedApplied(String module) {
+    return switch (module) {
+      case "dna-runtime" -> 7;
+      case "dna-core", "dna-federation" -> 2;
+      default -> 1;
+    };
   }
 
   private static void seedModel(JdbcTemplate jdbc) {

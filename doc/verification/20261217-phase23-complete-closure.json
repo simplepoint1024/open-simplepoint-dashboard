@@ -1,0 +1,130 @@
+{
+  "startedAt": "2026-12-17T11:16:48.315Z",
+  "origin": "http://127.0.0.1:18089",
+  "tenantId": "27063092-5412-49b6-96e2-f6fa89bf82ac",
+  "appId": "5dc4b9c6-1a95-4bca-8b1a-0442dae85b2a",
+  "runSuffix": "208315",
+  "glExecutionPlanUpgrades": {
+    "fin_expense_claims": {
+      "formVersion": 8,
+      "definitionVersion": 8,
+      "publishedRuleVersion": 1,
+      "stepCount": 9,
+      "glStepKey": "create_expense_gl_voucher"
+    },
+    "fin_payment_requests": {
+      "formVersion": 9,
+      "definitionVersion": 10,
+      "publishedRuleVersion": 1,
+      "stepCount": 8,
+      "glStepKey": "create_payment_gl_voucher"
+    }
+  },
+  "scenarios": {
+    "V09": {
+      "status": "PASS",
+      "discoveredVisionModels": 6,
+      "providerId": "e14ede44-7e71-4c82-a430-da50c289a7f5",
+      "providerType": "AI_VISION",
+      "connectivityTestSuccess": true,
+      "connectivityMessage": "AI 视觉模型「gpt-5.6-terra」可用（当前作用域共 6 个视觉模型）",
+      "latencyMs": 3
+    },
+    "V10": {
+      "status": "PASS",
+      "schedulerJobId": "8a112c7a-6132-4634-a95c-ab69dc72d606",
+      "schedulerStatus": "ACTIVE",
+      "cronExpression": "0 0 2 * * *",
+      "nextFireAt": "2026-12-17T18:00:00Z",
+      "patrolInvoiceId": "2826946e-52f3-4631-b7a8-96c13eb17fb0",
+      "scannedCount": 34,
+      "riskFlaggedCount": 1,
+      "idempotentOpenAlertCount": 1
+    },
+    "V11": {
+      "status": "PASS",
+      "claimRecordId": "ac447e6d-a21c-537f-a8e2-4989ebfc90db",
+      "voucherRecordId": "e8294d84-ac33-53de-b629-2566a46c9842",
+      "voucherWord": "JI",
+      "voucherDate": "2026-12-17",
+      "totalDebit": "636",
+      "totalCredit": "636",
+      "entries": [
+        {
+          "accountCode": "6602",
+          "accountName": "管理费用-费用报销",
+          "debitAmount": "600",
+          "creditAmount": "0"
+        },
+        {
+          "accountCode": "22210101",
+          "accountName": "应交税费-应交增值税(进项税额)",
+          "debitAmount": "36",
+          "creditAmount": "0"
+        },
+        {
+          "accountCode": "2241",
+          "accountName": "其他应付款-员工报销",
+          "debitAmount": "0",
+          "creditAmount": "636"
+        }
+      ]
+    },
+    "V12": {
+      "status": "PASS",
+      "zeroTaxExpenseVoucherId": "b2cb7705-9cb5-5c8d-a408-3efe5c11c7ba",
+      "zeroTaxEntryCount": 2,
+      "paymentVoucherId": "c8960b7e-162b-5787-82af-581f07d9404c",
+      "paymentVoucherWord": "FU",
+      "paymentEntries": [
+        {
+          "accountCode": "2202",
+          "debitAmount": "1000",
+          "creditAmount": "0"
+        },
+        {
+          "accountCode": "22210101",
+          "debitAmount": "130",
+          "creditAmount": "0"
+        },
+        {
+          "accountCode": "1002",
+          "debitAmount": "0",
+          "creditAmount": "1130"
+        }
+      ]
+    },
+    "V13": {
+      "status": "PASS",
+      "blockedJavascriptHttp": 400,
+      "blockedSsrfHttp": 400,
+      "registeredRemotePluginId": "com.example.phase3.remote208315",
+      "discoveredExposesCount": 3,
+      "evictedAfterUninstall": true
+    },
+    "V14": {
+      "status": "PASS",
+      "pluginId": "tenant.studio.pack208315",
+      "archiveSizeBytes": 1844,
+      "archiveSha256": "678345ca7d8c589789f7de762a8e45cc192b8b59c2bb432dec48f230738caf7a",
+      "extensionCount": 4,
+      "roundTripUploadVerified": true,
+      "collisionErrorDetected": "PLUGIN_EXTENSION_KEY_CONFLICT"
+    },
+    "V15": {
+      "status": "PASS",
+      "readiness": "UP",
+      "servedManifests": {
+        "common": 57,
+        "app": 8,
+        "dna": 21,
+        "workflow": 4,
+        "scheduler": 1,
+        "ai": 15
+      },
+      "hostHtmlBytes": 1800
+    }
+  },
+  "completedAt": "2026-12-17T11:17:21.803Z",
+  "passed": true
+}

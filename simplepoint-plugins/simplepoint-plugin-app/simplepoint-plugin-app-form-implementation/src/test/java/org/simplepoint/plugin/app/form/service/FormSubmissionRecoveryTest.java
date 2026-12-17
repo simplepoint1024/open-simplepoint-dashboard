@@ -2155,6 +2155,289 @@ class FormSubmissionRecoveryTest {
     }
   }
 
+  @Test
+  void transientInvoiceSettlementFailureEntersSettlementRetryAndRecoversViaWorkerAndOperatorRetry() {
+    var invoiceDocument =
+        new ApplicationFormDocument(
+            "1",
+            List.of(
+                new FormFieldDefinition(
+                    "name",
+                    "name",
+                    "名称",
+                    "名称",
+                    FormFieldType.STRING,
+                    FormStorageMode.STORED,
+                    true,
+                    true,
+                    120,
+                    null,
+                    null,
+                    null,
+                    List.of()),
+                new FormFieldDefinition(
+                    "invoice_bundle",
+                    "invoice_bundle",
+                    "关联发票",
+                    "关联发票",
+                    FormFieldType.JSON,
+                    FormStorageMode.STORED,
+                    false,
+                    false,
+                    null,
+                    null,
+                    null,
+                    null,
+                    List.of())),
+            List.of(),
+            List.of(
+                new FormSceneDefinition(
+                    "main",
+                    "main",
+                    "申请",
+                    FormSceneType.MAIN,
+                    null,
+                    new FormComponentDefinition(
+                        "root",
+                        "layout.form",
+                        "1",
+                        null,
+                        24,
+                        null,
+                        null,
+                        null,
+                        null,
+                        false,
+                        Map.of(),
+                        List.of(
+                            new FormComponentDefinition(
+                                "name-input",
+                                "field.text",
+                                "1",
+                                "name",
+                                24,
+                                null,
+                                null,
+                                null,
+                                null,
+                                false,
+                                Map.of(),
+                                List.of()),
+                            new FormComponentDefinition(
+                                "invoice-input",
+                                org.simplepoint.plugin.app.form.component.InvoiceComponentContributor
+                                    .INVOICE_TYPE,
+                                "1",
+                                "invoice_bundle",
+                                24,
+                                "关联发票",
+                                null,
+                                null,
+                                null,
+                                false,
+                                Map.of(),
+                                List.of()))))),
+            List.of());
+    var invoiceForm =
+        new PublishedApplicationForm(
+            "tenant",
+            "app",
+            "page",
+            "报销申请",
+            "form",
+            "报销申请",
+            1,
+            "app.page",
+            "model",
+            1,
+            "f".repeat(64),
+            invoiceDocument,
+            1,
+            1,
+            List.of());
+    var invoiceAccepted =
+        new AcceptedFormSubmission(
+            invoiceForm,
+            accepted.command(),
+            accepted.dataAuthority(),
+            accepted.workflowAuthority(),
+            accepted.workflow(),
+            null);
+
+    // Scenario 1: Transient settlement error transitions to SETTLEMENT_RETRY/RETRY,
+    // is picked up by journal.recoverable(), and settles back to TERMINAL/SUCCEEDED.
+    var invoicePort =
+        mock(org.simplepoint.plugin.invoice.api.service.InvoiceAllocationPort.class);
+    when(invoicePort.prePaymentReverify(eq("tenant"), eq("actor"), any()))
+        .thenThrow(new IllegalStateException("transient rpc timeout"))
+        .thenReturn(
+            new org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceComplianceReport(
+                "PASS", List.of()));
+    var coordinator =
+        new FormInvoiceLifecycleCoordinator(null, invoicePort, new ObjectMapper());
+    var processor =
+        new FormSubmissionProcessor(
+            journal, records, new FormWorkflowGateway(workflow), coordinator);
+
+    journal.accept(id, "invoice-fp-1", invoiceAccepted);
+    processor.advance(id);
+    var approvedOutcome = new Outcome("COMPLETED", "process", null, clock.instant(), Boolean.TRUE);
+    var resultHandler = new FormWorkflowResultHandler(journal, coordinator);
+    var resultMessage =
+        WorkflowSubmissionEvents.result("tenant", id, 1, approvedOutcome, clock.instant());
+
+    assertThatThrownBy(
+            () -> transaction.executeWithoutResult(status -> resultHandler.handle(resultMessage)))
+        .isInstanceOf(IllegalStateException.class);
+
+    var retrying = journal.getOwned(id, "tenant", "actor");
+    assertThat(retrying.step()).isEqualTo(FormSubmissionJournal.STEP_SETTLEMENT_RETRY);
+    assertThat(retrying.status()).isEqualTo("RETRY");
+    assertThat(retrying.processStatus()).isEqualTo("COMPLETED");
+    assertThat(retrying.errorCode()).isEqualTo("INVOICE_SETTLEMENT_FAILED");
+    assertThat(journal.recoverable(20)).doesNotContain(id);
+
+    // Advance past backoff window; worker picks up SETTLEMENT_RETRY and completes settlement
+    clock.advance(10);
+    assertThat(journal.recoverable(20)).contains(id);
+    when(workflow.submissionOutcome("tenant", id, 1)).thenReturn(approvedOutcome);
+    processor.advance(id);
+
+    var settled = journal.getOwned(id, "tenant", "actor");
+    assertThat(settled.step()).isEqualTo("TERMINAL");
+    assertThat(settled.status()).isEqualTo("SUCCEEDED");
+    assertThat(settled.processStatus()).isEqualTo("COMPLETED");
+    assertThat(settled.errorCode()).isNull();
+    assertThat(journal.recoverable(20)).doesNotContain(id);
+    verify(invoicePort, times(2)).consumeAllocations(any());
+
+    // Scenario 2: Permanent risk block sets SETTLEMENT_RETRY/ATTENTION (skipped by automatic
+    // recovery), then explicit operator retry resumes settlement once risk is resolved.
+    String blockedId = "b".repeat(64);
+    var blockedPort =
+        mock(org.simplepoint.plugin.invoice.api.service.InvoiceAllocationPort.class);
+    when(blockedPort.prePaymentReverify(eq("tenant"), eq("actor"), any()))
+        .thenReturn(
+            new org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceComplianceReport(
+                "BLOCKED", List.of()))
+        .thenReturn(
+            new org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceComplianceReport(
+                "PASS", List.of()));
+    var blockedCoordinator =
+        new FormInvoiceLifecycleCoordinator(null, blockedPort, new ObjectMapper());
+    var blockedProcessor =
+        new FormSubmissionProcessor(
+            journal, records, new FormWorkflowGateway(workflow), blockedCoordinator);
+    var blockedHandler = new FormWorkflowResultHandler(journal, blockedCoordinator);
+
+    journal.accept(blockedId, "invoice-fp-2", invoiceAccepted);
+    blockedProcessor.advance(blockedId);
+    var blockedOutcome =
+        new Outcome("COMPLETED", "process-2", null, clock.instant(), Boolean.TRUE);
+    var blockedMsg =
+        WorkflowSubmissionEvents.result("tenant", blockedId, 1, blockedOutcome, clock.instant());
+
+    assertThatThrownBy(
+            () -> transaction.executeWithoutResult(status -> blockedHandler.handle(blockedMsg)))
+        .isInstanceOf(org.simplepoint.plugin.invoice.api.InvoiceException.class);
+
+    var attention = journal.getOwned(blockedId, "tenant", "actor");
+    assertThat(attention.step()).isEqualTo(FormSubmissionJournal.STEP_SETTLEMENT_RETRY);
+    assertThat(attention.status()).isEqualTo("ATTENTION");
+    assertThat(attention.errorCode())
+        .isEqualTo(org.simplepoint.plugin.invoice.api.InvoiceErrorCode.INVOICE_RISK_BLOCKED.code());
+    clock.advance(600);
+    assertThat(journal.recoverable(20)).doesNotContain(blockedId);
+
+    // Operator resolves risk and triggers explicit retry
+    journal.retry(blockedId, "tenant", "actor");
+    assertThat(journal.recoverable(20)).contains(blockedId);
+    when(workflow.submissionOutcome("tenant", blockedId, 1)).thenReturn(blockedOutcome);
+    blockedProcessor.advance(blockedId);
+
+    var recovered = journal.getOwned(blockedId, "tenant", "actor");
+    assertThat(recovered.step()).isEqualTo("TERMINAL");
+    assertThat(recovered.status()).isEqualTo("SUCCEEDED");
+    assertThat(recovered.errorCode()).isNull();
+    verify(blockedPort, times(2)).consumeAllocations(any());
+
+    // Scenario 3: START_REJECTED releases reserved invoices and recovers cleanly via fallback
+    // outcome after a transient release failure (null decidedAt + valid uppercase errorCode).
+    String startRejectedId = "c".repeat(64);
+    var startRejPort =
+        mock(org.simplepoint.plugin.invoice.api.service.InvoiceAllocationPort.class);
+    when(startRejPort.releaseAllocations(any()))
+        .thenThrow(new IllegalStateException("transient release timeout"))
+        .thenReturn(0);
+    var startRejCoordinator =
+        new FormInvoiceLifecycleCoordinator(null, startRejPort, new ObjectMapper());
+    var startRejProcessor =
+        new FormSubmissionProcessor(
+            journal, records, new FormWorkflowGateway(workflow), startRejCoordinator);
+    var startRejHandler = new FormWorkflowResultHandler(journal, startRejCoordinator);
+
+    journal.accept(startRejectedId, "invoice-fp-3", invoiceAccepted);
+    startRejProcessor.advance(startRejectedId);
+    var startRejectedOutcome =
+        new Outcome(WorkflowSubmissionEvents.REJECTED_START, null, "PROCESS_START_DENIED");
+    var startRejMsg =
+        WorkflowSubmissionEvents.result(
+            "tenant", startRejectedId, 1, startRejectedOutcome, clock.instant());
+
+    assertThatThrownBy(
+            () -> transaction.executeWithoutResult(status -> startRejHandler.handle(startRejMsg)))
+        .isInstanceOf(IllegalStateException.class);
+    var startRejRetry = journal.getOwned(startRejectedId, "tenant", "actor");
+    assertThat(startRejRetry.step()).isEqualTo(FormSubmissionJournal.STEP_SETTLEMENT_RETRY);
+    assertThat(startRejRetry.status()).isEqualTo("RETRY");
+
+    // Remote workflow store has no instance -> recovery must use findFallbackTerminalOutcome
+    when(workflow.submissionOutcome("tenant", startRejectedId, 1)).thenReturn(null);
+    clock.advance(60);
+    assertThat(journal.recoverable(20)).contains(startRejectedId);
+    startRejProcessor.advance(startRejectedId);
+
+    var startRejSettled = journal.getOwned(startRejectedId, "tenant", "actor");
+    assertThat(startRejSettled.step()).isEqualTo("TERMINAL");
+    assertThat(startRejSettled.status()).isEqualTo("FAILED");
+    verify(startRejPort, times(3)).releaseAllocations(any());
+
+    // Scenario 4: REJECTED terminal fallback outcome clears row.errorCode ("INVOICE_SETTLEMENT_FAILED")
+    // before constructing Outcome so automatic SETTLEMENT_RETRY recovery succeeds.
+    String rejectedId = "d".repeat(64);
+    var rejPort = mock(org.simplepoint.plugin.invoice.api.service.InvoiceAllocationPort.class);
+    when(rejPort.releaseAllocations(any()))
+        .thenThrow(new IllegalStateException("transient release error"))
+        .thenReturn(0);
+    var rejCoordinator = new FormInvoiceLifecycleCoordinator(null, rejPort, new ObjectMapper());
+    var rejProcessor =
+        new FormSubmissionProcessor(
+            journal, records, new FormWorkflowGateway(workflow), rejCoordinator);
+    var rejHandler = new FormWorkflowResultHandler(journal, rejCoordinator);
+
+    journal.accept(rejectedId, "invoice-fp-4", invoiceAccepted);
+    rejProcessor.advance(rejectedId);
+    var rejectedOutcome = new Outcome("REJECTED", "process-4", null, clock.instant(), null);
+    var rejMsg =
+        WorkflowSubmissionEvents.result("tenant", rejectedId, 1, rejectedOutcome, clock.instant());
+
+    assertThatThrownBy(
+            () -> transaction.executeWithoutResult(status -> rejHandler.handle(rejMsg)))
+        .isInstanceOf(IllegalStateException.class);
+    var rejRetry = journal.getOwned(rejectedId, "tenant", "actor");
+    assertThat(rejRetry.step()).isEqualTo(FormSubmissionJournal.STEP_SETTLEMENT_RETRY);
+    assertThat(rejRetry.errorCode()).isEqualTo("INVOICE_SETTLEMENT_FAILED");
+
+    when(workflow.submissionOutcome("tenant", rejectedId, 1)).thenReturn(null);
+    clock.advance(60);
+    rejProcessor.advance(rejectedId);
+
+    var rejSettled = journal.getOwned(rejectedId, "tenant", "actor");
+    assertThat(rejSettled.step()).isEqualTo("TERMINAL");
+    assertThat(rejSettled.status()).isEqualTo("SUCCEEDED");
+    verify(rejPort, times(3)).releaseAllocations(any());
+  }
+
   private ProcessInstanceSummary process(String status) {
     return new ProcessInstanceSummary(
         "process",

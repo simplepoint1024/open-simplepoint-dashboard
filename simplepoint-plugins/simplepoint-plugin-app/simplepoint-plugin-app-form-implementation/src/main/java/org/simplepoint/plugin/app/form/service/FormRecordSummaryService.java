@@ -49,7 +49,11 @@ public class FormRecordSummaryService {
     var filter = query == null ? null : query.filter();
     if (numericFields.isEmpty()) {
       var first =
-          queries.page(form, new ApplicationFormRecordPageQuery(0, 1, List.of(), filter, List.of()));
+          queries.page(
+              form,
+              new ApplicationFormRecordPageQuery(0, 1, List.of(), filter, List.of()),
+              null,
+              false);
       return new FormRecordSummaryView(first.total(), 0, false, List.of());
     }
     var fieldIds = numericFields.stream().map(FormFieldDefinition::fieldId).toList();
@@ -66,7 +70,9 @@ public class FormRecordSummaryService {
           queries.page(
               form,
               new ApplicationFormRecordPageQuery(
-                  pageNumber, PAGE_BATCH_SIZE, fieldIds, filter, List.of()));
+                  pageNumber, PAGE_BATCH_SIZE, fieldIds, filter, List.of()),
+              null,
+              false);
       total = page.total();
       for (var record : page.records()) {
         if (scanned >= MAX_SCAN_ROWS) {
