@@ -410,6 +410,7 @@
   "app.execution.plan.applyMapping": "Apply mapping",
   "app.execution.plan.approvalNode": "Approval node",
   "app.execution.plan.approved": "Approval completed",
+  "app.execution.plan.submitted": "Approval started",
   "app.execution.plan.awaitReceipt": "Condition matched, awaiting preceding receipt",
   "app.execution.plan.before": "Original value",
   "app.execution.plan.business": "Business action",

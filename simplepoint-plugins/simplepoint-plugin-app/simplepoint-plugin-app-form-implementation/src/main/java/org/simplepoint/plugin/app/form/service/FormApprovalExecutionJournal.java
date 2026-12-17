@@ -198,13 +198,25 @@ public class FormApprovalExecutionJournal {
     return row != null && EXTERNAL.equals(row.getKind()) && tenant.equals(row.getTenantId());
   }
 
-  /** Lists execution IDs currently due for worker dispatch. */
+  /**
+   * Lists execution IDs currently due for worker dispatch, deferring non-submitted steps of a
+   * submission while any SUBMITTED (pre-reservation) step of that submission is still in flight.
+   */
   @Transactional(readOnly = true)
   public List<String> due() {
     return entities
         .createQuery(
-            "select e.id from FormApprovalExecution e where e.nextAttemptAt"
-                + " <= :now and e.state <> 'WAITING_RESULT' order by e.nextAttemptAt, e.id",
+            "select e.id from FormApprovalExecution e where e.nextAttemptAt <= :now"
+                + " and e.state <> 'WAITING_RESULT'"
+                + " and (e.triggerJson is null"
+                + "   or e.triggerJson like '%\"occurrence\":\"submitted\"%'"
+                + "   or not exists ("
+                + "     select 1 from FormApprovalExecution s"
+                + "     where s.submissionId = e.submissionId"
+                + "       and s.state in ('PENDING', 'PROCESSING')"
+                + "       and s.triggerJson like '%\"occurrence\":\"submitted\"%'"
+                + "   ))"
+                + " order by e.nextAttemptAt, e.id",
             String.class)
         .setParameter("now", clock.instant())
         .setMaxResults(20)

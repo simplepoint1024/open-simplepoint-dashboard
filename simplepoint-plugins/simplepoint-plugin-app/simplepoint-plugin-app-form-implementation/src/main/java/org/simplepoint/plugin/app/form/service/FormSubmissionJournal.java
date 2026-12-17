@@ -288,10 +288,26 @@ public class FormSubmissionJournal {
       row.setErrorCode(outcome.errorCode());
       return;
     }
+    final boolean firstStart = row.getProcessInstanceId() == null;
     row.setProcessInstanceId(outcome.instanceId());
     row.setProcessStatus(outcome.state());
     row.setStep(WorkflowSubmissionEvents.terminal(outcome.state()) ? "TERMINAL" : "STARTED");
     ready(row, "SUCCEEDED", clock.instant());
+    AcceptedFormSubmission accepted = null;
+    if (firstStart && outcome.instanceId() != null) {
+      accepted = codec.read(row.getIntentJson(), AcceptedFormSubmission.class);
+      if (accepted.executionPlan() != null) {
+        approvals.workflowDecision(
+            row,
+            accepted,
+            org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.TriggerKind.SUBMITTED,
+            null,
+            "submitted",
+            outcome.instanceId(),
+            clock.instant(),
+            java.util.Map.of());
+      }
+    }
     // Workflow can reach its end through an automatic branch without an approval decision.
     if ("COMPLETED".equals(outcome.state()) && !Boolean.TRUE.equals(outcome.approved())) {
       return;
@@ -315,7 +331,9 @@ public class FormSubmissionJournal {
     if (decision == null) {
       return;
     }
-    var accepted = codec.read(row.getIntentJson(), AcceptedFormSubmission.class);
+    if (accepted == null) {
+      accepted = codec.read(row.getIntentJson(), AcceptedFormSubmission.class);
+    }
     if (accepted.executionPlan() != null) {
       approvals.workflowDecision(
           row,
@@ -363,7 +381,19 @@ public class FormSubmissionJournal {
     if (accepted.executionPlan() == null) {
       return;
     }
+    final boolean firstStart = row.getProcessInstanceId() == null;
     row.setProcessInstanceId(approval.instance());
+    if (firstStart && approval.instance() != null) {
+      approvals.workflowDecision(
+          row,
+          accepted,
+          org.simplepoint.plugin.app.form.api.model.FormExecutionPlan.TriggerKind.SUBMITTED,
+          null,
+          "submitted",
+          approval.instance(),
+          at,
+          java.util.Map.of());
+    }
     approvals.workflowDecision(
         row,
         accepted,

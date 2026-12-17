@@ -366,13 +366,17 @@ public class FormApprovalWorker {
           || plan.targetFormVersion() != target.formVersion()) {
         throw FormApprovalMapping.invalid("The approved target form binding changed");
       }
+      if (plan.detail() != null && plan.detail().fanOut()) {
+        executeFanOutReceipt(work, plan, source, target, record, policy, current);
+        return;
+      }
       var input = FormApprovalMapping.create(plan, source, target, record, policy);
       String createdId;
       try (var targetAuth = new FormSubmissionAuthorization(current, target.resourceCode())) {
         var command =
             work.commandJson() != null
                 ? codec.read(work.commandJson(), CreateApplicationFormRecordCommand.class)
-                : buildCreateCommand(work, plan, target, input);
+                : buildCreateCommand(work, plan, target, input, "approval:" + work.id());
         if (work.commandJson() == null && !executions.pin(work, codec.write(command))) {
           return;
         }
@@ -382,18 +386,70 @@ public class FormApprovalWorker {
     }
   }
 
+  private void executeFanOutReceipt(
+      FormApprovalExecutionJournal.Work work,
+      FormExecutionRules.ReceiptPlan plan,
+      PublishedApplicationFormResolver.PublishedApplicationForm source,
+      PublishedApplicationFormResolver.PublishedApplicationForm target,
+      org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView record,
+      java.util.Map<String, String> policy,
+      org.simplepoint.core.AuthorizationContext current) {
+    try (var targetAuth = new FormSubmissionAuthorization(current, target.resourceCode())) {
+      FanOutProgress progress =
+          work.commandJson() != null
+              ? codec.read(work.commandJson(), FanOutProgress.class)
+              : null;
+      java.util.List<FanOutItem> items;
+      if (progress == null) {
+        var entries = FormApprovalMapping.createFanOut(plan, source, target, record, policy);
+        items = new java.util.ArrayList<>(entries.size());
+        for (var entry : entries) {
+          String rowKey = "approval:" + work.id() + ":row:" + entry.rowId();
+          var cmd = buildCreateCommand(work, plan, target, entry.values(), rowKey);
+          items.add(new FanOutItem(entry.rowId(), cmd, null));
+        }
+        if (!executions.pin(work, codec.write(new FanOutProgress(items)))) {
+          return;
+        }
+      } else {
+        items = new java.util.ArrayList<>(progress.items());
+      }
+      String lastCreatedId = null;
+      for (int i = 0; i < items.size(); i++) {
+        FanOutItem item = items.get(i);
+        if (item.createdId() != null) {
+          lastCreatedId = item.createdId();
+          continue;
+        }
+        String createdId = records.captureCreate(target, item.command()).id();
+        lastCreatedId = createdId;
+        items.set(i, new FanOutItem(item.rowId(), item.command(), createdId));
+        if (!executions.updatePin(work, codec.write(new FanOutProgress(items)))) {
+          return;
+        }
+      }
+      executions.created(work, lastCreatedId);
+    }
+  }
+
+  record FanOutItem(
+      String rowId, CreateApplicationFormRecordCommand command, String createdId) {}
+
+  record FanOutProgress(java.util.List<FanOutItem> items) {}
+
   private CreateApplicationFormRecordCommand buildCreateCommand(
       FormApprovalExecutionJournal.Work work,
       FormExecutionRules.ReceiptPlan plan,
       PublishedApplicationFormResolver.PublishedApplicationForm target,
-      java.util.Map<String, Object> input) {
+      java.util.Map<String, Object> input,
+      String idempotencyKey) {
     var resolved =
         referenceMappings == null
             ? new FormAutomatedReferenceMappingResolver.ResolvedWrite(input, null)
             : referenceMappings.resolveForCreate(target, input);
     return new CreateApplicationFormRecordCommand(
         new ApplicationFormRuntimeIdentity(target.formId(), target.formVersion()),
-        "approval:" + work.id(),
+        idempotencyKey,
         plan.effectiveTargetState(),
         resolved.values(),
         resolved.referenceMappings());

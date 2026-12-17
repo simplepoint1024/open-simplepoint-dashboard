@@ -1,5 +1,6 @@
 package org.simplepoint.plugin.app.form.service;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -11,6 +12,7 @@ import java.util.Set;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormDocument;
+import org.simplepoint.plugin.app.form.api.model.FormCondition;
 import org.simplepoint.plugin.app.form.api.model.FormDetailDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldType;
@@ -18,6 +20,7 @@ import org.simplepoint.plugin.app.form.api.model.FormRecordState;
 import org.simplepoint.plugin.app.form.api.model.FormStorageMode;
 import org.simplepoint.plugin.app.form.api.model.FormValidationConstraint;
 import org.simplepoint.plugin.app.form.api.model.FormValidationConstraint.Kind;
+import org.simplepoint.plugin.app.form.api.model.relation.FormReferenceMapping;
 import org.simplepoint.plugin.app.form.api.model.relation.FormRelationDefinition;
 import org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.PublishedApplicationForm;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordFilter;
@@ -29,8 +32,10 @@ import org.simplepoint.plugin.dna.runtime.api.service.DnaFormRuntimeService;
 import org.springframework.stereotype.Component;
 
 /**
- * Enforces cross-record temporal non-overlap ({@code NO_OVERLAP}) and cross-form numeric quota
- * ({@code RELATION_LIMIT}) invariants on the server before committing a submitted record.
+ * Enforces cross-record temporal non-overlap ({@code NO_OVERLAP}), cross-form numeric quota
+ * ({@code RELATION_LIMIT}, root or detail with same-target aggregation), and cross-form target
+ * attribute/status invariants ({@code RELATION_MATCH}) on the server before committing a submitted
+ * record.
  */
 @Component
 class FormCrossRecordConstraintValidator {
@@ -60,12 +65,15 @@ class FormCrossRecordConstraintValidator {
     List<FormValidationConstraint> crossRules =
         form.document().constraints().stream()
             .filter(
-                rule -> rule.kind() == Kind.NO_OVERLAP || rule.kind() == Kind.RELATION_LIMIT)
+                rule ->
+                    rule.kind() == Kind.NO_OVERLAP
+                        || rule.kind() == Kind.RELATION_LIMIT
+                        || rule.kind() == Kind.RELATION_MATCH)
             .toList();
     if (crossRules.isEmpty()) {
       return;
     }
-    boolean initialSubmission = currentState != FormRecordState.SUBMITTED;
+    final boolean initialSubmission = currentState != FormRecordState.SUBMITTED;
     ApplicationFormDocument document = form.document();
     Map<String, FormFieldDefinition> fieldsById = new HashMap<>();
     Map<String, FormFieldType> typesById = new HashMap<>();
@@ -77,21 +85,30 @@ class FormCrossRecordConstraintValidator {
         mergeParent(document, existingValues, requestedValues);
     Map<String, List<Map<String, Object>>> prospectiveDetails =
         extractDetails(document, existingValues, requestedValues);
-    if (document.fields().stream().anyMatch(f -> f.storageMode() == FormStorageMode.COMPUTED)) {
+    boolean hasComputed =
+        document.fields().stream().anyMatch(f -> f.storageMode() == FormStorageMode.COMPUTED)
+            || document.details().stream()
+                .flatMap(d -> d.fields().stream())
+                .anyMatch(f -> f.storageMode() == FormStorageMode.COMPUTED);
+    if (hasComputed) {
       evaluateComputed(form, prospectiveParent, prospectiveDetails);
     }
+    hydrateMappedSnapshots(form, crossRules, prospectiveParent, prospectiveDetails);
     for (FormValidationConstraint rule : crossRules) {
       if (!initialSubmission && !affectsRule(document, rule, requestedValues)) {
         continue;
       }
-      if (rule.condition() != null
+      if (rule.detailId() == null
+          && rule.condition() != null
           && !FormRuleEvaluator.matches(rule.condition(), prospectiveParent, typesById)) {
         continue;
       }
       if (rule.kind() == Kind.NO_OVERLAP) {
         validateNoOverlap(form, currentRecordId, fieldsById, prospectiveParent, rule);
       } else if (rule.kind() == Kind.RELATION_LIMIT) {
-        validateRelationLimit(form, prospectiveParent, rule);
+        validateRelationLimit(form, prospectiveParent, prospectiveDetails, typesById, rule);
+      } else if (rule.kind() == Kind.RELATION_MATCH) {
+        validateRelationMatch(form, prospectiveParent, prospectiveDetails, typesById, rule);
       }
     }
   }
@@ -117,33 +134,37 @@ class FormCrossRecordConstraintValidator {
       }
       return false;
     }
-    if (rule.kind() == Kind.RELATION_LIMIT) {
-      if (requestedValues.containsKey(rule.fieldId())) {
+    if (rule.kind() == Kind.RELATION_LIMIT || rule.kind() == Kind.RELATION_MATCH) {
+      if (rule.detailId() != null) {
+        return requestedValues.containsKey(rule.detailId());
+      }
+      if (rule.fieldId() != null && requestedValues.containsKey(rule.fieldId())) {
         return true;
       }
-      boolean sourceIsComputed =
-          document.fields().stream()
-              .anyMatch(
-                  f ->
-                      f.fieldId().equals(rule.fieldId())
-                          && f.storageMode() == FormStorageMode.COMPUTED);
-      if (sourceIsComputed) {
-        for (FormDetailDefinition detail : document.details()) {
-          if (requestedValues.containsKey(detail.detailId())) {
-            return true;
-          }
-        }
-        // Check if any field referenced by the computed formula was edited.
-        var field =
+      if (rule.kind() == Kind.RELATION_LIMIT && rule.fieldId() != null) {
+        boolean sourceIsComputed =
             document.fields().stream()
-                .filter(f -> f.fieldId().equals(rule.fieldId()))
-                .findFirst()
-                .orElse(null);
-        if (field != null && field.calculation() != null) {
-          String expr = field.calculation().expression();
-          for (String key : requestedValues.keySet()) {
-            if (expr.contains("[" + key + "]")) {
+                .anyMatch(
+                    f ->
+                        f.fieldId().equals(rule.fieldId())
+                            && f.storageMode() == FormStorageMode.COMPUTED);
+        if (sourceIsComputed) {
+          for (FormDetailDefinition detail : document.details()) {
+            if (requestedValues.containsKey(detail.detailId())) {
               return true;
+            }
+          }
+          var field =
+              document.fields().stream()
+                  .filter(f -> f.fieldId().equals(rule.fieldId()))
+                  .findFirst()
+                  .orElse(null);
+          if (field != null && field.calculation() != null) {
+            String expr = field.calculation().expression();
+            for (String key : requestedValues.keySet()) {
+              if (expr.contains("[" + key + "]")) {
+                return true;
+              }
             }
           }
         }
@@ -255,11 +276,9 @@ class FormCrossRecordConstraintValidator {
   private void validateRelationLimit(
       final PublishedApplicationForm form,
       final Map<String, Object> prospective,
+      final Map<String, List<Map<String, Object>>> prospectiveDetails,
+      final Map<String, FormFieldType> parentTypesById,
       final FormValidationConstraint rule) {
-    Object sourceValue = prospective.get(rule.fieldId());
-    if (isBlank(sourceValue)) {
-      return;
-    }
     FormRelationDefinition relation =
         form.document().relations().stream()
             .filter(r -> !r.retired() && r.relationId().equals(rule.relationId()))
@@ -268,11 +287,6 @@ class FormCrossRecordConstraintValidator {
     if (relation == null || relation.sourceField() == null) {
       return;
     }
-    Object rawTargetId = prospective.get(relation.sourceField().fieldId());
-    if (isBlank(rawTargetId)) {
-      return;
-    }
-    String targetRecordId = rawTargetId.toString().trim();
     PublishedApplicationForm targetForm = relations.resolve(form, rule.relationId()).target();
     FormFieldDefinition targetField =
         targetForm.document().fields().stream()
@@ -283,6 +297,252 @@ class FormCrossRecordConstraintValidator {
                     new ApplicationFormException(
                         ApplicationFormErrorCode.DOCUMENT_INVALID,
                         "RELATION_LIMIT target field does not exist"));
+
+    if (rule.detailId() == null) {
+      Object sourceValue = prospective.get(rule.fieldId());
+      if (isBlank(sourceValue)) {
+        return;
+      }
+      Object rawTargetId = prospective.get(relation.sourceField().fieldId());
+      if (isBlank(rawTargetId)) {
+        return;
+      }
+      Object targetValue = lookupTargetValue(targetForm, targetField, rawTargetId.toString().trim());
+      if (targetValue == null) {
+        return;
+      }
+      assertNumericLimit(sourceValue, targetValue, rule.operator(), rule.message());
+      return;
+    }
+
+    List<Map<String, Object>> detailRows =
+        prospectiveDetails.getOrDefault(rule.detailId(), List.of());
+    if (detailRows.isEmpty()) {
+      return;
+    }
+    Map<String, FormFieldType> rowTypesById =
+        mergedDetailTypes(form.document(), rule.detailId(), parentTypesById);
+    boolean aggregateSum = "LE".equals(rule.operator()) || "LT".equals(rule.operator());
+    if (aggregateSum) {
+      Map<String, BigDecimal> sumsByTarget = new LinkedHashMap<>();
+      for (Map<String, Object> row : detailRows) {
+        if (!matchesRowCondition(rule, prospective, row, rowTypesById)) {
+          continue;
+        }
+        Object rawTargetId = row.get(relation.sourceField().fieldId());
+        Object rawAmount = row.get(rule.detailFieldId());
+        if (isBlank(rawTargetId) || isBlank(rawAmount)) {
+          continue;
+        }
+        String targetId = rawTargetId.toString().trim();
+        BigDecimal amount;
+        try {
+          amount = new BigDecimal(rawAmount.toString().trim());
+        } catch (NumberFormatException failure) {
+          throw new ApplicationFormException(ApplicationFormErrorCode.RECORD_INVALID, rule.message());
+        }
+        sumsByTarget.merge(targetId, amount, BigDecimal::add);
+      }
+      for (Map.Entry<String, BigDecimal> entry : sumsByTarget.entrySet()) {
+        Object targetValue = lookupTargetValue(targetForm, targetField, entry.getKey());
+        if (targetValue == null) {
+          continue;
+        }
+        assertNumericLimit(entry.getValue(), targetValue, rule.operator(), rule.message());
+      }
+      return;
+    }
+
+    Map<String, Object> cachedTargets = new HashMap<>();
+    for (Map<String, Object> row : detailRows) {
+      if (!matchesRowCondition(rule, prospective, row, rowTypesById)) {
+        continue;
+      }
+      Object rawTargetId = row.get(relation.sourceField().fieldId());
+      Object rawAmount = row.get(rule.detailFieldId());
+      if (isBlank(rawTargetId) || isBlank(rawAmount)) {
+        continue;
+      }
+      String targetId = rawTargetId.toString().trim();
+      Object targetValue =
+          cachedTargets.containsKey(targetId)
+              ? cachedTargets.get(targetId)
+              : lookupTargetValue(targetForm, targetField, targetId);
+      cachedTargets.put(targetId, targetValue);
+      if (targetValue == null) {
+        continue;
+      }
+      assertNumericLimit(rawAmount, targetValue, rule.operator(), rule.message());
+    }
+  }
+
+  private void validateRelationMatch(
+      final PublishedApplicationForm form,
+      final Map<String, Object> prospective,
+      final Map<String, List<Map<String, Object>>> prospectiveDetails,
+      final Map<String, FormFieldType> parentTypesById,
+      final FormValidationConstraint rule) {
+    FormRelationDefinition relation =
+        form.document().relations().stream()
+            .filter(r -> !r.retired() && r.relationId().equals(rule.relationId()))
+            .findFirst()
+            .orElse(null);
+    if (relation == null || relation.sourceField() == null) {
+      return;
+    }
+    PublishedApplicationForm targetForm = relations.resolve(form, rule.relationId()).target();
+    FormFieldDefinition targetField =
+        targetForm.document().fields().stream()
+            .filter(f -> f.fieldId().equals(rule.targetFieldId()) && f.persistent())
+            .findFirst()
+            .orElseThrow(
+                () ->
+                    new ApplicationFormException(
+                        ApplicationFormErrorCode.DOCUMENT_INVALID,
+                        "RELATION_MATCH target field does not exist"));
+
+    Set<String> targetIds = new java.util.LinkedHashSet<>();
+    if (rule.detailId() == null) {
+      Object rawTargetId = prospective.get(relation.sourceField().fieldId());
+      if (!isBlank(rawTargetId)) {
+        targetIds.add(rawTargetId.toString().trim());
+      }
+    } else {
+      List<Map<String, Object>> detailRows =
+          prospectiveDetails.getOrDefault(rule.detailId(), List.of());
+      Map<String, FormFieldType> rowTypesById =
+          mergedDetailTypes(form.document(), rule.detailId(), parentTypesById);
+      for (Map<String, Object> row : detailRows) {
+        if (!matchesRowCondition(rule, prospective, row, rowTypesById)) {
+          continue;
+        }
+        Object rawTargetId = row.get(relation.sourceField().fieldId());
+        if (!isBlank(rawTargetId)) {
+          targetIds.add(rawTargetId.toString().trim());
+        }
+      }
+    }
+
+    for (String targetId : targetIds) {
+      Object targetValue = lookupTargetValue(targetForm, targetField, targetId);
+      String actual = targetValue == null ? null : targetValue.toString();
+      if (!matchesExpected(actual, rule.operator(), rule.expectedValues())) {
+        throw new ApplicationFormException(ApplicationFormErrorCode.RECORD_INVALID, rule.message());
+      }
+    }
+  }
+
+  private void hydrateMappedSnapshots(
+      final PublishedApplicationForm form,
+      final List<FormValidationConstraint> crossRules,
+      final Map<String, Object> prospectiveParent,
+      final Map<String, List<Map<String, Object>>> prospectiveDetails) {
+    Set<String> neededFields = new HashSet<>();
+    for (FormValidationConstraint rule : crossRules) {
+      if (rule.fieldId() != null) {
+        neededFields.add(rule.fieldId());
+      }
+      if (rule.detailFieldId() != null) {
+        neededFields.add(rule.detailFieldId());
+      }
+      collectConditionFields(rule.condition(), neededFields);
+    }
+    if (neededFields.isEmpty()) {
+      return;
+    }
+    for (FormRelationDefinition relation : form.document().relations()) {
+      if (relation.retired() || relation.sourceField() == null || relation.mappings().isEmpty()) {
+        continue;
+      }
+      List<FormReferenceMapping> activeMappings =
+          relation.mappings().stream()
+              .filter(
+                  m ->
+                      (m.mode() == FormReferenceMapping.Mode.SERVER_SNAPSHOT
+                              || m.mode() == FormReferenceMapping.Mode.LIVE)
+                          && neededFields.contains(m.destinationFieldId()))
+              .toList();
+      if (activeMappings.isEmpty()) {
+        continue;
+      }
+      PublishedApplicationForm targetForm =
+          relations.resolve(form, relation.relationId()).target();
+      Map<String, String> targetStorageCodes = new LinkedHashMap<>();
+      for (FormReferenceMapping m : activeMappings) {
+        targetForm.document().fields().stream()
+            .filter(f -> f.fieldId().equals(m.targetFieldId()) && f.persistent())
+            .findFirst()
+            .ifPresent(f -> targetStorageCodes.put(m.targetFieldId(), f.storageCode()));
+      }
+      if (targetStorageCodes.isEmpty()) {
+        continue;
+      }
+      List<String> projection = List.copyOf(new java.util.LinkedHashSet<>(targetStorageCodes.values()));
+      Map<String, Map<String, Object>> cache = new HashMap<>();
+      String detailId = relation.sourceField().detailId();
+      String refFieldId = relation.sourceField().fieldId();
+      List<Map<String, Object>> targets =
+          detailId == null
+              ? List.of(prospectiveParent)
+              : prospectiveDetails.getOrDefault(detailId, List.of());
+      for (Map<String, Object> row : targets) {
+        Object rawId = row.get(refFieldId);
+        if (isBlank(rawId)) {
+          for (FormReferenceMapping m : activeMappings) {
+            row.remove(m.destinationFieldId());
+          }
+          continue;
+        }
+        String targetId = rawId.toString().trim();
+        Map<String, Object> targetRow =
+            cache.computeIfAbsent(
+                targetId,
+                id ->
+                    dna.getRecord(
+                            contexts.forTenantInvariantCheck(targetForm.resourceCode()),
+                            new RecordLookupQuery(
+                                targetForm.physicalModelId(),
+                                new RecordSchemaReference(
+                                    targetForm.physicalModelVersion(), targetForm.storageChecksum()),
+                                id,
+                                projection))
+                        .values());
+        for (FormReferenceMapping m : activeMappings) {
+          String storageCode = targetStorageCodes.get(m.targetFieldId());
+          if (storageCode == null) {
+            continue;
+          }
+          Object resolvedVal = targetRow.get(storageCode);
+          if (resolvedVal == null) {
+            row.remove(m.destinationFieldId());
+          } else {
+            row.put(m.destinationFieldId(), resolvedVal);
+          }
+        }
+      }
+    }
+  }
+
+  private static void collectConditionFields(
+      final FormCondition condition, final Set<String> out) {
+    if (condition == null) {
+      return;
+    }
+    if (condition.fieldId() != null) {
+      out.add(condition.fieldId());
+    }
+    if (condition.compareFieldId() != null) {
+      out.add(condition.compareFieldId());
+    }
+    for (FormCondition child : condition.children()) {
+      collectConditionFields(child, out);
+    }
+  }
+
+  private Object lookupTargetValue(
+      final PublishedApplicationForm targetForm,
+      final FormFieldDefinition targetField,
+      final String targetRecordId) {
     var targetRecord =
         dna.getRecord(
             contexts.forTenantInvariantCheck(targetForm.resourceCode()),
@@ -292,19 +552,67 @@ class FormCrossRecordConstraintValidator {
                     targetForm.physicalModelVersion(), targetForm.storageChecksum()),
                 targetRecordId,
                 List.of(targetField.storageCode())));
-    Object targetValue = targetRecord.values().get(targetField.storageCode());
-    if (targetValue == null) {
-      return;
-    }
+    return targetRecord.values().get(targetField.storageCode());
+  }
+
+  private static void assertNumericLimit(
+      final Object sourceValue,
+      final Object targetValue,
+      final String operator,
+      final String message) {
     boolean satisfied;
     try {
-      satisfied = FormAggregateValidation.compareNumeric(sourceValue, targetValue, rule.operator());
+      satisfied = FormAggregateValidation.compareNumeric(sourceValue, targetValue, operator);
     } catch (IllegalArgumentException | ArithmeticException failure) {
       satisfied = false;
     }
     if (!satisfied) {
-      throw new ApplicationFormException(ApplicationFormErrorCode.RECORD_INVALID, rule.message());
+      throw new ApplicationFormException(ApplicationFormErrorCode.RECORD_INVALID, message);
     }
+  }
+
+  private static boolean matchesExpected(
+      final String actual, final String operator, final List<String> expectedValues) {
+    if (expectedValues == null || expectedValues.isEmpty()) {
+      return false;
+    }
+    return switch (operator) {
+      case "EQ" -> actual != null && actual.equals(expectedValues.getFirst());
+      case "NE" -> actual == null || !actual.equals(expectedValues.getFirst());
+      case "IN" -> actual != null && expectedValues.contains(actual);
+      case "NOT_IN" -> actual == null || !expectedValues.contains(actual);
+      default -> false;
+    };
+  }
+
+  private static Map<String, FormFieldType> mergedDetailTypes(
+      final ApplicationFormDocument document,
+      final String detailId,
+      final Map<String, FormFieldType> parentTypesById) {
+    Map<String, FormFieldType> merged = new HashMap<>(parentTypesById);
+    document.details().stream()
+        .filter(d -> d.detailId().equals(detailId))
+        .findFirst()
+        .ifPresent(
+            detail -> {
+              for (FormFieldDefinition field : detail.fields()) {
+                merged.put(field.fieldId(), field.type());
+              }
+            });
+    return merged;
+  }
+
+  private static boolean matchesRowCondition(
+      final FormValidationConstraint rule,
+      final Map<String, Object> prospectiveParent,
+      final Map<String, Object> row,
+      final Map<String, FormFieldType> rowTypesById) {
+    if (rule.condition() == null) {
+      return true;
+    }
+    Map<String, Object> merged = new LinkedHashMap<>(prospectiveParent);
+    merged.putAll(row);
+    return FormRuleEvaluator.matches(rule.condition(), merged, rowTypesById);
   }
 
   private void evaluateComputed(
@@ -318,6 +626,22 @@ class FormCrossRecordConstraintValidator {
           compiler.compile(form.document()).evaluate(prospectiveParent, prospectiveDetails);
       if (evaluated.parent() != null) {
         prospectiveParent.putAll(evaluated.parent());
+      }
+      if (evaluated.details() != null) {
+        evaluated
+            .details()
+            .forEach(
+                (detailId, computedRows) -> {
+                  List<Map<String, Object>> targetRows = prospectiveDetails.get(detailId);
+                  if (targetRows != null && computedRows != null) {
+                    int limit = Math.min(targetRows.size(), computedRows.size());
+                    for (int i = 0; i < limit; i++) {
+                      if (computedRows.get(i) != null) {
+                        targetRows.get(i).putAll(computedRows.get(i));
+                      }
+                    }
+                  }
+                });
       }
     } catch (RuntimeException ignored) {
       // Incomplete input values are already checked by standard field/aggregate validation.

@@ -393,8 +393,17 @@ public class FormExecutionRuleService {
       org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordView record,
       Map<String, String> policy) {
     if (validated.rule().receipt() != null) {
+      var receiptPlan = validated.rule().receipt();
+      if (receiptPlan.detail() != null && receiptPlan.detail().fanOut()) {
+        var entries =
+            FormApprovalMapping.createFanOut(
+                receiptPlan, form, validated.target(), record, policy);
+        return Map.of(
+            "fanOutRecords",
+            entries.stream().map(FormApprovalMapping.FanOutEntry::values).toList());
+      }
       return FormApprovalMapping.create(
-          validated.rule().receipt(), form, validated.target(), record, policy);
+          receiptPlan, form, validated.target(), record, policy);
     }
     if (validated.rule().externalClient() != null) {
       return Map.of("clientId", validated.rule().externalClient());
@@ -767,9 +776,32 @@ public class FormExecutionRuleService {
       return target;
     }
     var sourceDetail = FormApprovalMapping.detail(source, plan.detail().sourceId());
-    var targetDetail = FormApprovalMapping.detail(target, plan.detail().targetId());
     String from =
         FormDetailRecordCoordinator.reference(source, sourceDetail.detailId()).physicalModelId();
+    if (plan.detail().fanOut()) {
+      if (plan.detail().sourceRowField() != null) {
+        FormApprovalMapping.requireRecordIdTarget(
+            requireWritable(
+                target.document().fields(),
+                target.physicalModelId(),
+                plan.detail().sourceRowField(),
+                targetPolicy));
+      }
+      validateMap(
+          plan.detail().fields(),
+          source,
+          sourceDetail.detailId(),
+          sourceDetail.fields(),
+          from,
+          sourcePolicy,
+          target,
+          null,
+          target.document().fields(),
+          target.physicalModelId(),
+          targetPolicy);
+      return target;
+    }
+    var targetDetail = FormApprovalMapping.detail(target, plan.detail().targetId());
     String to =
         FormDetailRecordCoordinator.reference(target, targetDetail.detailId()).physicalModelId();
     FormApprovalMapping.requireRecordIdTarget(

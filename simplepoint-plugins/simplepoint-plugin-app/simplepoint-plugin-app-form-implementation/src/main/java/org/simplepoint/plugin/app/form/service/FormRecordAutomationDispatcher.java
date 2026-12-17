@@ -679,6 +679,29 @@ class FormRecordAutomationDispatcher {
             plan.targetPageId(),
             plan.targetFormId(),
             plan.targetFormVersion());
+    if (plan.detail() != null && plan.detail().fanOut()) {
+      var entries =
+          FormApprovalMapping.createFanOut(plan, sourceForm, target, sourceRecord, sourcePolicy);
+      String lastId = null;
+      for (var entry : entries) {
+        var resolved =
+            referenceMappings == null
+                ? new FormAutomatedReferenceMappingResolver.ResolvedWrite(entry.values(), null)
+                : referenceMappings.resolveForCreate(target, entry.values());
+        lastId =
+            recordService
+                .captureCreate(
+                    target,
+                    new CreateApplicationFormRecordCommand(
+                        new ApplicationFormRuntimeIdentity(target.formId(), target.formVersion()),
+                        "rec-auto:" + operationId + ":row:" + entry.rowId(),
+                        plan.effectiveTargetState(),
+                        resolved.values(),
+                        resolved.referenceMappings()))
+                .id();
+      }
+      return lastId == null ? StepOutcome.skippedOutcome() : StepOutcome.succeeded(lastId, null);
+    }
     var input = FormApprovalMapping.create(plan, sourceForm, target, sourceRecord, sourcePolicy);
     var resolved =
         referenceMappings == null

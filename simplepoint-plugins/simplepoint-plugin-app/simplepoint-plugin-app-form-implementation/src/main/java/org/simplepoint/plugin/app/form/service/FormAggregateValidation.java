@@ -24,6 +24,7 @@ final class FormAggregateValidation {
   private static final Set<FormFieldType> EQUALITY_ONLY =
       Set.of(FormFieldType.UUID, FormFieldType.STRING);
   static final Set<String> COMPARE_OPERATORS = Set.of("LT", "LE", "GT", "GE", "EQ", "NE");
+  static final Set<String> MATCH_OPERATORS = Set.of("EQ", "NE", "IN", "NOT_IN");
   private static final Set<String> EQUALITY_OPERATORS = Set.of("EQ", "NE");
 
   private FormAggregateValidation() {}
@@ -104,26 +105,100 @@ final class FormAggregateValidation {
           }
         }
         case RELATION_LIMIT -> {
-          var source = field(document.fields(), rule.fieldId());
-          numeric(source);
-          if (!source.persistent()
-              || rule.relationId() == null
+          if (rule.relationId() == null
               || rule.targetFieldId() == null
               || !rule.targetFieldId().matches("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
               || rule.operator() == null
               || !COMPARE_OPERATORS.contains(rule.operator())) {
-            invalidDefinition("RELATION_LIMIT requires a numeric field, relation, target field, and operator");
+            invalidDefinition(
+                "RELATION_LIMIT requires a numeric field, relation, target field, and operator");
           }
-          boolean hasRelation =
-              document.relations().stream()
-                  .anyMatch(
-                      rel ->
-                          !rel.retired()
-                              && rel.relationId().equals(rule.relationId())
-                              && rel.sourceField() != null
-                              && rel.sourceField().detailId() == null);
-          if (!hasRelation) {
-            invalidDefinition("RELATION_LIMIT references an unknown root relation");
+          if (rule.detailId() == null) {
+            var source = field(document.fields(), rule.fieldId());
+            numeric(source);
+            if (!source.persistent()) {
+              invalidDefinition("RELATION_LIMIT requires a persistent numeric field");
+            }
+            boolean hasRelation =
+                document.relations().stream()
+                    .anyMatch(
+                        rel ->
+                            !rel.retired()
+                                && rel.relationId().equals(rule.relationId())
+                                && rel.sourceField() != null
+                                && rel.sourceField().detailId() == null);
+            if (!hasRelation) {
+              invalidDefinition("RELATION_LIMIT references an unknown root relation");
+            }
+          } else {
+            var detail =
+                document.details().stream()
+                    .filter(d -> d.detailId().equals(rule.detailId()))
+                    .findFirst()
+                    .orElseThrow(
+                        () -> definition("RELATION_LIMIT references an unknown detail"));
+            var detailSource = field(detail.fields(), rule.detailFieldId());
+            numeric(detailSource);
+            if (!detailSource.persistent()) {
+              invalidDefinition("RELATION_LIMIT requires a persistent numeric detail field");
+            }
+            boolean hasDetailRelation =
+                document.relations().stream()
+                    .anyMatch(
+                        rel ->
+                            !rel.retired()
+                                && rel.relationId().equals(rule.relationId())
+                                && rel.sourceField() != null
+                                && rule.detailId().equals(rel.sourceField().detailId()));
+            if (!hasDetailRelation) {
+              invalidDefinition("RELATION_LIMIT references an unknown detail relation");
+            }
+          }
+        }
+        case RELATION_MATCH -> {
+          if (rule.relationId() == null
+              || rule.targetFieldId() == null
+              || !rule.targetFieldId().matches("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+              || rule.operator() == null
+              || !MATCH_OPERATORS.contains(rule.operator())
+              || rule.expectedValues() == null
+              || rule.expectedValues().isEmpty()
+              || rule.expectedValues().size() > 20
+              || rule.expectedValues().stream().anyMatch(v -> v == null || v.isBlank())
+              || (EQUALITY_OPERATORS.contains(rule.operator())
+                  && rule.expectedValues().size() != 1)) {
+            invalidDefinition(
+                "RELATION_MATCH requires a relation, target field, match operator, and 1-20 values");
+          }
+          if (rule.detailId() == null) {
+            boolean hasRelation =
+                document.relations().stream()
+                    .anyMatch(
+                        rel ->
+                            !rel.retired()
+                                && rel.relationId().equals(rule.relationId())
+                                && rel.sourceField() != null
+                                && rel.sourceField().detailId() == null);
+            if (!hasRelation) {
+              invalidDefinition("RELATION_MATCH references an unknown root relation");
+            }
+          } else {
+            boolean hasDetail =
+                document.details().stream().anyMatch(d -> d.detailId().equals(rule.detailId()));
+            if (!hasDetail) {
+              invalidDefinition("RELATION_MATCH references an unknown detail");
+            }
+            boolean hasDetailRelation =
+                document.relations().stream()
+                    .anyMatch(
+                        rel ->
+                            !rel.retired()
+                                && rel.relationId().equals(rule.relationId())
+                                && rel.sourceField() != null
+                                && rule.detailId().equals(rel.sourceField().detailId()));
+            if (!hasDetailRelation) {
+              invalidDefinition("RELATION_MATCH references an unknown detail relation");
+            }
           }
         }
         case DETAIL_COUNT, DETAIL_RANGE, DETAIL_SUM -> {
@@ -256,7 +331,7 @@ final class FormAggregateValidation {
               values.get(rule.fieldId()),
               values.get(rule.otherFieldId()),
               rule.operator());
-      case NO_OVERLAP, RELATION_LIMIT -> true;
+      case NO_OVERLAP, RELATION_LIMIT, RELATION_MATCH -> true;
       case DETAIL_COUNT -> inRange(BigDecimal.valueOf(details.get(rule.detailId()).size()), rule);
       case DETAIL_RANGE ->
           details.get(rule.detailId()).stream()

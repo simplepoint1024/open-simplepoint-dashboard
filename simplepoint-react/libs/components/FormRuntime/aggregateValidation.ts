@@ -89,6 +89,7 @@ export function aggregateIssues(document: ApplicationFormDocument, values: Recor
         }
         case 'NO_OVERLAP':
         case 'RELATION_LIMIT':
+        case 'RELATION_MATCH':
           return false;
         case 'DETAIL_COUNT': return !range(rows(values, rule).length);
         case 'DETAIL_RANGE': return !rows(values, rule).every(row => range(row[rule.detailFieldId!]));

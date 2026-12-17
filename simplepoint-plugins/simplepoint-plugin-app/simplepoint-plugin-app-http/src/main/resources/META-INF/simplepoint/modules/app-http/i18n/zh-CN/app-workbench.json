@@ -410,6 +410,7 @@
   "app.execution.plan.applyMapping": "确认映射",
   "app.execution.plan.approvalNode": "审批节点",
   "app.execution.plan.approved": "整单审批通过",
+  "app.execution.plan.submitted": "审批发起后",
   "app.execution.plan.awaitReceipt": "条件命中，等待前置回执",
   "app.execution.plan.before": "原值",
   "app.execution.plan.business": "领域业务动作",

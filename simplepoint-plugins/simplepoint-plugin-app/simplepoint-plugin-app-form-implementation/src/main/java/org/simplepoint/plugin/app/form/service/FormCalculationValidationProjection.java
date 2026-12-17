@@ -41,7 +41,10 @@ final class FormCalculationValidationProjection {
       if (rule.kind() == org.simplepoint.plugin.app.form.api.model.FormValidationConstraint.Kind.NO_OVERLAP
           || rule.kind()
               == org.simplepoint.plugin.app.form.api.model.FormValidationConstraint.Kind
-                  .RELATION_LIMIT) {
+                  .RELATION_LIMIT
+          || rule.kind()
+              == org.simplepoint.plugin.app.form.api.model.FormValidationConstraint.Kind
+                  .RELATION_MATCH) {
         continue;
       }
       var kind = switch (rule.kind()) {

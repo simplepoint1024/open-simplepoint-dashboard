@@ -56,6 +56,7 @@ import {
 function useTriggers() {
   const {t} = useI18n();
   return {
+    SUBMITTED: t('app.execution.plan.submitted', '审批发起后'),
     APPROVED: t('app.execution.plan.approved', '整单审批通过'),
     REJECTED: t('app.execution.plan.rejected', '整单驳回'),
     WITHDRAWN: t('app.execution.plan.withdrawn', '整单撤回'),

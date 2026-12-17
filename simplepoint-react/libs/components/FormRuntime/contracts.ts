@@ -119,15 +119,25 @@ export type FormDetailDefinition = {detailId: string; label: string; labelLocali
 
 export type FormValidationConstraint = {
   constraintId: string;
-  kind: 'RANGE' | 'AFTER' | 'COMPARE' | 'DETAIL_COUNT' | 'DETAIL_RANGE' | 'DETAIL_SUM' | 'NO_OVERLAP' | 'RELATION_LIMIT';
+  kind:
+    | 'RANGE'
+    | 'AFTER'
+    | 'COMPARE'
+    | 'DETAIL_COUNT'
+    | 'DETAIL_RANGE'
+    | 'DETAIL_SUM'
+    | 'NO_OVERLAP'
+    | 'RELATION_LIMIT'
+    | 'RELATION_MATCH';
   fieldId?: string | null; otherFieldId?: string | null; detailId?: string | null; detailFieldId?: string | null;
   minimum?: string | null; maximum?: string | null; message: string;
-  operator?: 'LT' | 'LE' | 'GT' | 'GE' | 'EQ' | 'NE' | null;
+  operator?: 'LT' | 'LE' | 'GT' | 'GE' | 'EQ' | 'NE' | 'IN' | 'NOT_IN' | null;
   scopeFieldIds?: string[] | null;
   startFieldId?: string | null;
   endFieldId?: string | null;
   excludeFieldId?: string | null;
   excludeValues?: string[] | null;
+  expectedValues?: string[] | null;
   relationId?: string | null;
   targetFieldId?: string | null;
   condition?: FormCondition | null;

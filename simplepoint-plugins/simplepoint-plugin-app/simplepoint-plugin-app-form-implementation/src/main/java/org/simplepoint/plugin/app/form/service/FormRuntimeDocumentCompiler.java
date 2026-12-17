@@ -144,6 +144,9 @@ public class FormRuntimeDocumentCompiler {
                         && rule.kind()
                             != org.simplepoint.plugin.app.form.api.model.FormValidationConstraint
                                 .Kind.RELATION_LIMIT
+                        && rule.kind()
+                            != org.simplepoint.plugin.app.form.api.model.FormValidationConstraint
+                                .Kind.RELATION_MATCH
                         && (rule.fieldId() == null || readableFields.contains(rule.fieldId()))
                         && (rule.otherFieldId() == null
                             || readableFields.contains(rule.otherFieldId()))

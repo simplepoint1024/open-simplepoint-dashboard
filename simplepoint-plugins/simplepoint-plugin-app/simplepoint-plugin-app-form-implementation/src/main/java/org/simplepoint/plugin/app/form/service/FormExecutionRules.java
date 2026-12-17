@@ -263,6 +263,18 @@ final class FormExecutionRules {
         throw new IllegalArgumentException("Too many downstream constant assignments");
       }
       var mappedTargets = new java.util.HashSet<>(fields.values());
+      if (detail != null && detail.fanOut()) {
+        for (String detailTarget : detail.fields().values()) {
+          if (detailTarget.equals(sourceRecordField) || !mappedTargets.add(detailTarget)) {
+            throw new IllegalArgumentException("Conflicting downstream fan-out target field");
+          }
+        }
+        if (detail.sourceRowField() != null
+            && (detail.sourceRowField().equals(sourceRecordField)
+                || !mappedTargets.add(detail.sourceRowField()))) {
+          throw new IllegalArgumentException("Conflicting downstream fan-out source row field");
+        }
+      }
       for (var entry : constants.entrySet()) {
         identifier(entry.getKey());
         if (entry.getValue() == null
@@ -271,7 +283,10 @@ final class FormExecutionRules {
           throw new IllegalArgumentException("Conflicting downstream constant target");
         }
       }
-      if (sourceRecordField == null && fields.isEmpty() && constants.isEmpty()) {
+      if (sourceRecordField == null
+          && fields.isEmpty()
+          && constants.isEmpty()
+          && (detail == null || !detail.fanOut())) {
         throw new IllegalArgumentException("Downstream receipt requires at least one target value");
       }
     }
@@ -285,12 +300,21 @@ final class FormExecutionRules {
       String sourceId, String targetId, String sourceRowField, Map<String, String> fields) {
     ReceiptDetail {
       identifier(sourceId);
-      identifier(targetId);
-      identifier(sourceRowField);
+      if (targetId != null) {
+        identifier(targetId);
+        identifier(sourceRowField);
+      } else if (sourceRowField != null) {
+        identifier(sourceRowField);
+      }
       fields = mapping(fields, sourceRowField);
       if (fields.isEmpty()) {
         throw new IllegalArgumentException("Downstream detail mapping is empty");
       }
+    }
+
+    /** Returns whether each source detail row fans out into its own target root record. */
+    boolean fanOut() {
+      return targetId == null;
     }
   }
 

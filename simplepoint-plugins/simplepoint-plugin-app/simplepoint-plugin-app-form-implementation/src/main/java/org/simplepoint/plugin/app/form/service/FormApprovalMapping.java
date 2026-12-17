@@ -21,6 +21,74 @@ import org.simplepoint.plugin.dna.runtime.api.record.RecordPermissionModel;
 final class FormApprovalMapping {
   private FormApprovalMapping() {}
 
+  /** One target root record payload produced by detail-row fan-out receipt creation. */
+  record FanOutEntry(String rowId, Map<String, Object> values) {}
+
+  static List<FanOutEntry> createFanOut(
+      ReceiptPlan plan,
+      PublishedApplicationForm source,
+      PublishedApplicationForm target,
+      ApplicationFormRecordView record,
+      Map<String, String> policy) {
+    if (plan.detail() == null || !plan.detail().fanOut()) {
+      throw invalid("Fan-out receipt mapping requires a source detail without a target detail");
+    }
+    var base =
+        convert(
+            plan.fields(),
+            source,
+            null,
+            source.document().fields(),
+            target,
+            null,
+            target.document().fields(),
+            source.physicalModelId(),
+            record.values(),
+            policy);
+    for (var constant : plan.constants().entrySet()) {
+      var targetField = field(target.document().fields(), constant.getKey());
+      base.put(
+          constant.getKey(),
+          FormWritebackMapping.constant(constant.getValue(), targetField));
+    }
+    if (plan.sourceRecordField() != null) {
+      requireSourceRecordTarget(source, target, plan.sourceRecordField());
+      base.put(plan.sourceRecordField(), record.id());
+    }
+    var sourceDetail = detail(source, plan.detail().sourceId());
+    if (plan.detail().sourceRowField() != null) {
+      requireRecordIdTarget(field(target.document().fields(), plan.detail().sourceRowField()));
+    }
+    var rows = rows(record, sourceDetail);
+    if (rows.isEmpty()) {
+      throw invalid("Downstream fan-out requires at least one approved source line");
+    }
+    String model =
+        FormDetailRecordCoordinator.reference(source, sourceDetail.detailId()).physicalModelId();
+    return rows.stream()
+        .map(
+            row -> {
+              var values = new LinkedHashMap<String, Object>(base);
+              values.putAll(
+                  convert(
+                      plan.detail().fields(),
+                      source,
+                      sourceDetail.detailId(),
+                      sourceDetail.fields(),
+                      target,
+                      null,
+                      target.document().fields(),
+                      model,
+                      row.values(),
+                      policy));
+              if (plan.detail().sourceRowField() != null) {
+                values.put(plan.detail().sourceRowField(), row.id());
+              }
+              return new FanOutEntry(row.id(), values);
+            })
+        .toList();
+  }
+
   static Map<String, Object> create(
       ReceiptPlan plan,
       PublishedApplicationForm source,

@@ -100,6 +100,7 @@ public record FormExecutionPlan(List<Step> steps) {
 
   /** Event or step outcome that triggers an execution plan step. */
   public enum TriggerKind {
+    SUBMITTED,
     APPROVED,
     REJECTED,
     WITHDRAWN,
@@ -120,7 +121,8 @@ public record FormExecutionPlan(List<Step> steps) {
       switch (kind) {
         case APPROVAL_NODE -> node(reference);
         case STEP_SUCCEEDED, STEP_FAILED, SCHEDULE_TRIGGERED -> identity(reference);
-        case APPROVED, REJECTED, WITHDRAWN, RECORD_CREATED, RECORD_UPDATED, RECORD_SUBMITTED -> {
+        case SUBMITTED, APPROVED, REJECTED, WITHDRAWN, RECORD_CREATED, RECORD_UPDATED,
+            RECORD_SUBMITTED -> {
           if (reference != null) {
             throw new IllegalArgumentException("Unexpected trigger reference");
           }
