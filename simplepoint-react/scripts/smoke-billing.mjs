@@ -36,17 +36,14 @@ export async function smokeBilling({clickMenu, clickReady, clickText, fill, poll
   assert.equal(await evaluate(`document.querySelectorAll('${summary} .ant-statistic').length`), 0, 'failed reads do not present cached money as current totals');
   await clickText(`${summary} .ant-alert-error button`, '重试');
   await poll(() => evaluate(`!document.querySelector('${summary} .ant-alert-error') && document.querySelectorAll('${summary} tr[data-row-key]').length===20`), 'billing retry');
-  await clickText(`${root} > .ant-space button`, '查看调用明细');
-  const details = root + ' [role="tabpanel"]:not([aria-hidden="true"])';
-  try {await poll(() => evaluate(`!!document.querySelector('${details} [data-row-key="invocation-0"]') && !document.querySelector('${details} .ant-spin-spinning')`), 'schema-driven invocation page');}
-  catch (error) {console.log('Billing invocation diagnostics', await evaluate(`({panels:[...document.querySelectorAll('${root} [role="tabpanel"]')].map(p=>({class:p.className,hidden:p.getAttribute('aria-hidden'),text:p.textContent.slice(0,1000)})),keys:[...document.querySelectorAll('${root} [data-row-key]')].map(row=>row.getAttribute('data-row-key'))})`)); throw error;}
-  await clickReady(`${details} .ant-pagination-item-27`);
+  await clickMenu('调用明细标准测试');
+  const details = '.nb-tab-panel-active .ai-billing-invocations';
+  await poll(() => evaluate(`!!document.querySelector('${details} [data-row-key="invocation-0"]') && !document.querySelector('${details} .ant-spin-spinning')`), 'schema-driven invocation page');
+  await clickReady(`${details} .ant-pagination-item-11`);
   await poll(() => evaluate(`!!document.querySelector('${details} [data-row-key="invocation-520"]')`), 'complete invocations beyond first 500');
-  assert.equal(await evaluate(`document.querySelectorAll('${details} [data-row-key]').length`), 1, 'exclusive boundary invocation is not included');
-  const invocation = fixture.reads.findLast(read => read.path === base + '/invocations'), query = JSON.parse(invocation.params.get('$query'));
-  assert.equal(invocation.params.get('size'), '20'); assert.equal(invocation.params.get('page'), '26');
-  assert.equal(query.where.children[0].value, period.get('from')); assert.equal(query.where.children[1].value, period.get('to'));
-  await clickText(`${root} .ant-tabs-tab`, '账单概览');
+  const invocation = fixture.reads.findLast(read => read.path === base + '/invocations');
+  assert.equal(invocation.params.get('size'), '50'); assert.equal(invocation.params.get('page'), '10');
+  await clickMenu('计费标准测试');
   await poll(() => evaluate(`!!document.querySelector('${summary} tr[data-row-key]')`), 'summary restored');
   if (workspace) {
     workspace.enable(); fixture.delayNext(700);

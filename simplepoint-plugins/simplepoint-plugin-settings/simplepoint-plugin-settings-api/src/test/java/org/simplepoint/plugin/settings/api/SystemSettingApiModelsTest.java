@@ -6,11 +6,20 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.simplepoint.core.annotation.ButtonDeclaration;
+import org.simplepoint.core.annotation.ButtonDeclarations;
+import org.simplepoint.core.query.QueryField;
+import org.simplepoint.core.query.TablePagination;
+import org.simplepoint.core.query.TableQuery;
 import org.simplepoint.plugin.settings.api.constants.SystemSettingKeys;
 import org.simplepoint.plugin.settings.api.entity.SystemSettingEntity;
 import org.simplepoint.plugin.settings.api.model.SystemSettingCategory;
@@ -194,5 +203,46 @@ class SystemSettingApiModelsTest {
       assertNotNull(op, "Missing @RemoteOperation on " + method.getName());
       assertTrue(op.idempotent(), "Expected idempotent=true on " + method.getName());
     }
+  }
+
+  @Test
+  void systemSettingViewDeclaresStandardTableSchemaButtonsAndQueryableFields()
+      throws NoSuchFieldException {
+    Schema typeSchema = SystemSettingView.class.getAnnotation(Schema.class);
+    assertNotNull(typeSchema);
+    assertEquals("i18n:systemSettings.title", typeSchema.title());
+
+    ButtonDeclarations buttons = SystemSettingView.class.getAnnotation(ButtonDeclarations.class);
+    assertNotNull(buttons);
+    List<String> keys =
+        Arrays.stream(buttons.value()).map(ButtonDeclaration::key).collect(Collectors.toList());
+    assertEquals(List.of("add", "edit", "reset", "delete"), keys);
+    for (ButtonDeclaration declaration : buttons.value()) {
+      assertEquals("system.settings.manage", declaration.authority());
+    }
+    assertTrue(buttons.value()[3].danger());
+
+    TableQuery query = SystemSettingView.class.getAnnotation(TableQuery.class);
+    assertNotNull(query);
+    assertEquals(TablePagination.MAX_PAGE_SIZE, query.maxPageSize());
+    for (QueryField field : query.value()) {
+      assertNotNull(
+          SystemSettingView.class.getDeclaredField(field.value()),
+          "Missing queryable field " + field.value());
+    }
+
+    Field categoryField = SystemSettingView.class.getDeclaredField("category");
+    Schema categorySchema = categoryField.getAnnotation(Schema.class);
+    assertNotNull(categorySchema);
+    assertEquals(
+        Arrays.stream(SystemSettingCategory.values()).map(Enum::name).collect(Collectors.toSet()),
+        Set.of(categorySchema.allowableValues()));
+
+    Field valueTypeField = SystemSettingView.class.getDeclaredField("valueType");
+    Schema valueTypeSchema = valueTypeField.getAnnotation(Schema.class);
+    assertNotNull(valueTypeSchema);
+    assertEquals(
+        Arrays.stream(SystemSettingValueType.values()).map(Enum::name).collect(Collectors.toSet()),
+        Set.of(valueTypeSchema.allowableValues()));
   }
 }

@@ -1,6 +1,7 @@
 import {contextPath} from '@/services';
-import {request} from '@simplepoint/shared/api/client';
+import {request, type QueryParams} from '@simplepoint/shared/api/client';
 import {get, post, put} from '@simplepoint/shared/api/methods';
+import type {RawPage} from '@simplepoint/shared/types/request';
 
 export type FieldVisibility = 'VISIBLE' | 'MASKED' | 'HIDDEN';
 export type ExternalContactScope = 'PERSONAL' | 'SHARED';
@@ -130,6 +131,7 @@ export interface ExternalContactInput {
 }
 
 export interface ContactFavoriteItem {
+  id?: string;
   targetType: FavoriteTargetType;
   targetId: string;
   name: string;
@@ -153,6 +155,10 @@ export interface ContactsPage<T> {
 
 const baseUrl = `${contextPath}/contacts`;
 
+export const CONTACTS_MEMBERS_PAGE_URL = `${baseUrl}/members/page`;
+export const CONTACTS_EXTERNAL_PAGE_URL = `${baseUrl}/external/page`;
+export const CONTACTS_FAVORITES_PAGE_URL = `${baseUrl}/favorites/page`;
+
 export const contactsApi = {
   capabilities: (signal?: AbortSignal) =>
     get<ContactsCapabilities>(`${baseUrl}/capabilities`, undefined, {signal}),
@@ -171,6 +177,9 @@ export const contactsApi = {
     },
     signal?: AbortSignal,
   ) => get<ContactsPage<ContactMember>>(`${baseUrl}/members`, params, {signal}),
+
+  membersPage: (params: QueryParams, signal?: AbortSignal) =>
+    get<RawPage<ContactMember>>(CONTACTS_MEMBERS_PAGE_URL, params, {signal}),
 
   memberDetail: (userId: string, signal?: AbortSignal) =>
     get<ContactMemberDetail>(`${baseUrl}/members/${encodeURIComponent(userId)}`, undefined, {signal}),

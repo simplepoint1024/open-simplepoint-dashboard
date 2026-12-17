@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Set;
 import org.simplepoint.core.base.controller.BaseController;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.core.permission.DomainDataAuthorization;
 import org.simplepoint.core.utils.StringUtil;
 import org.simplepoint.dna.http.DnaHttpErrors;
 import org.simplepoint.plugin.dna.core.api.constants.DnaPaths;
@@ -26,6 +27,7 @@ import org.springframework.web.multipart.MultipartFile;
 /** JDBC dialect management endpoints. */
 @RestController
 @RequestMapping({DnaPaths.DIALECTS, DnaPaths.PLATFORM_DIALECTS})
+@DomainDataAuthorization
 @Tag(name = "DNA方言管理", description = "用于管理类路径、远程 URL、上传 JAR 三种来源的数据库方言")
 public class JdbcDialectManagementController {
 
@@ -43,8 +45,8 @@ public class JdbcDialectManagementController {
   /** Composite source actions use the same independent authorities as their operation endpoints. */
   @GetMapping("/workbench-permissions")
   @PreAuthorize(
-      "hasRole('Administrator') or hasAnyAuthority('dna.dialects.view', 'dna.dialects.create', "
-          + "'dna.dialects.upload', 'dna.dialects.delete')")
+      "hasRole('Administrator') or hasAnyAuthority('dna.dialects.view', 'dna.dialect-sources.view',"
+          + " 'dna.dialects.create', 'dna.dialects.upload', 'dna.dialects.delete')")
   @Operation(summary = "查询方言工作台权限")
   public Response<?> workbenchPermissions(final Authentication authentication) {
     return BaseController.ok(
@@ -82,7 +84,9 @@ public class JdbcDialectManagementController {
    * @return dialect sources
    */
   @GetMapping("/sources")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('dna.dialects.view')")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('dna.dialects.view')"
+          + " or hasAuthority('dna.dialect-sources.view')")
   @Operation(summary = "查询方言源", description = "返回外部 URL 与上传 JAR 方言源")
   public Response<?> listSources() {
     return BaseController.ok(service.listSources());

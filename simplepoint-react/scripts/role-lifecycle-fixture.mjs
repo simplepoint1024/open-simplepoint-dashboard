@@ -1,11 +1,12 @@
 import {readFileSync} from 'node:fs';
+import {DEFAULT_TABLE_PAGE_SIZE, TABLE_PAGE_SIZES} from '../libs/shared/types/pagination.ts';
 
 const schema = JSON.parse(readFileSync(new URL('./common-main-schemas/Role.json', import.meta.url), 'utf8'));
 const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 const body = async req => {let raw = ''; for await (const chunk of req) raw += chunk; return JSON.parse(raw);};
 const page = (rows, url) => {
-  const number = Number(url.searchParams.get('page') ?? 0), size = Number(url.searchParams.get('size') ?? 20);
-  if (!Number.isSafeInteger(number) || number < 0 || ![10, 20, 100].includes(size)) throw Error('Role lost bounded server paging');
+  const number = Number(url.searchParams.get('page') ?? 0), size = Number(url.searchParams.get('size') ?? DEFAULT_TABLE_PAGE_SIZE);
+  if (!Number.isSafeInteger(number) || number < 0 || ![10, 20, ...TABLE_PAGE_SIZES].includes(size)) throw Error('Role lost bounded server paging');
   return {content: rows.slice(number * size, (number + 1) * size), page: {number, size, totalElements: rows.length, totalPages: Math.ceil(rows.length / size)}};
 };
 

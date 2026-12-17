@@ -1,9 +1,20 @@
 package org.simplepoint.plugin.portal.rest;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import org.simplepoint.api.security.service.DetailsProviderService;
+import org.simplepoint.core.annotation.ButtonDeclaration;
+import org.simplepoint.core.annotation.ButtonDeclarations;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.core.schema.AnnotatedTableSchemaProvider;
+import org.simplepoint.plugin.portal.api.PortalException;
 import org.simplepoint.plugin.portal.api.PortalModels.ActivePortalBundleView;
 import org.simplepoint.plugin.portal.api.PortalModels.ClientType;
 import org.simplepoint.plugin.portal.api.PortalModels.CreatePortalCommand;
@@ -27,6 +38,10 @@ import org.simplepoint.plugin.portal.api.PortalModels.SavePortalNavigationComman
 import org.simplepoint.plugin.portal.api.PortalModels.SavePortalPreferenceCommand;
 import org.simplepoint.plugin.portal.api.PortalModels.UpdatePortalCommand;
 import org.simplepoint.plugin.portal.api.PortalService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -45,11 +60,29 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "企业门户", description = "多门户按角色/部门发布与优先级切换、员工个性化微调、驾驶舱嵌入及组件扩展目录")
 public class PortalController {
 
+  private static final ObjectMapper SCHEMA_MAPPER = new ObjectMapper();
+
   private final PortalService service;
+  private final AnnotatedTableSchemaProvider schemas;
 
   /** Creates the portal REST controller backed by the owning domain service. */
   public PortalController(final PortalService service) {
-    this.service = service;
+    this(service, null);
+  }
+
+  /**
+   * Creates the portal REST controller with platform table schema generation support.
+   *
+   * @param service portal domain service
+   * @param detailsProvider optional platform schema generator provider
+   */
+  @Autowired
+  public PortalController(
+      final PortalService service, final ObjectProvider<DetailsProviderService> detailsProvider) {
+    this.service = Objects.requireNonNull(service, "service must not be null");
+    this.schemas =
+        new AnnotatedTableSchemaProvider(
+            detailsProvider == null ? null : detailsProvider.getIfAvailable());
   }
 
   /** Returns server-derived fine-grained portal runtime and management capabilities. */
@@ -134,6 +167,58 @@ public class PortalController {
       @RequestParam(name = "page", defaultValue = "0") final int page,
       @RequestParam(name = "size", defaultValue = "50") final int size) {
     return Response.okay(service.listDefinitions(status, keyword, page, size));
+  }
+
+  /** Queries portal definitions using the standard platform table query contract. */
+  @GetMapping("/definitions/page")
+  @Operation(summary = "按平台表格契约分页查询门户配置列表")
+  public Response<Page<PortalSummaryView>> queryDefinitionsPage(
+      @RequestParam final Map<String, String> filters, final Pageable pageable) {
+    return Response.limit(service.queryDefinitionsPage(filters, pageable), PortalSummaryView.class);
+  }
+
+  /** Returns the platform table schema and capability-filtered actions for portal management. */
+  @GetMapping("/definitions/page/schema")
+  @Operation(summary = "查询门户配置表格结构与操作权限")
+  public Response<Map<String, Object>> definitionsPageSchema() {
+    PortalCapabilitiesView caps = service.capabilities();
+    if (caps == null || !caps.manageView()) {
+      boolean personal = caps != null && "PERSONAL".equalsIgnoreCase(caps.scopeType());
+      throw new PortalException(
+          403,
+          personal ? "PORTAL_SCOPE_UNSUPPORTED" : "PORTAL_MANAGE_FORBIDDEN",
+          personal ? "portal.error.scopeUnsupported" : "portal.error.viewForbidden",
+          personal ? "个人空间不支持管理企业级门户配置" : "缺少门户查看权限: portal.manage.view");
+    }
+    Map<String, Object> schema =
+        SCHEMA_MAPPER.convertValue(
+            schemas.jsonSchema(PortalSummaryView.class), new TypeReference<>() {});
+    Set<Map<String, Object>> buttons = new LinkedHashSet<>();
+    ButtonDeclarations declarations =
+        PortalSummaryView.class.getAnnotation(ButtonDeclarations.class);
+    if (declarations != null) {
+      for (ButtonDeclaration declaration : declarations.value()) {
+        if (isPortalButtonAllowed(declaration.key(), caps)) {
+          buttons.add(schemas.annotationAttributes(declaration));
+        }
+      }
+    }
+    return Response.okay(Map.of("schema", schema, "buttons", buttons));
+  }
+
+  private static boolean isPortalButtonAllowed(
+      final String key, final PortalCapabilitiesView caps) {
+    return switch (key) {
+      case "add" -> caps.manageCreate();
+      case "navigation" -> caps.manageNavigation();
+      case "edit" -> caps.manageEdit();
+      case "publish" -> caps.managePublish();
+      case "archive" -> caps.manageArchive();
+      case "revisions" -> caps.manageRevisions();
+      case "duplicate" -> caps.manageDuplicate();
+      case "delete" -> caps.manageDelete();
+      default -> false;
+    };
   }
 
   /** Reads full portal definition details including draft and published documents. */

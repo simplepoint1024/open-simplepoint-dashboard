@@ -1,6 +1,7 @@
 import {get, post} from '@simplepoint/shared/api/methods';
 import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
 import {formatTemporal} from '@simplepoint/shared/format/temporal';
+import {usePageSelected} from '@simplepoint/shared/page/hooks';
 import {createIcon} from '@simplepoint/shared/types/icon';
 import {Alert, App, Empty, Input, Modal, Progress, Skeleton, Space, Tabs, Tag, Typography} from 'antd';
 import {lazy, Suspense, useCallback, useEffect, useMemo, useState} from 'react';
@@ -115,6 +116,7 @@ export function compilePortalPresetFilters(filters: PortalPresetFilterItem[] | u
  */
 export function WorkflowApprovalCenterWidget({instance, context}: PortalWidgetRendererProps) {
   const {message} = App.useApp();
+  const pageSelected = usePageSelected();
   const title = resolvePortalText(instance.titleLocalization, instance.title, context.locale);
   const defaultTab = (['pending', 'started', 'copied', 'completed'].includes(
     String(instance.config?.defaultTab ?? ''),
@@ -318,7 +320,7 @@ export function WorkflowApprovalCenterWidget({instance, context}: PortalWidgetRe
       )}
 
       <Modal
-        open={Boolean(actionTarget)}
+        open={Boolean(actionTarget) && pageSelected}
         title={
           actionTarget?.mode === 'approve'
             ? context.t('portal.widget.approveModalTitle', '确认同意审批')

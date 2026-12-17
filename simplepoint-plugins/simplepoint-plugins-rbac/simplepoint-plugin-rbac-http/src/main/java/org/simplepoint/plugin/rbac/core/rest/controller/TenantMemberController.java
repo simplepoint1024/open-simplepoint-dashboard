@@ -91,9 +91,8 @@ public class TenantMemberController {
     var context = org.simplepoint.core.AuthorizationContextHolder.getContext();
     boolean manage = Boolean.TRUE.equals(service.capabilities().get("manage"));
     boolean remove =
-        context != null
-            && (Boolean.TRUE.equals(context.getIsAdministrator())
-                || context.getResources().contains("organizations.members.remove"));
+        org.simplepoint.core.AuthorizationScopeGuards.hasEffectiveAuthority(
+            context, "organizations.members.remove");
     return Response.okay(java.util.Map.of("manage", manage, "remove", manage && remove));
   }
 

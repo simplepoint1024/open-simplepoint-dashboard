@@ -1,5 +1,6 @@
 import {WarningOutlined} from '@simplepoint/shared/types/icon';
 import type {TranslateFn} from '@simplepoint/shared/i18n/translator';
+import {usePageSelected} from '@simplepoint/shared/page/hooks';
 import {Alert, Input, Modal, Space} from 'antd';
 import {
   SqlActiveQueriesDrawer,
@@ -90,6 +91,7 @@ export function SqlConsoleDialogs({
   onCancelDanger,
   onConfirmDanger,
 }: SqlConsoleDialogsProps) {
+  const selected = usePageSelected();
   return (
     <>
       <SqlTemplatesDrawer
@@ -130,7 +132,7 @@ export function SqlConsoleDialogs({
         onInsertSql={onInsertDdlSql}
       />
       <Modal
-        open={Boolean(renameTabState)}
+        open={Boolean(renameTabState) && selected}
         title={t('dna.federation.sqlConsole.page.tab.renameTitle', '重命名工作表')}
         onCancel={onCancelRename}
         onOk={onCommitRename}
@@ -143,7 +145,7 @@ export function SqlConsoleDialogs({
         />
       </Modal>
       <Modal
-        open={dangerModal.open}
+        open={dangerModal.open && selected}
         title={
           <span>
             <WarningOutlined style={{color: '#faad14', marginRight: 6}} />{' '}

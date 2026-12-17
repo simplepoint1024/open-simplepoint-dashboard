@@ -22,11 +22,22 @@ import org.springframework.stereotype.Component;
 @Component
 class MailActorAccess {
 
+  private static final Set<String> ACCOUNT_VIEW_AUTHORITIES =
+      Set.of("mail.accounts.view", "mail.accounts.manage", "mail.accounts.test");
+
+  private static final Set<String> ACCOUNT_MANAGE_AUTHORITIES = Set.of("mail.accounts.manage");
+
+  private static final Set<String> ACCOUNT_TEST_AUTHORITIES =
+      Set.of("mail.accounts.test", "mail.accounts.manage");
+
   private static final Set<String> ACCOUNT_OPTION_AUTHORITIES =
       Set.of(
+          "mail.management.view",
           "mail.manage",
           "mail.send",
           "mail.accounts.options",
+          "mail.accounts.view",
+          "mail.accounts.manage",
           "mail.messages.send",
           "mail.messages.view",
           "mail.templates.manage",
@@ -34,6 +45,7 @@ class MailActorAccess {
 
   private static final Set<String> TEMPLATE_VIEW_AUTHORITIES =
       Set.of(
+          "mail.management.view",
           "mail.manage",
           "mail.send",
           "mail.templates.manage",
@@ -44,7 +56,12 @@ class MailActorAccess {
       Set.of("mail.manage", "mail.templates.manage");
 
   private static final Set<String> MESSAGE_VIEW_AUTHORITIES =
-      Set.of("mail.manage", "mail.send", "mail.messages.view", "mail.messages.send");
+      Set.of(
+          "mail.management.view",
+          "mail.manage",
+          "mail.send",
+          "mail.messages.view",
+          "mail.messages.send");
 
   private static final Set<String> MESSAGE_SEND_AUTHORITIES =
       Set.of("mail.manage", "mail.send", "mail.messages.send");
@@ -53,6 +70,18 @@ class MailActorAccess {
     AuthorizationContext context = AuthorizationContextHolder.getContext();
     AuthorizationScopeGuards.requireSystemAdministrator(context);
     return toActorScope(context);
+  }
+
+  ActorScope requireAccountViewAccess() {
+    return requireSystemScopeAuthority(ACCOUNT_VIEW_AUTHORITIES, "缺少查看发信账号的权限");
+  }
+
+  ActorScope requireAccountManageAccess() {
+    return requireSystemScopeAuthority(ACCOUNT_MANAGE_AUTHORITIES, "缺少维护发信账号的权限");
+  }
+
+  ActorScope requireAccountTestAccess() {
+    return requireSystemScopeAuthority(ACCOUNT_TEST_AUTHORITIES, "缺少测试发信账号的权限");
   }
 
   ActorScope requireAccountOptionsAccess() {
@@ -75,8 +104,41 @@ class MailActorAccess {
     return requireAnyAuthority(MESSAGE_SEND_AUTHORITIES, "缺少发送邮件的权限");
   }
 
+  boolean canManageAccounts(final ActorScope actor) {
+    return actor.elevated() || hasAnyAuthority(actor.authorities(), ACCOUNT_MANAGE_AUTHORITIES);
+  }
+
+  boolean canTestAccounts(final ActorScope actor) {
+    return actor.elevated() || hasAnyAuthority(actor.authorities(), ACCOUNT_TEST_AUTHORITIES);
+  }
+
+  boolean canViewMessages(final ActorScope actor) {
+    return actor.elevated() || hasAnyAuthority(actor.authorities(), MESSAGE_VIEW_AUTHORITIES);
+  }
+
+  boolean canSendMessages(final ActorScope actor) {
+    return actor.elevated() || hasAnyAuthority(actor.authorities(), MESSAGE_SEND_AUTHORITIES);
+  }
+
+  boolean canViewTemplates(final ActorScope actor) {
+    return actor.elevated() || hasAnyAuthority(actor.authorities(), TEMPLATE_VIEW_AUTHORITIES);
+  }
+
   boolean canManageTemplates(final ActorScope actor) {
     return actor.elevated() || hasAnyAuthority(actor.authorities(), TEMPLATE_MANAGE_AUTHORITIES);
+  }
+
+  private ActorScope requireSystemScopeAuthority(
+      final Set<String> allowedAuthorities, final String deniedMessage) {
+    AuthorizationContext context = AuthorizationContextHolder.getContext();
+    if (context == null || context.getScopeType() != AuthorizationScopeType.SYSTEM) {
+      throw new AccessDeniedException("仅系统工作台允许维护邮件发信账号");
+    }
+    ActorScope actor = toActorScope(context);
+    if (!actor.elevated() && !hasAnyAuthority(actor.authorities(), allowedAuthorities)) {
+      throw new AccessDeniedException(deniedMessage);
+    }
+    return actor;
   }
 
   private ActorScope requireAnyAuthority(

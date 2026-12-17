@@ -3,6 +3,7 @@ package org.simplepoint.workflow.rest;
 import java.util.List;
 import java.util.Map;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.plugin.workflow.api.model.WorkflowInboxItem;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.PageResult;
 import org.simplepoint.plugin.workflow.service.WorkflowInboxQueries;
@@ -52,7 +53,7 @@ public class WorkflowInboxController {
   public Response<PageResult<WorkflowInboxItem>> list(
       @PathVariable("tab") String tab,
       @RequestParam Map<String, String> filters,
-      @PageableDefault(size = 20) Pageable pageable) {
+      @PageableDefault(size = TablePagination.DEFAULT_PAGE_SIZE) Pageable pageable) {
     return Response.okay(queries.query(tab, filters, pageable));
   }
 
@@ -61,7 +62,7 @@ public class WorkflowInboxController {
   public Response<PageResult<WorkflowInboxItem>> archived(
       @PathVariable("tab") String tab,
       @RequestParam Map<String, String> filters,
-      Pageable pageable) {
+      @PageableDefault(size = TablePagination.DEFAULT_PAGE_SIZE) Pageable pageable) {
     return Response.okay(queries.query(tab, true, filters, pageable));
   }
 

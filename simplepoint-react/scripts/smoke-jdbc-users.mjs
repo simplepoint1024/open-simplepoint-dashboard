@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 export async function smokeJdbcUsers({clickMenu, clickReady, clickText, fill, poll, evaluate, fixture}) {
   fixture.enable();
   await clickMenu('JDBC 分配测试');
-  const page = '.nb-tab-panel-active', drawer = '.ant-drawer-open', modal = '.ant-modal:not([style*="display: none"])';
+  const page = '.nb-tab-panel-active', drawer = '.ant-drawer-open', picker = '.dna-jdbc-user-picker-drawer.ant-drawer-open';
   const left = `${drawer} .sp-assignment-panel[data-selected="false"]`;
   const right = `${drawer} .sp-assignment-panel[data-selected="true"]`;
   const dropdown = '.ant-dropdown:not(.ant-dropdown-hidden) .ant-table-filter-dropdown';
@@ -16,17 +16,17 @@ export async function smokeJdbcUsers({clickMenu, clickReady, clickText, fill, po
   };
   await poll(() => evaluate(`!!document.querySelector('${page} tr[data-row-key="Grant-Source-0"]')`), 'JDBC grants loaded');
   await clickText(`${page} button`, '新增');
-  await poll(() => evaluate(`!!document.querySelector('${modal} .ant-select input')`), 'shared prefix user picker');
-  await evaluate(`document.querySelector('${modal} .ant-select').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);
-  await fill(`${modal} .ant-select input`, 'me');
+  await poll(() => evaluate(`!!document.querySelector('${picker} .ant-select input')`), 'shared prefix user picker');
+  await evaluate(`document.querySelector('${picker} .ant-select').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);
+  await fill(`${picker} .ant-select input`, 'me');
   await new Promise(resolve => setTimeout(resolve, 350));
   assert.equal(fixture.requests.some(request => request.path.endsWith('/user-options')), false,
     'short searches never enumerate the user directory');
-  await fill(`${modal} .ant-select input`, 'member52');
+  await fill(`${picker} .ant-select input`, 'member52');
   await poll(() => evaluate(`!!document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option[title*="member520@"]')`),
     'user beyond first 500 is reachable by bounded prefix search');
   await clickReady('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option[title*="member520@"]');
-  await clickText(`${modal} .ant-modal-footer button`, '取消');
+  await clickText(`${picker} .ant-drawer-footer button`, '取消');
   assert.equal(fixture.writes.length, 0, 'picker cancellation has no mutation');
   await clickReady(`${page} tr[data-row-key="Grant-Source-0"] input[type="checkbox"]`);
   await clickText(`${page} button`, '编辑');

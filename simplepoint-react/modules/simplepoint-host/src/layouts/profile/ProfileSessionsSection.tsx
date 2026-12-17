@@ -166,6 +166,7 @@ export const ProfileSessionsSection: React.FC = () => {
       fixed: 'right',
       render: (_value, record) => (
         <TableActions
+          appearance="row"
           selectedKeys={[record.id]}
           selectedRows={[record]}
           buttons={[

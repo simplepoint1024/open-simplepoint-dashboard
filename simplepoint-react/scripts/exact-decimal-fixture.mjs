@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {compileLocalQuery} from '../libs/components/DataTable/localQuery.ts';
+import {DEFAULT_TABLE_PAGE_SIZE} from '../libs/shared/types/pagination.ts';
 
 const schemas = Object.fromEntries(['all', 'masked'].map(mode => [mode, JSON.parse(readFileSync(new URL(
   mode === 'all' ? './exact-decimal-package-schema.fixture.json' : './exact-decimal-package-masked-schema.fixture.json', import.meta.url), 'utf8'))]));
@@ -21,8 +22,8 @@ export function createExactDecimalFixture() {
       if (url.pathname === base + '/schema') {respond(actual); return true;}
       if (req.method === 'GET') {
         const params = new URLSearchParams(url.searchParams); reads.push({params, mode});
-        const page = Number(params.get('page') ?? 0), size = Number(params.get('size') ?? 20);
-        if (!Number.isSafeInteger(page) || page < 0 || !Number.isSafeInteger(size) || size < 1 || size > 20) throw Error('Decimal list lost bounded pagination');
+        const page = Number(params.get('page') ?? 0), size = Number(params.get('size') ?? DEFAULT_TABLE_PAGE_SIZE);
+        if (!Number.isSafeInteger(page) || page < 0 || !Number.isSafeInteger(size) || size < 1 || size > DEFAULT_TABLE_PAGE_SIZE) throw Error('Decimal list lost bounded pagination');
         const fields = Object.fromEntries(Object.entries(actual.schema['x-query'].fields).map(([key, field]) => [key,
           {type: field.javaType === 'BigDecimal' ? 'number' : field.javaType === 'Integer' ? 'integer' : field.javaType === 'Boolean' ? 'boolean' : 'string'}]));
         const query = compileLocalQuery(fields, {filters: Object.fromEntries([...params].filter(([key]) => !['page', 'size', 'sort'].includes(key))), sort: params.getAll('sort')});

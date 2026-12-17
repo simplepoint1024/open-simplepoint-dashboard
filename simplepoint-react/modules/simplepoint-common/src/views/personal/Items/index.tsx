@@ -15,8 +15,20 @@ export default function PersonalItems() {
       }]} onButtonEvents={{legacy: () => setParams({legacy: '1'})}}/>
     }/>;
   }
-  return <><Alert showIcon type="info" title={t('workflow.personal.legacyItems', '历史个人事项，现有数据保留')}
-    action={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[{
-      key: 'workflow', sort: 1, text: t('workflow.personal.backToMatters', '返回流程事项'),
-    }]} onButtonEvents={{workflow: () => setParams({})}}/>}/><LegacyItems/></>;
+  return (
+    <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12}}>
+      <Alert
+        showIcon
+        type="info"
+        style={{flexShrink: 0}}
+        title={t('workflow.personal.legacyItems', '历史个人事项，现有数据保留')}
+        action={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[{
+          key: 'workflow', sort: 1, text: t('workflow.personal.backToMatters', '返回流程事项'),
+        }]} onButtonEvents={{workflow: () => setParams({})}}/>}
+      />
+      <div style={{flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden'}}>
+        <LegacyItems/>
+      </div>
+    </div>
+  );
 }

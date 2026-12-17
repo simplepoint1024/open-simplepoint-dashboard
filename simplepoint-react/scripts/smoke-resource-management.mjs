@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
+import {DEFAULT_TABLE_PAGE_SIZE} from '../libs/shared/types/pagination.ts';
 
 export async function smokeResourceManagement({clickMenu, clickReady, clickText, fill, poll, evaluate, fixture}) {
   fixture.enable(); await clickMenu('资源管理契约测试');
   const root = '.nb-tab-panel-active [data-resource="/common/resources"]';
+  const lastPage = Math.ceil(521 / DEFAULT_TABLE_PAGE_SIZE);
   const row = id => root + ' tr[data-row-key="' + id + '"]';
   await poll(() => evaluate(`!!document.querySelector('${row('management-000')}')`), 'native management root');
-  await clickReady(root + ' .ant-pagination-item-27');
+  await clickReady(`${root} .ant-pagination-item-${lastPage}`);
   await poll(() => evaluate(`!!document.querySelector('${row('management-520')}')`), 'native management >500 tail page');
   const dropdown = '.ant-dropdown:not(.ant-dropdown-hidden) .ant-table-filter-dropdown';
   await evaluate(`(()=>{const title=window.spI18n.t('resources.title.name');const th=[...document.querySelectorAll('${root} th')].find(element=>element.textContent.includes(title));th.querySelector('.ant-table-filter-trigger').click();})()`);

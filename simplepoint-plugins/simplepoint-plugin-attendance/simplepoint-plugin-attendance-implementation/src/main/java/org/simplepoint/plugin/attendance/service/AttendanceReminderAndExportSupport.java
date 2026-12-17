@@ -12,11 +12,13 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.simplepoint.core.query.CollectionQuery;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.AdjustmentType;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.AttendanceGroupView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.CoordinateSystem;
@@ -39,6 +41,8 @@ import org.simplepoint.plugin.notification.api.service.NotificationDeliveryServi
 import org.simplepoint.plugin.notification.api.vo.NotificationDeliveryCommand;
 import org.simplepoint.plugin.rbac.tenant.api.vo.ContactsDirectoryModels.MemberSnapshot;
 import org.simplepoint.plugin.rbac.tenant.api.vo.WorkCalendarSnapshot;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 /**
  * Package-private collaborator managing automated missing-punch reminder dispatch, raw punch audit
@@ -267,6 +271,89 @@ final class AttendanceReminderAndExportSupport {
     int toIdx = Math.min(filtered.size(), fromIdx + safeSize);
     return new PunchAuditPageView(
         filtered.subList(fromIdx, toIdx), filtered.size(), safePage, safeSize);
+  }
+
+  Page<PunchAuditView> queryPunchesPage(
+      final ActorScope actor,
+      final String startDate,
+      final String endDate,
+      final String month,
+      final String orgId,
+      final Map<String, String> filters,
+      final Pageable pageable) {
+    var prepared =
+        CollectionQuery.prepare(
+            PunchAuditView.class,
+            AttendanceSettlementSupport.stripParams(
+                filters, Set.of("startDate", "endDate", "month", "orgId", "userId")),
+            AttendanceSettlementSupport.defaultPageable(pageable),
+            Comparator.comparing(
+                    PunchAuditView::punchedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(
+                    PunchAuditView::id, Comparator.nullsLast(Comparator.reverseOrder())));
+
+    ZoneId zone = ZoneId.of(DEFAULT_TIME_ZONE);
+    LocalDate today = LocalDate.ofInstant(clock.instant(), zone);
+    LocalDate from;
+    LocalDate to;
+    if (trimToNull(startDate) == null && trimToNull(endDate) == null && trimToNull(month) != null) {
+      YearMonth ym = YearMonth.parse(settlementSupport.normalizeYearMonth(month, zone));
+      from = ym.atDay(1);
+      to = ym.atEndOfMonth();
+    } else {
+      from = trimToNull(startDate) == null ? today.withDayOfMonth(1) : parseIsoDate(startDate);
+      to = trimToNull(endDate) == null ? today : parseIsoDate(endDate);
+    }
+    if (to.isBefore(from)
+        || Duration.between(from.atStartOfDay(), to.atStartOfDay()).toDays() > MAX_RECALC_DAYS) {
+      throw badRequest(
+          "ATTENDANCE_INVALID_RANGE",
+          "attendance.error.invalidRange",
+          "打卡审计查询日期范围无效或超过最大 62 天限制");
+    }
+
+    final Map<String, MemberSnapshot> memberMap = settlementSupport.loadMemberMap(actor.tenantId());
+    final Set<String> allowedUsers =
+        settlementSupport.allowedUserIdsForTeamView(actor, orgId, memberMap);
+    final Map<String, String> groupNames = groupNameMap(repository.findGroups(actor.workspace()));
+
+    List<PunchAuditView> rows =
+        repository
+            .findPunchesByDateRange(actor.workspace(), from.toString(), to.toString())
+            .stream()
+            .filter(p -> allowedUsers == null || allowedUsers.contains(p.getUserId()))
+            .map(
+                p -> {
+                  MemberSnapshot m = memberMap.get(p.getUserId());
+                  return new PunchAuditView(
+                      p.getId(),
+                      p.getUserId(),
+                      m == null ? p.getUserId() : memberDisplayName(m),
+                      m == null ? null : m.orgName(),
+                      p.getGroupId(),
+                      p.getGroupId() == null ? null : groupNames.get(p.getGroupId()),
+                      p.getWorkDate(),
+                      PunchType.valueOf(p.getPunchType()),
+                      PunchResultStatus.valueOf(p.getStatus()),
+                      p.getPunchedAt(),
+                      p.getLatitude(),
+                      p.getLongitude(),
+                      p.getAccuracyMeters(),
+                      p.getCoordinateSystem() == null
+                          ? null
+                          : CoordinateSystem.valueOf(p.getCoordinateSystem()),
+                      p.getDistanceMeters(),
+                      p.getMatchedSiteName(),
+                      p.getMatchedWifiSsid(),
+                      p.getAddress(),
+                      p.isFieldWork(),
+                      p.getFieldWorkReason(),
+                      p.getPhotoAttachmentId(),
+                      p.isMockDetected(),
+                      p.getDeviceId());
+                })
+            .toList();
+    return prepared.page(rows);
   }
 
   String exportTeamMonthlyCsv(

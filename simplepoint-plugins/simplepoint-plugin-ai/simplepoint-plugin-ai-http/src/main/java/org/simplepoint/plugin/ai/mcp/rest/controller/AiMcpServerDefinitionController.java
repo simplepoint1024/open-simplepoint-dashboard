@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 import org.simplepoint.core.base.controller.BaseController;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.core.permission.PermissionPage;
 import org.simplepoint.core.utils.StringUtil;
 import org.simplepoint.plugin.ai.mcp.api.constants.AiMcpPaths;
 import org.simplepoint.plugin.ai.mcp.api.entity.AiMcpServerDefinition;
@@ -36,6 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** AI workbench endpoints for MCP Server registration and discovery. */
 @RestController
 @RequestMapping(AiMcpPaths.SERVERS)
+@PermissionPage(value = "ai.workbench.mcp-servers.view", model = AiMcpServerDefinition.class)
 @Tag(name = "AI MCP Server", description = "注册、发现和测试远程 MCP Server")
 public class AiMcpServerDefinitionController
     extends BaseController<AiMcpServerDefinitionService, AiMcpServerDefinition, String> {
@@ -77,7 +79,9 @@ public class AiMcpServerDefinitionController
           + "or hasAuthority('ai.workbench.mcp-publications.edit') "
           + "or hasAuthority('ai.workbench.mcp-publications.delete') "
           + "or hasAuthority('ai.workbench.runtime.view') "
+          + "or hasAuthority('ai.workbench.runtime.pools.view') "
           + "or hasAuthority('ai.workbench.runtime.pools.manage') "
+          + "or hasAuthority('ai.workbench.runtime.workloads.view') "
           + "or hasAuthority('ai.workbench.runtime.workloads.manage')")
   @Operation(summary = "分页查询 MCP Server")
   public Response<Page<AiMcpServerDefinition>> limit(
@@ -214,8 +218,12 @@ public class AiMcpServerDefinitionController
           + "or hasAuthority('ai.workbench.mcp-publications.edit') "
           + "or hasAuthority('ai.workbench.mcp-publications.delete') "
           + "or hasAuthority('ai.workbench.runtime.view') "
+          + "or hasAuthority('ai.workbench.runtime.pools.view') "
           + "or hasAuthority('ai.workbench.runtime.pools.manage') "
+          + "or hasAuthority('ai.workbench.runtime.workloads.view') "
           + "or hasAuthority('ai.workbench.runtime.workloads.manage') "
+          + "or hasAuthority('ai.workbench.runtime.nodes.view') "
+          + "or hasAuthority('ai.workbench.runtime.secrets.view') "
           + "or hasAuthority('ai.workbench.runtime.secrets.manage')")
   @Operation(summary = "查询 MCP 工作台功能权限")
   public Response<?> workbenchPermissions(final Authentication authentication) {
@@ -248,7 +256,10 @@ public class AiMcpServerDefinitionController
                     authentication,
                     "ai.workbench.mcp-servers.view",
                     "ai.workbench.mcp-gateway.view")),
-            Map.entry("viewNodes", hasAuthority(authentication, "ROLE_Administrator")),
+            Map.entry(
+                "viewNodes",
+                hasAnyAuthority(
+                    authentication, "ROLE_Administrator", "ai.workbench.runtime.nodes.view")),
             Map.entry(
                 "viewPublications",
                 hasAnyAuthority(
@@ -262,8 +273,12 @@ public class AiMcpServerDefinitionController
                 hasAnyAuthority(
                     authentication,
                     "ai.workbench.runtime.view",
+                    "ai.workbench.runtime.pools.view",
                     "ai.workbench.runtime.pools.manage",
+                    "ai.workbench.runtime.workloads.view",
                     "ai.workbench.runtime.workloads.manage",
+                    "ai.workbench.runtime.nodes.view",
+                    "ai.workbench.runtime.secrets.view",
                     "ai.workbench.runtime.secrets.manage")),
             Map.entry("viewServers", hasAuthority(authentication, "ai.workbench.mcp-servers.view")),
             Map.entry(

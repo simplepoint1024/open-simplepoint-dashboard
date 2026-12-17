@@ -23,13 +23,13 @@ import {
   Collapse,
   Empty,
   Input,
-  Modal,
   Segmented,
   Tag,
   Typography,
 } from 'antd';
 import {useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent} from 'react';
 import ResizableSidebar from '../ResizableSidebar';
+import ResourceDrawer from '../ResourceDrawer';
 import SForm from '../SForm/Lazy';
 import type {SFormHandle} from '../SForm';
 import TableActions from '../Table/Actions';
@@ -759,15 +759,33 @@ export default function DashboardDesigner({
         </DragOverlay>
       </DndContext>
 
-      <Modal
+      <ResourceDrawer
+        placement="right"
+        defaultWidth={520}
         title="驾驶舱基本信息"
         open={metaModalOpen}
-        width={520}
-        destroyOnHidden={!metaModalOpen}
-        onOk={() => metaFormRef.current?.submit()}
-        onCancel={() => setMetaModalOpen(false)}
-        okText="确定"
-        cancelText="取消"
+        onClose={() => setMetaModalOpen(false)}
+        footer={
+          <TableActions
+            selectedKeys={[]}
+            selectedRows={[]}
+            buttons={[
+              {
+                key: 'cancel',
+                sort: 0,
+                text: '取消',
+                onClick: () => setMetaModalOpen(false),
+              },
+              {
+                key: 'confirm',
+                sort: 1,
+                type: 'primary',
+                text: '确定',
+                onClick: () => metaFormRef.current?.submit(),
+              },
+            ]}
+          />
+        }
       >
         <SForm
           ref={metaFormRef}
@@ -780,7 +798,7 @@ export default function DashboardDesigner({
             setMetaModalOpen(false);
           }}
         />
-      </Modal>
+      </ResourceDrawer>
     </div>
   );
 }

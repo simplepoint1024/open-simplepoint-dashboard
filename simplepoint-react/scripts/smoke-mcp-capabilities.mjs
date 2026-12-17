@@ -105,7 +105,7 @@ export async function smokeMcpCapabilities({clickMenu, clickReady, clickText, fi
   await poll(() => evaluate(`![...document.querySelectorAll('.mcp-snapshot-dialog .ant-modal')].some(modal=>modal.getClientRects().length)`), 'actual snapshot target closed');
   await clickReady(`${page} .ant-pagination-item-11`);
   await poll(() => evaluate(`!!document.querySelector('${page} tr[data-row-key="Snapshot-519"]')`), 'discovery history beyond 500 remains reachable');
-  await clickReady(`${page} .ant-tabs-tab[data-node-key="publications"]`);
+  await clickMenu('MCP 发布测试');
   await poll(() => evaluate(`document.querySelector('${page} tr[data-row-key="Publication-existing"]')?.textContent.includes('Server520')`), 'publication list decorates only current-page server references');
   await clickText(`${page} button`, '新增');
   await poll(() => evaluate(`!!document.querySelector('.ant-drawer-open #root_upstreamServerId')`), 'publication form uses the shared paged EntitySelect');
@@ -120,6 +120,8 @@ export async function smokeMcpCapabilities({clickMenu, clickReady, clickText, fi
   assert.ok(fixture.requests.filter(request => request.path.endsWith('/servers') || request.path.endsWith('/snapshots'))
     .every(request => Number(request.params.get('size')) <= 100));
   assert.equal(fixture.writes.length, 2, 'read/selection/history checks do not mutate resources');
+  await clickReady('.nb-tabs-bar .ant-tabs-tab-active .ant-tabs-tab-remove');
+  await clickMenu('MCP 分页测试');
   await clickReady('.nb-tabs-bar .ant-tabs-tab-active .ant-tabs-tab-remove');
   await poll(() => evaluate(`![...document.querySelectorAll('.nb-tabs-bar .ant-tabs-tab')].some(tab=>tab.textContent.includes('MCP 分页测试'))`), 'MCP page has no abandoned blocking editor');
   assert.equal(await evaluate(`[...document.querySelectorAll('.ant-modal-confirm')].some(modal=>modal.getClientRects().length)`), false);

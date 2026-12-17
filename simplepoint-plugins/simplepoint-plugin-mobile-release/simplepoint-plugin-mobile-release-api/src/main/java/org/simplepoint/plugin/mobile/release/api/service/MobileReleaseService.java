@@ -1,5 +1,6 @@
 package org.simplepoint.plugin.mobile.release.api.service;
 
+import java.util.Map;
 import org.simplepoint.plugin.mobile.release.api.model.MobileReleaseModels.MobileLatestReleasesView;
 import org.simplepoint.plugin.mobile.release.api.model.MobileReleaseModels.MobilePackageDownloadPayload;
 import org.simplepoint.plugin.mobile.release.api.model.MobileReleaseModels.MobileReleasePageView;
@@ -7,6 +8,8 @@ import org.simplepoint.plugin.mobile.release.api.model.MobileReleaseModels.Mobil
 import org.simplepoint.plugin.mobile.release.api.model.MobileReleaseModels.MobileReleaseUploadResult;
 import org.simplepoint.plugin.mobile.release.api.model.MobileReleaseModels.MobileReleaseUpsertRequest;
 import org.simplepoint.plugin.mobile.release.api.model.MobileReleaseModels.MobileReleaseView;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 /** Domain service managing mobile application releases, package uploads, and update checks. */
 public interface MobileReleaseService {
@@ -22,6 +25,15 @@ public interface MobileReleaseService {
    * @return paginated release views
    */
   MobileReleasePageView list(String platform, String status, String keyword, int page, int size);
+
+  /**
+   * Queries active releases using the standard platform table filter, sort, and paging contract.
+   *
+   * @param filters structured or operator-encoded query parameters
+   * @param pageable requested page index, page size, and sort directives
+   * @return paginated release views
+   */
+  Page<MobileReleaseView> queryPage(Map<String, String> filters, Pageable pageable);
 
   /**
    * Reads a single active release by identifier.

@@ -3,8 +3,15 @@ package org.simplepoint.plugin.mobile.release.rest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.io.IOException;
+import java.util.Map;
 import java.util.Objects;
+import org.simplepoint.api.security.service.DetailsProviderService;
+import org.simplepoint.core.AuthorizationContext;
+import org.simplepoint.core.AuthorizationContextHolder;
+import org.simplepoint.core.AuthorizationScopeGuards;
+import org.simplepoint.core.AuthorizationScopeType;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.core.schema.AnnotatedTableSchemaProvider;
 import org.simplepoint.plugin.mobile.release.api.MobileReleaseException;
 import org.simplepoint.plugin.mobile.release.api.model.MobileReleaseModels;
 import org.simplepoint.plugin.mobile.release.api.model.MobileReleaseModels.MobileLatestReleasesView;
@@ -13,7 +20,12 @@ import org.simplepoint.plugin.mobile.release.api.model.MobileReleaseModels.Mobil
 import org.simplepoint.plugin.mobile.release.api.model.MobileReleaseModels.MobileReleaseUpsertRequest;
 import org.simplepoint.plugin.mobile.release.api.model.MobileReleaseModels.MobileReleaseView;
 import org.simplepoint.plugin.mobile.release.api.service.MobileReleaseService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,6 +49,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class MobileReleaseAdminController {
 
   private final MobileReleaseService service;
+  private final AnnotatedTableSchemaProvider schemas;
 
   /**
    * Creates the mobile release admin controller backed by the owning domain service.
@@ -44,7 +57,23 @@ public class MobileReleaseAdminController {
    * @param service mobile release domain service
    */
   public MobileReleaseAdminController(final MobileReleaseService service) {
+    this(service, null);
+  }
+
+  /**
+   * Creates the mobile release admin controller with optional schema generation support.
+   *
+   * @param service mobile release domain service
+   * @param detailsProvider optional platform schema generator provider
+   */
+  @Autowired
+  public MobileReleaseAdminController(
+      final MobileReleaseService service,
+      final ObjectProvider<DetailsProviderService> detailsProvider) {
     this.service = Objects.requireNonNull(service, "service must not be null");
+    this.schemas =
+        new AnnotatedTableSchemaProvider(
+            detailsProvider == null ? null : detailsProvider.getIfAvailable());
   }
 
   /** Lists active mobile releases with optional platform, status, keyword, and pagination filters. */
@@ -57,6 +86,22 @@ public class MobileReleaseAdminController {
       @RequestParam(name = "page", defaultValue = "0") final int page,
       @RequestParam(name = "size", defaultValue = "50") final int size) {
     return Response.okay(service.list(platform, status, keyword, page, size));
+  }
+
+  /** Queries active mobile releases using the standard platform table query contract. */
+  @GetMapping("/page")
+  @Operation(summary = "按平台表格契约分页查询移动应用版本")
+  public Response<Page<MobileReleaseView>> queryPage(
+      @RequestParam final Map<String, String> filters, final Pageable pageable) {
+    return Response.okay(service.queryPage(filters, pageable));
+  }
+
+  /** Returns the platform table schema and permission-filtered buttons for mobile releases. */
+  @GetMapping("/page/schema")
+  @Operation(summary = "获取移动应用版本表格结构与权限按钮")
+  public Response<Map<String, Object>> pageSchema() {
+    AuthorizationContext context = requireViewAccess();
+    return Response.okay(schemas.schema(MobileReleaseView.class, context));
   }
 
   /** Returns the current highest-build published release for Android and iOS. */
@@ -144,5 +189,23 @@ public class MobileReleaseAdminController {
     }
     return Response.okay(
         service.uploadPackage(file.getOriginalFilename(), file.getContentType(), bytes));
+  }
+
+  private static AuthorizationContext requireViewAccess() {
+    AuthorizationContext context = AuthorizationContextHolder.getContext();
+    if (context == null
+        || context.getUserId() == null
+        || context.getUserId().isBlank()
+        || context.getScopeType() != AuthorizationScopeType.SYSTEM) {
+      throw new AccessDeniedException("仅系统工作台允许访问移动端发版管理");
+    }
+    boolean allowed =
+        AuthorizationScopeGuards.isSystemAdministrator(context)
+            || context.hasResource("mobile.releases.manage")
+            || context.hasResource("mobile.releases.view");
+    if (!allowed) {
+      throw new AccessDeniedException("缺少移动应用版本查看权限: mobile.releases.view");
+    }
+    return context;
   }
 }

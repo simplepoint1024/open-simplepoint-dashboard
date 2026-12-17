@@ -1,8 +1,12 @@
-import {Alert} from 'antd';
 import type {RJSFSchema} from '@rjsf/utils';
 import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
-import SForm from '@simplepoint/components/SForm';
-import {useEffect, useMemo, useState} from 'react';
+import type {SFormHandle} from '@simplepoint/components/SForm';
+import SForm from '@simplepoint/components/SForm/Lazy';
+import TableActions from '@simplepoint/components/Table/Actions';
+import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import {usePageSelected} from '@simplepoint/shared/page/hooks';
+import {Alert} from 'antd';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import type {
   AdjustmentInput,
   AttendanceGroupInput,
@@ -13,7 +17,6 @@ import type {
   ShiftInput,
   ShiftView,
 } from '@/api/attendance';
-
 import {
   ALL_USERS_SCOPE,
   REST_SHIFT_SENTINEL,
@@ -35,21 +38,24 @@ export type AttendanceDrawerMode =
 
 type Props = {
   mode: AttendanceDrawerMode;
-  shifts: ShiftView[];
-  groups: AttendanceGroupView[];
+  shifts?: ShiftView[];
+  groups?: AttendanceGroupView[];
   submitting: boolean;
   onClose: () => void;
-  onSaveShift: (input: ShiftInput) => Promise<void>;
-  onSaveGroup: (input: AttendanceGroupInput) => Promise<void>;
-  onSaveRosters: (command: BatchRosterCommand) => Promise<void>;
-  onUnlockPeriod: (yearMonth: string, reason: string) => Promise<void>;
-  onApplyAdjustment: (input: AdjustmentInput) => Promise<void>;
+  onSaveShift?: (input: ShiftInput) => Promise<void>;
+  onSaveGroup?: (input: AttendanceGroupInput) => Promise<void>;
+  onSaveRosters?: (command: BatchRosterCommand) => Promise<void>;
+  onUnlockPeriod?: (yearMonth: string, reason: string) => Promise<void>;
+  onApplyAdjustment?: (input: AdjustmentInput) => Promise<void>;
 };
+
+const EMPTY_SHIFTS: ShiftView[] = [];
+const EMPTY_GROUPS: AttendanceGroupView[] = [];
 
 export default function AttendanceDrawers({
   mode,
-  shifts,
-  groups,
+  shifts = EMPTY_SHIFTS,
+  groups = EMPTY_GROUPS,
   submitting,
   onClose,
   onSaveShift,
@@ -58,6 +64,10 @@ export default function AttendanceDrawers({
   onUnlockPeriod,
   onApplyAdjustment,
 }: Props) {
+  const {t} = useI18n();
+  const selected = usePageSelected();
+  const formRef = useRef<SFormHandle>(null);
+
   const [todayDate, setTodayDate] = useState(() => new Date().toISOString().slice(0, 10));
   useEffect(() => {
     if (mode?.kind === 'adjustment') {
@@ -65,6 +75,7 @@ export default function AttendanceDrawers({
       setTodayDate(prev => (prev === current ? prev : current));
     }
   }, [mode]);
+
   const shiftOneOf = useMemo(
     () => [
       {const: REST_SHIFT_SENTINEL, title: '公休（不排班）'},
@@ -80,19 +91,23 @@ export default function AttendanceDrawers({
     if (!mode) return '';
     switch (mode.kind) {
       case 'shift':
-        return mode.editing ? `编辑班次 · ${mode.editing.name}` : '新建班次模板';
+        return mode.editing
+          ? `${t('attendance.action.editShift', '编辑班次')} · ${mode.editing.name}`
+          : t('attendance.action.newShift', '新建班次模板');
       case 'group':
-        return mode.editing ? `编辑考勤组 · ${mode.editing.name}` : '新建考勤组';
+        return mode.editing
+          ? `${t('attendance.action.editGroup', '编辑考勤组')} · ${mode.editing.name}`
+          : t('attendance.action.newGroup', '新建考勤组');
       case 'rosterCell':
         return `调整排班 · ${mode.row.userName || mode.row.userId} · ${mode.cell.workDate}`;
       case 'batchRoster':
-        return `批量排班 · ${mode.yearMonth}`;
+        return `${t('attendance.action.batchRoster', '批量排班')} · ${mode.yearMonth}`;
       case 'unlock':
-        return `解锁月度考勤 · ${mode.yearMonth}`;
+        return `${t('attendance.action.unlockPeriod', '解锁本月考勤')} · ${mode.yearMonth}`;
       case 'adjustment':
         return '手动登记考勤调整（补卡 / 请假 / 加班 / 出差）';
     }
-  }, [mode]);
+  }, [mode, t]);
 
   const schema = useMemo((): RJSFSchema | null => {
     if (!mode) return null;
@@ -118,11 +133,41 @@ export default function AttendanceDrawers({
           crossDay: {type: 'boolean', title: '跨天班次（次日下班）', default: false},
           breakStartTime: {type: 'string', title: '午休开始 (HH:mm)', default: '12:00'},
           breakEndTime: {type: 'string', title: '午休结束 (HH:mm)', default: '13:00'},
-          breakMinutes: {type: 'integer', title: '休息时长（分钟）', default: 60, minimum: 0, maximum: 480},
-          standardWorkMinutes: {type: 'integer', title: '标准工时（分钟）', default: 480, minimum: 60, maximum: 1440},
-          graceMinutes: {type: 'integer', title: '迟到宽限（分钟）', default: 5, minimum: 0, maximum: 180},
-          earlyGraceMinutes: {type: 'integer', title: '早退宽限（分钟）', default: 0, minimum: 0, maximum: 180},
-          flexMinutes: {type: 'integer', title: '弹性浮动（分钟）', default: 0, minimum: 0, maximum: 240},
+          breakMinutes: {
+            type: 'integer',
+            title: '休息时长（分钟）',
+            default: 60,
+            minimum: 0,
+            maximum: 480,
+          },
+          standardWorkMinutes: {
+            type: 'integer',
+            title: '标准工时（分钟）',
+            default: 480,
+            minimum: 60,
+            maximum: 1440,
+          },
+          graceMinutes: {
+            type: 'integer',
+            title: '迟到宽限（分钟）',
+            default: 5,
+            minimum: 0,
+            maximum: 180,
+          },
+          earlyGraceMinutes: {
+            type: 'integer',
+            title: '早退宽限（分钟）',
+            default: 0,
+            minimum: 0,
+            maximum: 180,
+          },
+          flexMinutes: {
+            type: 'integer',
+            title: '弹性浮动（分钟）',
+            default: 0,
+            minimum: 0,
+            maximum: 240,
+          },
           color: {type: 'string', title: '排班颜色（Hex）', default: '#1677ff'},
           enabled: {type: 'boolean', title: '启用状态', default: true},
         },
@@ -130,9 +175,10 @@ export default function AttendanceDrawers({
     }
 
     if (mode.kind === 'group') {
-      const defaultShiftOptions = shifts.length
-        ? shifts.map(s => ({const: s.id, title: `${s.name} (${s.startTime}-${s.endTime})`}))
-        : [{const: '', title: '无（使用考勤组默认上下班时间）'}];
+      const defaultShiftOptions = [
+        {const: '', title: '无（使用考勤组默认上下班时间）'},
+        ...shifts.map(s => ({const: s.id, title: `${s.name} (${s.startTime}-${s.endTime})`})),
+      ];
       return {
         type: 'object',
         required: ['name', 'schedulingMode'],
@@ -156,21 +202,49 @@ export default function AttendanceDrawers({
           timeZone: {type: 'string', title: '考勤时区', default: 'Asia/Shanghai'},
           shiftStartTime: {type: 'string', title: '兜底上班时间 (HH:mm)', default: '09:00'},
           shiftEndTime: {type: 'string', title: '兜底下班时间 (HH:mm)', default: '18:00'},
-          graceMinutes: {type: 'integer', title: '迟到宽限（分钟）', default: 5, minimum: 0, maximum: 120},
-          defaultGroup: {type: 'boolean', title: '设为租户默认考勤组（新入职自动加入）', default: false},
+          graceMinutes: {
+            type: 'integer',
+            title: '迟到宽限（分钟）',
+            default: 5,
+            minimum: 0,
+            maximum: 120,
+          },
+          defaultGroup: {
+            type: 'boolean',
+            title: '设为租户默认考勤组（新入职自动加入）',
+            default: false,
+          },
           allowFieldWork: {type: 'boolean', title: '允许外勤打卡', default: true},
           requireFieldWorkPhoto: {type: 'boolean', title: '外勤强制拍照', default: false},
           rejectMockLocation: {type: 'boolean', title: '拒绝模拟定位/反作弊', default: true},
           siteName: {type: 'string', title: '主办公电子围栏名称', default: '总部办公区'},
           siteLatitude: {type: 'number', title: '围栏纬度', default: 39.908823},
           siteLongitude: {type: 'number', title: '围栏经度', default: 116.39747},
-          siteRadiusMeters: {type: 'integer', title: '围栏半径（米）', default: 300, minimum: 30, maximum: 5000},
+          siteRadiusMeters: {
+            type: 'integer',
+            title: '围栏半径（米）',
+            default: 300,
+            minimum: 50,
+            maximum: 1000,
+          },
           wifiSsid: {type: 'string', title: '企业 Wi-Fi 名称（可选）'},
           wifiBssidHash: {type: 'string', title: 'Wi-Fi BSSID SHA-256 哈希（可选）'},
           departmentIdsText: {type: 'string', title: '适用部门 ID（逗号分隔，可选）'},
           memberUserIdsText: {type: 'string', title: '指定成员用户 ID（逗号分隔，可选）'},
-          reminderBeforeMinutes: {type: 'integer', title: '班前提醒（分钟）', default: 10, minimum: 0, maximum: 120},
-          reminderAfterMinutes: {type: 'integer', title: '缺卡催促（分钟）', default: 15, minimum: 0, maximum: 180},
+          reminderBeforeMinutes: {
+            type: 'integer',
+            title: '班前提醒（分钟）',
+            default: 10,
+            minimum: 0,
+            maximum: 120,
+          },
+          reminderAfterMinutes: {
+            type: 'integer',
+            title: '缺卡催促（分钟）',
+            default: 15,
+            minimum: 0,
+            maximum: 180,
+          },
         },
       };
     }
@@ -271,7 +345,7 @@ export default function AttendanceDrawers({
     };
   }, [mode, shifts, groups, shiftOneOf]);
 
-  const formData = useMemo(() => {
+  const initialFormData = useMemo((): Record<string, unknown> | undefined => {
     if (!mode) return undefined;
     if (mode.kind === 'shift') {
       if (!mode.editing) {
@@ -390,6 +464,15 @@ export default function AttendanceDrawers({
     }
   }, [mode]);
 
+  const [draft, setDraft] = useState<Record<string, unknown> | undefined>(initialFormData);
+  const lastKeyRef = useRef(drawerKey);
+  useEffect(() => {
+    if (lastKeyRef.current !== drawerKey) {
+      lastKeyRef.current = drawerKey;
+      setDraft(initialFormData);
+    }
+  }, [drawerKey, initialFormData]);
+
   return (
     <ResourceDrawer
       open={Boolean(mode)}
@@ -399,6 +482,33 @@ export default function AttendanceDrawers({
       minWidth={380}
       locked={submitting}
       onClose={onClose}
+      footer={
+        <TableActions
+          selectedKeys={[]}
+          selectedRows={[]}
+          buttons={[
+            {
+              key: 'cancel',
+              sort: 0,
+              text: t('cancel', '取消'),
+              disabled: submitting || !selected,
+              onClick: onClose,
+            },
+            {
+              key: 'save',
+              sort: 1,
+              type: 'primary',
+              icon: 'SaveOutlined',
+              text: t('attendance.action.save', '保存'),
+              loading: submitting,
+              disabled: submitting || !selected,
+              onClick: () => {
+                formRef.current?.submit();
+              },
+            },
+          ]}
+        />
+      }
     >
       {mode && schema && (
         <div style={{display: 'flex', flexDirection: 'column', gap: 12}}>
@@ -411,29 +521,34 @@ export default function AttendanceDrawers({
           )}
           <SForm
             key={drawerKey}
+            ref={formRef}
+            hideSubmit
+            i18nNamespaces={['attendance', 'common']}
             schema={schema}
-            uiSchema={{
-              'ui:submitButtonOptions': {submitText: '保存提交'},
+            formData={draft ?? initialFormData}
+            disabled={submitting || !selected}
+            onChange={event => {
+              if (event.formData && typeof event.formData === 'object') {
+                setDraft(event.formData as Record<string, unknown>);
+              }
             }}
-            formData={formData}
-            submitLoading={submitting}
-            submitDisabled={submitting}
             onSubmit={async ({formData: submitted}) => {
+              if (!selected) return;
               const p: Record<string, unknown> =
                 submitted && typeof submitted === 'object'
                   ? (submitted as Record<string, unknown>)
                   : {};
-              if (mode.kind === 'shift') {
+              if (mode.kind === 'shift' && onSaveShift) {
                 await onSaveShift(buildShiftInput(p, mode.editing));
-              } else if (mode.kind === 'group') {
+              } else if (mode.kind === 'group' && onSaveGroup) {
                 await onSaveGroup(buildGroupInput(p, mode.editing));
-              } else if (mode.kind === 'rosterCell') {
+              } else if (mode.kind === 'rosterCell' && onSaveRosters) {
                 await onSaveRosters(buildRosterCellCommand(p, mode.row, mode.cell));
-              } else if (mode.kind === 'batchRoster') {
+              } else if (mode.kind === 'batchRoster' && onSaveRosters) {
                 await onSaveRosters(buildBatchRosterCommand(p, mode.rows));
-              } else if (mode.kind === 'unlock') {
+              } else if (mode.kind === 'unlock' && onUnlockPeriod) {
                 await onUnlockPeriod(mode.yearMonth, String(p.reason ?? '').trim());
-              } else if (mode.kind === 'adjustment') {
+              } else if (mode.kind === 'adjustment' && onApplyAdjustment) {
                 await onApplyAdjustment(buildAdjustmentInput(p));
               }
             }}

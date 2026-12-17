@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.core.permission.DomainDataAuthorization;
 import org.simplepoint.plugin.ai.runtime.api.constants.AiRuntimePaths;
 import org.simplepoint.plugin.ai.runtime.api.entity.AiRuntimeWorkload;
 import org.simplepoint.plugin.ai.runtime.api.model.RuntimeWorkloadSubmitRequest;
@@ -23,6 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 /** Current-scope management and test API for OCI MCP workloads. */
 @RestController
 @RequestMapping(AiRuntimePaths.WORKLOADS)
+@DomainDataAuthorization
 @Tag(name = "AI Runtime Workload", description = "OCI MCP 工作负载调度")
 public class AiRuntimeWorkloadController {
 
@@ -37,7 +39,9 @@ public class AiRuntimeWorkloadController {
   @GetMapping
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.runtime.view') "
-          + "or hasAuthority('ai.workbench.runtime.workloads.manage')")
+          + "or hasAuthority('ai.workbench.runtime.workloads.view') "
+          + "or hasAuthority('ai.workbench.runtime.workloads.manage') "
+          + "or hasAuthority('ai.workbench.runtime.pools.manage')")
   @Operation(summary = "分页查询 OCI Runtime 工作负载")
   public Response<Page<AiRuntimeWorkload>> findAll(
       @org.springframework.web.bind.annotation.RequestParam
@@ -50,6 +54,7 @@ public class AiRuntimeWorkloadController {
   @GetMapping("/{workloadId}")
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.runtime.view') "
+          + "or hasAuthority('ai.workbench.runtime.workloads.view') "
           + "or hasAuthority('ai.workbench.runtime.workloads.manage')")
   @Operation(summary = "查询 OCI Runtime 工作负载")
   public Response<AiRuntimeWorkload> find(@PathVariable("workloadId") final String workloadId) {
@@ -64,6 +69,7 @@ public class AiRuntimeWorkloadController {
   @GetMapping("/by-pool/{poolId}")
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.runtime.view') "
+          + "or hasAuthority('ai.workbench.runtime.workloads.view') "
           + "or hasAuthority('ai.workbench.runtime.workloads.manage')")
   @Operation(summary = "按 Runtime Pool 查询 OCI Workload")
   public Response<List<AiRuntimeWorkload>> findByPool(@PathVariable("poolId") final String poolId) {

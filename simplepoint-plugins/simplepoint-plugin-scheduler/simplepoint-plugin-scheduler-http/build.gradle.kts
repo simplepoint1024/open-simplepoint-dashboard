@@ -11,6 +11,7 @@ dependencies {
     implementation("org.springframework.data:spring-data-commons")
     implementation("org.springframework.security:spring-security-core")
     implementation(libs.swagger.annotations)
+    testImplementation(project(":simplepoint-data:simplepoint-data-json:simplepoint-data-json-schema"))
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-starter-web")
     testImplementation("org.springframework.security:spring-security-config")

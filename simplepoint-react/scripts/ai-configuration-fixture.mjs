@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {compileLocalQuery} from '../libs/components/DataTable/localQuery.ts';
+import {DEFAULT_TABLE_PAGE_SIZE} from '../libs/shared/types/pagination.ts';
 
 const schemas = Object.fromEntries(['providers', 'models'].map(name => [name,
   JSON.parse(readFileSync(new URL(`./ai-configuration-schemas/${name}.json`, import.meta.url), 'utf8'))]));
@@ -51,8 +52,8 @@ export function createAiConfigurationFixture() {
         respond(providers.filter(row => ids.includes(row.id)).map(({id, name, code, enabled}) => ({id, name, code, enabled}))); return true;
       }
       if (path === base && req.method === 'GET') {
-        const page = Number(url.searchParams.get('page') ?? 0), size = Number(url.searchParams.get('size') ?? 20);
-        if (!Number.isSafeInteger(page) || page < 0 || !Number.isSafeInteger(size) || size < 1 || size > 20)
+        const page = Number(url.searchParams.get('page') ?? 0), size = Number(url.searchParams.get('size') ?? DEFAULT_TABLE_PAGE_SIZE);
+        if (!Number.isSafeInteger(page) || page < 0 || !Number.isSafeInteger(size) || size < 1 || size > DEFAULT_TABLE_PAGE_SIZE)
           throw Error('AI configuration must use bounded real pages, not a 500-item directory preload');
         if (url.searchParams.has('id')) throw Error('Provider directory does not declare ID query capability');
         reads.push({kind: 'list', resource: kind, mode: capturedMode, params: new URLSearchParams(url.searchParams)});

@@ -1,5 +1,8 @@
 {
   "menu.dna.runtime.models": "表单数据底座",
+  "menu.dna.runtime.versions": "模型版本",
+  "menu.dna.runtime.migrations": "结构迁移",
+  "menu.dna.runtime.audits": "运行审计",
   "dna.runtime.models.title": "物理模型",
   "dna.runtime.versions.title": "模型版本",
   "dna.runtime.migrations.title": "结构迁移",

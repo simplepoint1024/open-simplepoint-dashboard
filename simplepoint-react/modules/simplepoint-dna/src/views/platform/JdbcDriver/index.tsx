@@ -2,6 +2,7 @@ import api from '@/api';
 import {AppstoreOutlined, CloudDownloadOutlined, DeleteOutlined, InboxOutlined, PaperClipOutlined} from '@simplepoint/shared/types/icon';
 import type {TableButtonProps} from '@simplepoint/components/Table';
 import DataTable from '@simplepoint/components/DataTable';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import SimpleTable from '@simplepoint/components/SimpleTable';
 import TableActions from '@simplepoint/components/Table/Actions';
 import SForm from '@simplepoint/components/SForm/Lazy';
@@ -14,7 +15,7 @@ import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
 import {request} from '@simplepoint/shared/api/client';
 import {get, post} from '@simplepoint/shared/api/methods';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
-import {Alert, App as AntApp, Drawer, Modal, Segmented, Space, Spin, Tag, Typography, Upload} from 'antd';
+import {Alert, App as AntApp, Modal, Space, Spin, Tag, Typography, Upload} from 'antd';
 import type {ColumnsType} from 'antd/es/table';
 import type {UploadFile} from 'antd/es/upload/interface';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -98,7 +99,6 @@ const App = () => {
   const [presetsOpen, setPresetsOpen] = useState(false);
   const [presetsLoading, setPresetsLoading] = useState(false);
   const [presets, setPresets] = useState<JdbcDriverPreset[]>([]);
-  const [presetCategory, setPresetCategory] = useState<string>('ALL');
   const [creatingPresetCode, setCreatingPresetCode] = useState<string | null>(null);
 
   // Extra dependencies drawer
@@ -127,6 +127,7 @@ const App = () => {
   }, []);
 
   const openPresetsDrawer = useCallback(async () => {
+    if (!canCreate || locked || !operation.isSelected()) return;
     setPresetsOpen(true);
     if (presets.length > 0) return;
     setPresetsLoading(true);
@@ -138,7 +139,7 @@ const App = () => {
     } finally {
       setPresetsLoading(false);
     }
-  }, [message, presets.length, t]);
+  }, [canCreate, locked, message, operation.isSelected, presets.length, t]);
 
   const handleCreateFromPreset = useCallback(async (preset: JdbcDriverPreset) => {
     if (!preset.mavenCoordinates && !preset.downloadUrl) {
@@ -445,7 +446,7 @@ const App = () => {
       void openPresetsDrawer();
     },
     dependencies: (_keys, rows) => {
-      if (rows[0]?.id) {
+      if (canUpload && !locked && operation.isSelected() && rows[0]?.id) {
         setDepDriver(rows[0]);
         setDepFiles([]);
       }
@@ -468,11 +469,6 @@ const App = () => {
       }]] : [];
     })),
   }), [t, writable]);
-
-  const filteredPresets = useMemo(
-    () => presetCategory === 'ALL' ? presets : presets.filter(item => item.category === presetCategory),
-    [presetCategory, presets],
-  );
 
   const presetColumns: ColumnsType<JdbcDriverPreset> = [
     {title: t('dna.drivers.page.preset.name', '数据库'), dataIndex: 'name', key: 'name', width: 150},
@@ -498,12 +494,10 @@ const App = () => {
       key: 'action',
       width: 140,
       render: (_val, preset) => (
-        <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
+        <TableActions appearance="row" selectedKeys={[]} selectedRows={[]} buttons={[
           {
             key: 'createPreset',
             sort: 0,
-            size: 'small',
-            type: 'primary',
             icon: <CloudDownloadOutlined />,
             loading: creatingPresetCode === preset.code,
             disabled: Boolean(creatingPresetCode && creatingPresetCode !== preset.code),
@@ -520,96 +514,165 @@ const App = () => {
   const extraJars = parseExtraJars(depDriver?.extraJarPaths);
 
   return (
-    <>
-      {writeError && !uploadModalOpen && <Alert showIcon type="error" title={writeError}/>}
-      {operation.busy && !uploadModalOpen && <Alert showIcon type="info" title={t('dna.drivers.page.progress.downloading', '正在下载驱动...')}/>}
-      <SimpleTable
-        key={tableKey}
-        {...baseConfig}
-        formSchemaTransform={formSchemaTransform}
-        columnOverrides={columnOverrides}
-        customButtons={customButtons}
-        customButtonEvents={customButtonEvents}
-        errorMessageResolver={(err) => resolveErrorMessage(err, '') || undefined}
-        isButtonDisabled={() => locked || !operation.selected}
-        rowSelection={{isRowSelectable: () => !locked}}
-      />
-      <Modal
-        wrapClassName="dna-driver-upload"
+    <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden'}}>
+      {writeError && !uploadModalOpen && (
+        <Alert showIcon type="error" style={{marginBottom: 8, flexShrink: 0}} title={writeError} />
+      )}
+      {operation.busy && !uploadModalOpen && (
+        <Alert
+          showIcon
+          type="info"
+          style={{marginBottom: 8, flexShrink: 0}}
+          title={t('dna.drivers.page.progress.downloading', '正在下载驱动...')}
+        />
+      )}
+      <div style={{flex: 1, minHeight: 0}}>
+        <SimpleTable
+          key={tableKey}
+          {...baseConfig}
+          formSchemaTransform={formSchemaTransform}
+          columnOverrides={columnOverrides}
+          customButtons={customButtons}
+          customButtonEvents={customButtonEvents}
+          errorMessageResolver={(err) => resolveErrorMessage(err, '') || undefined}
+          isButtonDisabled={() => locked || !operation.selected}
+          rowSelection={{isRowSelectable: () => !locked}}
+        />
+      </div>
+      <ResourceDrawer
+        rootClassName="dna-driver-upload"
+        placement="right"
+        defaultWidth={600}
         title={uploadMode === 'create'
           ? t('dna.drivers.page.modal.createTitle', '上传并新增驱动')
           : t('dna.drivers.page.modal.replaceTitle', '上传驱动包')}
-        open={uploadModalOpen && operation.selected}
-        destroyOnHidden={!uploadModalOpen}
-        okText={uploadMode === 'create'
-          ? t('dna.drivers.page.modal.createOk', '上传并创建')
-          : t('dna.drivers.page.modal.replaceOk', '上传并替换')}
-        cancelText={t('cancel', '取消')}
-        confirmLoading={uploading}
-        onCancel={closeUploadModal}
-        onOk={() => uploadMode === 'create' ? uploadFormRef.current?.submit() : void handleUpload({})}
-        closable={!uploading} maskClosable={!uploading} keyboard={!uploading}
-        cancelButtonProps={{disabled: uploading}}
-        okButtonProps={{disabled: !canUpload || uploadMode === 'create' && !createFieldsAvailable}}
+        open={uploadModalOpen}
+        locked={uploading}
+        onClose={closeUploadModal}
+        footer={
+          <TableActions
+            selectedKeys={[]}
+            selectedRows={[]}
+            buttons={[
+              {
+                key: 'cancel',
+                sort: 1,
+                text: t('cancel', '取消'),
+                disabled: uploading,
+                onClick: closeUploadModal,
+              },
+              {
+                key: 'submit',
+                sort: 2,
+                type: 'primary',
+                text: uploadMode === 'create'
+                  ? t('dna.drivers.page.modal.createOk', '上传并创建')
+                  : t('dna.drivers.page.modal.replaceOk', '上传并替换'),
+                loading: uploading,
+                disabled: !canUpload || (uploadMode === 'create' && !createFieldsAvailable),
+                onClick: () => (uploadMode === 'create' ? uploadFormRef.current?.submit() : void handleUpload({})),
+              },
+            ]}
+          />
+        }
       >
-        {writeError && <Alert showIcon type="error" title={writeError}/>}
-        {uploadMode === 'create' ? (
-          <Alert
-            type="info"
-            closable
-            showIcon
-            style={{marginBottom: 16}}
-            title={t('dna.drivers.page.modal.createAlert.title', '上传本地驱动 JAR 或 ZIP 多包集合')}
-            description={t(
-              'dna.drivers.page.modal.createAlert.description',
-              '支持单个 .jar 或包含主驱动与依赖包的 .zip 压缩包。上传后自动识别驱动类、版本和 JDBC URL 规则。',
+        {uploadModalOpen ? (
+          <Space orientation="vertical" size={12} style={{width: '100%'}}>
+            {writeError && <Alert showIcon type="error" title={writeError} />}
+            {uploadMode === 'create' ? (
+              <Alert
+                type="info"
+                closable
+                showIcon
+                title={t('dna.drivers.page.modal.createAlert.title', '上传本地驱动 JAR 或 ZIP 多包集合')}
+                description={t(
+                  'dna.drivers.page.modal.createAlert.description',
+                  '支持单个 .jar 或包含主驱动与依赖包的 .zip 压缩包。上传后自动识别驱动类、版本和 JDBC URL 规则。',
+                )}
+              />
+            ) : (
+              <Alert
+                type="info"
+                closable
+                showIcon
+                title={t('dna.drivers.page.modal.replaceAlert.title', '替换已有驱动包')}
+                description={t(
+                  'dna.drivers.page.modal.replaceAlert.description',
+                  '支持 .jar 或 .zip 驱动包。重新上传后会覆盖本地驱动文件，并自动刷新驱动类、版本和 JDBC URL 规则。',
+                )}
+              />
             )}
-          />
-        ) : (
-          <Alert
-            type="info"
-            closable
-            showIcon
-            style={{marginBottom: 16}}
-            title={t('dna.drivers.page.modal.replaceAlert.title', '替换已有驱动包')}
-            description={t(
-              'dna.drivers.page.modal.replaceAlert.description',
-              '支持 .jar 或 .zip 驱动包。重新上传后会覆盖本地驱动文件，并自动刷新驱动类、版本和 JDBC URL 规则。',
-            )}
-          />
-        )}
-        <Spin spinning={uploadPolicy.isPending}>
-          {uploadPolicy.error && <Alert type="error" showIcon title={t('table.loadFail', '加载失败')}
-            description={resolveErrorMessage(uploadPolicy.error, t('table.loadFail', '加载失败'))}/>}
-          {uploadMode === 'create' ? (
-            createFieldsAvailable ? <SForm ref={uploadFormRef} schema={uploadSchema} formData={uploadValues}
-              hideSubmit disabled={uploading} onChange={event => {if (!uploadingRef.current) setUploadValues(event.formData ?? {});}}
-              onSubmit={event => void handleUpload(event.formData ?? {})}/>
-              : !uploadPolicy.isPending && <Alert type="warning" showIcon title={t('table.actionUnavailable', '此操作暂不可用，请刷新页面后重试')}/>
-          ) : (
-            <div style={{marginBottom: 16}}>
-              <Paragraph>
-                <Text strong>{t('dna.drivers.page.field.driver', '驱动')}：</Text>
-                {uploadTarget?.name || uploadTarget?.code || '-'}
-              </Paragraph>
-              <Paragraph style={{marginBottom: 0}}>
-                <Text strong>{t('dna.drivers.page.field.code', '编码')}：</Text>
-                {uploadTarget?.code || '-'}
-              </Paragraph>
-            </div>
-          )}
-          <Text>{t('dna.drivers.page.form.jar.label', '驱动 JAR / ZIP 包')}</Text>
-          {/* A local driver artifact uploads directly to DNA, not through OSS attachment widgets. */}
-          <Dragger disabled={uploading || !canUpload} fileList={files} onChange={event => {if (!uploadingRef.current && operation.isSelected()) setFiles(event.fileList);}}
-            beforeUpload={() => false} multiple={false} maxCount={1} name="file" accept=".jar,.zip">
-            <p className="ant-upload-drag-icon">
-              <InboxOutlined />
-            </p>
-            <p className="ant-upload-text">{t('dna.drivers.page.form.jar.dragText', '点击或拖拽驱动 JAR / ZIP 到此处上传')}</p>
-            <p className="ant-upload-hint">{t('dna.drivers.page.form.jar.hint', '支持单个 JDBC 驱动 .jar 或多依赖 .zip 压缩包')}</p>
-          </Dragger>
-        </Spin>
-      </Modal>
+            <Spin spinning={uploadPolicy.isPending}>
+              {uploadPolicy.error && (
+                <Alert
+                  type="error"
+                  showIcon
+                  title={t('table.loadFail', '加载失败')}
+                  description={resolveErrorMessage(uploadPolicy.error, t('table.loadFail', '加载失败'))}
+                />
+              )}
+              {uploadMode === 'create' ? (
+                createFieldsAvailable ? (
+                  <SForm
+                    ref={uploadFormRef}
+                    schema={uploadSchema}
+                    formData={uploadValues}
+                    hideSubmit
+                    disabled={uploading}
+                    onChange={(event) => {
+                      if (!uploadingRef.current) setUploadValues(event.formData ?? {});
+                    }}
+                    onSubmit={(event) => void handleUpload(event.formData ?? {})}
+                  />
+                ) : (
+                  !uploadPolicy.isPending && (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      title={t('table.actionUnavailable', '此操作暂不可用，请刷新页面后重试')}
+                    />
+                  )
+                )
+              ) : (
+                <div style={{marginBottom: 16}}>
+                  <Paragraph>
+                    <Text strong>{t('dna.drivers.page.field.driver', '驱动')}：</Text>
+                    {uploadTarget?.name || uploadTarget?.code || '-'}
+                  </Paragraph>
+                  <Paragraph style={{marginBottom: 0}}>
+                    <Text strong>{t('dna.drivers.page.field.code', '编码')}：</Text>
+                    {uploadTarget?.code || '-'}
+                  </Paragraph>
+                </div>
+              )}
+              <Text>{t('dna.drivers.page.form.jar.label', '驱动 JAR / ZIP 包')}</Text>
+              {/* A local driver artifact uploads directly to DNA, not through OSS attachment widgets. */}
+              <Dragger
+                disabled={uploading || !canUpload}
+                fileList={files}
+                onChange={(event) => {
+                  if (!uploadingRef.current && operation.isSelected()) setFiles(event.fileList);
+                }}
+                beforeUpload={() => false}
+                multiple={false}
+                maxCount={1}
+                name="file"
+                accept=".jar,.zip"
+              >
+                <p className="ant-upload-drag-icon">
+                  <InboxOutlined />
+                </p>
+                <p className="ant-upload-text">
+                  {t('dna.drivers.page.form.jar.dragText', '点击或拖拽驱动 JAR / ZIP 到此处上传')}
+                </p>
+                <p className="ant-upload-hint">
+                  {t('dna.drivers.page.form.jar.hint', '支持单个 JDBC 驱动 .jar 或多依赖 .zip 压缩包')}
+                </p>
+              </Dragger>
+            </Spin>
+          </Space>
+        ) : null}
+      </ResourceDrawer>
       <Modal wrapClassName="dna-driver-artifact" open={!!artifact && operation.selected} destroyOnHidden={!artifact}
         title={t('dna.drivers.page.importResult.title', '驱动导入完成')} onCancel={() => setArtifact(undefined)}
         footer={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[
@@ -618,50 +681,42 @@ const App = () => {
         {artifactContent}
       </Modal>
 
-      <Drawer
+      <ResourceDrawer
+        placement="right"
+        defaultWidth={960}
         title={t('dna.drivers.page.preset.drawerTitle', '内置数据库驱动模板目录')}
         open={presetsOpen}
+        locked={Boolean(creatingPresetCode)}
         onClose={() => !creatingPresetCode && setPresetsOpen(false)}
-        width={960}
-        destroyOnHidden
       >
-        <Space orientation="vertical" size={12} style={{display: 'flex'}}>
-          <Segmented
-            value={presetCategory}
-            onChange={v => setPresetCategory(String(v))}
-            options={[
-              {label: t('dna.drivers.page.preset.cat.ALL', '全部 (14)'), value: 'ALL'},
-              {label: t('dna.drivers.page.preset.cat.RELATIONAL', '关系型'), value: 'RELATIONAL'},
-              {label: t('dna.drivers.page.preset.cat.DOMESTIC', '国产信创'), value: 'DOMESTIC'},
-              {label: t('dna.drivers.page.preset.cat.OLAP', '分析型 OLAP'), value: 'OLAP'},
-              {label: t('dna.drivers.page.preset.cat.EMBEDDED', '嵌入式'), value: 'EMBEDDED'},
-            ]}
-          />
+        <div style={{flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden'}}>
           <DataTable<JdbcDriverPreset>
+            fitContainer
             storageKey="dna.drivers.presets"
             rowKey="code"
             loading={presetsLoading}
-            dataSource={filteredPresets}
+            dataSource={presets}
             columns={presetColumns}
             query={{mode: 'local', scope: 'complete', fields: {
               name: {type: 'string'},
               code: {type: 'string'},
-              category: {type: 'string'},
+              category: {type: 'string', enum: ['RELATIONAL', 'DOMESTIC', 'OLAP', 'EMBEDDED']},
               mavenCoordinates: {type: 'string'},
             }}}
             size="small"
             scroll={{x: 880}}
             pagination={false}
           />
-        </Space>
-      </Drawer>
+        </div>
+      </ResourceDrawer>
 
-      <Drawer
+      <ResourceDrawer
+        placement="right"
+        defaultWidth={720}
         title={depDriver ? `${t('dna.drivers.page.dep.title', '驱动依赖 JAR 管理')} · ${depDriver.name || depDriver.code}` : ''}
         open={Boolean(depDriver)}
+        locked={depBusy}
         onClose={() => !depBusy && setDepDriver(null)}
-        width={720}
-        destroyOnHidden
       >
         <Space orientation="vertical" size={16} style={{display: 'flex'}}>
           <Alert
@@ -710,11 +765,10 @@ const App = () => {
                 key: 'action',
                 width: 90,
                 render: (_v, row) => (
-                  <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
+                  <TableActions appearance="row" selectedKeys={[]} selectedRows={[]} buttons={[
                     {
                       key: 'removeDep',
                       sort: 0,
-                      size: 'small',
                       danger: true,
                       icon: <DeleteOutlined />,
                       text: t('dna.drivers.page.dep.remove', '移除'),
@@ -726,8 +780,8 @@ const App = () => {
             ]}
           />
         </Space>
-      </Drawer>
-    </>
+      </ResourceDrawer>
+    </div>
   );
 };
 

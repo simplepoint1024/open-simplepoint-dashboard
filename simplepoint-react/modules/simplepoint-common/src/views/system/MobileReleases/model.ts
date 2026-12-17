@@ -1,5 +1,6 @@
-import type {StatusTone} from '@simplepoint/components/StatusTag';
 import type {RJSFSchema} from '@rjsf/utils';
+import type {StatusTone} from '@simplepoint/components/StatusTag';
+import type {TableSchema} from '@simplepoint/shared/hooks/useSchema';
 
 export type MobileReleasePlatform = 'ANDROID' | 'IOS';
 export type MobileReleaseStatus = 'DRAFT' | 'PUBLISHED' | 'DEPRECATED';
@@ -24,19 +25,6 @@ export type MobileReleaseView = {
   createdAt?: string | null;
   updatedAt?: string | null;
   version?: number | null;
-};
-
-export type MobileReleasePageView = {
-  content: MobileReleaseView[];
-  page: number;
-  size: number;
-  totalElements: number;
-  totalPages: number;
-};
-
-export type MobileLatestReleasesView = {
-  android: MobileReleaseView | null;
-  ios: MobileReleaseView | null;
 };
 
 export type MobileReleaseUploadResult = {
@@ -93,6 +81,14 @@ export type MobileReleaseFormLabels = {
   publishNow: string;
 };
 
+export type MobileReleaseTableOptionLabels = {
+  android: string;
+  ios: string;
+  draft: string;
+  published: string;
+  deprecated: string;
+};
+
 const trimToUndefined = (value?: string | null): string | undefined => {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
@@ -134,6 +130,51 @@ export function mobileReleaseStatusTone(status?: string | null): StatusTone {
     default:
       return 'neutral';
   }
+}
+
+export function hasMobileReleaseArtifact(row?: MobileReleaseView | null): boolean {
+  if (!row) return false;
+  return Boolean(trimToUndefined(row.storageObjectId) || trimToUndefined(row.downloadUrl));
+}
+
+export function canPublishMobileRelease(row?: MobileReleaseView | null): boolean {
+  if (!row) return false;
+  return row.status !== 'PUBLISHED' && hasMobileReleaseArtifact(row);
+}
+
+export function canDeprecateMobileRelease(row?: MobileReleaseView | null): boolean {
+  if (!row) return false;
+  return row.status !== 'DEPRECATED';
+}
+
+export function enrichMobileReleaseTableSchema<T extends TableSchema>(
+  schema: T,
+  labels: MobileReleaseTableOptionLabels,
+): T {
+  const next = structuredClone(schema);
+  const properties = next.properties;
+  if (properties?.platform) {
+    const {enum: _enum, ...rest} = properties.platform;
+    properties.platform = {
+      ...rest,
+      oneOf: [
+        {const: 'ANDROID', title: labels.android},
+        {const: 'IOS', title: labels.ios},
+      ],
+    };
+  }
+  if (properties?.status) {
+    const {enum: _enum, ...rest} = properties.status;
+    properties.status = {
+      ...rest,
+      oneOf: [
+        {const: 'DRAFT', title: labels.draft},
+        {const: 'PUBLISHED', title: labels.published},
+        {const: 'DEPRECATED', title: labels.deprecated},
+      ],
+    };
+  }
+  return next;
 }
 
 export function defaultMobileReleaseFormValues(now: Date = new Date()): MobileReleaseFormValues {

@@ -137,10 +137,10 @@ export default function PortalDesigner({
 
   const scopeType: PortalScopeType = meta.scopeType ?? capabilities?.scopeType ?? 'TENANT';
   const isTenantScope = scopeType === 'TENANT';
-  const canSave = meta.id ? (capabilities?.manageEdit ?? true) : (capabilities?.manageCreate ?? true);
-  const canPublish = capabilities?.managePublish ?? true;
-  const canPreview = capabilities?.managePreview ?? true;
-  const canRevisions = capabilities?.manageRevisions ?? true;
+  const canSave = meta.id ? Boolean(capabilities?.manageEdit) : Boolean(capabilities?.manageCreate);
+  const canPublish = Boolean(capabilities?.managePublish);
+  const canPreview = Boolean(capabilities?.managePreview);
+  const canRevisions = Boolean(capabilities?.manageRevisions);
 
   const catalogMap = useMemo(() => new Map(catalog.map(def => [def.widgetType, def])), [catalog]);
   const selectedWidget = useMemo(

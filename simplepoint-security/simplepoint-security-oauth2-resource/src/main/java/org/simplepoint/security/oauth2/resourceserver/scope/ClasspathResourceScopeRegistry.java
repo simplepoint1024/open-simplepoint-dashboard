@@ -109,6 +109,12 @@ public class ClasspathResourceScopeRegistry
   }
 
   private Optional<String> resolveControllerPage(Class<?> controller) {
+    var explicit =
+        org.springframework.core.annotation.AnnotatedElementUtils.findMergedAnnotation(
+            controller, org.simplepoint.core.permission.PermissionPage.class);
+    if (explicit != null) {
+      return Optional.of(explicit.value());
+    }
     Set<String> pages = new java.util.LinkedHashSet<>();
     for (var method : controller.getMethods()) {
       var get =
@@ -130,14 +136,6 @@ public class ClasspathResourceScopeRegistry
       if (permission != null) {
         ResourceScopeHandlerInterceptor.extractAuthorities(permission.value())
             .forEach(authority -> findPage(authority).ifPresent(pages::add));
-      }
-    }
-    if (pages.isEmpty()) {
-      var explicit =
-          org.springframework.core.annotation.AnnotatedElementUtils.findMergedAnnotation(
-              controller, org.simplepoint.core.permission.PermissionPage.class);
-      if (explicit != null) {
-        return Optional.of(explicit.value());
       }
     }
     return pages.size() == 1 ? Optional.of(pages.iterator().next()) : Optional.empty();

@@ -4,6 +4,7 @@ import {Alert, App as AntApp, Descriptions, Input, Modal, Space, Spin, Tag, Typo
 import SForm from '@simplepoint/components/SForm/Lazy';
 import type {SFormHandle} from '@simplepoint/components/SForm';
 import DataTable, {type ColumnsType} from '@simplepoint/components/DataTable';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {resolveSimpleTableLoadError} from '@simplepoint/components/SimpleTable/errorMessage';
 import {get, post, put} from '@simplepoint/shared/api/methods';
@@ -69,20 +70,11 @@ function RedisTable({pattern, onBlockedChange}: {pattern: string; onBlockedChang
   const [deleting, setDeleting] = useState<RedisRow>();
   const [writeError, setWriteError] = useState('');
   const reader = useRef<{controller: AbortController; key: string; editing: boolean} | undefined>(undefined);
-  const panel = useRef<HTMLDivElement>(null);
-  const [scrollY, setScrollY] = useState(320);
   const locked = editorOpen || detailOpen || !!deleting || saving;
   usePageRetention(!locked, editorOpen || !!deleting || saving);
   useLayoutEffect(() => {onBlockedChange(locked); return () => onBlockedChange(false);}, [locked, onBlockedChange]);
   const allowed = (key: string) => !query.error && query.buttons.some(button => button.key === key);
   useEffect(() => () => reader.current?.controller.abort(), []);
-  useLayoutEffect(() => {
-    const update = () => setScrollY(Math.max(120, (panel.current?.clientHeight ?? 300) - 110));
-    const observer = new ResizeObserver(update);
-    if (panel.current) observer.observe(panel.current);
-    update();
-    return () => observer.disconnect();
-  }, []);
 
   const closeDetail = () => {
     reader.current?.controller.abort();
@@ -187,7 +179,7 @@ function RedisTable({pattern, onBlockedChange}: {pattern: string; onBlockedChang
     {title: t('monitoring.redis.observedAt', '观测时间'), dataIndex: 'observedAt', key: 'observedAt', width: 190,
       render: time},
     {title: t('monitoring.redis.actions', '操作'), key: 'actions', width: 300,
-      render: (_, row) => <TableActions<RedisRow> selectedKeys={[row.key]} selectedRows={[row]}
+      render: (_, row) => <TableActions<RedisRow> appearance="row" selectedKeys={[row.key]} selectedRows={[row]}
         buttons={query.buttons.filter(button => button.key !== 'add')}
         isButtonDisabled={button => locked || !selected || !!query.error || button.key === 'edit' && row.editable !== true}
         onButtonEvents={{view: () => {void read(row.key, false);}, edit: () => {void read(row.key, true);},
@@ -197,18 +189,22 @@ function RedisTable({pattern, onBlockedChange}: {pattern: string; onBlockedChang
     || !!query.schema?.properties[String(column.dataIndex)]);
   const status = query.scan?.status;
   const failed = status && !['READY', 'BUILDING', 'BUSY'].includes(status);
+  const showScanAlert = Boolean(failed || query.error || status !== 'READY');
   const scanTitle = status === 'READY' ? t('monitoring.redis.scanReady', '扫描结果已就绪')
     : status === 'BUILDING' ? t('monitoring.redis.scanning', '正在后台扫描')
     : status === 'BUSY' ? t('monitoring.redis.scanBusy', '正在等待其他扫描完成')
     : failed ? t('monitoring.redis.scanUnavailable', '扫描结果不可用')
     : t('monitoring.redis.scanPreparing', '正在准备查询');
-  const detailsError = detailError && <Alert type="error" showIcon title={detailError}
+  const editorSaveDisabled = saving || detailLoading || Boolean(detailError)
+    || !allowed(editorMode === 'create' ? 'add' : 'edit')
+    || (editorMode === 'edit' && !canEditRedisDetail(detail));
+  const detailsError = detailError && <Alert type="error" showIcon title={detailError} style={{marginBottom: 12}}
     action={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'retryDetail', sort: 10,
       text: t('table.retry', '重试'), onClick: () => {
       if (reader.current) void read(reader.current.key, reader.current.editing, true);
     }}]}/>}/>;
   return <>
-    <Alert className="redis-scan-status" data-scan-status={status ?? 'INITIAL'} showIcon
+    {showScanAlert && <Alert className="redis-scan-status" data-scan-status={status ?? 'INITIAL'} showIcon
       type={failed || query.error ? 'error' : 'info'} title={query.error ? t('table.loadFail', '加载失败') : scanTitle}
       description={query.error ? resolveSimpleTableLoadError(query.error, t('monitoring.redis.queryFailed', '查询加载失败，请重试或重置筛选条件。')) : failed ? query.scan?.message : <Space wrap>
         <span>{t('monitoring.redis.observedCount', '已观察 {count} 个键', {count: query.scan?.observedKeys ?? 0})}</span>
@@ -219,62 +215,91 @@ function RedisTable({pattern, onBlockedChange}: {pattern: string; onBlockedChang
       action={(failed || query.error) && <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
         {key: 'retry', sort: 10, text: t('table.retry', '重试'), onClick: query.error ? query.retry : query.refresh},
         {key: 'reset', sort: 20, text: t('table.query.reset', '重置筛选与排序'), onClick: query.reset},
-      ]}/>}/>
-    <div ref={panel} className="monitoring-redis-table-panel">
-      <DataTable<RedisRow> className="monitoring-redis-table" rowKey="key" storageKey="monitoring.redis"
+      ]}/>}/>}
+    <div className="monitoring-redis-table-panel">
+      <DataTable<RedisRow> fitContainer className="monitoring-redis-table" rowKey="key" storageKey="monitoring.redis"
         columns={columns} dataSource={query.error ? [] : query.page?.content ?? []}
-        refresh={() => {if (!locked) query.refresh();}} loading={query.loading} includeToolbarInScroll scroll={{x: 'max-content', y: scrollY}}
+        refresh={() => {if (!locked) query.refresh();}} loading={query.loading} scroll={{x: 'max-content'}}
         locale={!query.page ? {emptyText: t('monitoring.redis.pendingPage', '等待完整扫描结果；当前不显示分页总数。')} : undefined}
         query={query.schema ? {mode: 'remote', schema: query.schema, state: query.state,
           contextKey: pattern, onChange: next => {if (!locked) query.change(next);}} : undefined}
         pagination={query.page ? {current: query.pagination.page + 1, pageSize: query.pagination.size,
           total: query.page.page.totalElements, showSizeChanger: true, disabled: locked,
           onChange: (page, size) => {if (!locked) query.setPagination({page: page - 1, size});}} : false}
-        toolbarExtra={<TableActions<RedisRow> selectedKeys={[]} selectedRows={[]}
-          buttons={query.buttons.filter(button => button.key === 'add')}
-          isButtonDisabled={() => locked || !selected || !!query.error}
-          onButtonEvents={{add: create}}/>}/>
+        toolbarExtra={<Space size={8} wrap>
+          <TableActions<RedisRow> selectedKeys={[]} selectedRows={[]}
+            buttons={query.buttons.filter(button => button.key === 'add')}
+            isButtonDisabled={() => locked || !selected || !!query.error}
+            onButtonEvents={{add: create}}/>
+          {!showScanAlert && <Text type="secondary" data-scan-status="READY" style={{fontSize: 12}}>
+            {t('monitoring.redis.observedCount', '已观察 {count} 个键', {count: query.scan?.observedKeys ?? 0})}
+            {query.scan?.completedAt ? ` · ${t('monitoring.redis.completedAt', '完成时间')}：${time(query.scan.completedAt)}` : ''}
+          </Text>}
+        </Space>}/>
     </div>
-    <Modal wrapClassName="redis-entry-editor" open={editorOpen && selected} destroyOnHidden={!editorOpen} onCancel={closeEditor} onOk={() => form.current?.submit()}
+    <ResourceDrawer
+      rootClassName="redis-entry-editor"
+      placement="right"
+      defaultWidth={720}
+      minWidth={480}
+      open={editorOpen}
+      locked={saving || discard}
+      onClose={closeEditor}
       title={editorMode === 'create' ? t('monitoring.redis.createTitle', '新增 Redis 键值') : t('monitoring.redis.editTitle', '编辑 Redis 键值')}
-      confirmLoading={saving} closable={!saving} maskClosable={false} width={720}
-      keyboard={!saving} cancelButtonProps={{disabled: saving}}
-      okButtonProps={{disabled: detailLoading || !!detailError || !allowed(editorMode === 'create' ? 'add' : 'edit') || editorMode === 'edit' && !canEditRedisDetail(detail)}}>
-      {detailsError}
-      {writeError && <Alert type="error" showIcon title={writeError}/>}
-      <Spin spinning={detailLoading}>
-        <SForm ref={form} hideSubmit disabled={saving || detailLoading} schema={{type: 'object',
-          required: ['key', 'value', 'persistent', ...(persistent === false ? ['ttlSeconds'] : [])], properties: {
-            key: {type: 'string', minLength: 1, title: t('monitoring.redis.key', 'Key')},
-            value: {type: 'string', title: t('monitoring.redis.value', 'Value')},
-            persistent: {type: 'boolean', title: t('monitoring.redis.persistent', 'Permanent')},
-            ...(persistent === false ? {ttlSeconds: {type: 'integer' as const, minimum: 1,
-              maximum: Number.MAX_SAFE_INTEGER, title: t('monitoring.redis.ttlSeconds', 'TTL Seconds')}} : {}),
-          }}} uiSchema={{key: {'ui:readonly': editorMode === 'edit'},
-            value: {'ui:widget': 'textarea', 'ui:options': {emptyValue: '', autoSize: {minRows: 8, maxRows: 16}}}}}
-          formData={formData} onChange={({formData}) => {if (!saving) {setFormData(formData ?? {}); setDirty(true);}}}
-          onSubmit={({formData}) => {void submit(formData as Editor);}}/>
-      </Spin>
-    </Modal>
-    <Modal wrapClassName="redis-entry-details" open={detailOpen && selected} destroyOnHidden={!detailOpen} title={t('monitoring.redis.detailTitle', 'Redis 键详情')}
-      footer={null} onCancel={closeDetail} width={820}>
-      {detailsError}
-      <Spin spinning={detailLoading}>
-        {detail && <Space orientation="vertical" style={{display: 'flex'}} size={16}>
-          <Descriptions bordered column={2} size="small">
-            <Descriptions.Item label={t('monitoring.redis.key', 'Key')} span={2}><Text code copyable>{detail.key}</Text></Descriptions.Item>
-            <Descriptions.Item label={t('monitoring.redis.type', 'Type')}>{detail.type ?? '--'}</Descriptions.Item>
-            <Descriptions.Item label={t('monitoring.redis.size', 'Size')}>{detail.size ?? '--'}</Descriptions.Item>
-            <Descriptions.Item label={t('monitoring.redis.ttl', 'TTL')}>{detail.ttlSeconds ?? '--'}</Descriptions.Item>
-            <Descriptions.Item label={t('monitoring.redis.permanentFlag', '永久')}>{shownBoolean(detail.persistent)}</Descriptions.Item>
-            {detail.valueEncoding && <Descriptions.Item label={t('monitoring.redis.valueEncoding', '值编码')}>{detail.valueEncoding}</Descriptions.Item>}
-          </Descriptions>
-          {(detail.sampled || detail.truncated) && <Alert type="warning" showIcon title={t('monitoring.redis.sampledValue', '当前仅展示有界预览，不能用于覆盖编辑。')}/>}
-          {detail.valueEncoding === 'base64' && <Alert type="info" showIcon title={t('monitoring.redis.binaryValue', '非完整 UTF-8 文本以 Base64 展示，只读，不会进行有损解码或写回。')}/>}
-          <Input.TextArea readOnly value={detail.value ?? ''} autoSize={{minRows: 10, maxRows: 20}}/>
-        </Space>}
-      </Spin>
-    </Modal>
+      footer={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[
+        {key: 'cancel', sort: 1, text: t('cancel', '取消'), disabled: saving},
+        {key: 'save', sort: 2, text: t('ok', '确定'), type: 'primary', loading: saving, disabled: editorSaveDisabled},
+      ]} onButtonEvents={{
+        cancel: closeEditor,
+        save: () => form.current?.submit(),
+      }}/>}
+    >
+      <div style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
+        {detailsError}
+        {writeError && <Alert type="error" showIcon title={writeError} style={{marginBottom: 12}}/>}
+        <Spin spinning={detailLoading}>
+          <SForm ref={form} hideSubmit disabled={saving || detailLoading} submitLoading={saving} submitDisabled={editorSaveDisabled} schema={{type: 'object',
+            required: ['key', 'value', 'persistent', ...(persistent === false ? ['ttlSeconds'] : [])], properties: {
+              key: {type: 'string', minLength: 1, title: t('monitoring.redis.key', 'Key')},
+              value: {type: 'string', title: t('monitoring.redis.value', 'Value')},
+              persistent: {type: 'boolean', title: t('monitoring.redis.persistent', 'Permanent')},
+              ...(persistent === false ? {ttlSeconds: {type: 'integer' as const, minimum: 1,
+                maximum: Number.MAX_SAFE_INTEGER, title: t('monitoring.redis.ttlSeconds', 'TTL Seconds')}} : {}),
+            }}} uiSchema={{key: {'ui:readonly': editorMode === 'edit'},
+              value: {'ui:widget': 'textarea', 'ui:options': {emptyValue: '', autoSize: {minRows: 8, maxRows: 16}}}}}
+            formData={formData} onChange={({formData}) => {if (!saving) {setFormData(formData ?? {}); setDirty(true);}}}
+            onSubmit={({formData}) => {void submit(formData as Editor);}}/>
+        </Spin>
+      </div>
+    </ResourceDrawer>
+    <ResourceDrawer
+      rootClassName="redis-entry-details"
+      placement="right"
+      defaultWidth={820}
+      minWidth={480}
+      open={detailOpen}
+      onClose={closeDetail}
+      title={t('monitoring.redis.detailTitle', 'Redis 键详情')}
+    >
+      <div style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
+        {detailsError}
+        <Spin spinning={detailLoading}>
+          {detail && <Space orientation="vertical" style={{display: 'flex'}} size={16}>
+            <Descriptions bordered column={2} size="small">
+              <Descriptions.Item label={t('monitoring.redis.key', 'Key')} span={2}><Text code copyable>{detail.key}</Text></Descriptions.Item>
+              <Descriptions.Item label={t('monitoring.redis.type', 'Type')}>{detail.type ?? '--'}</Descriptions.Item>
+              <Descriptions.Item label={t('monitoring.redis.size', 'Size')}>{detail.size ?? '--'}</Descriptions.Item>
+              <Descriptions.Item label={t('monitoring.redis.ttl', 'TTL')}>{detail.ttlSeconds ?? '--'}</Descriptions.Item>
+              <Descriptions.Item label={t('monitoring.redis.permanentFlag', '永久')}>{shownBoolean(detail.persistent)}</Descriptions.Item>
+              {detail.valueEncoding && <Descriptions.Item label={t('monitoring.redis.valueEncoding', '值编码')}>{detail.valueEncoding}</Descriptions.Item>}
+            </Descriptions>
+            {(detail.sampled || detail.truncated) && <Alert type="warning" showIcon title={t('monitoring.redis.sampledValue', '当前仅展示有界预览，不能用于覆盖编辑。')}/>}
+            {detail.valueEncoding === 'base64' && <Alert type="info" showIcon title={t('monitoring.redis.binaryValue', '非完整 UTF-8 文本以 Base64 展示，只读，不会进行有损解码或写回。')}/>}
+            <Input.TextArea readOnly value={detail.value ?? ''} autoSize={{minRows: 10, maxRows: 20}}/>
+          </Space>}
+        </Spin>
+      </div>
+    </ResourceDrawer>
     <Modal wrapClassName="redis-discard-draft" open={discard && selected} destroyOnHidden={!discard}
       title={t('monitoring.redis.unsavedChanges', '放弃未保存的修改？')} onCancel={() => setDiscard(false)}
       footer={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[

@@ -12,6 +12,9 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import org.simplepoint.core.base.entity.impl.BaseEntityImpl;
+import org.simplepoint.core.query.QueryField;
+import org.simplepoint.core.query.TablePagination;
+import org.simplepoint.core.query.TableQuery;
 import org.simplepoint.plugin.notification.api.model.MobilePushOutboxStatus;
 import org.simplepoint.plugin.notification.api.model.NotificationPriority;
 
@@ -33,6 +36,21 @@ import org.simplepoint.plugin.notification.api.model.NotificationPriority;
         columnList = "status, next_attempt_at"))
 @EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
+@TableQuery(
+    value = {
+      @QueryField("status"),
+      @QueryField("priority"),
+      @QueryField("source"),
+      @QueryField("userId"),
+      @QueryField("tenantId"),
+      @QueryField("sanitizedTitle"),
+      @QueryField("routePath"),
+      @QueryField("attempts"),
+      @QueryField("nextAttemptAt"),
+      @QueryField("sentAt"),
+      @QueryField("createdAt")
+    },
+    maxPageSize = TablePagination.MAX_PAGE_SIZE)
 public class MobilePushOutbox extends BaseEntityImpl<String> {
 
   @Column(name = "dedupe_key", length = 128, nullable = false)

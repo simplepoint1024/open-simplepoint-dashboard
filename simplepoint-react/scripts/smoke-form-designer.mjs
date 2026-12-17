@@ -15,10 +15,10 @@ export async function smokeFormDesigner({clickMenu, clickReady, clickText, fill,
   await clickMenu('应用工作台测试');
   const workspaceRoot = '.nb-tab-panel-active', root = '.app-form-designer-drawer.ant-drawer-open', detail = '.app-application-details.ant-drawer-open';
   await clickText(workspaceRoot + ' .sp-data-table-toolbar-extra button', '新建应用');
-  const modal = '.app-application-create:not([style*="display: none"]) .ant-modal';
+  const modal = '.app-application-create.ant-drawer-open';
   await poll(() => evaluate(`!!document.querySelector('${modal} #root_nameLocalization')`), 'new application form ready');
   await fill(modal + ' #root_nameLocalization', '表单设计测试应用'); await fill(modal + ' #root_mainPageNameLocalization', '客户');
-  await clickReady(modal + ' .ant-modal-footer .ant-btn-primary');
+  await clickReady(modal + ' .ant-drawer-footer .ant-btn-primary');
   await clickText(detail + ' [role=tab]', '表单管理');
   await clickText(detail + ' .app-forms-table button', '新建表单');
   const createForm = '.sp-simple-table-drawer.ant-drawer-open';

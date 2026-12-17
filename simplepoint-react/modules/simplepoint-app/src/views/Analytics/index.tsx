@@ -457,7 +457,9 @@ function AnalyticsSession() {
             ]}
             onButtonEvents={{
               refresh: () => void refreshAll(),
-              navigation: () => setNavigationOpen(true),
+              navigation: () => {
+                if (!locked && operation.isSelected()) setNavigationOpen(true);
+              },
               create: () => {
                 setEditingDashboard(undefined);
                 setNewDashboardCode(`cockpit_${Date.now().toString(36)}`);
@@ -475,7 +477,7 @@ function AnalyticsSession() {
                 if (activeDashboard) handleArchive(activeDashboard);
               },
               delete: () => {
-                if (activeDashboard) setDeleteConfirm(activeDashboard);
+                if (activeDashboard && !locked && operation.isSelected()) setDeleteConfirm(activeDashboard);
               },
             }}
           />
@@ -539,13 +541,20 @@ function AnalyticsSession() {
 
       <Modal
         title="确认删除经营分析驾驶舱"
-        open={Boolean(deleteConfirm)}
+        open={Boolean(deleteConfirm) && operation.selected}
+        destroyOnHidden={!deleteConfirm}
         confirmLoading={saving}
+        closable={!saving}
+        mask={{closable: !saving}}
+        keyboard={!saving}
         okButtonProps={{danger: true}}
         okText="确认删除"
         cancelText="取消"
+        cancelButtonProps={{disabled: saving}}
         onOk={() => void confirmDelete()}
-        onCancel={() => setDeleteConfirm(undefined)}
+        onCancel={() => {
+          if (!saving && operation.isSelected()) setDeleteConfirm(undefined);
+        }}
       >
         <Typography.Text>
           确定要删除驾驶舱「{deleteConfirm?.name}」吗？该操作仅删除驾驶舱编排配置，不会影响底层业务表单数据。
@@ -553,7 +562,7 @@ function AnalyticsSession() {
       </Modal>
 
       <AnalyticsNavigationDrawer
-        open={navigationOpen}
+        open={navigationOpen && operation.selected}
         locale={locale}
         t={t}
         loadNavigation={fetchAnalyticsNavigation}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 export async function smokeOrganizationPicker({clickMenu, clickReady, clickText, fill, poll, evaluate, fixture, member}) {
   fixture.enable();
-  const root = '.nb-tab-panel-active', editor = '.tenant-member-editor .ant-modal', input = editor + ' #root_orgId';
+  const root = '.nb-tab-panel-active', editor = '.tenant-member-editor.ant-drawer-open', input = editor + ' #root_orgId';
   const popup = '.ant-select-dropdown:not(.ant-select-dropdown-hidden)';
   const branch = 'browse:children:' + JSON.stringify('picker-root-0') + ':';
   const action = (channel, kind) => popup + ` [data-organization-navigation=${JSON.stringify(channel)}][data-organization-action="${kind}"] button`;
@@ -70,7 +70,7 @@ export async function smokeOrganizationPicker({clickMenu, clickReady, clickText,
   await openPicker();
   await browse(branch, 'previous'); await poll(() => seen('children', 'picker-root-0', 7), 'evicted children remain reachable by previous page');
   await browse(branch, 'more'); await closePicker();
-  await clickReady(editor + ' .ant-modal-footer .ant-btn-primary');
+  await clickReady(editor + ' .ant-drawer-footer .ant-btn-primary');
   await poll(() => evaluate(`!document.querySelector('${editor}')`), 'real field submits');
   assert.equal(member.writes.at(-1).body.orgId, 'picker-child-519');
   assert.equal(member.writes.at(-1).body.revision, 0);
@@ -95,7 +95,7 @@ export async function smokeOrganizationPicker({clickMenu, clickReady, clickText,
   await expand('picker-root-1'); await poll(() => fixture.reads.filter(read => read.params.get('parentId') === 'picker-root-1').length === childReads + 1
     && fixture.reads.at(-1).completed, 'evicted branch can be expanded and read again');
   console.log('PASS: actual root failure retry, twenty-branch cache budget and evicted-branch re-expansion');
-  await closePicker(); await clickText(editor + ' .ant-modal-footer button', '取消');
+  await closePicker(); await clickText(editor + ' .ant-drawer-footer button', '取消');
   await poll(() => evaluate(`!document.querySelector('${editor}')`), 'unchanged form closes');
 
   fixture.failNext('lookup', 'picker-child-519'); await scope('readonly'); await openForm();
@@ -103,7 +103,7 @@ export async function smokeOrganizationPicker({clickMenu, clickReady, clickText,
   assert.ok(await evaluate(`document.querySelector('${input}').closest('.ant-select').classList.contains('ant-select-disabled')`));
   await clickText(editor + ' .organization-select-lookup-error button', '重试');
   await poll(() => evaluate(`!document.querySelector('${editor} .organization-select-lookup-error') && document.querySelector('${editor}').textContent.includes('Child519 (C519)')`), 'readonly retry resolves without editing');
-  await clickReady(editor + ' .ant-modal-footer .ant-btn-primary'); await poll(() => evaluate(`!document.querySelector('${editor}')`), 'readonly original value preserved on save');
+  await clickReady(editor + ' .ant-drawer-footer .ant-btn-primary'); await poll(() => evaluate(`!document.querySelector('${editor}')`), 'readonly original value preserved on save');
   assert.equal(member.writes.at(-1).body.orgId, 'picker-child-519');
 
   await scope('all'); await openForm(); await openPicker(); await find('picker-root-0');
@@ -130,22 +130,22 @@ export async function smokeOrganizationPicker({clickMenu, clickReady, clickText,
   await poll(() => fixture.reads.filter(read => read.params.get('keyword') === 'Child510').every(read => read.completed), 'old keyword transport settles');
   assert.equal(await evaluate(`!!document.querySelector(${JSON.stringify(option('picker-child-510'))})`), false);
   assert.ok(await evaluate(`window.__organizationAborts.some(url=>new URL(url,location.origin).searchParams.get('keyword')==='Child510')`));
-  await closePicker(); await clickText(editor + ' .ant-modal-footer button', '取消');
+  await closePicker(); await clickText(editor + ' .ant-drawer-footer button', '取消');
   await scope('denied'); await openForm();
   await poll(() => evaluate(`!!document.querySelector('${editor} .organization-select-lookup-error')`), 'new denied owner cannot reuse old names');
   assert.equal(await evaluate(`document.querySelector('${editor}').textContent.includes('Child519 (C519)')`), false);
-  await clickReady(editor + ' .ant-modal-footer .ant-btn-primary'); await poll(() => evaluate(`!document.querySelector('${editor}')`), 'denied hydration preserves editable-member command');
+  await clickReady(editor + ' .ant-drawer-footer .ant-btn-primary'); await poll(() => evaluate(`!document.querySelector('${editor}')`), 'denied hydration preserves editable-member command');
   assert.equal(member.writes.at(-1).body.orgId, 'picker-child-519');
   await scope('wrong-id'); await openForm();
   await poll(() => evaluate(`document.querySelector('${editor}').textContent.includes('原值已保留，请重新选择')`), 'a mismatched selected response is unavailable, not another identity');
   assert.equal(await evaluate(`document.querySelector('${input}').closest('.ant-select').textContent.includes('Child000')`), false);
-  await clickReady(editor + ' .ant-modal-footer .ant-btn-primary'); await poll(() => evaluate(`!document.querySelector('${editor}')`), 'mismatched response does not replace the original field');
+  await clickReady(editor + ' .ant-drawer-footer .ant-btn-primary'); await poll(() => evaluate(`!document.querySelector('${editor}')`), 'mismatched response does not replace the original field');
   assert.equal(member.writes.at(-1).body.orgId, 'picker-child-519');
   member.rows[0].orgId = 'picker-child-3'; await scope('historical'); await openForm();
   await poll(() => evaluate(`document.querySelector('${editor}').textContent.includes('Child003 (C3)')`), 'disabled persisted organization remains resolvable');
   await openPicker(); await expand('picker-root-0'); await find('picker-child-3');
   assert.ok(await evaluate(`document.querySelector(${JSON.stringify(option('picker-child-3'))}).closest('.ant-select-tree-treenode').classList.contains('ant-select-tree-treenode-disabled')`));
-  await closePicker(); await clickReady(editor + ' .ant-modal-footer .ant-btn-primary');
+  await closePicker(); await clickReady(editor + ' .ant-drawer-footer .ant-btn-primary');
   await poll(() => evaluate(`!document.querySelector('${editor}')`), 'historical disabled value is not silently cleared or made eligible');
   assert.equal(member.writes.at(-1).body.orgId, 'picker-child-3');
   console.log('PASS: real transport cancellation/resume, readonly retry, unchanged stored values, exact same-ID scope isolation and late child/search suppression');

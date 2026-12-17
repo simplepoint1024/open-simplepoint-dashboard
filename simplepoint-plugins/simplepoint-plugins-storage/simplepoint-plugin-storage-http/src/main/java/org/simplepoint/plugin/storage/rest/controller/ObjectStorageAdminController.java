@@ -84,7 +84,9 @@ public class ObjectStorageAdminController {
    * @ Get Mapping.
    */
   @GetMapping("/provider-configs")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('storage.providers.view')")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAnyAuthority('storage.providers.view',"
+          + " 'storage.system.view')")
   @Operation(summary = "分页查询 OSS 配置", description = "查询系统全局 OSS 连接配置，不返回明文 Secret Key")
   public Response<Page<ObjectStorageProviderConfig>> limitProviderConfigs(
       @RequestParam final Map<String, String> attributes, final Pageable pageable) {
@@ -94,7 +96,9 @@ public class ObjectStorageAdminController {
 
   /** Query and field-permission contract for global provider configuration. */
   @GetMapping("/provider-configs/schema")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('storage.providers.view')")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAnyAuthority('storage.providers.view',"
+          + " 'storage.system.view')")
   public Response<?> providerSchema() {
     return Response.okay(providerConfigService.schema());
   }
@@ -108,7 +112,9 @@ public class ObjectStorageAdminController {
 
   /** Includes SQL-derived usage, remaining capacity and tenant-name query capabilities. */
   @GetMapping("/quotas/schema")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('storage.quotas.view')")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAnyAuthority('storage.quotas.view',"
+          + " 'storage.quotas.manage')")
   public Response<?> quotaSchema() {
     return Response.okay(quotaService.schema());
   }
@@ -262,7 +268,9 @@ public class ObjectStorageAdminController {
    * @ Get Mapping.
    */
   @GetMapping("/quotas")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('storage.quotas.view')")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAnyAuthority('storage.quotas.view',"
+          + " 'storage.quotas.manage')")
   @Operation(summary = "分页查询租户配额", description = "查询租户对象存储配额和当前使用量")
   public Response<Page<ObjectStorageTenantQuota>> limitQuotas(
       @RequestParam final Map<String, String> attributes, final Pageable pageable) {

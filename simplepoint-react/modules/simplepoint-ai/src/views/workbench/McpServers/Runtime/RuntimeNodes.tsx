@@ -1,4 +1,5 @@
 import DataTable from '@simplepoint/components/DataTable';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {useRemoteList} from '@simplepoint/components/DataTable/useRemoteList';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
@@ -6,7 +7,6 @@ import {usePageSelected, usePageRetention} from '@simplepoint/shared/page/hooks'
 import {
   Alert,
   Descriptions,
-  Modal,
   Progress,
   Space,
   Tag,
@@ -145,7 +145,7 @@ const RuntimeNodes = ({active = true, nodesUrl}: RuntimeNodesProps) => {
       fixed: 'right' as const,
       width: 90,
       render: (_: unknown, node: RuntimeNode) => (
-        <TableActions selectedKeys={[node.id]} selectedRows={[node]} buttons={[
+        <TableActions appearance="row" selectedKeys={[node.id]} selectedRows={[node]} buttons={[
           {key: 'detail', sort: 1, text: t('ai.runtime.action.details', '详情'), type: 'link', size: 'small'},
         ]} isButtonDisabled={() => !selected || !!detail || !!loadError}
           onButtonEvents={{detail: () => {if (selected && !detail && !loadError) setDetail(structuredClone(node));}}}/>
@@ -155,22 +155,12 @@ const RuntimeNodes = ({active = true, nodesUrl}: RuntimeNodesProps) => {
 
   return (
     <>
-      <div className="runtime-list-nodes" style={{display: 'flex', flexDirection: 'column', minHeight: 0, gap: 12}}>
-        <Alert
-          showIcon
-          type="info"
-          closable
-          style={{marginBottom: 16}}
-          message={t(
-            'ai.runtime.node.notice',
-            '节点由独立 tool-runtime 进程主动注册；本页只读，且仅平台管理员可访问。',
-          )}
-        />
+      <div className="runtime-list-nodes" style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12, overflow: 'hidden'}}>
         {loadError && (
           <Alert
             showIcon
             type="error"
-            style={{marginBottom: 16}}
+            style={{flexShrink: 0}}
             message={t(
               'ai.runtime.error.nodes.load',
               'Runtime Node 加载失败；节点信息仅平台管理员可查看。',
@@ -185,72 +175,75 @@ const RuntimeNodes = ({active = true, nodesUrl}: RuntimeNodesProps) => {
           />
         )}
         <DataTable<RuntimeNode>
+          fitContainer
           {...list.tableProps}
           query={list.tableProps.query}
           columns={list.columns(columns)}
           scroll={{x: 1800}}
         />
       </div>
-      <Modal
-        wrapClassName="runtime-node-details"
-        open={Boolean(detail) && selected}
-        destroyOnHidden={!detail}
+      <ResourceDrawer
+        rootClassName="runtime-node-details"
+        placement="right"
+        open={Boolean(detail)}
         title={`${t('ai.runtime.node.details', 'Runtime Node 详情')} · ${detail?.displayName ?? ''}`}
-        width={920}
-        footer={null}
-        onCancel={() => setDetail(undefined)}
+        defaultWidth={920}
+        minWidth={480}
+        onClose={() => setDetail(undefined)}
       >
-        {detail && (
-          <>
-            <Descriptions bordered size="small" column={2}>
-              <Descriptions.Item label={t('ai.runtime.node.id', '节点 ID')}>{detail.nodeId}</Descriptions.Item>
-              <Descriptions.Item label={t('ai.runtime.node.instanceId', '实例 ID')}>{detail.instanceId}</Descriptions.Item>
-              <Descriptions.Item label={t('ai.runtime.node.generation', '代次')}>{detail.generation}</Descriptions.Item>
-              <Descriptions.Item label={t('ai.runtime.field.status', '状态')}>
-                <Tag color={statusColor(detail.status)}>
-                  {runtimeStatusLabel(t, detail.status)}
-                </Tag>
-              </Descriptions.Item>
-              <Descriptions.Item label={t('ai.runtime.node.advertiseUrl', '服务地址')} span={2}>
-                {detail.advertiseUrl}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('ai.runtime.node.maxMemory', '单任务内存')}>
-                {formatBytes(detail.maxWorkloadMemoryBytes)}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('ai.runtime.node.maxCpu', '单任务 CPU')}>
-                {formatCpu(detail.maxWorkloadNanoCpus)}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('ai.runtime.node.security.seccomp', 'seccomp')}>{detail.seccompProfileHash || '-'}</Descriptions.Item>
-              <Descriptions.Item label={t('ai.runtime.node.security.appArmor', 'AppArmor')}>{detail.appArmorProfile || '-'}</Descriptions.Item>
-              <Descriptions.Item label={t('ai.runtime.field.registeredAt', '注册时间')}>
-                {formatDateTime(detail.registeredAt)}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('ai.runtime.field.heartbeatExpiresAt', '心跳到期')}>
-                {formatDateTime(detail.heartbeatExpiresAt)}
-              </Descriptions.Item>
-            </Descriptions>
-            <Paragraph style={{marginTop: 16, marginBottom: 6}}>
-              <Text strong>{t('ai.runtime.node.labels', '节点标签')}</Text>
-            </Paragraph>
-            <Space wrap>
-              {Object.entries(detail.labels ?? {}).map(([key, value]) => (
-                <Tag key={key}>{`${key}=${value}`}</Tag>
-              ))}
-              {Object.keys(detail.labels ?? {}).length === 0 && '-'}
-            </Space>
-            <Paragraph style={{marginTop: 16, marginBottom: 6}}>
-              <Text strong>{t('ai.runtime.node.cachedImages', '缓存镜像')}</Text>
-            </Paragraph>
-            <Paragraph
-              code
-              copyable={{text: (detail.cachedImageDigests ?? []).join('\n')}}
-              style={{maxHeight: 240, overflow: 'auto'}}
-            >
-              {(detail.cachedImageDigests ?? []).join('\n') || '-'}
-            </Paragraph>
-          </>
-        )}
-      </Modal>
+        <div style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
+          {detail && (
+            <>
+              <Descriptions bordered size="small" column={2}>
+                <Descriptions.Item label={t('ai.runtime.node.id', '节点 ID')}>{detail.nodeId}</Descriptions.Item>
+                <Descriptions.Item label={t('ai.runtime.node.instanceId', '实例 ID')}>{detail.instanceId}</Descriptions.Item>
+                <Descriptions.Item label={t('ai.runtime.node.generation', '代次')}>{detail.generation}</Descriptions.Item>
+                <Descriptions.Item label={t('ai.runtime.field.status', '状态')}>
+                  <Tag color={statusColor(detail.status)}>
+                    {runtimeStatusLabel(t, detail.status)}
+                  </Tag>
+                </Descriptions.Item>
+                <Descriptions.Item label={t('ai.runtime.node.advertiseUrl', '服务地址')} span={2}>
+                  {detail.advertiseUrl}
+                </Descriptions.Item>
+                <Descriptions.Item label={t('ai.runtime.node.maxMemory', '单任务内存')}>
+                  {formatBytes(detail.maxWorkloadMemoryBytes)}
+                </Descriptions.Item>
+                <Descriptions.Item label={t('ai.runtime.node.maxCpu', '单任务 CPU')}>
+                  {formatCpu(detail.maxWorkloadNanoCpus)}
+                </Descriptions.Item>
+                <Descriptions.Item label={t('ai.runtime.node.security.seccomp', 'seccomp')}>{detail.seccompProfileHash || '-'}</Descriptions.Item>
+                <Descriptions.Item label={t('ai.runtime.node.security.appArmor', 'AppArmor')}>{detail.appArmorProfile || '-'}</Descriptions.Item>
+                <Descriptions.Item label={t('ai.runtime.field.registeredAt', '注册时间')}>
+                  {formatDateTime(detail.registeredAt)}
+                </Descriptions.Item>
+                <Descriptions.Item label={t('ai.runtime.field.heartbeatExpiresAt', '心跳到期')}>
+                  {formatDateTime(detail.heartbeatExpiresAt)}
+                </Descriptions.Item>
+              </Descriptions>
+              <Paragraph style={{marginTop: 16, marginBottom: 6}}>
+                <Text strong>{t('ai.runtime.node.labels', '节点标签')}</Text>
+              </Paragraph>
+              <Space wrap>
+                {Object.entries(detail.labels ?? {}).map(([key, value]) => (
+                  <Tag key={key}>{`${key}=${value}`}</Tag>
+                ))}
+                {Object.keys(detail.labels ?? {}).length === 0 && '-'}
+              </Space>
+              <Paragraph style={{marginTop: 16, marginBottom: 6}}>
+                <Text strong>{t('ai.runtime.node.cachedImages', '缓存镜像')}</Text>
+              </Paragraph>
+              <Paragraph
+                code
+                copyable={{text: (detail.cachedImageDigests ?? []).join('\n')}}
+                style={{maxHeight: 240, overflow: 'auto'}}
+              >
+                {(detail.cachedImageDigests ?? []).join('\n') || '-'}
+              </Paragraph>
+            </>
+          )}
+        </div>
+      </ResourceDrawer>
     </>
   );
 };

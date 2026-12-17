@@ -82,7 +82,7 @@ export function WelcomePortalWidget({instance, context}: PortalWidgetRendererPro
   return (
     <div className="sp-portal-welcome">
       <div className="sp-portal-welcome-copy">
-        <div className="sp-portal-welcome-eyebrow">
+        <div className="sp-portal-welcome-eyebrow sp-home-eyebrow">
           {context.t('home.workspace', '工作空间')} · {context.workspaceName || 'SimplePoint'}
         </div>
         <h2 className="sp-portal-welcome-title">

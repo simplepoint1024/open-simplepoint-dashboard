@@ -14,6 +14,8 @@ import java.util.UUID;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.AuthorizationScopeGuards;
+import org.simplepoint.core.AuthorizationScopeType;
+import org.simplepoint.core.query.CollectionQuery;
 import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.plugin.mobile.release.api.MobileReleaseException;
 import org.simplepoint.plugin.mobile.release.api.entity.MobileAppReleaseEntity;
@@ -36,6 +38,10 @@ import org.simplepoint.plugin.storage.api.service.ObjectStorageObjectService;
 import org.simplepoint.plugin.storage.api.service.ObjectStorageSourceService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -94,7 +100,7 @@ public class MobileReleaseServiceImpl implements MobileReleaseService {
       final String keyword,
       final int page,
       final int size) {
-    requireSystemAdmin();
+    requireViewAccess();
     String normalizedPlatform =
         MobileReleaseVersionComparator.trimToNull(platform) == null
             ? null
@@ -146,8 +152,40 @@ public class MobileReleaseServiceImpl implements MobileReleaseService {
 
   @Override
   @Transactional(readOnly = true)
+  public Page<MobileReleaseView> queryPage(
+      final Map<String, String> filters, final Pageable pageable) {
+    requireViewAccess();
+    Pageable effectivePageable =
+        pageable == null ? PageRequest.of(0, TablePagination.DEFAULT_PAGE_SIZE) : pageable;
+    CollectionQuery.Prepared<MobileReleaseView> query =
+        CollectionQuery.prepare(
+            MobileReleaseView.class,
+            filters,
+            effectivePageable,
+            Comparator.comparing(
+                    MobileReleaseView::buildNumber,
+                    Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(
+                    MobileReleaseView::id, Comparator.nullsLast(String::compareTo)));
+    List<MobileAppReleaseEntity> active =
+        repository.findAllByDeletedAtIsNullOrderByBuildNumberDescCreatedAtDesc();
+    Map<String, String> latestPublishedByPlatform = resolveLatestPublishedIds(active);
+    List<MobileReleaseView> views =
+        active.stream()
+            .map(
+                entity ->
+                    toView(
+                        entity,
+                        isLatestPublished(
+                            entity, latestPublishedByPlatform.get(entity.getPlatform()))))
+            .toList();
+    return query.page(views);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
   public MobileReleaseView getById(final String id) {
-    requireSystemAdmin();
+    requireViewAccess();
     MobileAppReleaseEntity entity = requireActiveEntity(id);
     return toViewWithLatestCheck(entity);
   }
@@ -173,7 +211,7 @@ public class MobileReleaseServiceImpl implements MobileReleaseService {
   @Override
   @Transactional(rollbackFor = Exception.class)
   public MobileReleaseView create(final MobileReleaseUpsertRequest request) {
-    AuthorizationContext context = requireSystemAdmin();
+    AuthorizationContext context = requireManageAccess();
     ValidatedUpsert validated = validateUpsertRequest(request);
     if (repository.existsByPlatformAndBuildNumberAndDeletedAtIsNull(
         validated.platform(), validated.buildNumber())) {
@@ -226,7 +264,7 @@ public class MobileReleaseServiceImpl implements MobileReleaseService {
   @Override
   @Transactional(rollbackFor = Exception.class)
   public MobileReleaseView update(final String id, final MobileReleaseUpsertRequest request) {
-    AuthorizationContext context = requireSystemAdmin();
+    AuthorizationContext context = requireManageAccess();
     MobileAppReleaseEntity entity = requireActiveEntity(id);
     ValidatedUpsert validated = validateUpsertRequest(request);
     if (repository.existsByPlatformAndBuildNumberAndIdNotAndDeletedAtIsNull(
@@ -281,7 +319,7 @@ public class MobileReleaseServiceImpl implements MobileReleaseService {
   @Override
   @Transactional(rollbackFor = Exception.class)
   public MobileReleaseView publish(final String id) {
-    AuthorizationContext context = requireSystemAdmin();
+    AuthorizationContext context = requireManageAccess();
     MobileAppReleaseEntity entity = requireActiveEntity(id);
     requireDownloadSource(entity.getDownloadUrl(), entity.getStorageObjectId());
     if (MobileReleaseStatus.PUBLISHED.name().equals(entity.getStatus())) {
@@ -301,7 +339,7 @@ public class MobileReleaseServiceImpl implements MobileReleaseService {
   @Override
   @Transactional(rollbackFor = Exception.class)
   public MobileReleaseView deprecate(final String id) {
-    AuthorizationContext context = requireSystemAdmin();
+    AuthorizationContext context = requireManageAccess();
     MobileAppReleaseEntity entity = requireActiveEntity(id);
     Instant now = clock.instant();
     entity.setStatus(MobileReleaseStatus.DEPRECATED.name());
@@ -314,7 +352,7 @@ public class MobileReleaseServiceImpl implements MobileReleaseService {
   @Override
   @Transactional(rollbackFor = Exception.class)
   public void delete(final String id) {
-    AuthorizationContext context = requireSystemAdmin();
+    AuthorizationContext context = requireManageAccess();
     MobileAppReleaseEntity entity = requireActiveEntity(id);
     Instant now = clock.instant();
     entity.setDeletedAt(now);
@@ -463,7 +501,7 @@ public class MobileReleaseServiceImpl implements MobileReleaseService {
   @Override
   public MobileReleaseUploadResult uploadPackage(
       final String fileName, final String contentType, final byte[] bytes) {
-    requireSystemAdmin();
+    requireManageAccess();
     if (bytes == null || bytes.length == 0) {
       throw new MobileReleaseException(
           400,
@@ -519,9 +557,32 @@ public class MobileReleaseServiceImpl implements MobileReleaseService {
         stored.getId(), sanitizedFileName, bytes.length, sha256, normalizedContentType);
   }
 
-  private AuthorizationContext requireSystemAdmin() {
+  private AuthorizationContext requireViewAccess() {
+    return requireSystemAccess(false);
+  }
+
+  private AuthorizationContext requireManageAccess() {
+    return requireSystemAccess(true);
+  }
+
+  private AuthorizationContext requireSystemAccess(final boolean manageRequired) {
     AuthorizationContext context = AuthorizationContextHolder.getContext();
-    AuthorizationScopeGuards.requireSystemAdministrator(context);
+    if (context == null
+        || context.getUserId() == null
+        || context.getUserId().isBlank()
+        || context.getScopeType() != AuthorizationScopeType.SYSTEM) {
+      throw new AccessDeniedException("仅系统工作台允许访问移动端发版管理");
+    }
+    boolean allowed =
+        AuthorizationScopeGuards.isSystemAdministrator(context)
+            || context.hasResource("mobile.releases.manage")
+            || (!manageRequired && context.hasResource("mobile.releases.view"));
+    if (!allowed) {
+      throw new AccessDeniedException(
+          manageRequired
+              ? "缺少移动应用版本维护权限: mobile.releases.manage"
+              : "缺少移动应用版本查看权限: mobile.releases.view");
+    }
     return context;
   }
 

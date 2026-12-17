@@ -1,4 +1,5 @@
 import {formatTemporal} from '@simplepoint/shared/format/temporal';
+import {usePageSelected} from '@simplepoint/shared/page/hooks';
 import {Alert, App, Modal, Tag, Typography} from 'antd';
 import {useCallback, useEffect, useState} from 'react';
 import DataTable, {type ColumnsType} from '../DataTable';
@@ -26,6 +27,7 @@ export default function PortalRevisionDrawer({
   onRolledBack,
 }: PortalRevisionDrawerProps) {
   const {message} = App.useApp();
+  const selected = usePageSelected();
   const [revisions, setRevisions] = useState<PortalRevisionView[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -120,7 +122,8 @@ export default function PortalRevisionDrawer({
     {
       key: 'actions',
       title: t('table.actions', '操作'),
-      width: 196,
+      fixed: 'right',
+      width: 210,
       render: (_: unknown, row: PortalRevisionView) => (
         <TableActions
           appearance="row"
@@ -158,37 +161,66 @@ export default function PortalRevisionDrawer({
       title={`${portalName || t('portal.revisions.title', '门户')} · ${t('portal.revisions.title', '历史发布版本')}`}
       onClose={() => !working && onClose()}
     >
-      {error && <Alert type="error" showIcon title={error} style={{marginBottom: 12}} />}
-      <Typography.Paragraph type="secondary" style={{marginBottom: 12}}>
+      {error && (
+        <Alert type="error" showIcon title={error} style={{marginBottom: 12, flexShrink: 0}} />
+      )}
+      <Typography.Paragraph type="secondary" style={{marginBottom: 12, flexShrink: 0}}>
         {t(
           'portal.revisions.hint',
           '每次发布都会自动保留不可变快照，可一键恢复到草稿继续微调，或直接回滚并发布生效。',
         )}
       </Typography.Paragraph>
-      <DataTable<PortalRevisionView>
-        rowKey="id"
-        size="small"
-        loading={loading}
-        columns={columns}
-        dataSource={revisions}
-        settings={false}
-        pagination={false}
-        selectable={false}
-        defaultOrder="provided"
-      />
+      <div style={{flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column'}}>
+        <DataTable<PortalRevisionView>
+          rowKey="id"
+          size="small"
+          loading={loading}
+          columns={columns}
+          dataSource={revisions}
+          settings={false}
+          pagination={false}
+          selectable={false}
+          fitContainer
+          scroll={{x: 780}}
+          defaultOrder="provided"
+        />
+      </div>
       <Modal
-        open={Boolean(confirmTarget)}
+        open={Boolean(confirmTarget) && selected}
         title={
           confirmTarget?.publish
             ? t('portal.revisions.confirmPublishTitle', '确认回滚并立即发布')
             : t('portal.revisions.confirmDraftTitle', '确认恢复历史快照至草稿')
         }
-        confirmLoading={working}
-        okText={t('action.confirm', '确认')}
-        cancelText={t('cancel', '取消')}
-        onOk={() => void executeRollback()}
+        closable={!working}
+        keyboard={!working}
+        mask={{closable: false}}
         onCancel={() => !working && setConfirmTarget(null)}
         destroyOnHidden
+        footer={
+          <TableActions
+            selectedKeys={[]}
+            selectedRows={[]}
+            buttons={[
+              {
+                key: 'cancelRollback',
+                sort: 1,
+                text: t('cancel', '取消'),
+                disabled: working,
+                onClick: () => setConfirmTarget(null),
+              },
+              {
+                key: 'confirmRollback',
+                sort: 2,
+                type: 'primary',
+                icon: confirmTarget?.publish ? 'RollbackOutlined' : 'HistoryOutlined',
+                text: t('action.confirm', '确认'),
+                loading: working,
+                onClick: () => void executeRollback(),
+              },
+            ]}
+          />
+        }
       >
         <Typography.Paragraph>
           {confirmTarget?.publish

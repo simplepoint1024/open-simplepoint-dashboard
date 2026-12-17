@@ -2,6 +2,7 @@ package org.simplepoint.plugin.attendance.rest;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.simplepoint.core.query.InvalidQueryException;
 import org.simplepoint.plugin.attendance.api.AttendanceException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -24,6 +25,16 @@ public class AttendanceExceptionHandler {
     body.put("messageKey", error.messageKey());
     body.put("message", error.getMessage());
     return ResponseEntity.status(error.httpStatus()).body(body);
+  }
+
+  /** Maps invalid platform table queries to HTTP 400 without exposing persistence internals. */
+  @ExceptionHandler(InvalidQueryException.class)
+  public ResponseEntity<Map<String, Object>> invalidQuery(final InvalidQueryException error) {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("code", "INVALID_QUERY");
+    body.put("messageKey", "error.badRequest");
+    body.put("message", error.getMessage());
+    return ResponseEntity.badRequest().body(body);
   }
 
   /** Maps illegal arguments to HTTP 400 with a namespaced validation messageKey. */

@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {compileLocalQuery} from '../libs/components/DataTable/localQuery.ts';
+import {DEFAULT_TABLE_PAGE_SIZE} from '../libs/shared/types/pagination.ts';
 
 // Exported by the real CommonMainTableQueryHttpTest; no substitute form engine or schema provider.
 const schema = JSON.parse(readFileSync(new URL('./common-main-schemas/ExternalIdentityProvider.json', import.meta.url), 'utf8'));
@@ -49,8 +50,8 @@ export function createIdentityProviderFixture() {
       }
       if (path === base && req.method === 'GET') {
         reads.push({kind: 'list', mode: capturedMode, params: new URLSearchParams(url.searchParams)});
-        const number = Number(url.searchParams.get('page') ?? 0), size = Number(url.searchParams.get('size') ?? 20);
-        if (!Number.isSafeInteger(number) || number < 0 || !Number.isSafeInteger(size) || size < 1 || size > 200) throw Error('Unbounded identity provider list');
+        const number = Number(url.searchParams.get('page') ?? 0), size = Number(url.searchParams.get('size') ?? DEFAULT_TABLE_PAGE_SIZE);
+        if (!Number.isSafeInteger(number) || number < 0 || !Number.isSafeInteger(size) || size < 1 || size > 500) throw Error('Unbounded identity provider list');
         const filters = Object.fromEntries([...url.searchParams].filter(([key]) => !['page', 'size', 'sort'].includes(key)));
         const query = compileLocalQuery(fields, {filters, sort: url.searchParams.getAll('sort')});
         const data = rows.filter(query.matches).sort(query.compare);

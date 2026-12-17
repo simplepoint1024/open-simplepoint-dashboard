@@ -14,6 +14,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.simplepoint.cache.CacheService;
+import org.simplepoint.core.query.CollectionQuery;
+import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.plugin.settings.api.SystemSettingException;
 import org.simplepoint.plugin.settings.api.constants.SystemSettingKeys;
 import org.simplepoint.plugin.settings.api.entity.SystemSettingEntity;
@@ -34,6 +36,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -159,6 +164,28 @@ public class SystemSettingServiceImpl implements SystemSettingService {
       views.add(toView(entity));
     }
     return Collections.unmodifiableList(views);
+  }
+
+  @Override
+  @Transactional
+  public Page<SystemSettingView> queryPage(
+      final Map<String, String> filters, final Pageable pageable) {
+    SystemSettingAccessGuard.requireViewAccess();
+    Pageable effectivePageable =
+        pageable == null ? PageRequest.of(0, TablePagination.DEFAULT_PAGE_SIZE) : pageable;
+    CollectionQuery.Prepared<SystemSettingView> query =
+        CollectionQuery.prepare(
+            SystemSettingView.class,
+            filters,
+            effectivePageable,
+            Comparator.comparing(
+                SystemSettingView::settingKey, Comparator.nullsLast(String::compareTo)));
+    ensureBuiltInSettings();
+    List<SystemSettingView> allViews =
+        repository.findAllByDeletedAtIsNullOrderBySortOrderAscSettingKeyAsc().stream()
+            .map(SystemSettingServiceImpl::toView)
+            .toList();
+    return query.page(allViews);
   }
 
   @Override

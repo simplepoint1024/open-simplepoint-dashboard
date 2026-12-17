@@ -4,13 +4,17 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
+import org.simplepoint.core.query.CollectionQuery;
+import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.plugin.ai.core.api.entity.AiBillingQuota;
 import org.simplepoint.plugin.ai.core.api.exception.AiGatewayAccessException;
 import org.simplepoint.plugin.ai.core.api.exception.AiGatewayAccessException.FailureType;
@@ -24,6 +28,9 @@ import org.simplepoint.plugin.ai.core.api.vo.AiBillingModels.SaveBillingQuotaReq
 import org.simplepoint.plugin.ai.core.repository.JpaAiBillingQuotaRepository;
 import org.simplepoint.plugin.ai.core.service.support.AiScopeAccessPolicy;
 import org.simplepoint.plugin.ai.core.service.support.AiScopeAccessPolicy.ScopeAssignment;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,6 +58,29 @@ public class AiBillingQuotaServiceImpl implements AiBillingQuotaService {
     return repository.findByScope(scope.scopeType(), scope.tenantId(), false).stream()
         .map(q -> toView(q, now))
         .toList();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Page<BillingQuotaView> queryQuotas(
+      final Map<String, String> filters, final Pageable pageable) {
+    ScopeAssignment scope = scopeAccessPolicy.currentManagementScope();
+    Pageable effectivePageable =
+        pageable == null ? PageRequest.of(0, TablePagination.DEFAULT_PAGE_SIZE) : pageable;
+    CollectionQuery.Prepared<BillingQuotaView> query =
+        CollectionQuery.prepare(
+            BillingQuotaView.class,
+            filters,
+            effectivePageable,
+            Comparator.comparing(
+                    BillingQuotaView::updatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(BillingQuotaView::id, Comparator.nullsLast(String::compareTo)));
+    Instant now = Instant.now();
+    List<BillingQuotaView> allViews =
+        repository.findByScope(scope.scopeType(), scope.tenantId(), false).stream()
+            .map(q -> toView(q, now))
+            .toList();
+    return query.page(allViews);
   }
 
   @Override

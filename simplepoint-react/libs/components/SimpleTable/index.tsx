@@ -105,7 +105,7 @@ function SchemaTable<
   );
 
   return (
-    <div data-resource={props.baseUrl} style={{height: '100%', display: 'flex', flexDirection: 'column'}}>
+    <div data-resource={props.baseUrl} style={{flex: 1, minHeight: 0, height: '100%', display: 'flex', flexDirection: 'column'}}>
       {bootLoading ? (
         <LoadingPlaceholder />
       ) : hasSchemaError ? (

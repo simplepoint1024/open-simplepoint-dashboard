@@ -17,6 +17,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +27,7 @@ import org.mockito.MockedStatic;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.AuthorizationScopeType;
+import org.simplepoint.core.query.InvalidQueryException;
 import org.simplepoint.plugin.contacts.api.ContactsException;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMemberDetailView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMemberView;
@@ -44,6 +46,9 @@ import org.simplepoint.plugin.rbac.tenant.api.service.ContactsDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.vo.ContactsDirectoryModels.MemberSnapshot;
 import org.simplepoint.plugin.rbac.tenant.api.vo.ContactsDirectoryModels.OrganizationNode;
 import org.simplepoint.plugin.rbac.tenant.api.vo.ContactsDirectoryModels.TenantSummary;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -564,6 +569,99 @@ class ContactsDirectoryProjectionTest {
     assertEquals(FieldVisibility.HIDDEN, visUpdated.emailVisibility());
     assertEquals("13800001111", visUpdated.phone());
     assertNull(visUpdated.email());
+  }
+
+  @Test
+  void queryMembersPageSupportsCollectionFilteringSortingPagingAndPreventsPrivacyInference() {
+    setScope("u-viewer", AuthorizationScopeType.TENANT, "t-org", "ROLE_User");
+    when(directory.findTenant("t-org"))
+        .thenReturn(Optional.of(new TenantSummary("t-org", "Acme", "ORGANIZATION", null, "u-owner")));
+    when(directory.listEnabledOrganizations("t-org"))
+        .thenReturn(
+            List.of(
+                new OrganizationNode("org-rd", "研发部", "RD", null, "DEPT", null, 1, "u-bob", 2L),
+                new OrganizationNode("org-fe", "前端组", "FE", "org-rd", "TEAM", null, 2, null, 1L)));
+    when(directory.listActiveMembers("t-org"))
+        .thenReturn(
+            List.of(
+                member("u-viewer", "Alice Viewer", null, "viewer@acme.com", "13911112222", "org-fe", "前端组"),
+                member("u-bob", "Bob Chen", null, "bob.secret@acme.com", "13899998888", "org-rd", "研发部"),
+                member("u-carol", "Carol Lin", null, "carol@acme.com", "13755556666", "org-rd", "研发部")));
+
+    ContactMemberProfileEntity bobProfile =
+        profile("t-org", "u-bob", "技术总监", "E002", FieldVisibility.HIDDEN, FieldVisibility.MASKED);
+    ContactMemberProfileEntity carolProfile =
+        profile("t-org", "u-carol", "产品经理", "E003", FieldVisibility.VISIBLE, FieldVisibility.VISIBLE);
+    ContactMemberProfileEntity viewerProfile =
+        profile("t-org", "u-viewer", "前端工程师", "E001", FieldVisibility.HIDDEN, FieldVisibility.MASKED);
+    when(repository.findProfilesByTenant("t-org"))
+        .thenReturn(List.of(bobProfile, carolProfile, viewerProfile));
+
+    ContactFavoriteEntity favCarol = new ContactFavoriteEntity();
+    favCarol.setTargetType("MEMBER");
+    favCarol.setTargetId("u-carol");
+    when(repository.findFavorites("TENANT:t-org", "u-viewer")).thenReturn(List.of(favCarol));
+
+    // Default ordering puts selected org leader (Bob) first and strips orgId/includeSubOrgs from filters
+    Page<ContactMemberView> defaultPage =
+        service.queryMembersPage(
+            "org-rd",
+            true,
+            Map.of("orgId", "org-rd", "includeSubOrgs", "true"),
+            PageRequest.of(0, 50));
+    assertEquals(3L, defaultPage.getTotalElements());
+    assertEquals("u-bob", defaultPage.getContent().get(0).userId());
+    assertNull(defaultPage.getContent().get(0).phone());
+    assertEquals("b***@acme.com", defaultPage.getContent().get(0).email());
+
+    // Strict anti-inference: hidden phone & masked email (both raw and masked fragments) cannot match
+    assertEquals(
+        0L,
+        service
+            .queryMembersPage(null, true, Map.of("phone", "like:13899998888"), PageRequest.of(0, 50))
+            .getTotalElements());
+    assertEquals(
+        0L,
+        service
+            .queryMembersPage(null, true, Map.of("email", "like:bob.secret"), PageRequest.of(0, 50))
+            .getTotalElements());
+    assertEquals(
+        0L,
+        service
+            .queryMembersPage(null, true, Map.of("email", "like:b***"), PageRequest.of(0, 50))
+            .getTotalElements());
+
+    // Visible fields and self-owned hidden/masked fields ARE queryable
+    Page<ContactMemberView> visiblePhone =
+        service.queryMembersPage(null, true, Map.of("phone", "like:1375555"), PageRequest.of(0, 50));
+    assertEquals(1L, visiblePhone.getTotalElements());
+    assertEquals("u-carol", visiblePhone.getContent().get(0).userId());
+
+    Page<ContactMemberView> selfPhone =
+        service.queryMembersPage(null, true, Map.of("phone", "like:1391111"), PageRequest.of(0, 50));
+    assertEquals(1L, selfPhone.getTotalElements());
+    assertEquals("u-viewer", selfPhone.getContent().get(0).userId());
+
+    // Boolean favorite filter & explicit sorting + pagination
+    Page<ContactMemberView> favoriteOnly =
+        service.queryMembersPage(null, true, Map.of("favorite", "equals:true"), PageRequest.of(0, 50));
+    assertEquals(1L, favoriteOnly.getTotalElements());
+    assertEquals("u-carol", favoriteOnly.getContent().get(0).userId());
+
+    Page<ContactMemberView> sortedDesc =
+        service.queryMembersPage(
+            null, true, Map.of(), PageRequest.of(0, 2, Sort.by(Sort.Direction.DESC, "name")));
+    assertEquals(3L, sortedDesc.getTotalElements());
+    assertEquals(2, sortedDesc.getContent().size());
+    assertEquals("Carol Lin", sortedDesc.getContent().get(0).name());
+    assertEquals("Bob Chen", sortedDesc.getContent().get(1).name());
+
+    // Undeclared filter field throws InvalidQueryException before loading data
+    assertThrows(
+        InvalidQueryException.class,
+        () ->
+            service.queryMembersPage(
+                null, true, Map.of("avatarUrl", "like:http"), PageRequest.of(0, 50)));
   }
 
   private void setScope(

@@ -3,6 +3,7 @@ package org.simplepoint.plugin.ai.runtime.rest.controller;
 import org.simplepoint.api.security.service.DetailsProviderService;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.core.permission.DomainDataAuthorization;
 import org.simplepoint.core.schema.AnnotatedTableSchemaProvider;
 import org.simplepoint.plugin.ai.core.service.support.AiScopeAccessPolicy;
 import org.simplepoint.plugin.ai.runtime.api.constants.AiRuntimePaths;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Permission-aware table contracts for the four runtime management lists. */
 @RestController
+@DomainDataAuthorization
 public class AiRuntimeTableSchemaController {
   private final AnnotatedTableSchemaProvider schemas;
   private final AiScopeAccessPolicy scopes;
@@ -27,9 +29,9 @@ public class AiRuntimeTableSchemaController {
     this.scopes = scopes;
   }
 
-  /** Platform nodes are visible only to administrators. */
+  /** Platform nodes are visible only to administrators or system node viewers. */
   @GetMapping(AiRuntimePaths.NODES + "/schema")
-  @PreAuthorize("hasRole('Administrator')")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.runtime.nodes.view')")
   public Response<?> nodes() {
     return schema(AiRuntimeNode.class);
   }
@@ -38,6 +40,7 @@ public class AiRuntimeTableSchemaController {
   @GetMapping(AiRuntimePaths.POOLS + "/schema")
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.runtime.view') "
+          + "or hasAuthority('ai.workbench.runtime.pools.view') "
           + "or hasAuthority('ai.workbench.runtime.pools.manage')")
   public Response<?> pools() {
     scopes.currentManagementScope();
@@ -48,6 +51,7 @@ public class AiRuntimeTableSchemaController {
   @GetMapping(AiRuntimePaths.SECRETS + "/schema")
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.runtime.view') "
+          + "or hasAuthority('ai.workbench.runtime.secrets.view') "
           + "or hasAuthority('ai.workbench.runtime.secrets.manage') "
           + "or hasAuthority('ai.workbench.runtime.pools.manage') "
           + "or hasAuthority('ai.workbench.runtime.workloads.manage')")
@@ -60,7 +64,9 @@ public class AiRuntimeTableSchemaController {
   @GetMapping(AiRuntimePaths.WORKLOADS + "/schema")
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.runtime.view') "
-          + "or hasAuthority('ai.workbench.runtime.workloads.manage')")
+          + "or hasAuthority('ai.workbench.runtime.workloads.view') "
+          + "or hasAuthority('ai.workbench.runtime.workloads.manage') "
+          + "or hasAuthority('ai.workbench.runtime.pools.manage')")
   public Response<?> workloads() {
     scopes.currentManagementScope();
     return schema(AiRuntimeWorkload.class);

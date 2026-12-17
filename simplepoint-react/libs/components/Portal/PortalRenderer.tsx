@@ -14,6 +14,7 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import {CSS} from '@dnd-kit/utilities';
+import {usePageSelected} from '@simplepoint/shared/page/hooks';
 import {createIcon} from '@simplepoint/shared/types/icon';
 import {Alert, App, Badge, Drawer, Empty, Input, Space, Tag, Tooltip, Typography} from 'antd';
 import {useEffect, useMemo, useState} from 'react';
@@ -60,6 +61,7 @@ export default function PortalRenderer({
 }: PortalRendererProps) {
   ensureBuiltinPortalWidgetsRegistered();
   const {modal} = App.useApp();
+  const pageSelected = usePageSelected();
 
   const effectiveWidgets = useMemo(
     () => (Array.isArray(bundle.effectiveDocument?.widgets) ? bundle.effectiveDocument.widgets : []),
@@ -474,7 +476,7 @@ export default function PortalRenderer({
             </Tag>
           </Space>
         }
-        open={switcherDrawerOpen}
+        open={switcherDrawerOpen && pageSelected}
         width={420}
         onClose={() => setSwitcherDrawerOpen(false)}
         destroyOnHidden
@@ -560,7 +562,7 @@ export default function PortalRenderer({
 
       <Drawer
         title={context.t('portal.personal.hiddenDrawerTitle', '已隐藏的非锁定区块')}
-        open={hiddenDrawerOpen}
+        open={hiddenDrawerOpen && pageSelected}
         width={380}
         onClose={() => setHiddenDrawerOpen(false)}
       >
@@ -570,7 +572,7 @@ export default function PortalRenderer({
             description={context.t('portal.personal.noHidden', '当前没有已隐藏的区块')}
           />
         ) : (
-          <Space direction="vertical" size={10} style={{width: '100%'}}>
+          <Space orientation="vertical" size={10} style={{width: '100%'}}>
             {hiddenUnlockedWidgets.map(widget => (
               <div
                 key={widget.instanceId}

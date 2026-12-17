@@ -22,7 +22,7 @@ import {
 export interface UsePortalManageActionsOptions {
   t: (key: string, fallback?: string) => string;
   extractError: (err: unknown, fallback: string) => string;
-  loadList: () => void;
+  refreshTable: () => Promise<void> | void;
   loadDesignerAssets: () => Promise<void>;
   onOpenEditing: (next: {meta: PortalDesignerMeta; document: PortalDocument} | null) => void;
 }
@@ -30,7 +30,7 @@ export interface UsePortalManageActionsOptions {
 export function usePortalManageActions({
   t,
   extractError,
-  loadList,
+  refreshTable,
   loadDesignerAssets,
   onOpenEditing,
 }: UsePortalManageActionsOptions) {
@@ -77,7 +77,7 @@ export function usePortalManageActions({
           );
         }
         onOpenEditing(null);
-        loadList();
+        await refreshTable();
       } catch (err) {
         const msg = extractError(err, '保存门户失败');
         message.error(msg);
@@ -86,7 +86,7 @@ export function usePortalManageActions({
         setSavingDesign(false);
       }
     },
-    [message, t, onOpenEditing, loadList, extractError],
+    [message, t, onOpenEditing, refreshTable, extractError],
   );
 
   const handlePublishRow = useCallback(
@@ -102,7 +102,7 @@ export function usePortalManageActions({
           try {
             await publishPortalDefinition(row.id);
             message.success(t('portal.message.published', '门户已发布生效'));
-            loadList();
+            await refreshTable();
           } catch (err) {
             message.error(extractError(err, '发布失败'));
           } finally {
@@ -111,20 +111,23 @@ export function usePortalManageActions({
         },
       });
     },
-    [modal, t, message, loadList, extractError],
+    [modal, t, message, refreshTable, extractError],
   );
 
   const handleArchiveRow = useCallback(
     (row: PortalSummaryView) => {
       modal.confirm({
         title: t('portal.action.archive', '下线归档'),
-        content: t('portal.confirm.archive', '确认下线归档此门户？归档后成员首页将不再展示该门户。'),
+        content: t(
+          'portal.confirm.archive',
+          '确认下线归档此门户？归档后成员首页将不再展示该门户。',
+        ),
         onOk: async () => {
           setBusyId(row.id);
           try {
             await archivePortalDefinition(row.id);
             message.success(t('portal.message.archived', '门户已归档下线'));
-            loadList();
+            await refreshTable();
           } catch (err) {
             message.error(extractError(err, '归档失败'));
           } finally {
@@ -133,7 +136,7 @@ export function usePortalManageActions({
         },
       });
     },
-    [modal, t, message, loadList, extractError],
+    [modal, t, message, refreshTable, extractError],
   );
 
   const handleDuplicateRow = useCallback(
@@ -142,28 +145,31 @@ export function usePortalManageActions({
       try {
         await duplicatePortalDefinition(row.id);
         message.success(t('portal.message.duplicated', '已复制为新门户草稿'));
-        loadList();
+        await refreshTable();
       } catch (err) {
         message.error(extractError(err, '复制失败'));
       } finally {
         setBusyId(null);
       }
     },
-    [message, t, loadList, extractError],
+    [message, t, refreshTable, extractError],
   );
 
   const handleDeleteRow = useCallback(
     (row: PortalSummaryView) => {
       modal.confirm({
         title: t('portal.action.delete', '删除门户'),
-        content: t('portal.confirm.delete', '确认删除此门户？删除后将同时清理关联的个人微调记录。'),
+        content: t(
+          'portal.confirm.delete',
+          '确认删除此门户？删除后将同时清理关联的个人微调记录。',
+        ),
         okButtonProps: {danger: true},
         onOk: async () => {
           setBusyId(row.id);
           try {
             await deletePortalDefinition(row.id);
             message.success(t('portal.message.deleted', '门户已删除'));
-            loadList();
+            await refreshTable();
           } catch (err) {
             message.error(extractError(err, '删除失败'));
           } finally {
@@ -172,7 +178,7 @@ export function usePortalManageActions({
         },
       });
     },
-    [modal, t, message, loadList, extractError],
+    [modal, t, message, refreshTable, extractError],
   );
 
   return {

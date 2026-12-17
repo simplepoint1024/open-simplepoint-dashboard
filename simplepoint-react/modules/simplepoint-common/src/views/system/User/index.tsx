@@ -205,7 +205,6 @@ function TenantMembersContent({scope}: {scope: string}) {
   ], [t, userTypeOptions]);
 
   return <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 16}}>
-    <Alert type="info" showIcon title={t('platform-accounts.memberBoundary', '这里管理当前租户的成员、组织和角色。全局账号、密码和平台管理员身份由平台账号管理及个人设置负责。')} />
     {notice && <Alert className="tenant-member-notice" type="success" showIcon title={notice}/>}
     {capabilities.error && <Alert className="tenant-member-capability-error" type="error" showIcon
       title={resolveSimpleTableLoadError(capabilities.error, t('platform-accounts.memberFailed', '操作失败，请确认租户管理权限、账号和成员版本'))}
@@ -222,8 +221,9 @@ function TenantMembersContent({scope}: {scope: string}) {
     {schema.error && <Alert type="error" title={t('table.schemaLoadFail', '页面结构加载失败，请稍后重试。')}
       action={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'retry', sort: 1, text: t('table.retry', '重试')}]}
         onButtonEvents={{retry: () => void schema.refetch()}}/>}/>}
-    <div className="sp-member-table-scroll" style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
+    <div className="sp-member-table-scroll" style={{flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden'}}>
       <DataTable<Member>
+        fitContainer
         rowKey={canIdentify ? row => presentationKeys.get(row)! : (_row, index) => `redacted-member-${index}`}
         storageKey="tenant-members"
         dataSource={rows}
@@ -264,8 +264,15 @@ function TenantMembersContent({scope}: {scope: string}) {
         scroll={{x: 1100}}
       />
     </div>
-    {editor && operation.selected && <Modal rootClassName="tenant-member-editor" open title={t('platform-accounts.memberTitle', '租户成员')}
-      maskClosable={false} onCancel={cancelEditor} closable={!operation.busy && !discard} keyboard={!operation.busy && !discard} destroyOnHidden
+    <ResourceDrawer
+      rootClassName="tenant-member-editor"
+      placement="right"
+      defaultWidth={520}
+      minWidth={360}
+      open={!!editor}
+      locked={operation.busy || discard}
+      title={t('platform-accounts.memberTitle', '租户成员')}
+      onClose={cancelEditor}
       footer={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[
         {key: 'cancel', sort: 0, text: t('action.cancel', '取消'), disabled: operation.busy || discard, onClick: cancelEditor},
         {key: 'save', sort: 1, type: 'primary', text: t('action.save', '保存'), loading: operation.busy,
@@ -277,16 +284,21 @@ function TenantMembersContent({scope}: {scope: string}) {
             // RJSF dispatches onSubmit after its validation state update; lock before that callback.
             pendingSubmit.current = request; formRef.current.submit();
           }},
-      ]}/>}>
-      {writeError && <Alert className="tenant-member-write-error" type="error" showIcon title={writeError}/>}
-      <SForm key={`${mode}:${editor.member?.userId ?? 'new'}`} ref={formRef} hideSubmit schema={formSchema}
-        formData={formData} disabled={operation.busy || discard || !canManage}
-        onChange={event => {if (operation.isBusy() || discardRef.current || !operation.isSelected()) return;
-          draftRef.current = event.formData ?? {}; setFormData(draftRef.current);}}
-        onError={() => {const request = pendingSubmit.current; pendingSubmit.current = undefined;
-          if (request) operation.finish(request);}}
-        onSubmit={event => void save(event.formData ?? {})}/>
-    </Modal>}
+      ]}/>}
+    >
+      {editor && (
+        <div style={{display: 'flex', flexDirection: 'column', gap: 12}}>
+          {writeError && <Alert className="tenant-member-write-error" type="error" showIcon title={writeError}/>}
+          <SForm key={`${mode}:${editor.member?.userId ?? 'new'}`} ref={formRef} hideSubmit schema={formSchema}
+            formData={formData} disabled={operation.busy || discard || !canManage}
+            onChange={event => {if (operation.isBusy() || discardRef.current || !operation.isSelected()) return;
+              draftRef.current = event.formData ?? {}; setFormData(draftRef.current);}}
+            onError={() => {const request = pendingSubmit.current; pendingSubmit.current = undefined;
+              if (request) operation.finish(request);}}
+            onSubmit={event => void save(event.formData ?? {})}/>
+        </div>
+      )}
+    </ResourceDrawer>
     {discard && operation.selected && <Modal rootClassName="tenant-member-discard" open destroyOnHidden maskClosable={false}
       title={t('personal.discard', '放弃未保存的修改？')} onCancel={() => {discardRef.current = false; setDiscard(false);}}
       footer={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[

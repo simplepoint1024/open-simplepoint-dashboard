@@ -4,13 +4,23 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import java.util.Map;
+import org.simplepoint.api.security.service.DetailsProviderService;
+import org.simplepoint.core.AuthorizationContext;
+import org.simplepoint.core.AuthorizationContextHolder;
+import org.simplepoint.core.AuthorizationScopeType;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.core.schema.AnnotatedTableSchemaProvider;
+import org.simplepoint.plugin.settings.api.SystemSettingException;
 import org.simplepoint.plugin.settings.api.model.SystemSettingModels.AuthSecurityPolicyView;
 import org.simplepoint.plugin.settings.api.model.SystemSettingModels.SystemSettingBatchUpdateRequest;
 import org.simplepoint.plugin.settings.api.model.SystemSettingModels.SystemSettingCreateRequest;
 import org.simplepoint.plugin.settings.api.model.SystemSettingModels.SystemSettingUpdateRequest;
 import org.simplepoint.plugin.settings.api.model.SystemSettingModels.SystemSettingView;
 import org.simplepoint.plugin.settings.api.service.SystemSettingService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -39,10 +49,22 @@ public class SystemSettingController {
       "hasRole('Administrator') or hasAuthority('system.settings.manage')";
 
   private final SystemSettingService service;
+  private final AnnotatedTableSchemaProvider schemas;
 
   /** Creates the system settings REST controller backed by the owning domain service. */
   public SystemSettingController(final SystemSettingService service) {
+    this(service, null);
+  }
+
+  /** Creates the system settings REST controller with the platform table schema provider. */
+  @Autowired
+  public SystemSettingController(
+      final SystemSettingService service,
+      final ObjectProvider<DetailsProviderService> detailsProvider) {
     this.service = service;
+    DetailsProviderService details =
+        detailsProvider == null ? null : detailsProvider.getIfAvailable();
+    this.schemas = new AnnotatedTableSchemaProvider(details);
   }
 
   /** Lists active system settings filtered optionally by category and search keyword. */
@@ -53,6 +75,30 @@ public class SystemSettingController {
       @RequestParam(name = "category", required = false) final String category,
       @RequestParam(name = "keyword", required = false) final String keyword) {
     return Response.okay(service.list(category, keyword));
+  }
+
+  /** Queries active system settings with platform table filters, sorting, and pagination. */
+  @GetMapping("/page")
+  @PreAuthorize(VIEW_EXPRESSION)
+  @Operation(summary = "分页查询全局系统参数")
+  public Response<Page<SystemSettingView>> page(
+      @RequestParam final Map<String, String> filters, final Pageable pageable) {
+    return Response.okay(service.queryPage(filters, pageable));
+  }
+
+  /** Returns the platform table schema and permission-filtered actions for system settings. */
+  @GetMapping("/page/schema")
+  @PreAuthorize(VIEW_EXPRESSION)
+  @Operation(summary = "查询系统参数表格与操作元数据")
+  public Response<Map<String, Object>> pageSchema() {
+    AuthorizationContext context = AuthorizationContextHolder.getContext();
+    if (context != null && context.getScopeType() != AuthorizationScopeType.SYSTEM) {
+      throw SystemSettingException.forbidden(
+          "SETTINGS_SYSTEM_SCOPE_REQUIRED",
+          "settings.error.systemScopeRequired",
+          "仅系统工作台允许访问系统参数设置");
+    }
+    return Response.okay(schemas.schema(SystemSettingView.class, context));
   }
 
   /** Returns the effective authentication registration and 2FA policy for any logged-in user. */

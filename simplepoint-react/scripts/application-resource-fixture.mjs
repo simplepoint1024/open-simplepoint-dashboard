@@ -1,4 +1,5 @@
 import {readFileSync} from 'node:fs';
+import {TABLE_PAGE_SIZES} from '../libs/shared/types/pagination.ts';
 
 export const applicationResourceRoute = {id: 'application-resource-test', code: 'common.view', type: 'PAGE', routeKind: 'item',
   path: '/smoke/application-resources', component: 'common/platform/Application', label: '应用资源配置测试', scopeTypes: ['PLATFORM']};
@@ -11,9 +12,9 @@ const assignedPages = new Map([0, 25].map(number => [number, JSON.parse(readFile
 const subtreeCodes = JSON.parse(readFileSync(new URL('./application-resource-contracts/subtree-codes.json', import.meta.url), 'utf8'));
 const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 const body = async req => {let raw = ''; for await (const chunk of req) raw += chunk; return JSON.parse(raw);};
-const page = (rows, url) => {
-  const number = Number(url.searchParams.get('page') ?? 0), size = Number(url.searchParams.get('size') ?? 20);
-  if (!Number.isSafeInteger(number) || number < 0 || size !== 20 && size !== 10) throw Error('Resource configuration lost bounded paging');
+const page = (rows, url, allowed = [20, 10]) => {
+  const number = Number(url.searchParams.get('page') ?? 0), size = Number(url.searchParams.get('size') ?? allowed[0]);
+  if (!Number.isSafeInteger(number) || number < 0 || !allowed.includes(size)) throw Error('Resource configuration lost bounded paging');
   return {content: rows.slice(number * size, (number + 1) * size), page: {number, size, totalElements: rows.length, totalPages: Math.ceil(rows.length / size)}};
 };
 
@@ -50,7 +51,7 @@ export function createApplicationResourceFixture() {
           if (failRead === path) {failRead = undefined; expectedFailure(503); read.completed = true; respond({message: '已分配资源读取失败（测试）'}, 503); return true;}
           read.completed = true; respond([...grants.get(code)]); return true;
         }
-        read.completed = true; respond(page(applications.map(row => ({...row, ...(currentMode === 'masked-app' ? {code: '***'} : {})})), url)); return true;
+        read.completed = true; respond(page(applications.map(row => ({...row, ...(currentMode === 'masked-app' ? {code: '***'} : {})})), url, TABLE_PAGE_SIZES)); return true;
       }
       if (path === resourcesBase + '/children' || path === resourcesBase + '/assigned-tree' || path === resourcesBase + '/subtree-codes') {
         if (url.searchParams.get('purpose') !== 'DISTRIBUTION') throw Error('Application delivery must not use role grant candidates');

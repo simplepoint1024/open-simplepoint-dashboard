@@ -74,7 +74,7 @@ function Inbox({kind}: {kind: Kind}) {
       {t('personal.messageTrashRetention', '回收站中的消息保留 30 天，可恢复或提前永久删除。')}
     </Typography.Text>}
     <PersonalTable<Entry> key={view} name={kind} view={view} columns={columns} onOpen={open}
-      open={creating} onOpenChange={setCreating} onSaved={() => setView('PENDING')} />
+      open={creating} onOpenChange={setCreating} onSaved={() => setView(kind === 'messages' ? 'ALL' : 'PENDING')} />
     {params.get('id') && !creating && <InboxDetail key={params.get('id')} kind={kind} id={params.get('id')!} close={() => setParams({})} />}
   </main>;
 }

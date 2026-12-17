@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +23,7 @@ import java.util.UUID;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.AuthorizationScopeGuards;
+import org.simplepoint.core.query.CollectionQuery;
 import org.simplepoint.plugin.attendance.api.AttendanceAutomationPort.AdjustmentReceipt;
 import org.simplepoint.plugin.attendance.api.AttendanceAutomationPort.AttendanceAdjustmentCommand;
 import org.simplepoint.plugin.attendance.api.AttendanceAutomationPort.AttendanceCancelAdjustmentCommand;
@@ -47,12 +49,14 @@ import org.simplepoint.plugin.attendance.api.AttendanceModels.MonthlySummaryView
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PeriodLockStatus;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PeriodLockView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchAuditPageView;
+import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchAuditView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchCommand;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchRecordView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchResultStatus;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchType;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.RecalculateCommand;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.ReminderDispatchResult;
+import org.simplepoint.plugin.attendance.api.AttendanceModels.RosterRowView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.ServerTimeView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.ShiftInput;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.ShiftType;
@@ -74,6 +78,8 @@ import org.simplepoint.plugin.rbac.tenant.api.service.WorkCalendarDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.vo.WorkCalendarSnapshot;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -151,14 +157,17 @@ public class AttendanceServiceImpl implements AttendanceService {
   public AttendanceCapabilitiesView capabilities() {
     ActorScope actor = settlementSupport.currentActor();
     AuthorizationContext ctx = AuthorizationContextHolder.getContext();
-    boolean admin = AuthorizationScopeGuards.isPlatformAdministrator(ctx);
-    Set<String> res =
-        ctx == null || ctx.getResources() == null
-            ? Set.of()
-            : Set.copyOf(ctx.getResources());
-    final boolean canManage = admin || res.contains("attendance.groups.manage");
-    final boolean canViewTeam = admin || canManage || res.contains("attendance.team.view");
-    final boolean canLock = admin || res.contains("attendance.period.lock");
+    final boolean canManage =
+        AuthorizationScopeGuards.hasEffectiveAuthority(ctx, "attendance.groups.manage");
+    final boolean canViewTeam =
+        canManage
+            || AuthorizationScopeGuards.hasEffectiveAuthority(ctx, "attendance.team.view")
+            || AuthorizationScopeGuards.hasEffectiveAuthority(ctx, "attendance.daily.view")
+            || AuthorizationScopeGuards.hasEffectiveAuthority(ctx, "attendance.punches.view")
+            || AuthorizationScopeGuards.hasEffectiveAuthority(ctx, "attendance.team-monthly.view")
+            || AuthorizationScopeGuards.hasEffectiveAuthority(ctx, "attendance.rosters.view");
+    final boolean canLock =
+        AuthorizationScopeGuards.hasEffectiveAuthority(ctx, "attendance.period.lock");
     AttendanceGroupView group =
         configSupport.resolveActiveGroupForUser(
             actor.workspace(), actor.tenantId(), actor.userId(), actor.orgId());
@@ -605,6 +614,87 @@ public class AttendanceServiceImpl implements AttendanceService {
       final String yearMonth, final String orgId, final String keyword) {
     return reminderAndExportSupport.exportTeamMonthlyCsv(
         settlementSupport.currentActor(), yearMonth, orgId, keyword);
+  }
+
+  // --- Platform Table Paged Queries ---
+
+  @Override
+  public Page<ShiftView> queryShiftsPage(
+      final Map<String, String> filters, final Pageable pageable) {
+    ActorScope actor = settlementSupport.currentActor();
+    var prepared =
+        CollectionQuery.prepare(
+            ShiftView.class,
+            AttendanceSettlementSupport.stripParams(filters, Set.of()),
+            AttendanceSettlementSupport.defaultPageable(pageable),
+            Comparator.comparing(ShiftView::id, Comparator.nullsLast(Comparator.reverseOrder())));
+    return prepared.page(configSupport.listShifts(actor.workspace()));
+  }
+
+  @Override
+  public Page<AttendanceGroupView> queryGroupsPage(
+      final Map<String, String> filters, final Pageable pageable) {
+    ActorScope actor = settlementSupport.currentActor();
+    var prepared =
+        CollectionQuery.prepare(
+            AttendanceGroupView.class,
+            AttendanceSettlementSupport.stripParams(filters, Set.of()),
+            AttendanceSettlementSupport.defaultPageable(pageable),
+            Comparator.comparing(
+                AttendanceGroupView::id, Comparator.nullsLast(Comparator.reverseOrder())));
+    return prepared.page(configSupport.listGroups(actor.workspace()));
+  }
+
+  @Override
+  public Page<DailyLedgerView> queryDailyPage(
+      final String startDate,
+      final String endDate,
+      final String month,
+      final String orgId,
+      final Map<String, String> filters,
+      final Pageable pageable) {
+    return settlementSupport.queryDailyPage(
+        settlementSupport.currentActor(), startDate, endDate, month, orgId, filters, pageable);
+  }
+
+  @Override
+  public Page<PunchAuditView> queryPunchesPage(
+      final String startDate,
+      final String endDate,
+      final String month,
+      final String orgId,
+      final Map<String, String> filters,
+      final Pageable pageable) {
+    return reminderAndExportSupport.queryPunchesPage(
+        settlementSupport.currentActor(), startDate, endDate, month, orgId, filters, pageable);
+  }
+
+  @Override
+  public Page<TeamMonthlySummaryRow> queryTeamMonthlyPage(
+      final String yearMonth,
+      final String orgId,
+      final Map<String, String> filters,
+      final Pageable pageable) {
+    return settlementSupport.queryTeamMonthlyPage(
+        settlementSupport.currentActor(), yearMonth, orgId, filters, pageable);
+  }
+
+  @Override
+  public Page<RosterRowView> queryRostersPage(
+      final String yearMonth,
+      final String orgId,
+      final String groupId,
+      final Map<String, String> filters,
+      final Pageable pageable) {
+    return rosterSupport.queryRostersPage(
+        settlementSupport.currentActor(), yearMonth, orgId, groupId, filters, pageable);
+  }
+
+  @Override
+  public Page<DailyLedgerView> queryMyMonthlyPage(
+      final String yearMonth, final Map<String, String> filters, final Pageable pageable) {
+    return settlementSupport.queryMyMonthlyPage(
+        settlementSupport.currentActor(), yearMonth, filters, pageable);
   }
 
   /** Package-private scheduled hook settling yesterday's ledgers for every unlocked workspace. */

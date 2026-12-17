@@ -31,6 +31,8 @@ import org.simplepoint.plugin.rbac.tenant.api.vo.ContactsDirectoryModels.MemberS
 import org.simplepoint.plugin.rbac.tenant.api.vo.ContactsDirectoryModels.OrganizationNode;
 import org.simplepoint.plugin.rbac.tenant.api.vo.ContactsDirectoryModels.TenantSummary;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
@@ -135,6 +137,18 @@ public class ContactsServiceImpl implements ContactsService {
   }
 
   @Override
+  public Page<ContactMemberView> queryMembersPage(
+      final String orgId,
+      final boolean includeSubOrgs,
+      final Map<String, String> filters,
+      final Pageable pageable) {
+    ActorScope actor = ContactsServiceSupport.currentActor();
+    ContactsServiceSupport.requireOrganizationDirectory(directory, actor);
+    return directoryProjectionSupport.queryMembersPage(
+        actor, orgId, includeSubOrgs, filters, pageable);
+  }
+
+  @Override
   public ContactMemberDetailView memberDetail(final String userId) {
     ActorScope actor = ContactsServiceSupport.currentActor();
     TenantSummary tenant = ContactsServiceSupport.requireOrganizationDirectory(directory, actor);
@@ -144,14 +158,7 @@ public class ContactsServiceImpl implements ContactsService {
   @Override
   public ContactMyProfileView myProfile() {
     ActorScope actor = ContactsServiceSupport.currentActor();
-    TenantSummary tenant = ContactsServiceSupport.requireTenant(directory, actor);
-    if (!ContactsServiceSupport.isOrganizationTenant(actor, tenant)) {
-      throw new ContactsException(
-          403,
-          "CONTACTS_ORG_DIRECTORY_UNAVAILABLE",
-          "contacts.error.orgDirectoryUnavailable",
-          "当前个人空间不支持企业名片设置");
-    }
+    ContactsServiceSupport.requireOrganizationDirectory(directory, actor);
     return directoryProjectionSupport.myProfile(actor);
   }
 
@@ -162,14 +169,7 @@ public class ContactsServiceImpl implements ContactsService {
           "CONTACTS_INVALID_PROFILE", "contacts.error.invalidProfile", "名片设置参数无效");
     }
     ActorScope actor = ContactsServiceSupport.currentActor();
-    TenantSummary tenant = ContactsServiceSupport.requireTenant(directory, actor);
-    if (!ContactsServiceSupport.isOrganizationTenant(actor, tenant)) {
-      throw new ContactsException(
-          403,
-          "CONTACTS_ORG_DIRECTORY_UNAVAILABLE",
-          "contacts.error.orgDirectoryUnavailable",
-          "当前个人空间不支持企业名片设置");
-    }
+    ContactsServiceSupport.requireOrganizationDirectory(directory, actor);
     final MemberSnapshot snapshot =
         directory
             .findActiveMember(actor.tenantId(), actor.userId())
@@ -346,6 +346,15 @@ public class ContactsServiceImpl implements ContactsService {
   }
 
   @Override
+  public Page<ExternalContactView> queryExternalPage(
+      final Map<String, String> filters, final Pageable pageable) {
+    ActorScope actor = ContactsServiceSupport.currentActor();
+    TenantSummary tenant =
+        ContactsServiceSupport.requireExternalContactsWorkspace(directory, actor);
+    return externalAndFavoriteSupport.queryExternalPage(actor, tenant, filters, pageable);
+  }
+
+  @Override
   public List<String> externalGroups() {
     ActorScope actor = ContactsServiceSupport.currentActor();
     TenantSummary tenant =
@@ -384,6 +393,15 @@ public class ContactsServiceImpl implements ContactsService {
     TenantSummary tenant =
         ContactsServiceSupport.requireExternalContactsWorkspace(directory, actor);
     return externalAndFavoriteSupport.favorites(actor, tenant, page, size);
+  }
+
+  @Override
+  public Page<ContactFavoriteItemView> queryFavoritesPage(
+      final Map<String, String> filters, final Pageable pageable) {
+    ActorScope actor = ContactsServiceSupport.currentActor();
+    TenantSummary tenant =
+        ContactsServiceSupport.requireExternalContactsWorkspace(directory, actor);
+    return externalAndFavoriteSupport.queryFavoritesPage(actor, tenant, filters, pageable);
   }
 
   @Override

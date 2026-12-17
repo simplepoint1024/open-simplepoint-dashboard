@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import {DEFAULT_TABLE_PAGE_SIZE} from '../libs/shared/types/pagination.ts';
 
 export async function smokeNotificationLifecycle({clickMenu, clickReady, clickText, fill, poll, evaluate, fixture, reload}) {
   fixture.enable();
   const root = '.nb-tab-panel-active [data-resource="/common/system/notifications"]', confirm = '.notification-operation-confirm .ant-modal';
   const form = '.sp-simple-table-drawer.ant-drawer-open', popup = '.ant-select-dropdown:not(.ant-select-dropdown-hidden)';
   const dropdown = '.ant-dropdown:not(.ant-dropdown-hidden) .ant-table-filter-dropdown';
-  const target = 'notification-520';
+  const target = 'notification-520', lastPage = Math.ceil(fixture.rows.length / DEFAULT_TABLE_PAGE_SIZE);
   const select = async id => {
     const selector = root + ' [data-row-key="' + id + '"] .ant-checkbox-input';
     await poll(() => evaluate(`!!document.querySelector('${selector}') && !document.querySelector('${root} .ant-spin-spinning')`), 'actual notification source settles');
@@ -44,7 +45,7 @@ export async function smokeNotificationLifecycle({clickMenu, clickReady, clickTe
   if (!await evaluate(`!!document.querySelector('${dropdown}')`)) await evaluate(`[...document.querySelectorAll('${root} th')].find(element=>element.textContent.includes('标题')).querySelector('.ant-table-filter-trigger').click()`);
   await poll(() => evaluate(`!!document.querySelector('${dropdown} input.ant-input')`), 'server title filter');
   await fill(dropdown + ' input.ant-input', 'Notice'); await clickText(dropdown + ' button', '应用');
-  await clickReady(root + ' .ant-pagination-item-27'); await select(target);
+  await clickReady(`${root} .ant-pagination-item-${lastPage}`); await select(target);
   await evaluate(`(()=>{window.__notificationOriginalTable=document.querySelector('${root}');return true;})()`);
   await evaluate(`(()=>{const buttons=[...document.querySelectorAll('${root} button')];buttons.find(button=>button.textContent.replaceAll(' ','')==='发布').click();buttons.find(button=>button.textContent.replaceAll(' ','')==='新增')?.click();})()`);
   await poll(() => evaluate(`!!document.querySelector('${confirm}')`), 'same-frame lifecycle captures one owner');
@@ -59,7 +60,7 @@ export async function smokeNotificationLifecycle({clickMenu, clickReady, clickTe
   await show(); await poll(() => evaluate(`document.querySelector('${confirm} .notification-operation-error')?.textContent.includes('通知状态已改变')`), 'captured conflict and retry survive route change');
   await doubleConfirm(); await poll(() => fixture.rows.find(row => row.id === target).status === 'PUBLISHED' && evaluate(`!document.querySelector('${confirm}') && !document.querySelector('${root} .ant-spin-spinning')`), 'publish retry succeeds and refreshes same controller');
   assert.equal(await evaluate(`window.__notificationOriginalTable===document.querySelector('${root}')`), true, 'lifecycle refresh does not remount table');
-  assert.equal(await evaluate(`document.querySelector('${root} .ant-pagination-item-active')?.textContent`), '27');
+  assert.equal(await evaluate(`document.querySelector('${root} .ant-pagination-item-active')?.textContent`), String(lastPage));
   assert.ok(fixture.reads.filter(read => read.kind === 'list').at(-1).params.has('title'), 'captured refresh retains server header query');
   assert.equal(await evaluate(`document.querySelector('${root} [data-row-key="${target}"] .ant-checkbox-input').checked`), true, 'refresh retains the same actual selected notification');
   await action('撤回'); await doubleConfirm(); await poll(() => fixture.rows.find(row => row.id === target).status === 'REVOKED' && evaluate(`!document.querySelector('${confirm}') && !document.querySelector('${root} .ant-spin-spinning')`), 'actual published notification revokes');

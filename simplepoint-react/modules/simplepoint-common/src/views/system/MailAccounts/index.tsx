@@ -1,46 +1,54 @@
-import DataTable, {type ColumnsType} from '@simplepoint/components/DataTable';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import type {SFormHandle} from '@simplepoint/components/SForm';
 import SForm from '@simplepoint/components/SForm/Lazy';
+import SimpleTable from '@simplepoint/components/SimpleTable';
+import {hasRecordIdentity} from '@simplepoint/components/SimpleTable/recordIdentity';
+import type {SimpleTableColumnOverride} from '@simplepoint/components/SimpleTable/types';
 import StatusTag from '@simplepoint/components/StatusTag';
+import type {TableButtonProps} from '@simplepoint/components/Table';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {request, resolveApiErrorMessage} from '@simplepoint/shared/api/client';
-import {get, post, put, useData} from '@simplepoint/shared/api/methods';
+import {post, put} from '@simplepoint/shared/api/methods';
+import {scopedQueryKey} from '@simplepoint/shared/api/queryScope';
 import {formatDateTime} from '@simplepoint/shared/format/temporal';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
-import {MailOutlined} from '@simplepoint/shared/types/icon';
+import type {TableSchema} from '@simplepoint/shared/hooks/useSchema';
+import {usePageRetention, usePageSelected} from '@simplepoint/shared/page/hooks';
+import {useQueryClient} from '@tanstack/react-query';
 import {Alert, App, Modal, Space, Tag, Tooltip, Typography} from 'antd';
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {type Key, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import api from '../../../api';
 import {
   buildMailAccountSchema,
   buildMailAccountTestSchema,
   defaultMailAccountFormValues,
-  mailTestStatusTone,
-  toMailAccountFormValues,
-  toMailAccountTestPayload,
-  toMailAccountUpsertPayload,
+  enrichMailAccountTableSchema,
   type MailAccountFormValues,
   type MailAccountTestFormValues,
   type MailAccountTestResult,
   type MailAccountView,
+  mailTestStatusTone,
+  toMailAccountFormValues,
+  toMailAccountTestPayload,
+  toMailAccountUpsertPayload,
 } from './model';
 
 const baseConfig = api['system.mail-accounts'];
+const pageBaseUrl = `${baseConfig.baseUrl}/page`;
 
 function MailAccountsView() {
   const {t, ensure, locale} = useI18n();
   const {message} = App.useApp();
+  const queryClient = useQueryClient();
+  const queryScope = useQueryScope();
+  const operation = useOperationScope(pageBaseUrl);
+  const selected = usePageSelected();
 
   useEffect(() => {
     void ensure([...baseConfig.i18nNamespaces]);
   }, [ensure, locale]);
-
-  const accountsQuery = useData(
-    [baseConfig.baseUrl, 'list'],
-    ({signal}) => get<MailAccountView[]>(baseConfig.baseUrl, undefined, {signal}),
-    {retry: false},
-  );
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<MailAccountView | null>(null);
@@ -49,124 +57,232 @@ function MailAccountsView() {
   const editorFormRef = useRef<SFormHandle>(null);
 
   const [testing, setTesting] = useState<MailAccountView | null>(null);
-  const [testFormData, setTestFormData] = useState<MailAccountTestFormValues>({sendTestMail: false, testRecipient: ''});
+  const [testFormData, setTestFormData] = useState<MailAccountTestFormValues>({
+    sendTestMail: false,
+    testRecipient: '',
+  });
   const [testingBusy, setTestingBusy] = useState(false);
   const [testResult, setTestResult] = useState<MailAccountTestResult | null>(null);
   const [testError, setTestError] = useState<string | null>(null);
   const testFormRef = useRef<SFormHandle>(null);
 
   const [deleting, setDeleting] = useState<MailAccountView | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
 
-  const openCreate = useCallback(() => {
-    setEditing(null);
-    setFormData(defaultMailAccountFormValues());
-    setEditorOpen(true);
-  }, []);
+  const hasActiveOverlay = editorOpen || Boolean(testing) || Boolean(deleting);
+  const busy = saving || testingBusy || deletingBusy || operation.busy;
+  usePageRetention(!hasActiveOverlay && !busy, hasActiveOverlay || busy);
 
-  const openEdit = useCallback((row: MailAccountView) => {
-    setEditing(row);
-    setFormData(toMailAccountFormValues(row));
-    setEditorOpen(true);
-  }, []);
+  const refreshTable = useCallback(async () => {
+    await queryClient.invalidateQueries({
+      queryKey: scopedQueryKey(queryScope, [pageBaseUrl, baseConfig.name]),
+    });
+  }, [queryClient, queryScope]);
 
-  const closeEditor = useCallback(() => {
-    if (saving) return;
+  const closeAllOverlays = useCallback(() => {
     setEditorOpen(false);
     setEditing(null);
-  }, [saving]);
-
-  const openTest = useCallback((row: MailAccountView) => {
-    setTesting(row);
-    setTestFormData({sendTestMail: false, testRecipient: row.fromAddress || ''});
-    setTestResult(null);
-    setTestError(null);
-  }, []);
-
-  const closeTest = useCallback(() => {
-    if (testingBusy) return;
     setTesting(null);
     setTestResult(null);
     setTestError(null);
-  }, [testingBusy]);
+    setDeleting(null);
+  }, []);
 
-  const handleSave = useCallback(async (values: MailAccountFormValues) => {
-    if (saving) return;
-    setSaving(true);
-    try {
-      const payload = toMailAccountUpsertPayload(values, Boolean(editing));
-      if (editing) {
-        await put<MailAccountView>(`${baseConfig.baseUrl}/${encodeURIComponent(editing.id)}`, payload);
-      } else {
-        await post<MailAccountView>(baseConfig.baseUrl, payload);
+  const openCreate = useCallback(() => {
+    if (!operation.current() || !operation.isSelected() || operation.isBusy() || hasActiveOverlay) {
+      return;
+    }
+    setEditing(null);
+    setFormData(defaultMailAccountFormValues());
+    setEditorOpen(true);
+  }, [hasActiveOverlay, operation]);
+
+  const openEdit = useCallback(
+    (row: MailAccountView) => {
+      if (!operation.current() || !operation.isSelected() || operation.isBusy() || hasActiveOverlay) {
+        return;
       }
-      message.success(t('mail.accounts.saved', '发信账号已保存'));
-      setEditorOpen(false);
-      setEditing(null);
-      void accountsQuery.refetch();
-    } catch (reason) {
-      message.error(resolveApiErrorMessage(reason, t('error.operationFailed', '操作失败，请重试')));
-    } finally {
-      setSaving(false);
-    }
-  }, [accountsQuery, editing, message, saving, t]);
+      setEditing(structuredClone(row));
+      setFormData(toMailAccountFormValues(row));
+      setEditorOpen(true);
+    },
+    [hasActiveOverlay, operation],
+  );
 
-  const handleSetDefault = useCallback(async (row: MailAccountView) => {
-    if (busyId || row.defaultAccount || !row.enabled) return;
-    setBusyId(row.id);
-    try {
-      await post<MailAccountView>(`${baseConfig.baseUrl}/${encodeURIComponent(row.id)}/default`, {});
-      message.success(t('mail.accounts.defaultUpdated', '默认发信账号已更新'));
-      void accountsQuery.refetch();
-    } catch (reason) {
-      message.error(resolveApiErrorMessage(reason, t('error.operationFailed', '操作失败，请重试')));
-    } finally {
-      setBusyId(null);
-    }
-  }, [accountsQuery, busyId, message, t]);
+  const closeEditor = useCallback(() => {
+    if (saving || !operation.current() || !operation.isSelected()) return;
+    setEditorOpen(false);
+    setEditing(null);
+  }, [operation, saving]);
 
-  const handleDelete = useCallback(async () => {
-    if (!deleting || busyId) return;
-    setBusyId(deleting.id);
-    try {
-      await request<void>(`${baseConfig.baseUrl}/${encodeURIComponent(deleting.id)}`, {method: 'DELETE'});
-      message.success(t('mail.accounts.deleted', '发信账号已删除'));
-      setDeleting(null);
-      void accountsQuery.refetch();
-    } catch (reason) {
-      message.error(resolveApiErrorMessage(reason, t('error.operationFailed', '操作失败，请重试')));
-    } finally {
-      setBusyId(null);
-    }
-  }, [accountsQuery, busyId, deleting, message, t]);
+  const openTest = useCallback(
+    (row: MailAccountView) => {
+      if (!operation.current() || !operation.isSelected() || operation.isBusy() || hasActiveOverlay) {
+        return;
+      }
+      setTesting(structuredClone(row));
+      setTestFormData({sendTestMail: false, testRecipient: row.fromAddress || ''});
+      setTestResult(null);
+      setTestError(null);
+    },
+    [hasActiveOverlay, operation],
+  );
 
-  const handleRunTest = useCallback(async (values: MailAccountTestFormValues) => {
-    if (!testing || testingBusy) return;
-    setTestingBusy(true);
+  const closeTest = useCallback(() => {
+    if (testingBusy || !operation.current() || !operation.isSelected()) return;
+    setTesting(null);
     setTestResult(null);
     setTestError(null);
-    try {
-      const payload = toMailAccountTestPayload(values);
-      const result = await post<MailAccountTestResult>(
-        `${baseConfig.baseUrl}/${encodeURIComponent(testing.id)}/test`,
-        payload,
-        {notifyOnError: false},
-      );
-      setTestResult(result);
-      if (result.success) {
-        message.success(t('mail.accounts.testSuccess', '发信账号测试通过'));
-      } else {
-        message.error(result.message || t('mail.accounts.testFailed', '发信账号测试失败'));
+  }, [operation, testingBusy]);
+
+  const handleSave = useCallback(
+    async (values: MailAccountFormValues) => {
+      const req = operation.begin();
+      if (!req) return;
+      setSaving(true);
+      try {
+        const payload = toMailAccountUpsertPayload(values, Boolean(editing));
+        if (editing) {
+          await put<MailAccountView>(`${baseConfig.baseUrl}/${encodeURIComponent(editing.id)}`, payload, {
+            signal: req.signal,
+            notifyOnError: false,
+          });
+        } else {
+          await post<MailAccountView>(baseConfig.baseUrl, payload, {
+            signal: req.signal,
+            notifyOnError: false,
+          });
+        }
+        if (!operation.current(req.signal)) return;
+        if (operation.isSelected()) {
+          message.success(t('mail.accounts.saved', '发信账号已保存'));
+        }
+        setEditorOpen(false);
+        setEditing(null);
+        await refreshTable();
+      } catch (reason) {
+        if (operation.current(req.signal) && operation.isSelected()) {
+          message.error(resolveApiErrorMessage(reason, t('error.operationFailed', '操作失败，请重试')));
+        }
+      } finally {
+        operation.finish(req);
+        if (operation.current()) {
+          setSaving(false);
+        }
       }
-      void accountsQuery.refetch();
+    },
+    [editing, message, operation, refreshTable, t],
+  );
+
+  const handleSetDefault = useCallback(
+    async (row: MailAccountView) => {
+      if (row.defaultAccount || !row.enabled) return;
+      const req = operation.begin();
+      if (!req) return;
+      try {
+        await post<MailAccountView>(
+          `${baseConfig.baseUrl}/${encodeURIComponent(row.id)}/default`,
+          {},
+          {signal: req.signal, notifyOnError: false},
+        );
+        if (!operation.current(req.signal)) return;
+        if (operation.isSelected()) {
+          message.success(t('mail.accounts.defaultUpdated', '默认发信账号已更新'));
+        }
+        await refreshTable();
+      } catch (reason) {
+        if (operation.current(req.signal) && operation.isSelected()) {
+          message.error(resolveApiErrorMessage(reason, t('error.operationFailed', '操作失败，请重试')));
+        }
+      } finally {
+        operation.finish(req);
+      }
+    },
+    [message, operation, refreshTable, t],
+  );
+
+  const handleDelete = useCallback(async () => {
+    if (!deleting) return;
+    const target = deleting;
+    const req = operation.begin();
+    if (!req) return;
+    setDeletingBusy(true);
+    try {
+      await request<void>(`${baseConfig.baseUrl}/${encodeURIComponent(target.id)}`, {
+        method: 'DELETE',
+        signal: req.signal,
+        notifyOnError: false,
+      });
+      if (!operation.current(req.signal)) return;
+      if (operation.isSelected()) {
+        message.success(t('mail.accounts.deleted', '发信账号已删除'));
+      }
+      setDeleting(null);
+      await refreshTable();
     } catch (reason) {
-      const msg = resolveApiErrorMessage(reason, t('mail.accounts.testFailed', '发信账号测试失败'));
-      setTestError(msg);
-      message.error(msg);
+      if (operation.current(req.signal) && operation.isSelected()) {
+        message.error(resolveApiErrorMessage(reason, t('error.operationFailed', '操作失败，请重试')));
+      }
     } finally {
-      setTestingBusy(false);
+      operation.finish(req);
+      if (operation.current()) {
+        setDeletingBusy(false);
+      }
     }
-  }, [accountsQuery, message, t, testing, testingBusy]);
+  }, [deleting, message, operation, refreshTable, t]);
+
+  const handleRunTest = useCallback(
+    async (values: MailAccountTestFormValues) => {
+      if (!testing) return;
+      const target = testing;
+      const req = operation.begin();
+      if (!req) return;
+      setTestingBusy(true);
+      setTestResult(null);
+      setTestError(null);
+      try {
+        const payload = toMailAccountTestPayload(values);
+        const result = await post<MailAccountTestResult>(
+          `${baseConfig.baseUrl}/${encodeURIComponent(target.id)}/test`,
+          payload,
+          {signal: req.signal, notifyOnError: false},
+        );
+        if (!operation.current(req.signal)) return;
+        setTestResult(result);
+        if (operation.isSelected()) {
+          if (result.success) {
+            message.success(t('mail.accounts.testSuccess', '发信账号测试通过'));
+          } else {
+            message.error(result.message || t('mail.accounts.testFailed', '发信账号测试失败'));
+          }
+        }
+        await refreshTable();
+      } catch (reason) {
+        if (operation.current(req.signal)) {
+          const msg = resolveApiErrorMessage(reason, t('mail.accounts.testFailed', '发信账号测试失败'));
+          setTestError(msg);
+          if (operation.isSelected()) {
+            message.error(msg);
+          }
+        }
+      } finally {
+        operation.finish(req);
+        if (operation.current()) {
+          setTestingBusy(false);
+        }
+      }
+    },
+    [message, operation, refreshTable, t, testing],
+  );
+
+  const schemaTransform = useCallback(
+    (schema: TableSchema) =>
+      enrichMailAccountTableSchema(schema, {
+        success: t('status.success', '成功'),
+        failure: t('status.failure', '失败'),
+      }),
+    [t],
+  );
 
   const accountSchema = useMemo(
     () =>
@@ -230,30 +346,18 @@ function MailAccountsView() {
     [testFormData.sendTestMail],
   );
 
-  const columns = useMemo<ColumnsType<MailAccountView>>(
-    () => [
-      {
-        title: t('mail.accounts.code', '账号编码'),
-        dataIndex: 'code',
-        key: 'code',
-        width: 190,
-        render: (code: string, row: MailAccountView) => (
-          <Space size={6} wrap>
-            <Typography.Text code>{code}</Typography.Text>
-            {row.defaultAccount ? (
-              <Tag color="gold">{t('mail.accounts.defaultBadge', '默认账号')}</Tag>
-            ) : null}
-          </Space>
-        ),
+  const columnOverrides = useMemo<Record<string, SimpleTableColumnOverride<MailAccountView>>>(
+    () => ({
+      code: {
+        width: 170,
+        render: (value: unknown) =>
+          typeof value === 'string' && value ? <Typography.Text code>{value}</Typography.Text> : '—',
       },
-      {
-        title: t('mail.accounts.name', '账号名称'),
-        dataIndex: 'name',
-        key: 'name',
+      name: {
         width: 190,
-        render: (name: string, row: MailAccountView) => (
+        render: (value: unknown, row: MailAccountView) => (
           <div>
-            <Typography.Text strong>{name}</Typography.Text>
+            <Typography.Text strong>{typeof value === 'string' ? value : '—'}</Typography.Text>
             {row.description ? (
               <div>
                 <Typography.Text type="secondary" ellipsis={{tooltip: row.description}} style={{maxWidth: 170}}>
@@ -264,55 +368,54 @@ function MailAccountsView() {
           </div>
         ),
       },
-      {
-        title: `${t('mail.accounts.host', 'SMTP 主机')} / ${t('mail.accounts.port', 'SMTP 端口')}`,
-        key: 'endpoint',
-        dataIndex: 'host',
-        width: 240,
-        render: (_value: string, row: MailAccountView) => (
-          <Space size={6} wrap>
-            <Typography.Text>{`${row.host}:${row.port}`}</Typography.Text>
-            <Tag color={row.securityMode === 'NONE' ? 'default' : 'blue'}>{row.securityMode}</Tag>
-          </Space>
-        ),
+      host: {
+        width: 180,
       },
-      {
-        title: t('mail.accounts.fromAddress', '发件人邮箱'),
-        dataIndex: 'fromAddress',
-        key: 'fromAddress',
-        width: 230,
-        render: (fromAddress: string, row: MailAccountView) => (
+      port: {
+        width: 100,
+      },
+      securityMode: {
+        width: 120,
+        render: (value: unknown) => {
+          const mode = typeof value === 'string' ? value : '';
+          return mode ? <Tag color={mode === 'NONE' ? 'default' : 'blue'}>{mode}</Tag> : '—';
+        },
+      },
+      fromAddress: {
+        width: 220,
+        render: (value: unknown, row: MailAccountView) => (
           <div>
-            <div>{fromAddress}</div>
+            <div>{typeof value === 'string' && value ? value : '—'}</div>
             {row.fromName ? <Typography.Text type="secondary">{row.fromName}</Typography.Text> : null}
           </div>
         ),
       },
-      {
-        title: t('mail.accounts.enabled', '启用状态'),
-        dataIndex: 'enabled',
-        key: 'enabled',
+      defaultAccount: {
+        width: 110,
+        render: (value: unknown) =>
+          value === true ? (
+            <Tag color="gold">{t('mail.accounts.defaultBadge', '默认账号')}</Tag>
+          ) : (
+            <Typography.Text type="secondary">—</Typography.Text>
+          ),
+      },
+      enabled: {
         width: 100,
-        render: (enabled: boolean) => (
+        render: (value: unknown) => (
           <StatusTag
-            label={enabled ? t('common.enabled', '启用') : t('common.disabled', '停用')}
-            tone={enabled ? 'success' : 'neutral'}
+            label={value === true ? t('common.enabled', '启用') : t('common.disabled', '停用')}
+            tone={value === true ? 'success' : 'neutral'}
           />
         ),
       },
-      {
-        title: t('mail.accounts.dailyLimit', '单日发信上限（0 为不限）'),
-        dataIndex: 'dailyLimit',
-        key: 'dailyLimit',
-        width: 120,
-        render: (limit: number) => limit ?? 0,
+      dailyLimit: {
+        width: 130,
+        render: (value: unknown) => (typeof value === 'number' ? value : 0),
       },
-      {
-        title: t('mail.accounts.lastTest', '最近测试结果'),
-        dataIndex: 'lastTestStatus',
-        key: 'lastTestStatus',
-        width: 200,
-        render: (status: string | null | undefined, row: MailAccountView) => {
+      lastTestStatus: {
+        width: 180,
+        render: (value: unknown, row: MailAccountView) => {
+          const status = typeof value === 'string' ? value : null;
           if (!status && !row.lastTestedAt) {
             return <Typography.Text type="secondary">—</Typography.Text>;
           }
@@ -337,121 +440,95 @@ function MailAccountsView() {
           );
         },
       },
-      {
-        title: t('table.actions', '操作'),
-        key: 'actions',
-        width: 310,
-        fixed: 'right',
-        render: (_value: unknown, row: MailAccountView) => (
-          <TableActions<MailAccountView>
-            appearance="row"
-            selectedKeys={[row.id]}
-            selectedRows={[row]}
-            isButtonDisabled={button => {
-              if (busyId === row.id) return true;
-              if (button.key === 'setDefault') return row.defaultAccount || !row.enabled;
-              return false;
-            }}
-            buttons={[
-              {key: 'edit', sort: 1, icon: 'EditOutlined', text: t('mail.accounts.edit', '编辑发信账号')},
-              {key: 'setDefault', sort: 2, icon: 'StarOutlined', text: t('mail.accounts.setDefault', '设为默认')},
-              {key: 'test', sort: 3, icon: 'ExperimentOutlined', text: t('mail.accounts.test', '连接测试')},
-              {key: 'delete', sort: 4, icon: 'DeleteOutlined', text: t('mail.accounts.delete', '删除'), danger: true},
-            ]}
-            onButtonEvents={{
-              edit: () => openEdit(row),
-              setDefault: () => {
-                void handleSetDefault(row);
-              },
-              test: () => openTest(row),
-              delete: () => setDeleting(row),
-            }}
-          />
-        ),
+      lastTestedAt: {
+        width: 170,
+        render: (value: unknown) => (typeof value === 'string' && value ? formatDateTime(value, locale) : '—'),
       },
-    ],
-    [busyId, handleSetDefault, locale, openEdit, openTest, t],
+      createdAt: {
+        width: 170,
+        render: (value: unknown) => (typeof value === 'string' && value ? formatDateTime(value, locale) : '—'),
+      },
+      updatedAt: {
+        width: 170,
+        render: (value: unknown) => (typeof value === 'string' && value ? formatDateTime(value, locale) : '—'),
+      },
+    }),
+    [locale, t],
+  );
+
+  const customButtonEvents = useMemo(
+    () => ({
+      add: () => openCreate(),
+      edit: (_keys: Key[], rows: MailAccountView[]) => {
+        if (rows.length === 1 && hasRecordIdentity(rows[0])) {
+          openEdit(rows[0]);
+        }
+      },
+      setDefault: (_keys: Key[], rows: MailAccountView[]) => {
+        if (rows.length === 1 && hasRecordIdentity(rows[0])) {
+          void handleSetDefault(rows[0]);
+        }
+      },
+      test: (_keys: Key[], rows: MailAccountView[]) => {
+        if (rows.length === 1 && hasRecordIdentity(rows[0])) {
+          openTest(rows[0]);
+        }
+      },
+      delete: (_keys: Key[], rows: MailAccountView[]) => {
+        if (
+          operation.current() &&
+          operation.isSelected() &&
+          !operation.isBusy() &&
+          !hasActiveOverlay &&
+          rows.length === 1 &&
+          hasRecordIdentity(rows[0])
+        ) {
+          setDeleting(structuredClone(rows[0]));
+        }
+      },
+    }),
+    [handleSetDefault, hasActiveOverlay, openCreate, openEdit, openTest, operation],
+  );
+
+  const isButtonDisabled = useCallback(
+    (button: TableButtonProps, _keys: Key[], rows: MailAccountView[]) => {
+      if (hasActiveOverlay || busy || !operation.selected) {
+        return true;
+      }
+      if (button.key === 'setDefault') {
+        return rows.length !== 1 || !hasRecordIdentity(rows[0]) || rows[0].defaultAccount || !rows[0].enabled;
+      }
+      return false;
+    },
+    [busy, hasActiveOverlay, operation.selected],
   );
 
   return (
-    <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12}}>
-      <Space wrap style={{justifyContent: 'space-between', alignItems: 'flex-start', width: '100%'}}>
-        <div>
-          <Typography.Title level={4} style={{margin: 0}}>
-            <Space size={8}>
-              <MailOutlined />
-              <span>{t('mail.accounts.title', '邮箱配置')}</span>
-            </Space>
-          </Typography.Title>
-          <Typography.Text type="secondary">
-            {t(
-              'mail.accounts.subtitle',
-              '维护平台级 SMTP 发信账号，指定唯一默认发信账号，支持按编码路由调用与连通性测试。',
-            )}
-          </Typography.Text>
-        </div>
-        <TableActions
-          appearance="toolbar"
-          selectedKeys={[]}
-          selectedRows={[]}
-          buttons={[
-            {
-              key: 'add',
-              sort: 1,
-              type: 'primary',
-              icon: 'PlusOutlined',
-              text: t('mail.accounts.add', '新增发信账号'),
-              onClick: openCreate,
-            },
-            {
-              key: 'refresh',
-              sort: 2,
-              icon: 'ReloadOutlined',
-              text: t('common.refresh', '刷新'),
-              loading: accountsQuery.isFetching,
-              onClick: () => {
-                void accountsQuery.refetch();
-              },
-            },
-          ]}
-        />
-      </Space>
+    <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column'}}>
+      <SimpleTable<MailAccountView>
+        baseUrl={pageBaseUrl}
+        name={baseConfig.name}
+        storageKey="system.mail-accounts"
+        i18nNamespaces={baseConfig.i18nNamespaces}
+        schemaStaleTime={30_000}
+        rowActions
+        allowTabEviction={!hasActiveOverlay && !busy}
+        schemaTransform={schemaTransform}
+        columnOverrides={columnOverrides}
+        customButtonEvents={customButtonEvents}
+        isButtonDisabled={isButtonDisabled}
+        rowSelection={{isRowSelectable: () => !hasActiveOverlay && !busy}}
+        onReadAccessDenied={closeAllOverlays}
+      />
 
-      {accountsQuery.error ? (
-        <Alert
-          type="error"
-          showIcon
-          title={resolveApiErrorMessage(accountsQuery.error, t('table.loadFail', '加载失败'))}
-        />
-      ) : null}
-
-      <div style={{flex: 1, minHeight: 0}}>
-        <DataTable<MailAccountView>
-          rowKey="id"
-          fitContainer
-          defaultOrder="provided"
-          selectable={false}
-          storageKey="system.mail-accounts"
-          columns={columns}
-          dataSource={accountsQuery.data ?? []}
-          loading={accountsQuery.isFetching}
-          scroll={{x: 1360}}
-        />
-      </div>
-
-      <Modal
+      <ResourceDrawer
+        rootClassName="mail-account-editor-drawer"
+        placement="right"
+        defaultWidth={640}
         open={editorOpen}
-        title={
-          editing
-            ? t('mail.accounts.edit', '编辑发信账号')
-            : t('mail.accounts.add', '新增发信账号')
-        }
-        width={680}
-        destroyOnHidden
-        mask={{closable: false}}
-        closable={!saving}
-        keyboard={!saving}
-        onCancel={closeEditor}
+        locked={saving}
+        title={editing ? t('mail.accounts.edit', '编辑发信账号') : t('mail.accounts.add', '新增发信账号')}
+        onClose={closeEditor}
         footer={
           <TableActions
             selectedKeys={[]}
@@ -489,29 +566,28 @@ function MailAccountsView() {
             uiSchema={accountUiSchema}
             formData={formData}
             disabled={saving}
-            onChange={event => {
+            onChange={(event) => {
               setFormData((event.formData ?? defaultMailAccountFormValues()) as MailAccountFormValues);
             }}
-            onSubmit={event => {
+            onSubmit={(event) => {
               void handleSave(event.formData as MailAccountFormValues);
             }}
           />
         ) : null}
-      </Modal>
+      </ResourceDrawer>
 
-      <Modal
+      <ResourceDrawer
+        rootClassName="mail-account-test-drawer"
+        placement="right"
+        defaultWidth={560}
         open={Boolean(testing)}
+        locked={testingBusy}
         title={
           testing
             ? `${t('mail.accounts.testModalTitle', '测试发信账号')} · ${testing.name} (${testing.code})`
             : t('mail.accounts.testModalTitle', '测试发信账号')
         }
-        width={560}
-        destroyOnHidden
-        mask={{closable: false}}
-        closable={!testingBusy}
-        keyboard={!testingBusy}
-        onCancel={closeTest}
+        onClose={closeTest}
         footer={
           <TableActions
             selectedKeys={[]}
@@ -528,7 +604,7 @@ function MailAccountsView() {
                 key: 'runTest',
                 sort: 2,
                 type: 'primary',
-                icon: 'ExperimentOutlined',
+                icon: 'ApiOutlined',
                 text: t('mail.accounts.test', '连接测试'),
                 loading: testingBusy,
                 onClick: () => {
@@ -553,10 +629,10 @@ function MailAccountsView() {
               uiSchema={testUiSchema}
               formData={testFormData}
               disabled={testingBusy}
-              onChange={event => {
+              onChange={(event) => {
                 setTestFormData((event.formData ?? {sendTestMail: false}) as MailAccountTestFormValues);
               }}
-              onSubmit={event => {
+              onSubmit={(event) => {
                 void handleRunTest(event.formData as MailAccountTestFormValues);
               }}
             />
@@ -584,17 +660,17 @@ function MailAccountsView() {
             {testError ? <Alert type="error" showIcon title={testError} /> : null}
           </Space>
         ) : null}
-      </Modal>
+      </ResourceDrawer>
 
       <Modal
-        open={Boolean(deleting)}
+        open={Boolean(deleting) && selected}
         title={t('table.confirmDeleteTitle', '确认删除')}
         destroyOnHidden
         mask={{closable: false}}
-        closable={!busyId}
-        keyboard={!busyId}
+        closable={!deletingBusy}
+        keyboard={!deletingBusy}
         onCancel={() => {
-          if (!busyId) setDeleting(null);
+          if (!deletingBusy) setDeleting(null);
         }}
         footer={
           <TableActions
@@ -605,7 +681,7 @@ function MailAccountsView() {
                 key: 'cancel',
                 sort: 1,
                 text: t('cancel', '取消'),
-                disabled: Boolean(busyId),
+                disabled: deletingBusy,
                 onClick: () => setDeleting(null),
               },
               {
@@ -615,7 +691,7 @@ function MailAccountsView() {
                 danger: true,
                 icon: 'DeleteOutlined',
                 text: t('mail.accounts.delete', '删除'),
-                loading: Boolean(busyId),
+                loading: deletingBusy,
                 onClick: () => {
                   void handleDelete();
                 },

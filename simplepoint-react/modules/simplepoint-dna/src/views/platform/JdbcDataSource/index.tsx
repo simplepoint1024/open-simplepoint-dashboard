@@ -5,6 +5,7 @@ import SimpleTable from '@simplepoint/components/SimpleTable';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {get, post} from '@simplepoint/shared/api/methods';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import {usePageSelected} from '@simplepoint/shared/page/hooks';
 import type {TableSchema} from '@simplepoint/shared/hooks/useSchema';
 import type {Page} from '@simplepoint/shared/types/request';
 import {Alert, App as AntApp, Drawer, Input, InputNumber, Radio, Space, Tag, Typography} from 'antd';
@@ -97,6 +98,7 @@ const buildJdbcUrlFromPreset = (
 const App = () => {
   const {t, ensure, locale} = useI18n();
   const {message, modal} = AntApp.useApp();
+  const pageSelected = usePageSelected();
   const [tableKey, setTableKey] = useState(0);
   const [driverOptions, setDriverOptions] = useState<JdbcDriverOption[]>([]);
   const [driversLoaded, setDriversLoaded] = useState(false);
@@ -301,12 +303,12 @@ const App = () => {
   };
 
   return (
-    <div>
+    <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden'}}>
       {driversLoaded && driverOptions.length === 0 ? (
         <Alert
           type="warning"
           showIcon
-          style={{marginBottom: 16}}
+          style={{marginBottom: 16, flexShrink: 0}}
           title={t('dna.dataSources.page.alert.noDrivers.title', '当前还没有可用驱动')}
           description={t(
             'dna.dataSources.page.alert.noDrivers.description',
@@ -314,19 +316,21 @@ const App = () => {
           )}
         />
       ) : null}
-      <SimpleTable
-        key={tableKey}
-        {...baseConfig}
-        customButtons={customButtons}
-        customButtonEvents={customButtonEvents}
-        formSchemaTransform={formSchemaTransform}
-        columnOverrides={columnOverrides}
-        errorMessageResolver={(err) => resolveErrorMessage(err, '') || undefined}
-      />
+      <div style={{flex: 1, minHeight: 0}}>
+        <SimpleTable
+          key={tableKey}
+          {...baseConfig}
+          customButtons={customButtons}
+          customButtonEvents={customButtonEvents}
+          formSchemaTransform={formSchemaTransform}
+          columnOverrides={columnOverrides}
+          errorMessageResolver={(err) => resolveErrorMessage(err, '') || undefined}
+        />
+      </div>
 
       <Drawer
         title={t('dna.dataSources.page.urlHelper.title', 'JDBC URL 拼装助手')}
-        open={urlHelperOpen}
+        open={urlHelperOpen && pageSelected}
         onClose={() => setUrlHelperOpen(false)}
         width={680}
         destroyOnHidden

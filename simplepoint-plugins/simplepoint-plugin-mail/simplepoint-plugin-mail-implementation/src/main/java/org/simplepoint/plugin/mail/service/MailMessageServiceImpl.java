@@ -1,18 +1,22 @@
 package org.simplepoint.plugin.mail.service;
 
+import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.simplepoint.data.jpa.ProjectionQuery;
 import org.simplepoint.plugin.mail.api.MailException;
 import org.simplepoint.plugin.mail.api.entity.MailAccountEntity;
 import org.simplepoint.plugin.mail.api.entity.MailMessageEntity;
@@ -46,6 +50,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -174,6 +179,34 @@ public class MailMessageServiceImpl implements MailMessageService {
         slice.getSize(),
         slice.getTotalElements(),
         slice.getTotalPages());
+  }
+
+  @Override
+  public Page<MailMessageView> queryPage(
+      final Map<String, String> filters, final Pageable pageable) {
+    ActorScope actor = actorAccess.requireMessageViewAccess();
+    Pageable normalized = pageable == null ? PageRequest.of(0, DEFAULT_PAGE_SIZE) : pageable;
+    ProjectionQuery prepared =
+        ProjectionQuery.prepare(
+            MailMessageView.class, filters == null ? Map.of() : filters, normalized);
+    Sort effectiveSort =
+        normalized.getSort().isSorted()
+            ? normalized.getSort().and(Sort.by(Sort.Order.desc("id")))
+            : Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+    Pageable effectivePageable =
+        PageRequest.of(normalized.getPageNumber(), normalized.getPageSize(), effectiveSort);
+    Specification<MailMessageEntity> spec =
+        scopeSpecification(actor, null)
+            .and((root, query, cb) -> prepared.predicate(cb, messageQueryExpressions(root)));
+    return messageRepository.findAll(spec, effectivePageable).map(this::toView);
+  }
+
+  @Override
+  public Map<String, Boolean> capabilities() {
+    ActorScope actor = actorAccess.requireMessageViewAccess();
+    return Map.of(
+        "view", actorAccess.canViewMessages(actor),
+        "send", actorAccess.canSendMessages(actor));
   }
 
   @Override
@@ -860,6 +893,23 @@ public class MailMessageServiceImpl implements MailMessageService {
       }
       return cb.and(predicates.toArray(Predicate[]::new));
     };
+  }
+
+  private static Map<String, Expression<?>> messageQueryExpressions(
+      final Root<MailMessageEntity> root) {
+    Map<String, Expression<?>> expressions = new LinkedHashMap<>();
+    expressions.put("sendSource", root.get("sendSource"));
+    expressions.put("status", root.get("status"));
+    expressions.put("subject", root.get("subject"));
+    expressions.put("accountCode", root.get("accountCode"));
+    expressions.put("fromAddress", root.get("fromAddress"));
+    expressions.put("templateCode", root.get("templateCode"));
+    expressions.put("scopeType", root.get("scopeType"));
+    expressions.put("operatorName", root.get("operatorName"));
+    expressions.put("triggerKey", root.get("triggerKey"));
+    expressions.put("sentAt", root.get("sentAt"));
+    expressions.put("createdAt", root.get("createdAt"));
+    return expressions;
   }
 
   private static Specification<MailMessageEntity> statusEquals(final MailMessageStatus status) {

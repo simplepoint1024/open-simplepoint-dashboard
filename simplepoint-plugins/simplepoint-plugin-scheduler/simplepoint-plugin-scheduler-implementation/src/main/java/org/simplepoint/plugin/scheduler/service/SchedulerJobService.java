@@ -3,7 +3,13 @@ package org.simplepoint.plugin.scheduler.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -15,6 +21,8 @@ import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.AuthorizationScopeGuards;
 import org.simplepoint.core.AuthorizationScopeType;
+import org.simplepoint.core.query.TablePagination;
+import org.simplepoint.data.jpa.ProjectionQuery;
 import org.simplepoint.plugin.rbac.tenant.api.vo.WorkCalendarSnapshot;
 import org.simplepoint.plugin.scheduler.api.error.SchedulerErrorCode;
 import org.simplepoint.plugin.scheduler.api.error.SchedulerException;
@@ -37,6 +45,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -99,75 +108,55 @@ public class SchedulerJobService {
         SchedulerErrorCode.ACCESS_DENIED, "调度中心仅支持系统工作台和组织租户工作空间");
   }
 
-  /** Lists scheduled jobs visible to the active workspace ordered by creation time descending. */
+  /**
+   * Lists scheduled jobs visible to the active workspace supporting full {@code @TableQuery}
+   * filtering, dynamic multi-column sorting, and legacy keyword search.
+   */
   @Transactional(readOnly = true)
   public Page<ScheduledJobView> list(
-      final @Nullable Map<String, String> filters, final Pageable pageable) {
+      final @Nullable Map<String, String> filters, final @Nullable Pageable pageable) {
     WorkspaceScope ws = resolveWorkspaceScope();
-    validatePage(pageable);
-    StringBuilder where = new StringBuilder(" where j.deletedAt is null");
-    Map<String, Object> params = new LinkedHashMap<>();
-    if (ws.scope() == SchedulerScope.TENANT) {
-      where.append(" and j.scope = :scope and j.tenantId = :tenantId");
-      params.put("scope", SchedulerScope.TENANT);
-      params.put("tenantId", ws.tenantId());
-    } else {
-      String scopeFilter = filterValue(filters, "scope");
-      if (scopeFilter != null) {
-        where.append(" and j.scope = :scopeFilter");
-        params.put("scopeFilter", parseScope(scopeFilter));
-      }
-    }
+    Pageable normalized =
+        pageable == null ? PageRequest.of(0, TablePagination.DEFAULT_PAGE_SIZE) : pageable;
+    validatePage(normalized);
     String keyword = filterValue(filters, "keyword");
-    if (keyword == null) {
-      keyword = filterValue(filters, "name");
-    }
-    if (keyword != null) {
-      where.append(
-          " and (lower(j.name) like :kw escape '!' or lower(j.code) like :kw escape '!'"
-              + " or lower(coalesce(j.description, '')) like :kw escape '!')");
-      params.put("kw", likePattern(keyword));
-    }
-    String status = filterValue(filters, "status");
-    if (status != null) {
-      where.append(" and j.status = :status");
-      params.put("status", parseStatus(status));
-    }
-    String handlerType = filterValue(filters, "handlerType");
-    if (handlerType != null) {
-      where.append(" and j.handlerType = :handlerType");
-      params.put("handlerType", parseHandlerType(handlerType));
-    }
-    String sourceModule = filterValue(filters, "sourceModule");
-    if (sourceModule != null) {
-      where.append(" and j.sourceModule = :sourceModule");
-      params.put("sourceModule", sourceModule);
+    Map<String, String> queryFilters = copyWithoutKeyword(filters);
+    ProjectionQuery prepared =
+        ProjectionQuery.prepare(ScheduledJobView.class, queryFilters, normalized);
+
+    CriteriaBuilder cb = em.getCriteriaBuilder();
+    CriteriaQuery<ScheduledJobDefinitionEntity> dataCriteria =
+        cb.createQuery(ScheduledJobDefinitionEntity.class);
+    Root<ScheduledJobDefinitionEntity> dataRoot =
+        dataCriteria.from(ScheduledJobDefinitionEntity.class);
+    Map<String, Expression<?>> dataExpressions = jobQueryExpressions(dataRoot);
+    dataCriteria
+        .select(dataRoot)
+        .where(buildJobPredicate(cb, dataRoot, ws, keyword, prepared, dataExpressions));
+    if (normalized.getSort().isSorted()) {
+      dataCriteria.orderBy(prepared.orders(cb, dataExpressions, dataRoot.get("id")));
+    } else {
+      dataCriteria.orderBy(cb.desc(dataRoot.get("createdAt")), cb.desc(dataRoot.get("id")));
     }
 
-    var dataQuery =
-        em.createQuery(
-            "select j from ScheduledJobDefinitionEntity j"
-                + where
-                + " order by j.createdAt desc, j.id desc",
-            ScheduledJobDefinitionEntity.class);
-    var countQuery =
-        em.createQuery(
-            "select count(j) from ScheduledJobDefinitionEntity j" + where, Long.class);
-    params.forEach(
-        (key, val) -> {
-          dataQuery.setParameter(key, val);
-          countQuery.setParameter(key, val);
-        });
     List<ScheduledJobView> rows =
-        dataQuery
-            .setFirstResult((int) pageable.getOffset())
-            .setMaxResults(pageable.getPageSize())
+        em.createQuery(dataCriteria)
+            .setFirstResult((int) normalized.getOffset())
+            .setMaxResults(normalized.getPageSize())
             .getResultList()
             .stream()
             .map(this::toView)
             .toList();
-    long total = countQuery.getSingleResult();
-    return new PageImpl<>(rows, pageable, total);
+
+    CriteriaQuery<Long> countCriteria = cb.createQuery(Long.class);
+    Root<ScheduledJobDefinitionEntity> countRoot =
+        countCriteria.from(ScheduledJobDefinitionEntity.class);
+    Map<String, Expression<?>> countExpressions = jobQueryExpressions(countRoot);
+    countCriteria
+        .select(cb.count(countRoot))
+        .where(buildJobPredicate(cb, countRoot, ws, keyword, prepared, countExpressions));
+    long total = em.createQuery(countCriteria).getSingleResult();
+    return new PageImpl<>(rows, normalized, total);
   }
 
   /** Reads one scheduled job visible in the active workspace. */
@@ -364,29 +353,68 @@ public class SchedulerJobService {
 
   /** Pages durable execution history for one job in the active workspace. */
   @Transactional(readOnly = true)
-  public Page<ScheduledJobExecutionView> executions(final String jobId, final Pageable pageable) {
+  public Page<ScheduledJobExecutionView> executions(
+      final String jobId, final @Nullable Pageable pageable) {
+    return executions(jobId, Map.of(), pageable);
+  }
+
+  /**
+   * Pages durable execution history for one job in the active workspace with full
+   * {@code @TableQuery} filtering and dynamic multi-column sorting.
+   */
+  @Transactional(readOnly = true)
+  public Page<ScheduledJobExecutionView> executions(
+      final String jobId,
+      final @Nullable Map<String, String> filters,
+      final @Nullable Pageable pageable) {
     WorkspaceScope ws = resolveWorkspaceScope();
-    requireVisibleJob(ws, jobId, false);
-    validatePage(pageable);
+    ScheduledJobDefinitionEntity visibleJob = requireVisibleJob(ws, jobId, false);
+    Pageable normalized =
+        pageable == null ? PageRequest.of(0, TablePagination.DEFAULT_PAGE_SIZE) : pageable;
+    validatePage(normalized);
+    ProjectionQuery prepared =
+        ProjectionQuery.prepare(
+            ScheduledJobExecutionView.class, filters == null ? Map.of() : filters, normalized);
+
+    CriteriaBuilder cb = em.getCriteriaBuilder();
+    CriteriaQuery<ScheduledJobExecutionEntity> dataCriteria =
+        cb.createQuery(ScheduledJobExecutionEntity.class);
+    Root<ScheduledJobExecutionEntity> dataRoot =
+        dataCriteria.from(ScheduledJobExecutionEntity.class);
+    Map<String, Expression<?>> dataExpressions = executionQueryExpressions(dataRoot);
+    dataCriteria
+        .select(dataRoot)
+        .where(
+            cb.and(
+                cb.equal(dataRoot.get("jobId"), visibleJob.getId()),
+                prepared.predicate(cb, dataExpressions)));
+    if (normalized.getSort().isSorted()) {
+      dataCriteria.orderBy(prepared.orders(cb, dataExpressions, dataRoot.get("id")));
+    } else {
+      dataCriteria.orderBy(cb.desc(dataRoot.get("startedAt")), cb.desc(dataRoot.get("id")));
+    }
+
     List<ScheduledJobExecutionView> rows =
-        em.createQuery(
-                "select e from ScheduledJobExecutionEntity e where e.jobId = :jobId"
-                    + " order by e.startedAt desc, e.id desc",
-                ScheduledJobExecutionEntity.class)
-            .setParameter("jobId", jobId)
-            .setFirstResult((int) pageable.getOffset())
-            .setMaxResults(pageable.getPageSize())
+        em.createQuery(dataCriteria)
+            .setFirstResult((int) normalized.getOffset())
+            .setMaxResults(normalized.getPageSize())
             .getResultList()
             .stream()
             .map(SchedulerJobService::toExecutionView)
             .toList();
-    long total =
-        em.createQuery(
-                "select count(e) from ScheduledJobExecutionEntity e where e.jobId = :jobId",
-                Long.class)
-            .setParameter("jobId", jobId)
-            .getSingleResult();
-    return new PageImpl<>(rows, pageable, total);
+
+    CriteriaQuery<Long> countCriteria = cb.createQuery(Long.class);
+    Root<ScheduledJobExecutionEntity> countRoot =
+        countCriteria.from(ScheduledJobExecutionEntity.class);
+    Map<String, Expression<?>> countExpressions = executionQueryExpressions(countRoot);
+    countCriteria
+        .select(cb.count(countRoot))
+        .where(
+            cb.and(
+                cb.equal(countRoot.get("jobId"), visibleJob.getId()),
+                prepared.predicate(cb, countExpressions)));
+    long total = em.createQuery(countCriteria).getSingleResult();
+    return new PageImpl<>(rows, normalized, total);
   }
 
   /** Computes the next N fire times for the active workspace using real WorkCalendar rules. */
@@ -856,6 +884,91 @@ public class SchedulerJobService {
     SchedulerJobSupport.validatePage(pageable);
   }
 
+  private static Map<String, String> copyWithoutKeyword(
+      final @Nullable Map<String, String> filters) {
+    if (filters == null || filters.isEmpty()) {
+      return Map.of();
+    }
+    Map<String, String> copy = new LinkedHashMap<>();
+    filters.forEach(
+        (key, value) -> {
+          if (!"keyword".equals(key)) {
+            copy.put(key, value);
+          }
+        });
+    return copy;
+  }
+
+  private static Predicate buildJobPredicate(
+      final CriteriaBuilder cb,
+      final Root<ScheduledJobDefinitionEntity> root,
+      final WorkspaceScope ws,
+      final @Nullable String keyword,
+      final ProjectionQuery prepared,
+      final Map<String, Expression<?>> expressions) {
+    List<Predicate> parts = new ArrayList<>();
+    parts.add(cb.isNull(root.get("deletedAt")));
+    if (ws.scope() == SchedulerScope.TENANT) {
+      parts.add(cb.equal(root.get("scope"), SchedulerScope.TENANT));
+      parts.add(cb.equal(root.get("tenantId"), ws.tenantId()));
+    }
+    if (keyword != null) {
+      String pattern = likePattern(keyword);
+      parts.add(
+          cb.or(
+              cb.like(cb.lower(root.get("name")), pattern, '!'),
+              cb.like(cb.lower(root.get("code")), pattern, '!'),
+              cb.like(cb.lower(cb.coalesce(root.get("description"), "")), pattern, '!')));
+    }
+    parts.add(prepared.predicate(cb, expressions));
+    return cb.and(parts.toArray(Predicate[]::new));
+  }
+
+  private static Map<String, Expression<?>> jobQueryExpressions(
+      final Root<ScheduledJobDefinitionEntity> root) {
+    Map<String, Expression<?>> expressions = new LinkedHashMap<>();
+    expressions.put("code", root.get("code"));
+    expressions.put("name", root.get("name"));
+    expressions.put("description", root.get("description"));
+    expressions.put("scope", root.get("scope"));
+    expressions.put("sourceModule", root.get("sourceModule"));
+    expressions.put("businessKey", root.get("businessKey"));
+    expressions.put("handlerType", root.get("handlerType"));
+    expressions.put("maxRetries", root.get("maxRetries"));
+    expressions.put("retryBackoffSeconds", root.get("retryBackoffSeconds"));
+    expressions.put("circuitBreakerThreshold", root.get("circuitBreakerThreshold"));
+    expressions.put("consecutiveFailures", root.get("consecutiveFailures"));
+    expressions.put("status", root.get("status"));
+    expressions.put("nextFireAt", root.get("nextFireAt"));
+    expressions.put("lastFireAt", root.get("lastFireAt"));
+    expressions.put("lastStatus", root.get("lastStatus"));
+    expressions.put("lastError", root.get("lastError"));
+    expressions.put("createdBy", root.get("createdBy"));
+    expressions.put("createdAt", root.get("createdAt"));
+    expressions.put("updatedAt", root.get("updatedAt"));
+    return expressions;
+  }
+
+  private static Map<String, Expression<?>> executionQueryExpressions(
+      final Root<ScheduledJobExecutionEntity> root) {
+    Map<String, Expression<?>> expressions = new LinkedHashMap<>();
+    expressions.put("status", root.get("status"));
+    expressions.put("triggerType", root.get("triggerType"));
+    expressions.put("startedAt", root.get("startedAt"));
+    expressions.put("scheduledAt", root.get("scheduledAt"));
+    expressions.put("finishedAt", root.get("finishedAt"));
+    expressions.put("durationMs", root.get("durationMs"));
+    expressions.put("attempt", root.get("attempt"));
+    expressions.put("resultSummary", root.get("resultSummary"));
+    expressions.put("errorMessage", root.get("errorMessage"));
+    expressions.put("executorNode", root.get("executorNode"));
+    expressions.put("triggeredBy", root.get("triggeredBy"));
+    expressions.put("scope", root.get("scope"));
+    expressions.put("jobName", root.get("jobName"));
+    expressions.put("handlerType", root.get("handlerType"));
+    return expressions;
+  }
+
   private static @Nullable String filterValue(
       final @Nullable Map<String, String> filters, final String key) {
     return SchedulerJobSupport.filterValue(filters, key);
@@ -863,18 +976,6 @@ public class SchedulerJobService {
 
   private static String likePattern(final String keyword) {
     return SchedulerJobSupport.likePattern(keyword);
-  }
-
-  private static SchedulerScope parseScope(final String raw) {
-    return SchedulerJobSupport.parseScope(raw);
-  }
-
-  private static ScheduledJobStatus parseStatus(final String raw) {
-    return SchedulerJobSupport.parseStatus(raw);
-  }
-
-  private static ScheduledJobHandlerType parseHandlerType(final String raw) {
-    return SchedulerJobSupport.parseHandlerType(raw);
   }
 
   private static @Nullable String trimBounded(final @Nullable String value, final int max) {

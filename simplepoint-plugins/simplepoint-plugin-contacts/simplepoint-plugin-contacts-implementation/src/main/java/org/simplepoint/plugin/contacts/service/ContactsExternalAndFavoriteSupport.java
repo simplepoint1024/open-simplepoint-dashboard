@@ -3,13 +3,17 @@ package org.simplepoint.plugin.contacts.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import org.simplepoint.core.query.CollectionQuery;
+import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.plugin.contacts.api.ContactsException;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactFavoriteItemView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ExternalContactInput;
@@ -26,6 +30,10 @@ import org.simplepoint.plugin.contacts.service.ContactsServiceSupport.ActorScope
 import org.simplepoint.plugin.rbac.tenant.api.service.ContactsDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.vo.ContactsDirectoryModels.MemberSnapshot;
 import org.simplepoint.plugin.rbac.tenant.api.vo.ContactsDirectoryModels.TenantSummary;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 
 /**
@@ -56,6 +64,39 @@ final class ContactsExternalAndFavoriteSupport {
       final boolean favoritesOnly,
       final int page,
       final int size) {
+    List<ExternalContactView> filtered =
+        collectExternalContacts(actor, tenant, keyword, groupName, scope, favoritesOnly);
+    return ContactsServiceSupport.paginate(filtered, page, size);
+  }
+
+  Page<ExternalContactView> queryExternalPage(
+      final ActorScope actor,
+      final TenantSummary tenant,
+      final Map<String, String> filters,
+      final Pageable pageable) {
+    Pageable effective =
+        pageable == null ? PageRequest.of(0, TablePagination.DEFAULT_PAGE_SIZE) : pageable;
+    CollectionQuery.Prepared<ExternalContactView> prepared =
+        CollectionQuery.prepare(
+            ExternalContactView.class,
+            filters == null ? Map.of() : filters,
+            effective,
+            Comparator.comparing(
+                    ExternalContactView::createdAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(
+                    ExternalContactView::id, Comparator.nullsLast(Comparator.reverseOrder())));
+    List<ExternalContactView> rows =
+        collectExternalContacts(actor, tenant, null, null, null, false);
+    return prepared.page(rows);
+  }
+
+  private List<ExternalContactView> collectExternalContacts(
+      final ActorScope actor,
+      final TenantSummary tenant,
+      final String keyword,
+      final String groupName,
+      final ExternalContactScope scope,
+      final boolean favoritesOnly) {
     boolean isOrganization = ContactsServiceSupport.isOrganizationTenant(actor, tenant);
     final boolean canManageShared =
         isOrganization && ContactsServiceSupport.hasMemberProfileManageAccess(actor, tenant);
@@ -93,7 +134,7 @@ final class ContactsExternalAndFavoriteSupport {
               favoriteIds.contains(entity.getId()),
               canEditExternal(entity, actor.userId(), canManageShared)));
     }
-    return ContactsServiceSupport.paginate(filtered, page, size);
+    return filtered;
   }
 
   List<String> externalGroups(final ActorScope actor, final TenantSummary tenant) {
@@ -220,11 +261,55 @@ final class ContactsExternalAndFavoriteSupport {
 
   PagedResult<ContactFavoriteItemView> favorites(
       final ActorScope actor, final TenantSummary tenant, final int page, final int size) {
+    List<ContactFavoriteItemView> items = collectFavoriteItems(actor, tenant);
+    if (items.isEmpty()) {
+      return ContactsServiceSupport.emptyPage(page, size);
+    }
+    return ContactsServiceSupport.paginate(items, page, size);
+  }
+
+  Page<ContactFavoriteItemView> queryFavoritesPage(
+      final ActorScope actor,
+      final TenantSummary tenant,
+      final Map<String, String> filters,
+      final Pageable pageable) {
+    Pageable effective =
+        pageable == null ? PageRequest.of(0, TablePagination.DEFAULT_PAGE_SIZE) : pageable;
+    CollectionQuery.Prepared<ContactFavoriteItemView> prepared =
+        CollectionQuery.prepare(
+            ContactFavoriteItemView.class,
+            filters == null ? Map.of() : filters,
+            effective,
+            Comparator.comparing(
+                    ContactFavoriteItemView::favoritedAt,
+                    Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(
+                    item -> item.targetType() == null ? "" : item.targetType().name())
+                .thenComparing(
+                    ContactFavoriteItemView::targetId,
+                    Comparator.nullsLast(Comparator.naturalOrder())));
+
+    List<ContactFavoriteItemView> displayRows = collectFavoriteItems(actor, tenant);
+    Map<String, ContactFavoriteItemView> displayById = new LinkedHashMap<>();
+    List<ContactFavoriteItemView> querySafeRows = new ArrayList<>(displayRows.size());
+    for (ContactFavoriteItemView row : displayRows) {
+      displayById.put(row.id(), row);
+      querySafeRows.add(toQuerySafeFavoriteItemView(row));
+    }
+
+    Page<ContactFavoriteItemView> matched = prepared.page(querySafeRows);
+    List<ContactFavoriteItemView> content =
+        matched.getContent().stream().map(row -> displayById.get(row.id())).toList();
+    return new PageImpl<>(content, matched.getPageable(), matched.getTotalElements());
+  }
+
+  private List<ContactFavoriteItemView> collectFavoriteItems(
+      final ActorScope actor, final TenantSummary tenant) {
     boolean isOrganization = ContactsServiceSupport.isOrganizationTenant(actor, tenant);
 
     List<ContactFavoriteEntity> favs = repository.findFavorites(actor.workspace(), actor.userId());
     if (favs.isEmpty()) {
-      return ContactsServiceSupport.emptyPage(page, size);
+      return List.of();
     }
 
     Map<String, MemberSnapshot> memberById =
@@ -270,7 +355,25 @@ final class ContactsExternalAndFavoriteSupport {
         items.add(toExternalFavoriteItem(ext, fav.getCreatedAt()));
       }
     }
-    return ContactsServiceSupport.paginate(items, page, size);
+    return items;
+  }
+
+  private static ContactFavoriteItemView toQuerySafeFavoriteItemView(
+      final ContactFavoriteItemView row) {
+    if (row.phoneVisible() && row.emailVisible()) {
+      return row;
+    }
+    return new ContactFavoriteItemView(
+        row.targetType(),
+        row.targetId(),
+        row.name(),
+        row.subtitle(),
+        row.avatarUrl(),
+        row.phoneVisible() ? row.phone() : null,
+        row.phoneVisible(),
+        row.emailVisible() ? row.email() : null,
+        row.emailVisible(),
+        row.favoritedAt());
   }
 
   void addFavorite(

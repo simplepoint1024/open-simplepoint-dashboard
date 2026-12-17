@@ -6,14 +6,17 @@ import {
   type SystemAccountCommand,
   type SystemRole,
 } from '@/api/system/system-account';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import SimpleTable from '@simplepoint/components/SimpleTable';
 import SForm from '@simplepoint/components/SForm/Lazy';
 import type {SFormHandle} from '@simplepoint/components/SForm';
+import TableActions from '@simplepoint/components/Table/Actions';
 import type {TableButtonProps} from '@simplepoint/components/Table';
 import {useData} from '@simplepoint/shared/api/methods';
 import {EMPTY_QUERY_SCOPE, getQueryScopeSnapshot, subscribeQueryScope} from '@simplepoint/shared/api/queryScope';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
-import {Alert, App, Modal, Space, Tag} from 'antd';
+import {usePageRetention, usePageSelected} from '@simplepoint/shared/page/hooks';
+import {Alert, App, Space, Tag} from 'antd';
 import {useCallback, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps} from 'react';
 
 const baseConfig = api['system.accounts'];
@@ -36,6 +39,7 @@ export default function SystemAccounts() {
 function SystemAccountsContent({scope}: {scope: string}) {
   const {t} = useI18n();
   const {message} = App.useApp();
+  const pageSelected = usePageSelected();
   const [selected, setSelected] = useState<SystemAccount>();
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -44,10 +48,18 @@ function SystemAccountsContent({scope}: {scope: string}) {
   const [formData, setFormData] = useState<Partial<SystemAccountCommand>>({});
   const capabilities = useData(['systemAccountCapabilities', scope], fetchSystemAccountCapabilities);
 
+  usePageRetention(!selected && !saving, !!selected || saving);
+
   const openIdentity = useCallback((account?: SystemAccount) => {
-    if (!account) return;
+    if (!account || !pageSelected || savingRef.current) return;
     setSelected(account);
     setFormData({roles: account.roles ?? []});
+  }, [pageSelected]);
+
+  const closeDrawer = useCallback(() => {
+    if (savingRef.current) return;
+    setSelected(undefined);
+    setFormData({});
   }, []);
 
   const roleLabels = useMemo<Record<SystemRole, string>>(() => ({
@@ -173,30 +185,25 @@ function SystemAccountsContent({scope}: {scope: string}) {
   };
 
   return (
-    <div style={{height: '100%', display: 'flex', flexDirection: 'column', gap: 16}}>
-      <Alert
-        type="info"
-        showIcon
-        message={t(
-          'system-accounts.boundary',
-          '这里管理可进入「系统工作台」的运维与安全角色（监控、存储、认证基础设施、国际化、数据底座与全局调度）；系统运维角色不自动获得平台运营或租户业务数据权限。',
-        )}
-      />
+    <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 16}}>
       {capabilities.error ? (
         <Alert
           type="error"
           showIcon
-          message={t('system-accounts.loadFailed', '系统运维账号加载失败，请确认已切换至系统工作台且拥有权限')}
+          style={{flexShrink: 0}}
+          title={t('system-accounts.loadFailed', '系统运维账号加载失败，请确认已切换至系统工作台且拥有权限')}
         />
       ) : null}
-      <div style={{flex: 1, minHeight: 0}}>
+      <div style={{flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column'}}>
         <SimpleTable
           key={tableRevision}
           {...baseConfig}
+          allowTabEviction={!selected && !saving}
           customButtonEvents={customButtonEvents}
           columnOverrides={columnOverrides}
+          rowSelection={{isRowSelectable: () => !selected && !saving}}
           isButtonDisabled={(button, _keys, rows) => {
-            if (capabilities.error) return true;
+            if (capabilities.error || selected || saving || !pageSelected) return true;
             if (button.key === 'config.system-identity') {
               return !canAssignSystemIdentity(rows as SystemAccount[], capabilities.data?.permissions);
             }
@@ -204,47 +211,69 @@ function SystemAccountsContent({scope}: {scope: string}) {
           }}
         />
       </div>
-      <Modal
-        open={!!selected}
+      <ResourceDrawer
+        rootClassName="system-account-identity-drawer"
+        placement="right"
+        defaultWidth={560}
+        minWidth={380}
+        open={!!selected && pageSelected}
+        locked={saving}
         title={t('system-accounts.assign', '授予/撤销系统运维身份')}
-        onOk={() => formRef.current?.submit()}
-        confirmLoading={saving}
-        maskClosable={false}
-        destroyOnHidden
-        onCancel={() => {
-          if (!saving) {
-            setSelected(undefined);
-            setFormData({});
-          }
-        }}
-      >
-        <Alert
-          type="warning"
-          style={{marginBottom: 12}}
-          message={t(
-            'system-accounts.warning',
-            'SYSTEM_ADMIN 拥有全部系统运维管理权限；SRE_OPS 拥有监控、存储、调度与数据底座运维权限；SECURITY_AUDITOR 仅拥有安全审计与只读排查权限。',
-          )}
-        />
-        {selected && (
-          <SForm
-            key={selected.id}
-            ref={formRef}
-            hideSubmit
-            schema={schema}
-            uiSchema={{
-              reason: {'ui:widget': 'textarea'},
-              roles: {'ui:widget': 'select'},
-              confirmationPassword: {'ui:widget': 'password', 'ui:options': {autoComplete: 'current-password'}},
-              confirmationCode: {'ui:options': {autoComplete: 'one-time-code'}},
-            }}
-            formData={formData}
-            disabled={saving}
-            onChange={event => setFormData(event.formData ?? {})}
-            onSubmit={event => void save(event.formData as SystemAccountCommand)}
+        onClose={closeDrawer}
+        footer={(
+          <TableActions
+            selectedKeys={[]}
+            selectedRows={[]}
+            buttons={[
+              {
+                key: 'cancel',
+                sort: 0,
+                text: t('cancel', '取消'),
+                disabled: saving,
+                onClick: closeDrawer,
+              },
+              {
+                key: 'save',
+                sort: 1,
+                type: 'primary',
+                text: t('ok', '确定'),
+                loading: saving,
+                disabled: saving,
+                onClick: () => formRef.current?.submit(),
+              },
+            ]}
           />
         )}
-      </Modal>
+      >
+        {selected && (
+          <div style={{display: 'flex', flexDirection: 'column', gap: 12}}>
+            <Alert
+              type="warning"
+              showIcon
+              title={t(
+                'system-accounts.warning',
+                'SYSTEM_ADMIN 拥有全部系统运维管理权限；SRE_OPS 拥有监控、存储、调度与数据底座运维权限；SECURITY_AUDITOR 仅拥有安全审计与只读排查权限。',
+              )}
+            />
+            <SForm
+              key={selected.id}
+              ref={formRef}
+              hideSubmit
+              schema={schema}
+              uiSchema={{
+                reason: {'ui:widget': 'textarea'},
+                roles: {'ui:widget': 'select'},
+                confirmationPassword: {'ui:widget': 'password', 'ui:options': {autoComplete: 'current-password'}},
+                confirmationCode: {'ui:options': {autoComplete: 'one-time-code'}},
+              }}
+              formData={formData}
+              disabled={saving}
+              onChange={event => setFormData(event.formData ?? {})}
+              onSubmit={event => void save(event.formData as SystemAccountCommand)}
+            />
+          </div>
+        )}
+      </ResourceDrawer>
     </div>
   );
 }

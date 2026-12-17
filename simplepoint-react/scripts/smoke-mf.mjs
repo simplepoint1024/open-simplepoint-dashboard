@@ -59,18 +59,18 @@ const notificationLifecycleFixture = createNotificationLifecycleFixture();
 import {createCatalogFixture, catalogRoute} from './catalog-fixture.mjs';
 import {smokeCatalog} from './smoke-catalog.mjs';
 const catalogFixture = createCatalogFixture();
-import {createBillingFixture, billingRoute} from './billing-fixture.mjs';
+import {createBillingFixture, billingRoutes} from './billing-fixture.mjs';
 import {smokeBilling} from './smoke-billing.mjs';
 const billingFixture = createBillingFixture();
 import {createMcpLifecycleFixture, mcpLifecycleRoute} from './mcp-lifecycle-fixture.mjs';
 import {smokeMcpLifecycle} from './smoke-mcp-lifecycle.mjs';
 const mcpLifecycleFixture = createMcpLifecycleFixture();
-import {createRuntimeFixture, runtimeRoute} from './runtime-fixture.mjs';
-import {createDnaRuntimeFixture, dnaRuntimeRoute, smokeDnaRuntimeDetails} from './dna-runtime-details-fixture.mjs';
+import {createRuntimeFixture, runtimeRoutes} from './runtime-fixture.mjs';
+import {createDnaRuntimeFixture, dnaRuntimeRoutes, smokeDnaRuntimeDetails} from './dna-runtime-details-fixture.mjs';
 const dnaRuntimeFixture = createDnaRuntimeFixture();
 import {smokeRuntime} from './smoke-runtime.mjs';
 import {smokeRuntimeMutations} from './smoke-runtime-mutations.mjs';
-import {createMcpCapabilitiesFixture, mcpCapabilitiesRoute} from './mcp-capabilities-fixture.mjs';
+import {createMcpCapabilitiesFixture, mcpCapabilitiesRoutes} from './mcp-capabilities-fixture.mjs';
 import {smokeMcpCapabilities} from './smoke-mcp-capabilities.mjs';
 const mcpCapabilitiesFixture = createMcpCapabilitiesFixture();
 import {createJdbcUserFixture, jdbcUserRoute} from './jdbc-user-fixture.mjs';
@@ -347,7 +347,7 @@ const server = createServer(async (req, res) => {
       authorizationContext: {scopeType: [tenantResourceFixture.tenantId, workflowTenant].filter(Boolean).includes(req.headers['x-tenant-id']) ? 'TENANT' : 'PLATFORM',
         actorRole: [tenantResourceFixture.tenantId, workflowTenant].filter(Boolean).includes(req.headers['x-tenant-id']) ? 'TENANT_OWNER' : 'PLATFORM_ADMIN',
         resources: [...new Set([...remotes.map(p => `${p.remote}.view`), ...(req.headers['x-tenant-id'] === tenantResourceFixture.tenantId ? [...tenantResourceRoutes, packageRoute].map(route => route.code) : [])])]},
-      routes: [...personalNavigation, ...workflowRoutes, ...pages.map((p, id) => ({id: String(id + 1), code: `${p.remote}.view`, type: 'PAGE', routeKind: 'item', path: `/smoke/${p.remote}`, component: `${p.remote}/${p.expose}`, title: '', label: p.label, icon: 'AppstoreOutlined', scopeTypes: ['PLATFORM']})), ...cacheTestRoutes, storageRoute, sqlRoute, dnaRuntimeRoute, organizationRoute, memberRoute, tenantAssignmentRoute, organizationSelectionRoute, ...commonMainRoutes, aiProviderRoute, exactDecimalRoute, applicationResourceRoute, resourceManagementRoute, runtimeRoute, redisRoute, knowledgeRoute, apiKeyRoute, mcpCapabilitiesRoute, jdbcUserRoute, ...storageCrudRoutes, metadataRoute, ...jdbcArtifactRoutes, appWorkbenchRoute, appFormRuntimeRoute, catalogRoute, billingRoute, mcpLifecycleRoute, ...(tenantResourceFixture.isActive() ? [...tenantResourceRoutes, packageRoute] : [])],
+      routes: [...personalNavigation, ...workflowRoutes, ...pages.map((p, id) => ({id: String(id + 1), code: `${p.remote}.view`, type: 'PAGE', routeKind: 'item', path: `/smoke/${p.remote}`, component: `${p.remote}/${p.expose}`, title: '', label: p.label, icon: 'AppstoreOutlined', scopeTypes: ['PLATFORM']})), ...cacheTestRoutes, storageRoute, sqlRoute, ...dnaRuntimeRoutes, organizationRoute, memberRoute, tenantAssignmentRoute, organizationSelectionRoute, ...commonMainRoutes, aiProviderRoute, exactDecimalRoute, applicationResourceRoute, resourceManagementRoute, ...runtimeRoutes, redisRoute, knowledgeRoute, apiKeyRoute, ...mcpCapabilitiesRoutes, jdbcUserRoute, ...storageCrudRoutes, metadataRoute, ...jdbcArtifactRoutes, appWorkbenchRoute, appFormRuntimeRoute, catalogRoute, ...billingRoutes, mcpLifecycleRoute, ...(tenantResourceFixture.isActive() ? [...tenantResourceRoutes, packageRoute] : [])],
     });
     if (pathname === '/common/i18n/languages/mapping') return respond({'zh-CN': '简体中文', 'en-US': 'English'});
     if (pathname === '/common/i18n/messages/mapping') {
@@ -544,8 +544,23 @@ const server = createServer(async (req, res) => {
         if (req.method === 'PUT') {
           const chunks = []; for await (const chunk of req) chunks.push(chunk);
           personalTablePreferences.set(key, JSON.parse(Buffer.concat(chunks).toString()).value);
-        } else if (req.method === 'DELETE') personalTablePreferences.delete(key);
-        return respond(personalTablePreferences.get(key) ?? null);
+          return respond(null, 204);
+        } else if (req.method === 'DELETE') {
+          personalTablePreferences.delete(key);
+          return respond(null, 204);
+        }
+        if (key.startsWith('sp.table.views.')) {
+          return respond(personalTablePreferences.get(key) ?? null);
+        }
+        // Match UserPreferenceController (ResponseEntity<String>): raw stored JSON string as text/plain.
+        record.end = performance.now();
+        const storedPreference = personalTablePreferences.get(key);
+        if (storedPreference == null) {
+          res.writeHead(204, {'Cache-Control': 'no-store'});
+          return res.end();
+        }
+        res.writeHead(200, {'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store'});
+        return res.end(storedPreference);
       }
       if (!key.startsWith('home.v1.')) return respond(null);
       if (req.method === 'PUT') {
@@ -1619,12 +1634,12 @@ try {
   await poll(() => evaluate(`[...document.querySelectorAll('.ant-select-item-option')].some(e=>e.textContent.includes('套餐包管理'))`), 'authorized app selector');
   await evaluate(`[...document.querySelectorAll('.ant-select-item-option')].find(e=>e.textContent.includes('套餐包管理')).click();document.querySelector('.sp-home-editor input#root_groups_0_name').focus()`);
   homeSaveFailure = true;
-  await evaluate(`[...document.querySelectorAll('.ant-modal-footer button')].find(e=>e.textContent.replaceAll(' ','')==='保存').click()`);
+  await evaluate(`[...document.querySelectorAll('.host-home-editor.ant-drawer-open .ant-drawer-footer button')].find(e=>e.textContent.replaceAll(' ','')==='保存').click()`);
   await poll(() => evaluate(`document.querySelector('.sp-home-editor .ant-alert-error')?.textContent.includes('首页保存失败')`), 'home save error stays visible');
   assert.equal(await evaluate(`document.querySelector('.sp-home-editor input#root_groups_0_name').value`), '我的工作', 'failed save retains draft');
   assert.equal(homePreferences.size, 0);
   homeSaveFailure = false;
-  await evaluate(`[...document.querySelectorAll('.ant-modal-footer button')].find(e=>e.textContent.replaceAll(' ','')==='保存').click()`);
+  await evaluate(`[...document.querySelectorAll('.host-home-editor.ant-drawer-open .ant-drawer-footer button')].find(e=>e.textContent.replaceAll(' ','')==='保存').click()`);
   await poll(() => evaluate(`!!document.querySelector('.sp-home-app') && !document.querySelector('.sp-home-editor')`), 'saved favorites render');
   assert.equal(homeSaveCount, 2, 'explicit save and retry each issue exactly one write');
   assert.deepEqual(JSON.parse(homePreferences.get('home.v1.__platform__')).groups[0].paths, ['/smoke/common']);

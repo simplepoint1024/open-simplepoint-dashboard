@@ -3,6 +3,7 @@ package org.simplepoint.plugin.ai.runtime.rest.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.core.permission.DomainDataAuthorization;
 import org.simplepoint.plugin.ai.runtime.api.constants.AiRuntimePaths;
 import org.simplepoint.plugin.ai.runtime.api.entity.AiRuntimeNode;
 import org.simplepoint.plugin.ai.runtime.api.service.AiRuntimeNodeService;
@@ -17,7 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
 /** Platform-only read API for OCI runtime node operations. */
 @RestController
 @RequestMapping(AiRuntimePaths.NODES)
-@PreAuthorize("hasRole('Administrator')")
+@DomainDataAuthorization
+@PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.runtime.nodes.view')")
 @Tag(name = "AI Runtime Node", description = "平台 OCI 工具运行节点")
 public class AiRuntimeNodeController {
 

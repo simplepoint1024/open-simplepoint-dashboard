@@ -28,7 +28,7 @@ for (const [module, service, contribution, project] of [
     assert.ok(Object.keys(exposes).length > 0);
     assert.ok(Object.keys(exposes).every(key => !/\/(config|components)\//.test(key)));
     if (service === 'ai') {
-      assert.equal(Object.keys(exposes).length, 7);
+      assert.equal(Object.keys(exposes).length, 15);
       assert.ok(Object.keys(exposes).every(key => !/\/(Skills|Agents|Workflows)(\/|$)/.test(key)));
     }
   });

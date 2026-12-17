@@ -1,8 +1,17 @@
 import {readFileSync} from 'node:fs';
 import {compileLocalQuery} from '../libs/components/DataTable/localQuery.ts';
 
-export const runtimeRoute = {id: 'runtime-query', code: 'ai.view', type: 'PAGE', routeKind: 'item',
-  path: '/smoke/runtime-query', component: 'ai/workbench/McpServers', label: 'Runtime 查询测试', scopeTypes: ['PLATFORM']};
+export const runtimeRoutes = [
+  {id: 'runtime-query', code: 'ai.workbench.runtime.pools.view', type: 'PAGE', routeKind: 'item',
+    path: '/smoke/runtime-query', component: 'ai/workbench/McpRuntimePools', label: 'Runtime 查询测试', scopeTypes: ['PLATFORM']},
+  {id: 'runtime-workloads-query', code: 'ai.workbench.runtime.workloads.view', type: 'PAGE', routeKind: 'item',
+    path: '/smoke/runtime-workloads-query', component: 'ai/workbench/McpRuntimeWorkloads', label: 'Runtime 工作负载测试', scopeTypes: ['PLATFORM']},
+  {id: 'runtime-nodes-query', code: 'ai.workbench.runtime.nodes.view', type: 'PAGE', routeKind: 'item',
+    path: '/smoke/runtime-nodes-query', component: 'ai/workbench/McpRuntimeNodes', label: 'Runtime 节点测试', scopeTypes: ['PLATFORM']},
+  {id: 'runtime-secrets-query', code: 'ai.workbench.runtime.secrets.view', type: 'PAGE', routeKind: 'item',
+    path: '/smoke/runtime-secrets-query', component: 'ai/workbench/McpRuntimeSecrets', label: 'Runtime 密钥测试', scopeTypes: ['PLATFORM']},
+];
+export const runtimeRoute = runtimeRoutes[0];
 
 export function createRuntimeFixture() {
   const specs = [

@@ -1,6 +1,7 @@
 package org.simplepoint.plugin.contacts.api;
 
 import java.util.List;
+import java.util.Map;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactFavoriteItemView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMemberDetailView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMemberView;
@@ -15,6 +16,8 @@ import org.simplepoint.plugin.contacts.api.ContactsModels.ExternalContactScope;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ExternalContactView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.FavoriteTargetType;
 import org.simplepoint.plugin.contacts.api.ContactsModels.PagedResult;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 /** Domain contract for enterprise directory, privacy-aware member cards, and external contacts. */
 public interface ContactsService {
@@ -28,6 +31,10 @@ public interface ContactsService {
   /** Lists active tenant members with optional department filter, keyword search, and paging. */
   PagedResult<ContactMemberView> members(
       String orgId, boolean includeSubOrgs, String keyword, boolean favoritesOnly, int page, int size);
+
+  /** Queries active tenant members using the platform table query contract and privacy projection. */
+  Page<ContactMemberView> queryMembersPage(
+      String orgId, boolean includeSubOrgs, Map<String, String> filters, Pageable pageable);
 
   /** Returns the full contact card of one active tenant member with field privacy applied. */
   ContactMemberDetailView memberDetail(String userId);
@@ -57,6 +64,9 @@ public interface ContactsService {
       int page,
       int size);
 
+  /** Queries accessible external/personal contacts using the platform table query contract. */
+  Page<ExternalContactView> queryExternalPage(Map<String, String> filters, Pageable pageable);
+
   /** Returns distinct group tags currently used in accessible external/personal contacts. */
   List<String> externalGroups();
 
@@ -71,6 +81,9 @@ public interface ContactsService {
 
   /** Lists the current user's starred contacts across members and external contacts. */
   PagedResult<ContactFavoriteItemView> favorites(int page, int size);
+
+  /** Queries the current user's starred contacts using the platform table query contract. */
+  Page<ContactFavoriteItemView> queryFavoritesPage(Map<String, String> filters, Pageable pageable);
 
   /** Marks a member or external contact as favorite for the current user. */
   void addFavorite(FavoriteTargetType targetType, String targetId);

@@ -1,19 +1,13 @@
-import type {RJSFSchema} from '@rjsf/utils';
+import type {RJSFSchema, UiSchema} from '@rjsf/utils';
+import type {TableSchema} from '@simplepoint/shared/hooks/useSchema';
 
-export type SystemSettingValueType =
-  | 'BOOLEAN'
-  | 'STRING'
-  | 'INTEGER'
-  | 'DECIMAL'
-  | 'ENUM'
-  | 'JSON'
-  | 'SECRET';
+export const SETTING_CATEGORY_ORDER = ['AUTH', 'SECURITY', 'GENERAL', 'NOTIFICATION', 'MOBILE'] as const;
 
-export type SystemSettingCategory = 'AUTH' | 'SECURITY' | 'GENERAL' | 'NOTIFICATION' | 'MOBILE';
+export type SystemSettingCategory = (typeof SETTING_CATEGORY_ORDER)[number];
 
-export const SETTING_KEY_EMAIL_VERIFY = 'auth.registration.require_email_verification';
-export const SETTING_KEY_PHONE_VERIFY = 'auth.registration.require_phone_verification';
-export const SETTING_KEY_ENFORCE_2FA = 'auth.security.enforce_2fa';
+export const SETTING_VALUE_TYPE_ORDER = ['BOOLEAN', 'STRING', 'INTEGER', 'DECIMAL', 'ENUM', 'JSON', 'SECRET'] as const;
+
+export type SystemSettingValueType = (typeof SETTING_VALUE_TYPE_ORDER)[number];
 
 export type SystemSettingOption = {
   label: string;
@@ -39,6 +33,12 @@ export type SystemSettingView = {
   updatedBy?: string | null;
   updatedByName?: string | null;
   version?: number | null;
+};
+
+/** Table row and loaded editing snapshot carrying typed form values for SForm while retaining row identity. */
+export type SystemSettingRow = Omit<SystemSettingView, 'value' | 'defaultValue'> & {
+  value?: string | number | boolean | null;
+  defaultValue?: string | number | boolean | null;
 };
 
 export type SystemSettingCreateRequest = {
@@ -79,12 +79,6 @@ export type SystemSettingFormValues = {
   sortOrder: number;
 };
 
-export type AuthSecurityPolicySnapshot = {
-  emailVerify: boolean;
-  phoneVerify: boolean;
-  enforce2fa: boolean;
-};
-
 export type SettingFormLabels = {
   key: string;
   name: string;
@@ -108,9 +102,21 @@ const trimToUndefined = (value?: string | null): string | undefined => {
   return trimmed.length > 0 ? trimmed : undefined;
 };
 
-export function isBooleanEnabled(value?: string | null, defaultValue?: string | null): boolean {
-  const effective = value ?? defaultValue ?? 'false';
-  return effective.trim().toLowerCase() === 'true';
+export function isBooleanEnabled(
+  value?: string | number | boolean | null,
+  defaultValue?: string | number | boolean | null,
+): boolean {
+  const effective = value ?? defaultValue ?? false;
+  if (typeof effective === 'boolean') return effective;
+  return String(effective).trim().toLowerCase() === 'true';
+}
+
+export function canResetSetting(row: Pick<SystemSettingRow, 'builtIn' | 'defaultValue'>): boolean {
+  return Boolean(row.builtIn) || row.defaultValue != null;
+}
+
+export function canDeleteSetting(row: Pick<SystemSettingRow, 'builtIn'>): boolean {
+  return !row.builtIn;
 }
 
 export function parseEnumOptions(optionsJson?: string | null): SystemSettingOption[] {
@@ -128,37 +134,13 @@ export function parseEnumOptions(optionsJson?: string | null): SystemSettingOpti
       const value = record.value.trim();
       if (!value || seen.has(value)) continue;
       seen.add(value);
-      const label =
-        typeof record.label === 'string' && record.label.trim().length > 0
-          ? record.label.trim()
-          : value;
+      const label = typeof record.label === 'string' && record.label.trim().length > 0 ? record.label.trim() : value;
       options.push({value, label});
     }
     return options;
   } catch {
     return [];
   }
-}
-
-export function mergeAuthPolicies(
-  previous: AuthSecurityPolicySnapshot,
-  items: readonly SystemSettingView[],
-): AuthSecurityPolicySnapshot {
-  let emailVerify = previous.emailVerify;
-  let phoneVerify = previous.phoneVerify;
-  let enforce2fa = previous.enforce2fa;
-
-  for (const item of items) {
-    if (item.settingKey === SETTING_KEY_EMAIL_VERIFY) {
-      emailVerify = isBooleanEnabled(item.value, item.defaultValue);
-    } else if (item.settingKey === SETTING_KEY_PHONE_VERIFY) {
-      phoneVerify = isBooleanEnabled(item.value, item.defaultValue);
-    } else if (item.settingKey === SETTING_KEY_ENFORCE_2FA) {
-      enforce2fa = isBooleanEnabled(item.value, item.defaultValue);
-    }
-  }
-
-  return {emailVerify, phoneVerify, enforce2fa};
 }
 
 export function defaultCreateSettingFormValues(): SystemSettingFormValues {
@@ -177,8 +159,8 @@ export function defaultCreateSettingFormValues(): SystemSettingFormValues {
   };
 }
 
-export function toEditSettingFormValues(item: SystemSettingView): SystemSettingFormValues {
-  let value: string | number | boolean = item.value ?? '';
+export function toEditSettingFormValues(item: SystemSettingRow): SystemSettingFormValues {
+  let value: string | number | boolean = item.value == null ? '' : String(item.value);
   if (item.valueType === 'BOOLEAN') {
     value = isBooleanEnabled(item.value, item.defaultValue);
   } else if (item.valueType === 'INTEGER') {
@@ -194,13 +176,34 @@ export function toEditSettingFormValues(item: SystemSettingView): SystemSettingF
     category: item.category,
     valueType: item.valueType,
     value,
-    defaultValue: item.defaultValue ?? '',
+    defaultValue: item.defaultValue == null ? '' : String(item.defaultValue),
     description: item.description ?? '',
     optionsJson: item.optionsJson ?? '',
     sensitive: item.sensitive,
     publicReadable: item.publicReadable,
     sortOrder: item.sortOrder ?? 100,
   };
+}
+
+export function normalizeSettingDraftChange(
+  next: SystemSettingFormValues,
+  previous: SystemSettingFormValues,
+  isEdit: boolean,
+): SystemSettingFormValues {
+  const normalized: SystemSettingFormValues = {...next};
+  if (!isEdit && normalized.valueType !== previous.valueType) {
+    const resetVal = normalized.valueType === 'BOOLEAN' ? false : normalized.valueType === 'INTEGER' ? 0 : '';
+    normalized.value = resetVal;
+    normalized.defaultValue = resetVal;
+    if (normalized.valueType === 'SECRET') {
+      normalized.sensitive = true;
+      normalized.publicReadable = false;
+    }
+  }
+  if (normalized.sensitive || normalized.valueType === 'SECRET') {
+    normalized.publicReadable = false;
+  }
+  return normalized;
 }
 
 function serializeSettingValue(
@@ -222,9 +225,7 @@ function serializeSettingValue(
   return trimmed.length > 0 ? trimmed : null;
 }
 
-export function buildCreateSettingPayload(
-  values: SystemSettingFormValues,
-): SystemSettingCreateRequest {
+export function buildCreateSettingPayload(values: SystemSettingFormValues): SystemSettingCreateRequest {
   const isSecret = values.valueType === 'SECRET';
   const sensitive = isSecret || Boolean(values.sensitive);
   return {
@@ -244,7 +245,7 @@ export function buildCreateSettingPayload(
 
 export function buildUpdateSettingPayload(
   values: SystemSettingFormValues,
-  existing: SystemSettingView,
+  existing: Pick<SystemSettingRow, 'valueType' | 'sensitive' | 'sortOrder'>,
 ): SystemSettingUpdateRequest {
   const isSecret = existing.valueType === 'SECRET' || existing.sensitive;
   const serializedValue = serializeSettingValue(existing.valueType, values.value);
@@ -259,19 +260,43 @@ export function buildUpdateSettingPayload(
   };
 }
 
-export function buildBooleanTogglePayload(
-  row: SystemSettingView,
-  checked: boolean,
-): SystemSettingUpdateRequest {
-  return {
-    name: row.name,
-    description: row.description ?? undefined,
-    category: row.category,
-    value: checked ? 'true' : 'false',
-    optionsJson: row.optionsJson ?? undefined,
-    publicReadable: row.publicReadable,
-    sortOrder: row.sortOrder,
-  };
+/** Enriches server table schema enum fields with localized dropdown options for header and advanced filters. */
+export function applySettingTableSchema(
+  schema: TableSchema,
+  categoryLabels: Record<SystemSettingCategory, string>,
+  valueTypeLabels: Record<SystemSettingValueType, string>,
+): TableSchema {
+  const next = structuredClone(schema);
+  const properties = next.properties;
+  if (!properties) return next;
+
+  if (properties.category) {
+    const allowed = Array.isArray(properties.category.enum)
+      ? properties.category.enum.filter(
+          (value): value is SystemSettingCategory => typeof value === 'string' && value in categoryLabels,
+        )
+      : [];
+    delete properties.category.enum;
+    properties.category.oneOf = (allowed.length > 0 ? allowed : [...SETTING_CATEGORY_ORDER]).map((value) => ({
+      const: value,
+      title: categoryLabels[value],
+    }));
+  }
+
+  if (properties.valueType) {
+    const allowed = Array.isArray(properties.valueType.enum)
+      ? properties.valueType.enum.filter(
+          (value): value is SystemSettingValueType => typeof value === 'string' && value in valueTypeLabels,
+        )
+      : [];
+    delete properties.valueType.enum;
+    properties.valueType.oneOf = (allowed.length > 0 ? allowed : [...SETTING_VALUE_TYPE_ORDER]).map((value) => ({
+      const: value,
+      title: valueTypeLabels[value],
+    }));
+  }
+
+  return next;
 }
 
 export function buildSettingSchema(options: {
@@ -295,7 +320,7 @@ export function buildSettingSchema(options: {
       return {
         type: 'string',
         title,
-        oneOf: enumOptions.map(opt => ({const: opt.value, title: `${opt.label} (${opt.value})`})),
+        oneOf: enumOptions.map((opt) => ({const: opt.value, title: `${opt.label} (${opt.value})`})),
       };
     }
     if (valueType === 'SECRET' || sensitive) {
@@ -329,27 +354,13 @@ export function buildSettingSchema(options: {
       category: {
         type: 'string',
         title: labels.category,
-        oneOf: [
-          {const: 'AUTH', title: labels.categories.AUTH},
-          {const: 'SECURITY', title: labels.categories.SECURITY},
-          {const: 'GENERAL', title: labels.categories.GENERAL},
-          {const: 'NOTIFICATION', title: labels.categories.NOTIFICATION},
-          {const: 'MOBILE', title: labels.categories.MOBILE},
-        ],
+        oneOf: SETTING_CATEGORY_ORDER.map((key) => ({const: key, title: labels.categories[key]})),
         default: 'GENERAL',
       },
       valueType: {
         type: 'string',
         title: labels.valueType,
-        oneOf: [
-          {const: 'BOOLEAN', title: labels.valueTypes.BOOLEAN},
-          {const: 'STRING', title: labels.valueTypes.STRING},
-          {const: 'INTEGER', title: labels.valueTypes.INTEGER},
-          {const: 'DECIMAL', title: labels.valueTypes.DECIMAL},
-          {const: 'ENUM', title: labels.valueTypes.ENUM},
-          {const: 'JSON', title: labels.valueTypes.JSON},
-          {const: 'SECRET', title: labels.valueTypes.SECRET},
-        ],
+        oneOf: SETTING_VALUE_TYPE_ORDER.map((key) => ({const: key, title: labels.valueTypes[key]})),
         default: 'STRING',
         ...(isEdit ? {readOnly: true} : {}),
       },
@@ -390,5 +401,45 @@ export function buildSettingSchema(options: {
         default: 100,
       },
     },
+  };
+}
+
+export function buildSettingUiSchema(options: {
+  isEdit: boolean;
+  valueType: SystemSettingValueType;
+  optionsJson?: string;
+  sensitive: boolean;
+  secretPlaceholder: string;
+}): UiSchema {
+  const {isEdit, valueType, optionsJson, sensitive, secretPlaceholder} = options;
+  const isEnumSelectable = valueType === 'ENUM' && parseEnumOptions(optionsJson).length > 0;
+  const valueUi =
+    valueType === 'BOOLEAN'
+      ? {'ui:widget': 'Switch'}
+      : valueType === 'JSON'
+        ? {'ui:widget': 'textarea', 'ui:options': {rows: 4}}
+        : valueType === 'SECRET' || sensitive
+          ? {
+              'ui:widget': 'password',
+              'ui:placeholder': isEdit ? secretPlaceholder : undefined,
+              'ui:options': {autoComplete: 'new-password'},
+            }
+          : isEnumSelectable
+            ? {'ui:widget': 'SelectWidget'}
+            : {};
+
+  return {
+    category: {'ui:widget': 'SelectWidget'},
+    valueType: {'ui:widget': 'SelectWidget'},
+    description: {'ui:widget': 'textarea', 'ui:options': {rows: 2}},
+    optionsJson: {
+      'ui:widget': 'textarea',
+      'ui:options': {rows: 3},
+      'ui:placeholder': '[{"label":"选项一","value":"opt1"}]',
+    },
+    value: valueUi,
+    defaultValue: valueUi,
+    sensitive: {'ui:widget': 'Switch', 'ui:disabled': valueType === 'SECRET'},
+    publicReadable: {'ui:widget': 'Switch', 'ui:disabled': sensitive},
   };
 }

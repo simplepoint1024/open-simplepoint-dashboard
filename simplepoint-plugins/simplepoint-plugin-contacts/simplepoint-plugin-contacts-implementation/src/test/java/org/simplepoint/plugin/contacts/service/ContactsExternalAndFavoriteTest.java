@@ -19,6 +19,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +29,7 @@ import org.mockito.MockedStatic;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.AuthorizationScopeType;
+import org.simplepoint.core.query.InvalidQueryException;
 import org.simplepoint.plugin.contacts.api.ContactsException;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactFavoriteItemView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ExternalContactInput;
@@ -43,6 +45,9 @@ import org.simplepoint.plugin.contacts.repository.ContactsRepository;
 import org.simplepoint.plugin.rbac.tenant.api.service.ContactsDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.vo.ContactsDirectoryModels.MemberSnapshot;
 import org.simplepoint.plugin.rbac.tenant.api.vo.ContactsDirectoryModels.TenantSummary;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -534,6 +539,124 @@ class ContactsExternalAndFavoriteTest {
     PagedResult<ContactFavoriteItemView> personalFavs = service.favorites(0, 50);
     assertEquals(1L, personalFavs.totalElements());
     assertEquals(FavoriteTargetType.EXTERNAL, personalFavs.content().get(0).targetType());
+  }
+
+  @Test
+  void queryExternalPageAndQueryFavoritesPageSupportTableFiltersSortingPagingAndPrivacy() {
+    setScope("u-1", AuthorizationScopeType.TENANT, "t-org", "ROLE_User");
+    when(directory.findTenant("t-org"))
+        .thenReturn(Optional.of(new TenantSummary("t-org", "Acme", "ORGANIZATION", null, "u-owner")));
+
+    ExternalContactEntity olderPersonal =
+        external(
+            "ext-1",
+            "TENANT:t-org",
+            "u-1",
+            "PERSONAL",
+            "张客户",
+            "星辰科技",
+            "采购部",
+            "经理",
+            "13811112222",
+            "zhang@star.cn",
+            "VIP",
+            "上海",
+            "核心客户");
+    olderPersonal.setCreatedAt(FIXED_NOW.minusSeconds(60));
+    olderPersonal.setUpdatedAt(FIXED_NOW.minusSeconds(60));
+
+    ExternalContactEntity newerShared =
+        external(
+            "ext-2",
+            "TENANT:t-org",
+            "u-2",
+            "SHARED",
+            "李伙伴",
+            "华云公司",
+            "合作部",
+            "总监",
+            "13933334444",
+            "li@huayun.cn",
+            "供应商",
+            "北京",
+            "框架协议");
+    newerShared.setCreatedAt(FIXED_NOW);
+    newerShared.setUpdatedAt(FIXED_NOW);
+
+    when(repository.findAccessibleExternalContacts("TENANT:t-org", "u-1", true))
+        .thenReturn(List.of(olderPersonal, newerShared));
+
+    ContactFavoriteEntity favMember = favorite("MEMBER", "u-2", FIXED_NOW);
+    ContactFavoriteEntity favExt = favorite("EXTERNAL", "ext-2", FIXED_NOW.minusSeconds(30));
+    when(repository.findFavorites("TENANT:t-org", "u-1")).thenReturn(List.of(favMember, favExt));
+
+    // Default external page orders by createdAt DESC
+    Page<ExternalContactView> externalDefault =
+        service.queryExternalPage(Map.of(), PageRequest.of(0, 50));
+    assertEquals(2L, externalDefault.getTotalElements());
+    assertEquals("ext-2", externalDefault.getContent().get(0).id());
+    assertEquals("ext-1", externalDefault.getContent().get(1).id());
+
+    // Filter by scopeType enum & favorite boolean & sort
+    Page<ExternalContactView> sharedOnly =
+        service.queryExternalPage(
+            Map.of("scopeType", "equals:SHARED", "favorite", "equals:true"),
+            PageRequest.of(0, 50));
+    assertEquals(1L, sharedOnly.getTotalElements());
+    assertEquals("ext-2", sharedOnly.getContent().get(0).id());
+
+    Page<ExternalContactView> pagedAsc =
+        service.queryExternalPage(
+            Map.of(), PageRequest.of(0, 1, Sort.by(Sort.Direction.ASC, "groupName")));
+    assertEquals(2L, pagedAsc.getTotalElements());
+    assertEquals(1, pagedAsc.getContent().size());
+    assertEquals("ext-1", pagedAsc.getContent().get(0).id());
+
+    assertThrows(
+        InvalidQueryException.class,
+        () -> service.queryExternalPage(Map.of("ownerUserId", "equals:u-1"), PageRequest.of(0, 50)));
+
+    // Favorites page with masked/hidden member contact privacy protection
+    final MemberSnapshot bob =
+        new MemberSnapshot(
+            "u-2", "Bob", null, null, "bob.secret@acme.com", "13899990000", "org-1", "研发部", "INTERNAL");
+    ContactMemberProfileEntity bobProfile = new ContactMemberProfileEntity();
+    bobProfile.setUserId("u-2");
+    bobProfile.setJobTitle("架构师");
+    bobProfile.setPhoneVisibility(FieldVisibility.HIDDEN.name());
+    bobProfile.setEmailVisibility(FieldVisibility.MASKED.name());
+    when(directory.listActiveMembers("t-org")).thenReturn(List.of(bob));
+    when(repository.findProfilesByTenant("t-org")).thenReturn(List.of(bobProfile));
+
+    Page<ContactFavoriteItemView> favAll =
+        service.queryFavoritesPage(Map.of(), PageRequest.of(0, 50));
+    assertEquals(2L, favAll.getTotalElements());
+    assertEquals("MEMBER:u-2", favAll.getContent().get(0).id());
+    assertEquals("b***@acme.com", favAll.getContent().get(0).email());
+    assertEquals("EXTERNAL:ext-2", favAll.getContent().get(1).id());
+
+    Page<ContactFavoriteItemView> favExternalOnly =
+        service.queryFavoritesPage(
+            Map.of("targetType", "equals:EXTERNAL"), PageRequest.of(0, 50));
+    assertEquals(1L, favExternalOnly.getTotalElements());
+    assertEquals("EXTERNAL:ext-2", favExternalOnly.getContent().get(0).id());
+
+    // Masked member email cannot be inferred via column filter in favorites page
+    assertEquals(
+        0L,
+        service
+            .queryFavoritesPage(Map.of("email", "like:bob.secret"), PageRequest.of(0, 50))
+            .getTotalElements());
+    assertEquals(
+        0L,
+        service
+            .queryFavoritesPage(Map.of("email", "like:b***"), PageRequest.of(0, 50))
+            .getTotalElements());
+    assertEquals(
+        1L,
+        service
+            .queryFavoritesPage(Map.of("email", "like:huayun.cn"), PageRequest.of(0, 50))
+            .getTotalElements());
   }
 
   private void assertScopeUnsupported(final Runnable action) {

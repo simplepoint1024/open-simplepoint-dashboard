@@ -3,12 +3,24 @@ package org.simplepoint.plugin.portal.api;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import io.swagger.v3.oas.annotations.extensions.Extension;
+import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.simplepoint.api.locale.LocalizedText;
+import org.simplepoint.core.annotation.ButtonDeclaration;
+import org.simplepoint.core.annotation.ButtonDeclarations;
+import org.simplepoint.core.constants.Icons;
+import org.simplepoint.core.constants.PublicButtonKeys;
+import org.simplepoint.core.enums.ButtonType;
+import org.simplepoint.core.query.QueryField;
+import org.simplepoint.core.query.TablePagination;
+import org.simplepoint.core.query.TableQuery;
+import org.springframework.core.annotation.Order;
 
 /**
  * Versioned, transportable DTO contracts for Enterprise Portal definitions, audience targeting,
@@ -397,31 +409,357 @@ public final class PortalModels {
       String updatedBy) {}
 
   /** Summary row returned when listing portals in the management table. */
+  @Schema(title = "i18n:portal.manage.title", description = "i18n:portal.manage.subtitle")
+  @ButtonDeclarations({
+    @ButtonDeclaration(
+        key = PublicButtonKeys.ADD_KEY,
+        title = "i18n:portal.action.create",
+        authority = "portal.manage.create",
+        icon = Icons.PLUS_CIRCLE,
+        sort = 0,
+        argumentMinSize = 0,
+        argumentMaxSize = 0,
+        type = ButtonType.PRIMARY),
+    @ButtonDeclaration(
+        key = "navigation",
+        title = "i18n:portal.nav.button",
+        authority = "portal.manage.navigation",
+        icon = "ApartmentOutlined",
+        sort = 1,
+        argumentMinSize = 0,
+        argumentMaxSize = 0,
+        type = ButtonType.DEFAULT),
+    @ButtonDeclaration(
+        key = PublicButtonKeys.EDIT_KEY,
+        title = "i18n:portal.action.edit",
+        authority = "portal.manage.edit",
+        icon = Icons.EDIT,
+        color = "orange",
+        sort = 2,
+        argumentMinSize = 1,
+        argumentMaxSize = 1),
+    @ButtonDeclaration(
+        key = "publish",
+        title = "i18n:portal.action.publish",
+        authority = "portal.manage.publish",
+        icon = "RocketOutlined",
+        color = "green",
+        sort = 3,
+        argumentMinSize = 1,
+        argumentMaxSize = 1),
+    @ButtonDeclaration(
+        key = "archive",
+        title = "i18n:portal.action.archive",
+        authority = "portal.manage.archive",
+        icon = "StopOutlined",
+        color = "orange",
+        sort = 4,
+        argumentMinSize = 1,
+        argumentMaxSize = 1),
+    @ButtonDeclaration(
+        key = "revisions",
+        title = "i18n:portal.action.revisions",
+        authority = "portal.manage.revisions",
+        icon = "HistoryOutlined",
+        sort = 5,
+        argumentMinSize = 1,
+        argumentMaxSize = 1),
+    @ButtonDeclaration(
+        key = "duplicate",
+        title = "i18n:portal.action.duplicate",
+        authority = "portal.manage.duplicate",
+        icon = "CopyOutlined",
+        sort = 6,
+        argumentMinSize = 1,
+        argumentMaxSize = 1),
+    @ButtonDeclaration(
+        key = PublicButtonKeys.DELETE_KEY,
+        title = "i18n:portal.action.delete",
+        authority = "portal.manage.delete",
+        icon = Icons.MINUS_CIRCLE,
+        color = "danger",
+        danger = true,
+        sort = 7,
+        argumentMinSize = 1,
+        argumentMaxSize = 1)
+  })
+  @TableQuery(
+      value = {
+        @QueryField("code"),
+        @QueryField("name"),
+        @QueryField("description"),
+        @QueryField("status"),
+        @QueryField("priority"),
+        @QueryField("publishedVersion"),
+        @QueryField("publishedAt"),
+        @QueryField("allowUserCustomization"),
+        @QueryField("showInHomeSwitcher"),
+        @QueryField("resourceCode"),
+        @QueryField("widgetCount"),
+        @QueryField("effectiveFrom"),
+        @QueryField("effectiveTo"),
+        @QueryField("createdAt"),
+        @QueryField("updatedAt")
+      },
+      maxPageSize = TablePagination.MAX_PAGE_SIZE)
   public record PortalSummaryView(
-      String id,
-      String scopeType,
-      String code,
-      String name,
-      LocalizedText nameLocalization,
-      String description,
-      LocalizedText descriptionLocalization,
-      String icon,
-      int priority,
-      PortalStatus status,
-      PortalAudience audience,
-      Integer publishedVersion,
-      Instant publishedAt,
-      boolean allowUserCustomization,
-      boolean showInHomeSwitcher,
-      String resourceId,
-      String resourceCode,
-      String navDirectoryId,
-      Instant effectiveFrom,
-      Instant effectiveTo,
-      int widgetCount,
-      Long version,
-      Instant createdAt,
-      Instant updatedAt) {}
+      @Order(0)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String id,
+      @Order(20)
+          @Schema(
+              hidden = true,
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String scopeType,
+      @Order(2)
+          @Schema(
+              title = "i18n:portal.field.code",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String code,
+      @Order(1)
+          @Schema(
+              title = "i18n:portal.field.name",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String name,
+      @Order(21)
+          @Schema(
+              hidden = true,
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          LocalizedText nameLocalization,
+      @Order(12)
+          @Schema(
+              title = "i18n:portal.field.description",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          String description,
+      @Order(22)
+          @Schema(
+              hidden = true,
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          LocalizedText descriptionLocalization,
+      @Order(23)
+          @Schema(
+              hidden = true,
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String icon,
+      @Order(4)
+          @Schema(
+              title = "i18n:portal.field.priority",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          int priority,
+      @Order(3)
+          @Schema(
+              title = "i18n:portal.field.status",
+              allowableValues = {"DRAFT", "PUBLISHED", "ARCHIVED"},
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          PortalStatus status,
+      @Order(5)
+          @Schema(
+              title = "i18n:portal.field.audience",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          PortalAudience audience,
+      @Order(7)
+          @Schema(
+              title = "i18n:portal.field.publishedVersion",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          Integer publishedVersion,
+      @Order(9)
+          @Schema(
+              title = "i18n:portal.revisions.publishedAt",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          Instant publishedAt,
+      @Order(10)
+          @Schema(
+              title = "i18n:portal.field.allowUserCustomization",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          boolean allowUserCustomization,
+      @Order(11)
+          @Schema(
+              title = "i18n:portal.field.showInHomeSwitcher",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          boolean showInHomeSwitcher,
+      @Order(24)
+          @Schema(
+              hidden = true,
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String resourceId,
+      @Order(13)
+          @Schema(
+              title = "i18n:portal.field.resourceCode",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          String resourceCode,
+      @Order(25)
+          @Schema(
+              hidden = true,
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String navDirectoryId,
+      @Order(14)
+          @Schema(
+              title = "i18n:portal.field.effectiveFrom",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          Instant effectiveFrom,
+      @Order(15)
+          @Schema(
+              title = "i18n:portal.field.effectiveTo",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          Instant effectiveTo,
+      @Order(6)
+          @Schema(
+              title = "i18n:portal.field.widgets",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          int widgetCount,
+      @Order(26)
+          @Schema(
+              hidden = true,
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          Long version,
+      @Order(16)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          Instant createdAt,
+      @Order(8)
+          @Schema(
+              title = "i18n:portal.field.updatedAt",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          Instant updatedAt) {}
 
   /** Compact portal option displayed in the runtime Portal Switcher ordered by priority DESC. */
   public record PortalSwitchOptionView(

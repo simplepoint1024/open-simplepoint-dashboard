@@ -132,7 +132,7 @@ export const TenantSwitcherTop: React.FC = () => {
 
   return (
     <Popover title={<div className="nb-workspace-picker-heading"><span>{t('label.workspace', '工作空间')}</span><TenantTypeTag type={currentTenant?.tenantType}/></div>}
-      open={pickerOpen} onOpenChange={next => {if (!switching.current) setPickerOpen(next);}} trigger="click" placement="bottomLeft" destroyOnHidden
+      open={pickerOpen} onOpenChange={next => {if (!switching.current) setPickerOpen(next);}} trigger="click" placement="bottom" destroyOnHidden
       content={pickerOpen && <div className="nb-workspace-picker" style={{width: 'min(390px, 80vw)'}}>
         <TenantSelect directory="current" presentation="list" value={tenantId} allowClear={false} autoFocus disabled={switchPending}
           ariaLabel={t('label.workspace', '工作空间')} onChange={(id, option) => {void changeTenant(id, option);}}/>

@@ -2,6 +2,7 @@ package org.simplepoint.dna.runtime.service;
 
 import java.util.Objects;
 import org.simplepoint.core.AuthorizationContextHolder;
+import org.simplepoint.core.AuthorizationScopeGuards;
 import org.simplepoint.plugin.dna.runtime.api.error.DnaRuntimeErrorCode;
 import org.simplepoint.plugin.dna.runtime.api.error.DnaRuntimeException;
 import org.simplepoint.plugin.dna.runtime.api.migration.SchemaMigrationRisk;
@@ -83,11 +84,8 @@ public class RuntimeSchemaReview {
   }
 
   private static boolean permitted() {
-    var context = AuthorizationContextHolder.getContext();
-    return context != null
-        && (Boolean.TRUE.equals(context.getIsAdministrator())
-            || context.getResources() != null
-                && context.getResources().contains("dna.runtime.models.publish"));
+    return AuthorizationScopeGuards.hasEffectiveAuthority(
+        AuthorizationContextHolder.getContext(), "dna.runtime.models.publish");
   }
 
   private static boolean eligible(final String status) {

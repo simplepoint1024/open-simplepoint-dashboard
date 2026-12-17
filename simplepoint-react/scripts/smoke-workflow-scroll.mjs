@@ -26,8 +26,12 @@ export async function smokeWorkflowScroll({poll, evaluate, send, clickReady, cli
   })()`);
   const route = async path => {
     await evaluate(`location.hash=${JSON.stringify(path)}`);
-    const label = path === '/my/todos' ? '待办' : path === '/my/items' ? '我发起的' : '全部事项';
-    await poll(() => evaluate(`document.querySelector('${page} .ant-segmented-item-selected')?.textContent===${JSON.stringify(label)}`), 'target workflow page activated');
+    if (path === '/smoke/workflow-management') {
+      await poll(() => evaluate(`!!document.querySelector('${page}[data-workflow-view="all"]')`), 'target workflow page activated');
+    } else {
+      const label = path === '/my/todos' ? '待办' : '我发起的';
+      await poll(() => evaluate(`document.querySelector('${page} .ant-segmented-item-selected')?.textContent===${JSON.stringify(label)}`), 'target workflow page activated');
+    }
     await poll(() => evaluate(`document.querySelectorAll('${page} tr[data-row-key]').length===${DEFAULT_TABLE_PAGE_SIZE}`), 'one full page of actual workflow rows');
     const state = await geometry();
     assert.ok(state.body && state.height > 0 && state.content > state.height,
@@ -63,7 +67,10 @@ export async function smokeWorkflowScroll({poll, evaluate, send, clickReady, cli
   assert.match(await headerBackground(), /^rgb\(/, 'light fixed header needs an opaque base, not only a translucent gradient');
   await evaluate(`document.querySelector('button[data-action="toggle-theme"]').click()`);
   await poll(() => evaluate(`!!document.querySelector('.nb-root.theme-dark')`), 'actual dark theme enabled');
-  await poll(async () => (await headerBackground()) === 'rgb(20, 20, 20)', 'dark fixed header uses an opaque themed base');
+  await poll(async () => {
+    const tableSurface = await evaluate(`getComputedStyle(document.querySelector('${root} .ant-table')).backgroundColor`);
+    return /^rgb\(/.test(tableSurface) && await headerBackground() === tableSurface;
+  }, 'dark fixed header uses an opaque themed base');
   await evaluate(`document.querySelector('button[data-action="toggle-theme"]').click()`);
   await poll(() => evaluate(`JSON.parse(localStorage.getItem('sp.preference.v1.smoke.appearance.v1'))?.value.mode==='system'`), 'theme cycles through system');
   await evaluate(`document.querySelector('button[data-action="toggle-theme"]').click()`);

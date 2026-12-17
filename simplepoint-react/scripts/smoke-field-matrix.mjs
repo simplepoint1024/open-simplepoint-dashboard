@@ -6,14 +6,15 @@ import {fieldMatrixModel as model, fieldMatrixTranslationNamespaces} from './com
 /** Genuine HTTP-exported protection schemas through the native SForm and default CRUD writer. */
 export async function smokeFieldProtected({clickMenu, clickReady, clickText, fill, poll, evaluate, fixture}) {
   const matrix = fixture.matrix, root = '.nb-tab-panel-active [data-resource="/common/field-scopes"]';
+  const lastPage = Math.ceil(240 / DEFAULT_TABLE_PAGE_SIZE);
   const standard = '.sp-simple-table-drawer.ant-drawer-open', configured = '.field-scope-editor.ant-drawer-open';
   matrix.enable();
   const button = async label => {await poll(() => evaluate(`[...document.querySelectorAll('${root} .sp-table-toolbar-main button')].some(b=>b.textContent.replaceAll(' ','')===${JSON.stringify(label)}&&!b.disabled)`), label + ' available');
     await evaluate(`(()=>{[...document.querySelectorAll('${root} .sp-table-toolbar-main button')].find(b=>b.textContent.replaceAll(' ','')===${JSON.stringify(label)}).click();return true;})()`);};
   const scope = async key => {await evaluate(`localStorage.setItem('sp.contextId:__platform__',${JSON.stringify(key)});window.dispatchEvent(new CustomEvent('sp-set-context-id',{detail:{tenantId:'__platform__',contextId:${JSON.stringify(key)}}}));`);
     await clickMenu('契约测试 FieldScope');
-    await poll(() => evaluate(`document.querySelectorAll('${root} tr[data-row-key]').length===20&&!document.querySelector('${root} .ant-spin-spinning')`), key + ' actual table');
-    if (!await evaluate(`!!document.querySelector('${root} tr[data-row-key="FieldScope-239"]')`)) await clickReady(root + ' .ant-pagination-item-12');
+    await poll(() => evaluate(`document.querySelectorAll('${root} tr[data-row-key]').length===${DEFAULT_TABLE_PAGE_SIZE}&&!document.querySelector('${root} .ant-spin-spinning')`), key + ' actual table');
+    if (!await evaluate(`!!document.querySelector('${root} tr[data-row-key="FieldScope-239"]')`)) await clickReady(`${root} .ant-pagination-item-${lastPage}`);
     await poll(() => evaluate(`!!document.querySelector('${root} tr[data-row-key="FieldScope-239"]')&&!document.querySelector('${root} .ant-spin-spinning')`), key + ' captured owner');
     await clickReady(root + ' tr[data-row-key="FieldScope-239"] input[type="checkbox"]');
   };
@@ -80,7 +81,7 @@ export async function smokeFieldProtected({clickMenu, clickReady, clickText, fil
       if (mode.endsWith('name')) {assert.equal('name' in saved.body, false); assert.equal(saved.body.entries.length, 2);}
       else assert.equal('description' in saved.body, false);
     }
-    assert.equal(await evaluate(`document.querySelector('${root} .ant-pagination-item-active')?.textContent`), '12');
+    assert.equal(await evaluate(`document.querySelector('${root} .ant-pagination-item-active')?.textContent`), String(lastPage));
     console.log('PASS: genuine protected field editing ' + mode);
   }
   matrix.protected('hidden-entries'); await scope('field-protected-preflight');
@@ -179,12 +180,13 @@ export async function smokeFieldMatrix({clickMenu, clickReady, clickText, fill, 
 
 export async function smokeFieldPolicy({clickMenu, clickReady, clickText, fill, poll, evaluate, fixture, mode}) {
   const matrix = fixture.matrix, root = '.nb-tab-panel-active', drawer = '.field-scope-editor.ant-drawer-open';
+  const lastPage = Math.ceil(240 / DEFAULT_TABLE_PAGE_SIZE);
   matrix.enable(); matrix.policy(mode);
   matrix.row.entries = [{resource: model, field: 'name', access: 'MASKED'}];
   const original = structuredClone(matrix.row.entries);
   await clickMenu('契约测试 FieldScope');
-  await poll(() => evaluate(`document.querySelectorAll('${root} tr[data-row-key]').length===20 && !document.querySelector('${root} .ant-spin-spinning')`), 'policy table ready');
-  await clickReady(`${root} .ant-pagination-item-12`);
+  await poll(() => evaluate(`document.querySelectorAll('${root} tr[data-row-key]').length===${DEFAULT_TABLE_PAGE_SIZE} && !document.querySelector('${root} .ant-spin-spinning')`), 'policy table ready');
+  await clickReady(`${root} .ant-pagination-item-${lastPage}`);
   await poll(() => evaluate(`!!document.querySelector('${root} tr[data-row-key="FieldScope-239"]') && !document.querySelector('${root} .ant-spin-spinning')`), 'policy owner ready');
   await clickReady(`${root} tr[data-row-key="FieldScope-239"] input[type="checkbox"]`);
   await clickText(`${root} .sp-table-toolbar-main button`, '配置字段规则');
@@ -229,6 +231,7 @@ export async function smokeFieldPolicy({clickMenu, clickReady, clickText, fill, 
 /** Actual SForm/RJSF, native callbacks and scoped HTTP: never a substitute form or query provider. */
 export async function smokeFieldLifecycle({clickMenu, clickReady, clickText, fill, poll, evaluate, fixture}) {
   const matrix = fixture.matrix, root = '.nb-tab-panel-active [data-resource="/common/field-scopes"]';
+  const lastPage = Math.ceil(240 / DEFAULT_TABLE_PAGE_SIZE);
   const drawer = '.field-scope-editor.ant-drawer-open', discard = '.field-scope-discard .ant-modal', deletion = '.sp-simple-table-delete .ant-modal';
   matrix.enable(); matrix.hierarchy(true);
   matrix.row.entries = [{resource: 'remote.OldProjection', field: 'retired', access: 'MASKED'}];
@@ -242,7 +245,7 @@ export async function smokeFieldLifecycle({clickMenu, clickReady, clickText, fil
   };
   const ownRow = async () => {
     await ready();
-    if (!await evaluate(`!!document.querySelector('${root} [data-row-key="FieldScope-239"]')`)) {await clickReady(root + ' .ant-pagination-item-12'); await ready();}
+    if (!await evaluate(`!!document.querySelector('${root} [data-row-key="FieldScope-239"]')`)) {await clickReady(`${root} .ant-pagination-item-${lastPage}`); await ready();}
     const checkbox = root + ' [data-row-key="FieldScope-239"] input[type="checkbox"]';
     await poll(() => evaluate(`!!document.querySelector('${checkbox}') && !document.querySelector('${root} .ant-spin-spinning')`), 'requested field policy row actually arrived');
     if (!await evaluate(`document.querySelector('${checkbox}').checked`)) await clickReady(checkbox);
@@ -340,7 +343,7 @@ export async function smokeFieldLifecycle({clickMenu, clickReady, clickText, fil
   assert.equal(await evaluate(`document.querySelector('${drawer} #root_description').value`), '原生字段矩阵草稿');
   await button(drawer + ' .ant-drawer-footer', '保存'); await poll(() => evaluate(`!document.querySelector('${drawer}') && !document.querySelector('${root} .ant-spin-spinning')`), 'retained retry succeeds');
   assert.deepEqual(matrix.writes.at(-1).body.entries, expected); assert.equal(matrix.writes.at(-1).params.get('id'), 'FieldScope-239');
-  assert.equal(await evaluate(`window.__matrixTable===document.querySelector('${root}')`), true); assert.equal(await evaluate(`document.querySelector('${root} .ant-pagination-item-active').textContent`), '12');
+  assert.equal(await evaluate(`window.__matrixTable===document.querySelector('${root}')`), true); assert.equal(await evaluate(`document.querySelector('${root} .ant-pagination-item-active').textContent`), String(lastPage));
   console.log('PASS: owned root/child/target reads, joined retries, collapsed/hidden/saving cancellation, actual metadata memoization, same-frame fields, native imperative validation and retained started-write failures');
 
   await open(); await fill(drawer + ' #root_name', ' '); const invalid = matrix.writes.length;

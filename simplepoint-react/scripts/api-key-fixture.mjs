@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {compileLocalQuery, localQuerySchema} from '../libs/components/DataTable/localQuery.ts';
+import {DEFAULT_TABLE_PAGE_SIZE} from '../libs/shared/types/pagination.ts';
 
 export const apiKeyRoute = {id: 'api-key-lifecycle', code: 'ai.workbench.api-keys.view', type: 'PAGE', routeKind: 'item',
   path: '/smoke/api-key-lifecycle', component: 'ai/workbench/ApiKeys', label: 'API Key 生命周期测试', scopeTypes: ['PLATFORM']};
@@ -7,15 +8,15 @@ const base = '/ai/workbench/api-keys', dictionaryBase = '/common/platform/dictio
 const fields = {id: {type: 'string'}, name: {type: 'string'}, scopeType: {type: 'string'}, keyPrefix: {type: 'string'},
   enabled: {type: 'boolean'}, rateLimitPerMinute: {type: 'integer'}, expiresAt: {type: 'date-time'}, lastUsedAt: {type: 'date-time'},
   usageCount: {type: 'integer'}, description: {type: 'string'}};
-const schema = localQuerySchema(fields); schema.required = ['name'];
+const schema = localQuerySchema(fields); schema.required = ['name']; schema['x-query'].maxPageSize = 500;
 schema.properties.name.minLength = 1; schema.properties.name.maxLength = 128;
 Object.values(schema.properties).forEach(property => {property['x-ui'] = {'x-list-visible': true};});
 schema.properties.enabled.default = true;
 Object.assign(schema.properties.rateLimitPerMinute, {minimum: 1, maximum: 100000});
 const dictionarySchema = JSON.parse(readFileSync(new URL('./common-main-schemas/Dictionary.json', import.meta.url), 'utf8'));
 const page = (rows, url, fields) => {
-  const number = Number(url.searchParams.get('page') ?? 0), size = Number(url.searchParams.get('size') ?? 20);
-  if (!Number.isInteger(size) || size < 1 || size > 100) throw Error('API Key reads must use real bounded pages');
+  const number = Number(url.searchParams.get('page') ?? 0), size = Number(url.searchParams.get('size') ?? DEFAULT_TABLE_PAGE_SIZE);
+  if (!Number.isInteger(size) || size < 1 || size > 500) throw Error('API Key reads must use real bounded pages');
   const query = compileLocalQuery(fields, {filters: Object.fromEntries([...url.searchParams].filter(([key]) => !['page', 'size', 'sort'].includes(key))), sort: url.searchParams.getAll('sort')});
   const result = rows.filter(query.matches).sort(query.compare);
   return {content: result.slice(number * size, (number + 1) * size), page: {number, size, totalElements: result.length, totalPages: Math.ceil(result.length / size)}};

@@ -3,8 +3,13 @@ package org.simplepoint.plugin.contacts.rest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import org.simplepoint.api.security.service.DetailsProviderService;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.core.schema.AnnotatedTableSchemaProvider;
+import org.simplepoint.plugin.contacts.api.ContactsException;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactFavoriteItemView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMemberDetailView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMemberView;
@@ -20,6 +25,10 @@ import org.simplepoint.plugin.contacts.api.ContactsModels.ExternalContactView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.FavoriteTargetType;
 import org.simplepoint.plugin.contacts.api.ContactsModels.PagedResult;
 import org.simplepoint.plugin.contacts.api.ContactsService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -43,10 +52,22 @@ import org.springframework.web.bind.annotation.RestController;
 public class ContactsController {
 
   private final ContactsService service;
+  private final AnnotatedTableSchemaProvider schemas;
 
   /** Creates the contacts REST controller backed by the owning domain service. */
   public ContactsController(final ContactsService service) {
+    this(service, null);
+  }
+
+  /** Creates the contacts REST controller with platform table schema support. */
+  @Autowired
+  public ContactsController(
+      final ContactsService service,
+      final ObjectProvider<DetailsProviderService> detailsProvider) {
     this.service = service;
+    this.schemas =
+        new AnnotatedTableSchemaProvider(
+            detailsProvider == null ? null : detailsProvider.getIfAvailable());
   }
 
   /** Returns server-derived contacts capabilities for the current workspace. */
@@ -79,6 +100,41 @@ public class ContactsController {
       @RequestParam(name = "size", defaultValue = "50") final int size) {
     return Response.okay(
         service.members(orgId, includeSubOrgs, keyword, favoritesOnly, page, size));
+  }
+
+  /** Queries active tenant members using the platform table query contract. */
+  @GetMapping("/members/page")
+  @Operation(summary = "按平台表格契约分页查询企业组织成员")
+  public Response<Page<ContactMemberView>> membersPage(
+      @RequestParam(name = "orgId", required = false) final String orgId,
+      @RequestParam(name = "includeSubOrgs", defaultValue = "true") final boolean includeSubOrgs,
+      @RequestParam final Map<String, String> filters,
+      final Pageable pageable) {
+    Map<String, String> sanitized = new LinkedHashMap<>(filters);
+    sanitized.remove("orgId");
+    sanitized.remove("includeSubOrgs");
+    return Response.limit(
+        service.queryMembersPage(orgId, includeSubOrgs, sanitized, pageable),
+        ContactMemberView.class);
+  }
+
+  /** Returns the platform table schema and capability-filtered actions for organization members. */
+  @GetMapping("/members/page/schema")
+  @Operation(summary = "查询企业组织成员表格结构与操作权限")
+  public Response<Map<String, Object>> membersPageSchema() {
+    ContactsCapabilitiesView capabilities = service.capabilities();
+    if (!capabilities.organizationDirectoryEnabled()) {
+      throw new ContactsException(
+          403,
+          "CONTACTS_ORG_DIRECTORY_UNAVAILABLE",
+          "contacts.error.orgDirectoryUnavailable",
+          "当前个人空间不包含企业组织通讯录");
+    }
+    return Response.okay(
+        ContactsTableSchemaSupport.schema(
+            schemas,
+            ContactMemberView.class,
+            button -> allowMemberButton(button.key(), capabilities)));
   }
 
   /** Returns the detailed member card with privacy rules applied. */
@@ -156,6 +212,33 @@ public class ContactsController {
         service.externalContacts(keyword, groupName, scope, favoritesOnly, page, size));
   }
 
+  /** Queries accessible external or personal contacts using the platform table query contract. */
+  @GetMapping("/external/page")
+  @Operation(summary = "按平台表格契约分页查询外部/个人联系人")
+  public Response<Page<ExternalContactView>> externalPage(
+      @RequestParam final Map<String, String> filters, final Pageable pageable) {
+    return Response.limit(service.queryExternalPage(filters, pageable), ExternalContactView.class);
+  }
+
+  /** Returns the platform table schema and capability-filtered actions for external contacts. */
+  @GetMapping("/external/page/schema")
+  @Operation(summary = "查询外部/个人联系人表格结构与操作权限")
+  public Response<Map<String, Object>> externalPageSchema() {
+    ContactsCapabilitiesView capabilities = service.capabilities();
+    if (!capabilities.externalContactsEnabled()) {
+      throw new ContactsException(
+          403,
+          "CONTACTS_SCOPE_UNSUPPORTED",
+          "contacts.error.scopeUnsupported",
+          "平台管理视图不支持通讯录，请切换到企业或个人工作空间");
+    }
+    return Response.okay(
+        ContactsTableSchemaSupport.schema(
+            schemas,
+            ExternalContactView.class,
+            button -> allowExternalButton(button.key(), capabilities)));
+  }
+
   /** Returns distinct group labels across accessible external contacts. */
   @GetMapping("/external/groups")
   @Operation(summary = "查询外部/个人联系人分组标签")
@@ -196,6 +279,34 @@ public class ContactsController {
     return Response.okay(service.favorites(page, size));
   }
 
+  /** Queries the current user's starred contacts using the platform table query contract. */
+  @GetMapping("/favorites/page")
+  @Operation(summary = "按平台表格契约分页查询我的常用联系人")
+  public Response<Page<ContactFavoriteItemView>> favoritesPage(
+      @RequestParam final Map<String, String> filters, final Pageable pageable) {
+    return Response.limit(
+        service.queryFavoritesPage(filters, pageable), ContactFavoriteItemView.class);
+  }
+
+  /** Returns the platform table schema and capability-filtered actions for favorite contacts. */
+  @GetMapping("/favorites/page/schema")
+  @Operation(summary = "查询常用联系人表格结构与操作权限")
+  public Response<Map<String, Object>> favoritesPageSchema() {
+    ContactsCapabilitiesView capabilities = service.capabilities();
+    if (!capabilities.externalContactsEnabled()) {
+      throw new ContactsException(
+          403,
+          "CONTACTS_SCOPE_UNSUPPORTED",
+          "contacts.error.scopeUnsupported",
+          "平台管理视图不支持通讯录，请切换到企业或个人工作空间");
+    }
+    return Response.okay(
+        ContactsTableSchemaSupport.schema(
+            schemas,
+            ContactFavoriteItemView.class,
+            button -> allowFavoriteButton(button.key(), capabilities)));
+  }
+
   /** Adds a member or external contact to the current user's favorites. */
   @PutMapping("/favorites/{targetType}/{targetId}")
   @Operation(summary = "设为常用联系人")
@@ -214,5 +325,33 @@ public class ContactsController {
       @PathVariable("targetId") final String targetId) {
     service.removeFavorite(targetType, targetId);
     return Response.okay(null);
+  }
+
+  private static boolean allowMemberButton(
+      final String key, final ContactsCapabilitiesView capabilities) {
+    return switch (key) {
+      case "myProfile", "detail", "toggleFavorite" -> true;
+      case "editProfile" -> capabilities.canManageMemberProfiles();
+      case "export" -> capabilities.allowExportToDeviceContacts();
+      default -> false;
+    };
+  }
+
+  private static boolean allowExternalButton(
+      final String key, final ContactsCapabilitiesView capabilities) {
+    return switch (key) {
+      case "add", "edit", "delete", "toggleFavorite" -> true;
+      case "export" -> capabilities.allowExportToDeviceContacts();
+      default -> false;
+    };
+  }
+
+  private static boolean allowFavoriteButton(
+      final String key, final ContactsCapabilitiesView capabilities) {
+    return switch (key) {
+      case "detail" -> capabilities.organizationDirectoryEnabled();
+      case "removeFavorite" -> true;
+      default -> false;
+    };
   }
 }

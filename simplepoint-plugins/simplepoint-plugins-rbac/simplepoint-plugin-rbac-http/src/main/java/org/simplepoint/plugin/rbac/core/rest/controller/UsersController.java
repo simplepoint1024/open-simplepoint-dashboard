@@ -73,8 +73,8 @@ public class UsersController extends BaseController<UserManagementService, User,
   private static final String EMAIL_VERIFY_TEMPLATE_CODE = "user.email_verification_code";
 
   private static final String USER_PICKER_ACCESS =
-      "hasRole('Administrator') or hasAnyAuthority('tenants.create', 'tenants.edit', 'users.view',"
-          + " 'users.create', 'users.edit')";
+      "hasRole('Administrator') or hasAnyAuthority('system.accounts.view',"
+          + " 'platform.accounts.view', 'tenants.create', 'tenants.edit', 'users.view')";
 
   private final ObjectProvider<VerificationCodeStore> verificationCodeStoreProvider;
 
@@ -170,7 +170,7 @@ public class UsersController extends BaseController<UserManagementService, User,
    */
   @PostMapping
   @Operation(summary = "添加用户", description = "添加一个新的用户到系统中")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('users.create')")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('users.member.add')")
   public Response<User> add(@RequestBody User data) throws Exception {
     throw new org.springframework.security.access.AccessDeniedException("请使用平台账号创建或租户成员邀请入口");
   }
@@ -183,7 +183,7 @@ public class UsersController extends BaseController<UserManagementService, User,
    */
   @PutMapping
   @Operation(summary = "修改用户", description = "修改一个已存在的用户信息")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('users.edit')")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('users.member.edit')")
   public Response<User> modify(@RequestBody User data) {
     return ok(service.modifyById(data));
   }
@@ -196,7 +196,7 @@ public class UsersController extends BaseController<UserManagementService, User,
    */
   @DeleteMapping
   @Operation(summary = "删除用户", description = "根据提供的用户ID集合，删除一个或多个用户")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('users.delete')")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('users.member.remove')")
   public Response<Set<String>> remove(@RequestParam("ids") String ids) {
     Set<String> idSet = StringUtil.stringToSet(ids);
     service.removeByIds(idSet);

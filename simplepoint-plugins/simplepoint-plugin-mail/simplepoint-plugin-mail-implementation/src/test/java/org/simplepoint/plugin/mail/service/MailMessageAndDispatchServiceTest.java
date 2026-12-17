@@ -32,6 +32,7 @@ import org.simplepoint.core.AuthorizationActorRole;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.AuthorizationScopeType;
+import org.simplepoint.core.query.InvalidQueryException;
 import org.simplepoint.plugin.mail.api.MailException;
 import org.simplepoint.plugin.mail.api.model.MailContentType;
 import org.simplepoint.plugin.mail.api.model.MailMessageStatus;
@@ -60,6 +61,10 @@ import org.simplepoint.plugin.mail.service.SmtpMailTransport.MailTransportPayloa
 import org.simplepoint.plugin.storage.api.model.ObjectStorageSourceContent;
 import org.simplepoint.plugin.storage.api.service.ObjectStorageSourceService;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 class MailMessageAndDispatchServiceTest {
@@ -549,6 +554,86 @@ class MailMessageAndDispatchServiceTest {
                         Map.of(), MailPriority.NORMAL, null, null)));
     assertEquals(503, unavailable.httpStatus());
     assertEquals("MAIL_ATTACHMENT_STORAGE_UNAVAILABLE", unavailable.code());
+  }
+
+  @Test
+  void queryPageSupportsStructuredFiltersSortingScopeIsolationAndCapabilities() {
+    setSystemAdmin();
+    accountService.createAccount(accountReq("primary", "Primary", true, true, 0));
+    when(smtpTransport.send(any(), any(), any())).thenReturn("<q-1@smtp>");
+
+    clockInstant.set(Instant.parse("2026-12-16T09:00:00Z"));
+    dispatchContract.sendSystemMail(
+        new SystemMailDispatchRequest(
+            "primary", null, Map.of(), List.of("sys@example.com"), List.of(), List.of(),
+            null, "System Alert", "<p>Alert</p>", null, MailContentType.HTML,
+            MailPriority.HIGH, "sys.alert", "corr-1", null));
+
+    setTenantActor("tenant-a", "owner-a", AuthorizationActorRole.TENANT_OWNER, Set.of());
+    clockInstant.set(Instant.parse("2026-12-16T09:05:00Z"));
+    messageService.sendManual(
+        new MailSendRequest(
+            "primary", null, Map.of(), List.of("a@example.com"), List.of(), List.of(),
+            null, "Alpha Invoice", "<p>A</p>", null, MailContentType.HTML,
+            List.of(), Map.of(), MailPriority.NORMAL, "biz.invoice", "corr-a1"));
+
+    clockInstant.set(Instant.parse("2026-12-16T09:10:00Z"));
+    when(smtpTransport.send(any(), any(), any()))
+        .thenThrow(new RuntimeException("550 mailbox full"));
+    messageService.sendManual(
+        new MailSendRequest(
+            "primary", null, Map.of(), List.of("b@example.com"), List.of(), List.of(),
+            null, "Beta Reminder", "<p>B</p>", null, MailContentType.HTML,
+            List.of(), Map.of(), MailPriority.NORMAL, "biz.reminder", "corr-a2"));
+
+    // Default createdAt DESC ordering inside tenant-a
+    Page<MailMessageView> tenantPage = messageService.queryPage(Map.of(), PageRequest.of(0, 50));
+    assertEquals(2, tenantPage.getTotalElements());
+    assertEquals("Beta Reminder", tenantPage.getContent().get(0).subject());
+    assertEquals("Alpha Invoice", tenantPage.getContent().get(1).subject());
+
+    // Structured JSON column filter + explicit sort
+    Page<MailMessageView> failedOnly =
+        messageService.queryPage(
+            Map.of(
+                "status",
+                "{\"version\":1,\"where\":{\"field\":\"status\",\"op\":\"in\",\"value\":[\"FAILED\"]}}",
+                "subject",
+                "like:Beta"),
+            PageRequest.of(0, 50, Sort.by(Sort.Order.asc("subject"))));
+    assertEquals(1, failedOnly.getTotalElements());
+    assertEquals(MailMessageStatus.FAILED, failedOnly.getContent().get(0).status());
+
+    // Scope isolation cannot be bypassed by requesting scopeType=SYSTEM from TENANT
+    Page<MailMessageView> crossScopeAttempt =
+        messageService.queryPage(Map.of("scopeType", "equals:SYSTEM"), PageRequest.of(0, 50));
+    assertEquals(0, crossScopeAttempt.getTotalElements());
+
+    // Unexposed field rejected before DB query
+    assertThrows(
+        InvalidQueryException.class,
+        () -> messageService.queryPage(Map.of("htmlBody", "like:Alert"), PageRequest.of(0, 50)));
+
+    // SYSTEM admin sees all 3 messages and can filter by sendSource=SYSTEM
+    setSystemAdmin();
+    assertEquals(3, messageService.queryPage(Map.of(), PageRequest.of(0, 50)).getTotalElements());
+    Page<MailMessageView> sysOnly =
+        messageService.queryPage(Map.of("sendSource", "equals:SYSTEM"), PageRequest.of(0, 50));
+    assertEquals(1, sysOnly.getTotalElements());
+    assertEquals("System Alert", sysOnly.getContent().get(0).subject());
+
+    // Capabilities reflect elevated owners/admins, mail.manage alias, and read-only viewers
+    setTenantActor("tenant-a", "owner-a", AuthorizationActorRole.TENANT_OWNER, Set.of());
+    assertEquals(Map.of("view", true, "send", true), messageService.capabilities());
+    setTenantActor("tenant-a", "admin-a", AuthorizationActorRole.TENANT_ADMIN, Set.of());
+    assertEquals(Map.of("view", true, "send", true), messageService.capabilities());
+    setTenantActor("tenant-a", "mgr-a", AuthorizationActorRole.TENANT_MEMBER, Set.of("mail.manage"));
+    assertEquals(Map.of("view", true, "send", true), messageService.capabilities());
+    setTenantActor(
+        "tenant-a", "viewer-a", AuthorizationActorRole.TENANT_MEMBER, Set.of("mail.management.view"));
+    assertEquals(Map.of("view", true, "send", false), messageService.capabilities());
+    setTenantActor("tenant-a", "none-a", AuthorizationActorRole.TENANT_MEMBER, Set.of());
+    assertThrows(AccessDeniedException.class, () -> messageService.capabilities());
   }
 
   private static MailAccountUpsertRequest accountReq(

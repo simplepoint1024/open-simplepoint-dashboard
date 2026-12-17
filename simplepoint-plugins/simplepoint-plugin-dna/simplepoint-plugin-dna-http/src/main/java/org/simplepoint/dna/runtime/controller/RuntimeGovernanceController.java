@@ -3,6 +3,7 @@ package org.simplepoint.dna.runtime.controller;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.Map;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.core.permission.DomainDataAuthorization;
 import org.simplepoint.dna.runtime.service.RuntimeGovernanceCatalog;
 import org.simplepoint.dna.runtime.service.RuntimeGovernanceCatalog.AuditSummary;
 import org.simplepoint.dna.runtime.service.RuntimeGovernanceCatalog.MigrationSummary;
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** Platform endpoints for schema-driven Runtime governance tables and recovery actions. */
 @RestController
 @RequestMapping("/platform/dna/runtime")
+@DomainDataAuthorization
 @PreAuthorize("hasRole('Administrator') or hasAuthority('dna.runtime.models.view')")
 @Tag(name = "DNA Runtime 治理", description = "物理模型、版本、迁移和审计")
 public class RuntimeGovernanceController {
@@ -52,49 +54,69 @@ public class RuntimeGovernanceController {
   @GetMapping("/models")
   public Response<Page<ModelSummary>> models(
       @RequestParam final Map<String, String> filters,
-      @PageableDefault(size = 20) final Pageable pageable) {
+      @PageableDefault(size = 50) final Pageable pageable) {
     return Response.okay(catalog.models(filters, pageable));
   }
 
   /** Returns the immutable version list schema. */
   @GetMapping("/versions/schema")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('dna.runtime.models.view')"
+          + " or hasAuthority('dna.runtime.versions.view')")
   public Response<TableSchema> versionSchema() {
     return Response.okay(catalog.schema(Resource.VERSIONS));
   }
 
   /** Lists accessible schema versions. */
   @GetMapping("/versions")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('dna.runtime.models.view')"
+          + " or hasAuthority('dna.runtime.versions.view')")
   public Response<Page<VersionSummary>> versions(
       @RequestParam final Map<String, String> filters,
-      @PageableDefault(size = 20) final Pageable pageable) {
+      @PageableDefault(size = 50) final Pageable pageable) {
     return Response.okay(catalog.versions(filters, pageable));
   }
 
   /** Returns the migration list schema and recovery actions. */
   @GetMapping("/migrations/schema")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('dna.runtime.models.view')"
+          + " or hasAuthority('dna.runtime.migrations.view')"
+          + " or hasAuthority('dna.runtime.models.retry')")
   public Response<TableSchema> migrationSchema() {
     return Response.okay(catalog.schema(Resource.MIGRATIONS));
   }
 
   /** Lists scoped migration operations. */
   @GetMapping("/migrations")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('dna.runtime.models.view')"
+          + " or hasAuthority('dna.runtime.migrations.view')"
+          + " or hasAuthority('dna.runtime.models.retry')")
   public Response<Page<MigrationSummary>> migrations(
       @RequestParam final Map<String, String> filters,
-      @PageableDefault(size = 20) final Pageable pageable) {
+      @PageableDefault(size = 50) final Pageable pageable) {
     return Response.okay(catalog.migrations(filters, pageable));
   }
 
   /** Returns the audit list schema. */
   @GetMapping("/audits/schema")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('dna.runtime.models.view')"
+          + " or hasAuthority('dna.runtime.audits.view')")
   public Response<TableSchema> auditSchema() {
     return Response.okay(catalog.schema(Resource.AUDITS));
   }
 
   /** Lists scoped runtime audit summaries. */
   @GetMapping("/audits")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('dna.runtime.models.view')"
+          + " or hasAuthority('dna.runtime.audits.view')")
   public Response<Page<AuditSummary>> audits(
       @RequestParam final Map<String, String> filters,
-      @PageableDefault(size = 20) final Pageable pageable) {
+      @PageableDefault(size = 50) final Pageable pageable) {
     return Response.okay(catalog.audits(filters, pageable));
   }
 
@@ -140,6 +162,10 @@ public class RuntimeGovernanceController {
 
   /** Returns the current state of an accessible migration. */
   @GetMapping("/migrations/{migrationId}")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('dna.runtime.models.view')"
+          + " or hasAuthority('dna.runtime.migrations.view')"
+          + " or hasAuthority('dna.runtime.models.retry')")
   public Response<SchemaPublicationView> migration(
       @PathVariable(name = "migrationId") final String migrationId) {
     return Response.okay(catalog.migration(migrationId));

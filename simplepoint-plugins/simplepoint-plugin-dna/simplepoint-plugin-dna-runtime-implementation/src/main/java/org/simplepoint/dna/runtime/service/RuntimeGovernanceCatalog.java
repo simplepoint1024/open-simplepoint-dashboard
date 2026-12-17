@@ -419,9 +419,8 @@ public class RuntimeGovernanceCatalog {
 
   private static boolean canRetry() {
     AuthorizationContext context = AuthorizationContextHolder.getContext();
-    return Boolean.TRUE.equals(context.getIsAdministrator())
-        || context.getResources() != null
-            && context.getResources().contains("dna.runtime.models.retry");
+    return org.simplepoint.core.AuthorizationScopeGuards.hasEffectiveAuthority(
+        context, "dna.runtime.models.retry");
   }
 
   private static String requireTenant() {

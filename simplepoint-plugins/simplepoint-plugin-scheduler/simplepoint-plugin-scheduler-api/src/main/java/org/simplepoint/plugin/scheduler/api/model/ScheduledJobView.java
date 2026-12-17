@@ -1,35 +1,336 @@
 package org.simplepoint.plugin.scheduler.api.model;
 
+import io.swagger.v3.oas.annotations.extensions.Extension;
+import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.Map;
+import org.simplepoint.core.annotation.ButtonDeclaration;
+import org.simplepoint.core.annotation.ButtonDeclarations;
+import org.simplepoint.core.constants.Icons;
+import org.simplepoint.core.enums.ButtonType;
+import org.simplepoint.core.enums.ButtonVariantTypes;
+import org.simplepoint.core.query.QueryField;
+import org.simplepoint.core.query.TablePagination;
+import org.simplepoint.core.query.TableQuery;
+import org.springframework.core.annotation.Order;
 
 /** Public projection of a scheduled job definition returned by REST and RPC APIs. */
+@Schema(title = "i18n:scheduler.title", description = "i18n:scheduler.subtitle")
+@ButtonDeclarations({
+  @ButtonDeclaration(
+      key = "create",
+      title = "i18n:scheduler.action.create",
+      authority = "scheduler.jobs.create",
+      icon = "PlusOutlined",
+      sort = 0,
+      argumentMinSize = 0,
+      argumentMaxSize = 0,
+      type = ButtonType.PRIMARY,
+      variant = ButtonVariantTypes.SOLID),
+  @ButtonDeclaration(
+      key = "executions",
+      title = "i18n:scheduler.action.executions",
+      authority = "scheduler.executions.view",
+      icon = "HistoryOutlined",
+      sort = 1,
+      argumentMinSize = 1,
+      argumentMaxSize = 1),
+  @ButtonDeclaration(
+      key = "trigger",
+      title = "i18n:scheduler.action.trigger",
+      authority = "scheduler.jobs.control",
+      icon = "ThunderboltOutlined",
+      sort = 2,
+      argumentMinSize = 1,
+      argumentMaxSize = 1),
+  @ButtonDeclaration(
+      key = "pause",
+      title = "i18n:scheduler.action.pause",
+      authority = "scheduler.jobs.control",
+      icon = "PauseCircleOutlined",
+      sort = 3,
+      argumentMinSize = 1,
+      argumentMaxSize = 1),
+  @ButtonDeclaration(
+      key = "resume",
+      title = "i18n:scheduler.action.resume",
+      authority = "scheduler.jobs.control",
+      icon = "PlayCircleOutlined",
+      sort = 4,
+      argumentMinSize = 1,
+      argumentMaxSize = 1),
+  @ButtonDeclaration(
+      key = "edit",
+      title = "i18n:scheduler.action.edit",
+      authority = "scheduler.jobs.edit",
+      icon = Icons.EDIT,
+      sort = 5,
+      argumentMinSize = 1,
+      argumentMaxSize = 1),
+  @ButtonDeclaration(
+      key = "delete",
+      title = "i18n:scheduler.action.delete",
+      authority = "scheduler.jobs.delete",
+      icon = "DeleteOutlined",
+      sort = 6,
+      argumentMinSize = 1,
+      argumentMaxSize = 1,
+      danger = true,
+      color = "danger")
+})
+@TableQuery(
+    value = {
+      @QueryField("code"),
+      @QueryField("name"),
+      @QueryField("description"),
+      @QueryField("scope"),
+      @QueryField("sourceModule"),
+      @QueryField("businessKey"),
+      @QueryField("handlerType"),
+      @QueryField("maxRetries"),
+      @QueryField("retryBackoffSeconds"),
+      @QueryField("circuitBreakerThreshold"),
+      @QueryField("consecutiveFailures"),
+      @QueryField("status"),
+      @QueryField("nextFireAt"),
+      @QueryField("lastFireAt"),
+      @QueryField("lastStatus"),
+      @QueryField("lastError"),
+      @QueryField("createdBy"),
+      @QueryField("createdAt"),
+      @QueryField("updatedAt")
+    },
+    maxPageSize = TablePagination.MAX_PAGE_SIZE)
 public record ScheduledJobView(
-    @Schema(title = "任务ID") String id,
-    @Schema(title = "作用域") SchedulerScope scope,
-    @Schema(title = "租户ID") String tenantId,
-    @Schema(title = "任务编码") String code,
-    @Schema(title = "任务名称") String name,
-    @Schema(title = "任务描述") String description,
-    @Schema(title = "来源模块") String sourceModule,
-    @Schema(title = "业务键") String businessKey,
-    @Schema(title = "来源记录ID") String sourceRecordId,
-    @Schema(title = "执行器类型") ScheduledJobHandlerType handlerType,
-    @Schema(title = "执行参数") Map<String, Object> payload,
-    @Schema(title = "调度规则") ScheduleRuleSpec schedule,
-    @Schema(title = "最大重试次数") int maxRetries,
-    @Schema(title = "重试退避秒数") int retryBackoffSeconds,
-    @Schema(title = "熔断阈值") int circuitBreakerThreshold,
-    @Schema(title = "连续失败次数") int consecutiveFailures,
-    @Schema(title = "状态") ScheduledJobStatus status,
-    @Schema(title = "下次执行时间") Instant nextFireAt,
-    @Schema(title = "上次执行时间") Instant lastFireAt,
-    @Schema(title = "上次执行结果") ExecutionStatus lastStatus,
-    @Schema(title = "最近错误") String lastError,
-    @Schema(title = "创建人") String createdBy,
-    @Schema(title = "创建时间") Instant createdAt,
-    @Schema(title = "更新时间") Instant updatedAt) {
+    @Order(0)
+        @Schema(
+            title = "任务ID",
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+        String id,
+    @Order(3)
+        @Schema(
+            title = "i18n:scheduler.field.scope",
+            allowableValues = {"PLATFORM", "TENANT"},
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+        SchedulerScope scope,
+    @Order(19)
+        @Schema(
+            title = "租户ID",
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+        String tenantId,
+    @Order(1)
+        @Schema(
+            title = "i18n:scheduler.field.code",
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+        String code,
+    @Order(2)
+        @Schema(
+            title = "i18n:scheduler.field.name",
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+        String name,
+    @Order(11)
+        @Schema(
+            title = "i18n:scheduler.field.description",
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+        String description,
+    @Order(10)
+        @Schema(
+            title = "i18n:scheduler.field.sourceModule",
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+        String sourceModule,
+    @Order(17)
+        @Schema(
+            title = "业务键",
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+        String businessKey,
+    @Order(18)
+        @Schema(
+            title = "来源记录ID",
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+        String sourceRecordId,
+    @Order(4)
+        @Schema(
+            title = "i18n:scheduler.field.handlerType",
+            allowableValues = {
+              "APP_FORM_CALLBACK",
+              "NOTIFICATION_DISPATCH",
+              "PLATFORM_BUILTIN"
+            },
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+        ScheduledJobHandlerType handlerType,
+    @Order(20)
+        @Schema(
+            title = "执行参数",
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+        Map<String, Object> payload,
+    @Order(5)
+        @Schema(
+            title = "i18n:scheduler.field.scheduleRule",
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+        ScheduleRuleSpec schedule,
+    @Order(12)
+        @Schema(
+            title = "i18n:scheduler.field.maxRetries",
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+        int maxRetries,
+    @Order(13)
+        @Schema(
+            title = "i18n:scheduler.field.retryBackoffSeconds",
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+        int retryBackoffSeconds,
+    @Order(14)
+        @Schema(
+            title = "i18n:scheduler.field.circuitBreakerThreshold",
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+        int circuitBreakerThreshold,
+    @Order(15)
+        @Schema(
+            title = "连续失败次数",
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+        int consecutiveFailures,
+    @Order(6)
+        @Schema(
+            title = "i18n:scheduler.field.status",
+            allowableValues = {"ACTIVE", "PAUSED", "COMPLETED", "CANCELLED", "CIRCUIT_OPEN"},
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+        ScheduledJobStatus status,
+    @Order(7)
+        @Schema(
+            title = "i18n:scheduler.field.nextFireAt",
+            format = "date-time",
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+        Instant nextFireAt,
+    @Order(8)
+        @Schema(
+            title = "i18n:scheduler.field.lastFireAt",
+            format = "date-time",
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+        Instant lastFireAt,
+    @Order(9)
+        @Schema(
+            title = "i18n:scheduler.field.lastStatus",
+            allowableValues = {"RUNNING", "SUCCEEDED", "FAILED", "SKIPPED", "RETRYING"},
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+        ExecutionStatus lastStatus,
+    @Order(16)
+        @Schema(
+            title = "i18n:scheduler.exec.error",
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+        String lastError,
+    @Order(21)
+        @Schema(
+            title = "创建人",
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+        String createdBy,
+    @Order(22)
+        @Schema(
+            title = "创建时间",
+            format = "date-time",
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+        Instant createdAt,
+    @Order(23)
+        @Schema(
+            title = "更新时间",
+            format = "date-time",
+            accessMode = Schema.AccessMode.READ_ONLY,
+            extensions =
+                @Extension(
+                    name = "x-ui",
+                    properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+        Instant updatedAt) {
 
   /** Copies payload map so views are immutable. */
   public ScheduledJobView {

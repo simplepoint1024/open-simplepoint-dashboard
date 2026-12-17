@@ -10,6 +10,7 @@ import {request, resolveApiErrorMessage} from '@simplepoint/shared/api/client';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
 import {useOwnedData} from '@simplepoint/shared/hooks/useOwnedData';
+import {usePageRetention} from '@simplepoint/shared/page/hooks';
 import {localizedTextSchema} from '@simplepoint/shared/i18n/localizedSchema';
 import {resolveLocalizedText, type LocalizedText} from '@simplepoint/shared/i18n/localizedText';
 import {createIcon} from '@simplepoint/shared/types/icon';
@@ -54,6 +55,7 @@ export default function ApplicationDetails({applicationId, permissions, onClose,
   })) ?? [], [detail.data, locale]);
 
   const locked = operation.busy || navigation.busy || menuEditing || formsLocked || createOpen || !!deleteTarget || !!discard;
+  usePageRetention(!locked, locked || navigation.dirty || navigation.pending);
   const pageMutationAvailable = !navigation.dirty && !navigation.pending && !navigation.busy && !detail.error;
   const close = () => {
     if (locked) return;
@@ -61,7 +63,7 @@ export default function ApplicationDetails({applicationId, permissions, onClose,
     else onClose();
   };
   const closePage = (force = false) => {
-    if (operation.isBusy()) return;
+    if (operation.isBusy() || (!force && !operation.isSelected())) return;
     if (!force && (pageDraft.nameLocalization || pageDraft.description)) {setDiscard('page'); return;}
     setCreateOpen(false);
     setPageDraft({});
@@ -175,20 +177,74 @@ export default function ApplicationDetails({applicationId, permissions, onClose,
           onChanged={refresh}/></Suspense>
       </section>}
     </div>}
-    <Modal wrapClassName="app-page-create" title={t('app.page.create', '添加页面')} open={createOpen && operation.selected}
-      destroyOnHidden={!createOpen} confirmLoading={operation.busy} closable={!operation.busy}
-      mask={{closable: false}} keyboard={!operation.busy} onOk={() => pageForm.current?.submit()}
-      onCancel={() => closePage()} cancelButtonProps={{disabled: operation.busy}}
-      okButtonProps={{disabled: !permissions?.canAddPage || !pageMutationAvailable}}
-      okText={t('app.create', '创建')}>
-      {error && <Alert showIcon type="error" title={error}/>}
-      <SForm ref={pageForm} hideSubmit disabled={operation.busy} schema={{type: 'object', required: ['nameLocalization'], properties: {
-        nameLocalization: localizedTextSchema(t('app.page.name', '页面名称'), 100),
-        description: {type: 'string', maxLength: 500, title: t('app.page.description', '说明')},
-      }}} uiSchema={{description: {'ui:widget': 'textarea'}}} formData={pageDraft}
-        onChange={({formData}, changed) => {if (changed && !operation.isBusy()) setPageDraft(formData ?? {});}}
-        onSubmit={({formData}) => {if (formData) void mutatePage(formData as CreatePage);}}/>
-    </Modal>
+    <ResourceDrawer
+      rootClassName="app-page-create"
+      title={t('app.page.create', '添加页面')}
+      open={createOpen}
+      locked={operation.busy || discard === 'page'}
+      placement="right"
+      defaultWidth={520}
+      push={false}
+      onClose={() => closePage()}
+      footer={
+        <TableActions
+          selectedKeys={[]}
+          selectedRows={[]}
+          buttons={[
+            {
+              key: 'cancel',
+              sort: 0,
+              text: t('app.cancel', '取消'),
+              disabled: operation.busy || discard === 'page' || !operation.selected,
+            },
+            {
+              key: 'create',
+              sort: 1,
+              type: 'primary',
+              text: t('app.create', '创建'),
+              loading: operation.busy,
+              disabled:
+                operation.busy
+                || discard === 'page'
+                || !operation.selected
+                || !permissions?.canAddPage
+                || !pageMutationAvailable,
+            },
+          ]}
+          onButtonEvents={{
+            cancel: () => closePage(),
+            create: () => {
+              if (!operation.isBusy()) pageForm.current?.submit();
+            },
+          }}
+        />
+      }
+    >
+      <div style={{display: 'flex', flexDirection: 'column', gap: 12}}>
+        {error && <Alert showIcon type="error" title={error}/>}
+        <SForm
+          ref={pageForm}
+          hideSubmit
+          disabled={operation.busy || discard === 'page'}
+          schema={{
+            type: 'object',
+            required: ['nameLocalization'],
+            properties: {
+              nameLocalization: localizedTextSchema(t('app.page.name', '页面名称'), 100),
+              description: {type: 'string', maxLength: 500, title: t('app.page.description', '说明')},
+            },
+          }}
+          uiSchema={{description: {'ui:widget': 'textarea'}}}
+          formData={pageDraft}
+          onChange={({formData}, changed) => {
+            if (changed && !operation.isBusy()) setPageDraft(formData ?? {});
+          }}
+          onSubmit={({formData}) => {
+            if (formData) void mutatePage(formData as CreatePage);
+          }}
+        />
+      </div>
+    </ResourceDrawer>
     <DeleteConfirmation open={!!deleteTarget && operation.selected} pending={operation.busy} error={error}
       onConfirm={() => void mutatePage()} onCancel={() => {if (!operation.isBusy()) setDeleteTarget(undefined);}}>
       {deleteTarget && t('app.page.deleteConfirmation', '永久删除附属页面「{name}」？', {name: deleteTarget.name})}

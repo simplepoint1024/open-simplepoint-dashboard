@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 export async function smokeDnaWorkbench({clickMenu, clickReady, clickText, fill, poll, evaluate, send, reload, fixture}) {
   fixture.enable();
   await clickMenu('元数据标准测试');
-  const root = '.nb-tab-panel-active', dialog = '.dna-metadata-dialog .ant-modal';
+  const root = '.nb-tab-panel-active', dialog = '.dna-metadata-dialog.ant-drawer-open', confirmModal = '.dna-metadata-dialog .ant-modal';
   const button = async (key, fallback) => {
     const label = await evaluate('window.spI18n.t(' + JSON.stringify(key) + ',' + JSON.stringify(fallback) + ')');
     await clickText(root + ' button', label);
@@ -24,7 +24,7 @@ export async function smokeDnaWorkbench({clickMenu, clickReady, clickText, fill,
   // The SQL field has its own lazy editor boundary; an unrelated input cannot prove it mounted.
   await poll(() => evaluate("!!document.querySelector('" + dialog + " .cm-content')"), 'actual view SQL editor mounted');
   assert.equal(await evaluate("document.querySelector('" + dialog + " .cm-content')?.textContent"), '', 'no executable fake view SQL');
-  await clickReady(dialog + ' .ant-modal-close');
+  await clickReady(dialog + ' .ant-drawer-close');
   await poll(() => evaluate("!document.querySelector('" + dialog + "')"), 'view cancelled without writes');
   await button('dna.metadata.page.button.createTable', '创建数据表');
   await poll(() => evaluate("!!document.querySelector('" + dialog + " input#root_name')"), 'ordinary typed table form');
@@ -43,7 +43,7 @@ export async function smokeDnaWorkbench({clickMenu, clickReady, clickText, fill,
   await poll(() => evaluate("!!document.querySelector('" + dialog + " .ant-alert-error')"), 'invalid JSON cannot silently discard a draft');
   assert.equal(await evaluate("!!document.querySelector('" + dialog + " .cm-content')"), true);
   await setJson(JSON.stringify(draft));
-  await clickReady(dialog + ' .ant-modal-close');
+  await clickReady(dialog + ' .ant-drawer-close');
   assert.equal(fixture.writes.length, 0);
   const expand = async index => {
     await poll(() => evaluate("!!document.querySelectorAll('" + root + " .ant-tree-switcher')[ " + index + "]"), 'metadata expander');
@@ -58,12 +58,12 @@ export async function smokeDnaWorkbench({clickMenu, clickReady, clickText, fill,
   await fill(dialog + ' input#root_name', 'actual_added');
   await fill(dialog + ' input#root_typeName', 'INTEGER');
   fixture.failWrite();
-  await evaluate("(() => {const button=document.querySelector('" + dialog + " .ant-modal-footer .ant-btn-primary');button.click();button.click();})()");
+  await evaluate("(() => {const button=document.querySelector('" + dialog + " .ant-drawer-footer .ant-btn-primary');button.click();button.click();})()");
   await poll(() => fixture.writes.length === 1, 'DDL same-frame single flight');
-  assert.equal(await evaluate("!!document.querySelector('" + dialog + " .ant-modal-close')"), false, 'pending DDL cannot close its dialog');
+  assert.equal(await evaluate("!!document.querySelector('" + dialog + " .ant-drawer-close')"), false, 'pending DDL cannot close its dialog');
   await poll(() => evaluate("document.querySelector('" + dialog + " .ant-alert-error')?.textContent.includes('元数据保存失败')"), 'failure retains the physical-database draft');
   assert.equal(await evaluate("document.querySelector('" + dialog + " input#root_name').value"), 'actual_added');
-  await clickReady(dialog + ' .ant-modal-footer .ant-btn-primary');
+  await clickReady(dialog + ' .ant-drawer-footer .ant-btn-primary');
   await poll(() => fixture.writes.length === 2 && evaluate("!document.querySelector('" + dialog + "')"), 'explicit retry succeeds');
   assert.equal(fixture.writes[1].id, 'source-id-520');
   assert.deepEqual(fixture.writes[1].payload.tablePath, [{type: 'SCHEMA', name: 'public'}, {type: 'TABLE', name: 'demo.table'}]);
@@ -89,7 +89,7 @@ export async function smokeDnaWorkbench({clickMenu, clickReady, clickText, fill,
   await poll(() => evaluate("!!document.querySelector('" + dialog + " .cm-content')"), 'CHECK uses the specialized SQL editor');
   // Native CodeMirror change and save in the same browser task must submit the
   // just-entered expression, not the engine's previous empty validation state.
-  await evaluate("(() => {const view=document.querySelector('" + dialog + " .cm-content').cmTile.root.view;view.dispatch({changes:{from:0,to:view.state.doc.length,insert:'id >= 0'}});document.querySelector('" + dialog + " .ant-modal-footer .ant-btn-primary').click();})()");
+  await evaluate("(() => {const view=document.querySelector('" + dialog + " .cm-content').cmTile.root.view;view.dispatch({changes:{from:0,to:view.state.doc.length,insert:'id >= 0'}});document.querySelector('" + dialog + " .ant-drawer-footer .ant-btn-primary').click();})()");
   try {
     await poll(() => fixture.writes.length === 3 && evaluate("!document.querySelector('" + dialog + "')"), 'CHECK saves without inventing local columns or a foreign key');
   } catch (error) {
@@ -103,10 +103,10 @@ export async function smokeDnaWorkbench({clickMenu, clickReady, clickText, fill,
   await evaluate("[...document.querySelectorAll('" + root + " .ant-tree-node-content-wrapper')].find(node=>node.textContent.includes('demo.table')).click()");
   const beforeDelete = fixture.writes.length;
   await button('dna.metadata.page.button.dropObject', '删除对象');
-  await poll(() => evaluate("document.querySelector('" + dialog + " .ant-alert-warning')?.textContent.includes('物理数据库')"), 'destructive operation requires an explicit warning');
+  await poll(() => evaluate("document.querySelector('" + confirmModal + " .ant-alert-warning')?.textContent.includes('物理数据库')"), 'destructive operation requires an explicit warning');
   assert.equal(fixture.writes.length, beforeDelete, 'opening delete never issues DDL');
-  assert.equal(await evaluate("document.querySelector('" + dialog + " input#root_cascade')?.checked"), false, 'cascade is never implicit');
-  await clickReady(dialog + ' .ant-modal-close');
+  assert.equal(await evaluate("document.querySelector('" + confirmModal + " input#root_cascade')?.checked"), false, 'cascade is never implicit');
+  await clickReady(confirmModal + ' .ant-modal-close');
   await clickMenu('SQL 控制台');
   await poll(() => evaluate("document.querySelector('.dna-sql-run')?.disabled===false"), 'execute-only SQL capability');
   assert.equal(await evaluate("[...document.querySelectorAll('.dna-sql-toolbar button')].some(button=>button.textContent.includes('执行计划'))"), false);

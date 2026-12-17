@@ -8,12 +8,17 @@ import org.simplepoint.plugin.settings.api.model.SystemSettingModels.SystemSetti
 import org.simplepoint.plugin.settings.api.model.SystemSettingModels.SystemSettingUpdateRequest;
 import org.simplepoint.plugin.settings.api.model.SystemSettingModels.SystemSettingValueView;
 import org.simplepoint.plugin.settings.api.model.SystemSettingModels.SystemSettingView;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 /** Domain service governing system settings lifecycle, validation, and policy reads. */
 public interface SystemSettingService {
 
   /** Lists active system settings optionally filtered by category and search keyword. */
   List<SystemSettingView> list(String category, String keyword);
+
+  /** Queries active system settings with platform table filters, sorting, and pagination. */
+  Page<SystemSettingView> queryPage(Map<String, String> filters, Pageable pageable);
 
   /** Retrieves a single active system setting by its unique setting key. */
   SystemSettingView getByKey(String settingKey);

@@ -3,9 +3,12 @@ package org.simplepoint.scheduler.rest;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.simplepoint.api.security.service.DetailsProviderService;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.AuthorizationScopeGuards;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.core.query.TablePagination;
+import org.simplepoint.core.schema.AnnotatedTableSchemaProvider;
 import org.simplepoint.plugin.rbac.tenant.api.vo.WorkCalendarSnapshot;
 import org.simplepoint.plugin.scheduler.api.model.SchedulePreviewResult;
 import org.simplepoint.plugin.scheduler.api.model.ScheduleRuleSpec;
@@ -13,8 +16,11 @@ import org.simplepoint.plugin.scheduler.api.model.ScheduledJobCommand;
 import org.simplepoint.plugin.scheduler.api.model.ScheduledJobExecutionView;
 import org.simplepoint.plugin.scheduler.api.model.ScheduledJobView;
 import org.simplepoint.plugin.scheduler.service.SchedulerJobService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,10 +38,42 @@ import org.springframework.web.bind.annotation.RestController;
 public class SchedulerJobController {
 
   private final SchedulerJobService jobs;
+  private final AnnotatedTableSchemaProvider schemas;
 
   /** Creates the scheduler REST controller bound to the domain service. */
   public SchedulerJobController(final SchedulerJobService jobs) {
+    this(jobs, null);
+  }
+
+  /** Creates the scheduler REST controller with platform table schema support. */
+  @Autowired
+  public SchedulerJobController(
+      final SchedulerJobService jobs,
+      final ObjectProvider<DetailsProviderService> detailsProvider) {
     this.jobs = jobs;
+    this.schemas =
+        new AnnotatedTableSchemaProvider(
+            detailsProvider == null ? null : detailsProvider.getIfAvailable());
+  }
+
+  /** Returns the platform table schema, query capabilities, and authorized actions for jobs. */
+  @GetMapping("/schema")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('scheduler.jobs.view')")
+  public Response<Map<String, Object>> schema() {
+    jobs.resolveWorkspaceScope();
+    return Response.okay(
+        schemas.schema(ScheduledJobView.class, AuthorizationContextHolder.getContext()));
+  }
+
+  /** Returns the platform table schema and query capabilities for job execution history. */
+  @GetMapping("/executions/schema")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAnyAuthority('scheduler.jobs.view',"
+          + " 'scheduler.executions.view')")
+  public Response<Map<String, Object>> executionsSchema() {
+    jobs.resolveWorkspaceScope();
+    return Response.okay(
+        schemas.schema(ScheduledJobExecutionView.class, AuthorizationContextHolder.getContext()));
   }
 
   /** Returns server-derived action capabilities and workspace scope metadata. */
@@ -69,7 +107,8 @@ public class SchedulerJobController {
   @GetMapping
   @PreAuthorize("hasRole('Administrator') or hasAuthority('scheduler.jobs.view')")
   public Response<Page<ScheduledJobView>> list(
-      @RequestParam(required = false) final Map<String, String> filters, final Pageable pageable) {
+      @RequestParam(required = false) final Map<String, String> filters,
+      @PageableDefault(size = TablePagination.DEFAULT_PAGE_SIZE) final Pageable pageable) {
     return Response.okay(jobs.list(filters, pageable));
   }
 
@@ -130,8 +169,10 @@ public class SchedulerJobController {
       "hasRole('Administrator') or hasAnyAuthority('scheduler.jobs.view',"
           + " 'scheduler.executions.view')")
   public Response<Page<ScheduledJobExecutionView>> executions(
-      @PathVariable("id") final String id, final Pageable pageable) {
-    return Response.okay(jobs.executions(id, pageable));
+      @PathVariable("id") final String id,
+      @RequestParam(required = false) final Map<String, String> filters,
+      @PageableDefault(size = TablePagination.DEFAULT_PAGE_SIZE) final Pageable pageable) {
+    return Response.okay(jobs.executions(id, filters, pageable));
   }
 
   /** Preview request DTO carrying a schedule rule and desired preview count. */

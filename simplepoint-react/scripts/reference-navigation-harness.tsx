@@ -4,6 +4,8 @@ import {App} from 'antd';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {HashRouter, Route, Routes, useNavigate} from 'react-router';
 import NavigateBar from '../modules/simplepoint-host/src/layouts/navigation-bar';
+import {AppearanceContext} from '../modules/simplepoint-host/src/appearance/useAppearance';
+import {DEFAULT_APPEARANCE} from '../modules/simplepoint-host/src/appearance/model';
 import {I18nContext, type I18nContextValue} from '../modules/simplepoint-host/src/layouts/i18n/I18nProvider';
 import {RetainedRemoteView} from '../modules/simplepoint-host/src/components/RetainedRemoteView';
 import {useRefreshKeyMap} from '../modules/simplepoint-host/src/hooks/useRefreshKeyMap';
@@ -98,6 +100,7 @@ function Harness() {
   </Routes></NavigateBar>;
 }
 
+const appearance = {appearance: DEFAULT_APPEARANCE, resolvedMode: 'light' as const, updateAppearance: () => {}, resetAppearance: () => {}, failed: false, retry: () => {}};
 createRoot(document.getElementById('root')!).render(<QueryClientProvider client={client}><I18nContext.Provider value={i18n}>
-  <App><NotificationProvider enabled={false}><HashRouter><Harness/></HashRouter></NotificationProvider></App>
+  <AppearanceContext.Provider value={appearance}><App><NotificationProvider enabled={false}><HashRouter><Harness/></HashRouter></NotificationProvider></App></AppearanceContext.Provider>
 </I18nContext.Provider></QueryClientProvider>);

@@ -19,15 +19,25 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.simplepoint.api.security.generator.JsonSchemaGenerator;
+import org.simplepoint.api.security.service.DetailsProviderService;
+import org.simplepoint.api.security.service.JsonSchemaDetailsService;
+import org.simplepoint.core.AuthorizationContext;
+import org.simplepoint.core.AuthorizationScopeType;
+import org.simplepoint.core.RequestContextHolder;
+import org.simplepoint.core.query.InvalidQueryException;
 import org.simplepoint.platform.composition.ModuleHttp;
 import org.simplepoint.platform.composition.ModuleMigrations;
 import org.simplepoint.platform.composition.PlatformModule;
@@ -41,11 +51,16 @@ import org.simplepoint.plugin.settings.api.model.SystemSettingModels.SystemSetti
 import org.simplepoint.plugin.settings.api.service.SystemSettingService;
 import org.simplepoint.plugin.settings.rest.configuration.SettingsHttpModule;
 import org.simplepoint.security.oauth2.resourceserver.composition.ModuleAuthorizationInitializer;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableHandlerMethodArgumentResolver;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
@@ -60,16 +75,35 @@ class SystemSettingControllerTest {
   private MockMvc mockMvc;
 
   @BeforeEach
+  @SuppressWarnings("unchecked")
   void setUp() {
     service = mock(SystemSettingService.class);
+    DetailsProviderService detailsProviderService = mock(DetailsProviderService.class);
+    when(detailsProviderService.getDialect(JsonSchemaDetailsService.class))
+        .thenReturn(mock(JsonSchemaDetailsService.class));
+    ObjectMapper mapper = new ObjectMapper();
+    JsonSchemaGenerator schemaGenerator =
+        modelClass -> {
+          ObjectNode root = mapper.createObjectNode();
+          root.put("type", "object");
+          ObjectNode properties = root.putObject("properties");
+          properties.putObject("settingKey").put("type", "string").put("x-order", 0);
+          properties.putObject("name").put("type", "string").put("x-order", 1);
+          return root;
+        };
+    when(detailsProviderService.getDialect(JsonSchemaGenerator.class)).thenReturn(schemaGenerator);
+    ObjectProvider<DetailsProviderService> detailsProvider = mock(ObjectProvider.class);
+    when(detailsProvider.getIfAvailable()).thenReturn(detailsProviderService);
     mockMvc =
-        MockMvcBuilders.standaloneSetup(new SystemSettingController(service))
+        MockMvcBuilders.standaloneSetup(new SystemSettingController(service, detailsProvider))
+            .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
             .setControllerAdvice(new SystemSettingExceptionHandler())
             .build();
   }
 
   @AfterEach
   void tearDown() {
+    RequestContextHolder.clearContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY);
     SecurityContextHolder.clearContext();
   }
 
@@ -172,6 +206,76 @@ class SystemSettingControllerTest {
   }
 
   @Test
+  void pageAndPageSchemaEndpointsReturnPagedDataSchemaAndPermissionFilteredButtons()
+      throws Exception {
+    SystemSettingView twoFactorView =
+        sampleView(SystemSettingKeys.AUTH_SECURITY_ENFORCE_2FA, "true", false, true);
+    when(service.queryPage(any(), any()))
+        .thenReturn(new PageImpl<>(List.of(twoFactorView), PageRequest.of(0, 50), 1));
+
+    mockMvc
+        .perform(
+            get("/system/settings/page")
+                .param("category", "equals:SECURITY")
+                .param("page", "0")
+                .param("size", "50"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].settingKey").value(SystemSettingKeys.AUTH_SECURITY_ENFORCE_2FA))
+        .andExpect(jsonPath("$.totalElements").value(1));
+
+    when(service.queryPage(any(), any()))
+        .thenThrow(new InvalidQueryException("此字段或操作未开放查询"));
+    mockMvc
+        .perform(get("/system/settings/page").param("badField", "equals:x"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("SETTINGS_INVALID_REQUEST"))
+        .andExpect(jsonPath("$.messageKey").value("settings.error.invalidRequest"));
+
+    // SYSTEM manager receives full schema, x-query contract, and all 4 management buttons
+    AuthorizationContext managerCtx = new AuthorizationContext();
+    managerCtx.setUserId("sys-mgr");
+    managerCtx.setScopeType(AuthorizationScopeType.SYSTEM);
+    managerCtx.setIsAdministrator(false);
+    managerCtx.setResources(Set.of("system.settings.manage"));
+
+    mockMvc
+        .perform(
+            get("/system/settings/page/schema")
+                .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, managerCtx))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.schema['x-query'].version").value(1))
+        .andExpect(jsonPath("$.schema['x-query'].fields.settingKey.sortable").value(true))
+        .andExpect(jsonPath("$.buttons.length()").value(4));
+
+    // SYSTEM viewer without manage authority receives schema but 0 mutation buttons
+    AuthorizationContext viewerCtx = new AuthorizationContext();
+    viewerCtx.setUserId("sys-viewer");
+    viewerCtx.setScopeType(AuthorizationScopeType.SYSTEM);
+    viewerCtx.setIsAdministrator(false);
+    viewerCtx.setResources(Set.of("system.settings.view"));
+
+    mockMvc
+        .perform(
+            get("/system/settings/page/schema")
+                .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, viewerCtx))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.buttons.length()").value(0));
+
+    // Non-SYSTEM scope rejected with 403
+    AuthorizationContext platformCtx = new AuthorizationContext();
+    platformCtx.setUserId("plat-admin");
+    platformCtx.setScopeType(AuthorizationScopeType.PLATFORM);
+    platformCtx.setIsAdministrator(true);
+
+    mockMvc
+        .perform(
+            get("/system/settings/page/schema")
+                .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, platformCtx))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("SETTINGS_SYSTEM_SCOPE_REQUIRED"));
+  }
+
+  @Test
   void exceptionHandlerMapsDomainValidationForbiddenAndConflictErrors() throws Exception {
     doThrow(
             SystemSettingException.conflict(
@@ -241,6 +345,7 @@ class SystemSettingControllerTest {
           .thenReturn(new AuthSecurityPolicyView(false, false, true));
       when(mockSvc.getPublicSettings()).thenReturn(Map.of());
       when(mockSvc.list(null, null)).thenReturn(List.of());
+      when(mockSvc.queryPage(any(), any())).thenReturn(new PageImpl<>(List.of()));
 
       // Ordinary authenticated user can read auth-policy & public, but cannot view/manage settings
       TestingAuthenticationToken regularUser =
@@ -251,6 +356,9 @@ class SystemSettingControllerTest {
       assertNotNull(secured.authPolicy().getBody());
       assertNotNull(secured.publicSettings().getBody());
       assertThrows(AccessDeniedException.class, () -> secured.list(null, null));
+      assertThrows(
+          AccessDeniedException.class, () -> secured.page(Map.of(), Pageable.unpaged()));
+      assertThrows(AccessDeniedException.class, secured::pageSchema);
       assertThrows(
           AccessDeniedException.class,
           () ->
@@ -265,6 +373,7 @@ class SystemSettingControllerTest {
       SecurityContextHolder.getContext().setAuthentication(viewer);
 
       assertNotNull(secured.list(null, null).getBody());
+      assertNotNull(secured.page(Map.of(), Pageable.unpaged()).getBody());
       assertThrows(AccessDeniedException.class, () -> secured.delete("a.b"));
 
       // User with system.settings.manage can manage

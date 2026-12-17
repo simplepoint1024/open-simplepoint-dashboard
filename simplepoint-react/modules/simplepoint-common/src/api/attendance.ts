@@ -1,6 +1,7 @@
 import {contextPath} from '@/services';
 import {request} from '@simplepoint/shared/api/client';
 import {get, post, put} from '@simplepoint/shared/api/methods';
+import {normalizePage, type Page, type RawPage} from '@simplepoint/shared/types/request';
 
 export type CoordinateSystem = 'GCJ02' | 'WGS84';
 export type PunchType = 'CHECK_IN' | 'CHECK_OUT';
@@ -64,6 +65,8 @@ export interface ShiftView {
   flexMinutes: number;
   color: string;
   enabled: boolean;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface ShiftInput {
@@ -106,6 +109,9 @@ export interface AttendanceGroupView {
   defaultGroup: boolean;
   reminderBeforeMinutes: number;
   reminderAfterMinutes: number;
+  defaultShiftName?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface AttendanceGroupInput {
@@ -233,6 +239,7 @@ export interface RosterCellView {
 }
 
 export interface RosterRowView {
+  id?: string;
   userId: string;
   userName?: string | null;
   orgId?: string | null;
@@ -304,6 +311,7 @@ export interface DailyLedgerPageView {
 }
 
 export interface TeamMonthlySummaryRow {
+  id?: string;
   userId: string;
   userName?: string | null;
   orgId?: string | null;
@@ -371,6 +379,7 @@ export interface PunchAuditView {
   photoAttachmentId?: string | null;
   mockDetected: boolean;
   deviceId?: string | null;
+  outOfRange?: boolean;
 }
 
 export interface PunchAuditPageView {
@@ -380,7 +389,46 @@ export interface PunchAuditPageView {
   size: number;
 }
 
+export interface AttendancePageQueryParams {
+  page: number;
+  size: number;
+  filters?: Record<string, string>;
+  sort?: string | string[];
+}
+
 const baseUrl = `${contextPath}/attendance`;
+
+export const attendancePageUrls = {
+  myMonthly: `${baseUrl}/monthly/my/page`,
+  daily: `${baseUrl}/daily/page`,
+  punches: `${baseUrl}/punches/page`,
+  teamMonthly: `${baseUrl}/monthly/team/page`,
+  shifts: `${baseUrl}/shifts/page`,
+  rosters: `${baseUrl}/rosters/page`,
+  groups: `${baseUrl}/groups/page`,
+} as const;
+
+function buildTableParams(
+  query: AttendancePageQueryParams,
+  extra?: Record<string, string | undefined>,
+): Record<string, string | number | string[]> {
+  const params: Record<string, string | number | string[]> = {
+    ...(query.filters ?? {}),
+    page: query.page,
+    size: query.size,
+  };
+  if (query.sort) {
+    params.sort = query.sort;
+  }
+  if (extra) {
+    for (const [key, value] of Object.entries(extra)) {
+      if (value) {
+        params[key] = value;
+      }
+    }
+  }
+  return params;
+}
 
 export const attendanceApi = {
   capabilities: (signal?: AbortSignal) =>
@@ -469,6 +517,9 @@ export const attendanceApi = {
       {signal},
     ),
 
+  getPeriodLock: (yearMonth: string, signal?: AbortSignal) =>
+    get<PeriodLockView>(`${baseUrl}/locks/${encodeURIComponent(yearMonth)}`, undefined, {signal}),
+
   unlockPeriod: (yearMonth: string, reason: string, signal?: AbortSignal) =>
     post<PeriodLockView>(
       `${baseUrl}/locks/${encodeURIComponent(yearMonth)}/unlock`,
@@ -508,4 +559,111 @@ export const attendanceApi = {
       responseType: 'blob',
       signal,
     }),
+
+  queryMyMonthlyPage: async (
+    params: AttendancePageQueryParams & {month?: string},
+    signal?: AbortSignal,
+  ): Promise<Page<DailyLedgerView>> =>
+    normalizePage(
+      await get<RawPage<DailyLedgerView>>(
+        attendancePageUrls.myMonthly,
+        buildTableParams(params, {month: params.month}),
+        {signal},
+      ),
+      params.size,
+    ),
+
+  queryDailyPage: async (
+    params: AttendancePageQueryParams & {
+      month?: string;
+      startDate?: string;
+      endDate?: string;
+      orgId?: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<Page<DailyLedgerView>> =>
+    normalizePage(
+      await get<RawPage<DailyLedgerView>>(
+        attendancePageUrls.daily,
+        buildTableParams(params, {
+          month: params.month,
+          startDate: params.startDate,
+          endDate: params.endDate,
+          orgId: params.orgId,
+        }),
+        {signal},
+      ),
+      params.size,
+    ),
+
+  queryPunchesPage: async (
+    params: AttendancePageQueryParams & {
+      month?: string;
+      startDate?: string;
+      endDate?: string;
+      orgId?: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<Page<PunchAuditView>> =>
+    normalizePage(
+      await get<RawPage<PunchAuditView>>(
+        attendancePageUrls.punches,
+        buildTableParams(params, {
+          month: params.month,
+          startDate: params.startDate,
+          endDate: params.endDate,
+          orgId: params.orgId,
+        }),
+        {signal},
+      ),
+      params.size,
+    ),
+
+  queryTeamMonthlyPage: async (
+    params: AttendancePageQueryParams & {month?: string; orgId?: string},
+    signal?: AbortSignal,
+  ): Promise<Page<TeamMonthlySummaryRow>> =>
+    normalizePage(
+      await get<RawPage<TeamMonthlySummaryRow>>(
+        attendancePageUrls.teamMonthly,
+        buildTableParams(params, {month: params.month, orgId: params.orgId}),
+        {signal},
+      ),
+      params.size,
+    ),
+
+  queryShiftsPage: async (
+    params: AttendancePageQueryParams,
+    signal?: AbortSignal,
+  ): Promise<Page<ShiftView>> =>
+    normalizePage(
+      await get<RawPage<ShiftView>>(attendancePageUrls.shifts, buildTableParams(params), {signal}),
+      params.size,
+    ),
+
+  queryRostersPage: async (
+    params: AttendancePageQueryParams & {month?: string; orgId?: string; groupId?: string},
+    signal?: AbortSignal,
+  ): Promise<Page<RosterRowView>> =>
+    normalizePage(
+      await get<RawPage<RosterRowView>>(
+        attendancePageUrls.rosters,
+        buildTableParams(params, {month: params.month, orgId: params.orgId, groupId: params.groupId}),
+        {signal},
+      ),
+      params.size,
+    ),
+
+  queryGroupsPage: async (
+    params: AttendancePageQueryParams,
+    signal?: AbortSignal,
+  ): Promise<Page<AttendanceGroupView>> =>
+    normalizePage(
+      await get<RawPage<AttendanceGroupView>>(
+        attendancePageUrls.groups,
+        buildTableParams(params),
+        {signal},
+      ),
+      params.size,
+    ),
 };

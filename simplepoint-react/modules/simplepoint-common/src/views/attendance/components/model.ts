@@ -1,4 +1,5 @@
 import type {StatusTone} from '@simplepoint/components/StatusTag';
+import type {TableSchema} from '@simplepoint/shared/hooks/useSchema';
 import type {
   AdjustmentInput,
   AdjustmentType,
@@ -527,4 +528,104 @@ export function buildAdjustmentInput(raw: Record<string, unknown>): AdjustmentIn
     sourceType: 'MANUAL',
     remark: readNullableTrimmedString(raw.remark),
   };
+}
+
+export const ALL_DAILY_STATUSES: ReadonlyArray<DailyStatus> = [
+  'NORMAL',
+  'LATE',
+  'EARLY_LEAVE',
+  'LATE_AND_EARLY',
+  'MISSING_IN',
+  'MISSING_OUT',
+  'ABSENT',
+  'LEAVE',
+  'BUSINESS_TRIP',
+  'FIELD_WORK',
+  'REST',
+  'OVERTIME',
+];
+
+const ALL_DAY_TYPES: ReadonlyArray<DayType> = [
+  'WORKDAY',
+  'WEEKEND',
+  'HOLIDAY',
+  'MAKEUP_WORKDAY',
+  'REST_DAY',
+];
+
+const ALL_PUNCH_STATUSES: ReadonlyArray<PunchResultStatus> = [
+  'NORMAL',
+  'LATE',
+  'EARLY_LEAVE',
+  'OUTSIDE_FIELD',
+  'SUSPECTED_MOCK',
+];
+
+export function enrichShiftTableSchema(schema: TableSchema): TableSchema {
+  const next = structuredClone(schema);
+  if (next.properties?.shiftType) {
+    delete next.properties.shiftType.enum;
+    next.properties.shiftType.oneOf = [
+      {const: 'FIXED', title: shiftTypeLabel('FIXED')},
+      {const: 'FLEXIBLE', title: shiftTypeLabel('FLEXIBLE')},
+      {const: 'OVERNIGHT', title: shiftTypeLabel('OVERNIGHT')},
+    ];
+  }
+  return next;
+}
+
+export function enrichGroupTableSchema(schema: TableSchema): TableSchema {
+  const next = structuredClone(schema);
+  if (next.properties?.schedulingMode) {
+    delete next.properties.schedulingMode.enum;
+    next.properties.schedulingMode.oneOf = [
+      {const: 'FIXED', title: '固定班制'},
+      {const: 'ROSTER', title: '多班排班制'},
+    ];
+  }
+  return next;
+}
+
+export function enrichDailyLedgerTableSchema(
+  schema: TableSchema,
+  statusLabels?: Partial<Record<DailyStatus, string>>,
+): TableSchema {
+  const next = structuredClone(schema);
+  if (next.properties?.status) {
+    delete next.properties.status.enum;
+    next.properties.status.oneOf = ALL_DAILY_STATUSES.map(code => ({
+      const: code,
+      title: statusLabels?.[code] ?? dailyStatusMeta(code).label,
+    }));
+  }
+  if (next.properties?.dayType) {
+    delete next.properties.dayType.enum;
+    next.properties.dayType.oneOf = ALL_DAY_TYPES.map(code => ({
+      const: code,
+      title: dayTypeLabel(code),
+    }));
+  }
+  return next;
+}
+
+export function enrichPunchAuditTableSchema(
+  schema: TableSchema,
+  labels?: {checkIn?: string; checkOut?: string},
+): TableSchema {
+  const next = structuredClone(schema);
+  if (next.properties?.punchType) {
+    delete next.properties.punchType.enum;
+    next.properties.punchType.oneOf = [
+      {const: 'CHECK_IN', title: labels?.checkIn ?? '上班卡'},
+      {const: 'CHECK_OUT', title: labels?.checkOut ?? '下班卡'},
+    ];
+  }
+  if (next.properties?.status) {
+    delete next.properties.status.enum;
+    next.properties.status.oneOf = ALL_PUNCH_STATUSES.map(code => ({
+      const: code,
+      title: punchStatusMeta(code).label,
+    }));
+  }
+  return next;
 }

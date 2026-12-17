@@ -22,6 +22,7 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.plugin.workflow.api.WorkflowException;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.CompleteTaskCommand;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.PageResult;
@@ -92,6 +93,17 @@ class WorkflowPersonalHttpTest {
     }
     mvc.perform(get("/inbox/tasks/task-1")).andExpect(status().isOk());
     verify(inbox).task("task-1");
+    mvc.perform(get("/inbox/pending")).andExpect(status().isOk());
+    verify(inbox)
+        .query(
+            eq("pending"), anyMap(), eq(PageRequest.of(0, TablePagination.DEFAULT_PAGE_SIZE)));
+    mvc.perform(get("/inbox/pending/archived")).andExpect(status().isOk());
+    verify(inbox)
+        .query(
+            eq("pending"),
+            eq(true),
+            anyMap(),
+            eq(PageRequest.of(0, TablePagination.DEFAULT_PAGE_SIZE)));
     mvc.perform(get("/inbox/arbitrary-view")).andExpect(status().isNotFound());
   }
 
@@ -109,13 +121,33 @@ class WorkflowPersonalHttpTest {
                   .param("sort", "startedAt,desc"))
           .andExpect(status().isOk());
       verify(matters)
-          .query(eq(view), anyMap(), eq(PageRequest.of(0, 20, Sort.by("startedAt").descending())));
+          .query(
+              eq(view),
+              anyMap(),
+              eq(
+                  PageRequest.of(
+                      0, TablePagination.DEFAULT_PAGE_SIZE, Sort.by("startedAt").descending())));
       mvc.perform(get("/matters/" + view + "/schema")).andExpect(status().isOk());
       verify(matters).schema(view);
     }
+    mvc.perform(get("/matters/started/archived")).andExpect(status().isOk());
+    verify(matters)
+        .query(
+            eq("started"),
+            eq(true),
+            anyMap(),
+            eq(PageRequest.of(0, TablePagination.DEFAULT_PAGE_SIZE)));
     mvc.perform(get("/matters/startable").param("name", "like:报销").param("size", "20"))
         .andExpect(status().isOk());
     verify(matters).startable(anyMap(), eq(PageRequest.of(0, 20)));
+    var definitions = mock(WorkflowCenterService.class);
+    MockMvcBuilders.standaloneSetup(new WorkflowDefinitionController(definitions))
+        .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
+        .build()
+        .perform(get("/definitions"))
+        .andExpect(status().isOk());
+    verify(definitions)
+        .queryDefinitions(anyMap(), eq(PageRequest.of(0, TablePagination.DEFAULT_PAGE_SIZE)));
     mvc.perform(get("/matters/startable/options").param("ids", "a,b")).andExpect(status().isOk());
     verify(matters).startableOptions(List.of("a", "b"));
     mvc.perform(get("/matters/foreign/schema")).andExpect(status().isNotFound());

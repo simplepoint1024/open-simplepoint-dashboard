@@ -226,7 +226,14 @@ function OrganizationSelectSession({
     const action = navigation(currentChannel).find(action => action.key === 'more');
     if (action) void loadPage(currentChannel, action.page);
   };
-  return <><TreeSelect
+  return <span style={{display: 'contents'}} onKeyDownCapture={event => {
+    // Pressing Escape to dismiss an open TreeSelect popup must close the popup directly without
+    // bubbling to window's global Portal Escape stack and closing a wrapping ResourceDrawer.
+    if (event.key === 'Escape' && openRef.current) {
+      event.nativeEvent.stopPropagation();
+      changeOpen(false);
+    }
+  }}><TreeSelect
       {...rest}
       virtual={rest.virtual ?? true}
       listHeight={rest.listHeight ?? 256}
@@ -289,5 +296,5 @@ function OrganizationSelectSession({
         disabled: !reads.active || reads.loading.includes('lookup:'), onClick: loadSelected}]}/>
     </div> : selectedId && lookupDone === selectedId && !selected
       ? <Typography.Text type="warning" role="status">{t('form.remoteSelect.selectedUnavailableHint', '部分已选项已删除或无权访问，原值已保留，请重新选择')}</Typography.Text>
-      : null}</>;
+      : null}</span>;
 }

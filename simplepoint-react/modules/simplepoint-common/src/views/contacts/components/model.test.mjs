@@ -8,6 +8,8 @@ import {
   buildFavoriteRowKey,
   buildMemberProfileUpdateCommand,
   buildMyProfileUpdateCommand,
+  enrichExternalContactsTableSchema,
+  enrichFavoriteContactsTableSchema,
   extractErrorMessage,
   formatAvatarInitial,
   formatCompanyDepartment,
@@ -196,4 +198,54 @@ test('extractErrorMessage extracts Error or message objects and falls back safel
   assert.equal(extractErrorMessage({message: 'forbidden'}, 'fallback'), 'forbidden');
   assert.equal(extractErrorMessage({message: ''}, 'fallback'), 'fallback');
   assert.equal(extractErrorMessage(undefined, 'fallback'), 'fallback');
+});
+
+test('schema enrichment helpers localize enum filters and hide internal columns cleanly', () => {
+  const externalSchema = {
+    type: 'object',
+    properties: {
+      scopeType: {
+        type: 'string',
+        enum: ['PERSONAL', 'SHARED'],
+        'x-ui': {'x-list-visible': 'true'},
+      },
+    },
+  };
+  const enrichedOrg = enrichExternalContactsTableSchema(externalSchema, {
+    personal: '个人私有',
+    shared: '企业共享',
+    hideScopeColumn: false,
+  });
+  assert.equal(enrichedOrg.properties?.scopeType.enum, undefined);
+  assert.deepEqual(enrichedOrg.properties?.scopeType.oneOf, [
+    {const: 'PERSONAL', title: '个人私有'},
+    {const: 'SHARED', title: '企业共享'},
+  ]);
+  assert.equal(enrichedOrg.properties?.scopeType['x-ui']['x-list-visible'], 'true');
+
+  const enrichedPersonal = enrichExternalContactsTableSchema(externalSchema, {
+    personal: '个人私有',
+    shared: '企业共享',
+    hideScopeColumn: true,
+  });
+  assert.equal(enrichedPersonal.properties?.scopeType['x-ui']['x-list-visible'], 'false');
+  // Original schema must not be mutated
+  assert.deepEqual(externalSchema.properties.scopeType.enum, ['PERSONAL', 'SHARED']);
+
+  const favoriteSchema = {
+    type: 'object',
+    properties: {
+      id: {type: 'string', 'x-ui': {'x-list-visible': 'true'}},
+      targetType: {type: 'string', enum: ['MEMBER', 'EXTERNAL']},
+    },
+  };
+  const enrichedFav = enrichFavoriteContactsTableSchema(favoriteSchema, {
+    member: '企业通讯录',
+    external: '外部联系人',
+  });
+  assert.deepEqual(enrichedFav.properties?.targetType.oneOf, [
+    {const: 'MEMBER', title: '企业通讯录'},
+    {const: 'EXTERNAL', title: '外部联系人'},
+  ]);
+  assert.equal(enrichedFav.properties?.id['x-ui']['x-list-visible'], 'false');
 });

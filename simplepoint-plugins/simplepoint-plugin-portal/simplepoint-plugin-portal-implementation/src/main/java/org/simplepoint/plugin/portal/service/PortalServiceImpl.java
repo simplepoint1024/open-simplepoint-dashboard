@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -11,6 +12,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.simplepoint.api.locale.LocalizedText;
 import org.simplepoint.core.AuthorizationScopeType;
+import org.simplepoint.core.query.CollectionQuery;
+import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.plugin.portal.api.PortalException;
 import org.simplepoint.plugin.portal.api.PortalModels;
 import org.simplepoint.plugin.portal.api.PortalModels.ActivePortalBundleView;
@@ -48,6 +51,9 @@ import org.simplepoint.plugin.portal.service.PortalDocumentSupport.OverlayPayloa
 import org.simplepoint.plugin.rbac.tenant.api.service.ContactsDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.service.ManagedTenantResourceService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 /**
@@ -342,6 +348,28 @@ public class PortalServiceImpl implements PortalService {
             .map(documentSupport::toSummaryView)
             .toList();
     return PortalDocumentSupport.paginate(filtered, page, size);
+  }
+
+  @Override
+  public Page<PortalSummaryView> queryDefinitionsPage(
+      final Map<String, String> filters, final Pageable pageable) {
+    ActorScope actor = actorAccess.requirePortalPermission("portal.manage.view");
+    Pageable effectivePageable =
+        pageable == null ? PageRequest.of(0, TablePagination.DEFAULT_PAGE_SIZE) : pageable;
+    Comparator<PortalSummaryView> stableOrder =
+        Comparator.comparing(
+                PortalSummaryView::priority, Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(PortalSummaryView::code, Comparator.nullsLast(String::compareTo))
+            .thenComparing(PortalSummaryView::id, Comparator.nullsLast(String::compareTo));
+    var prepared =
+        CollectionQuery.prepare(PortalSummaryView.class, filters, effectivePageable, stableOrder);
+    List<PortalSummaryView> allSummaries =
+        repository
+            .findDefinitionsByTenantAndScope(actor.tenantId(), actor.scopeType().name())
+            .stream()
+            .map(documentSupport::toSummaryView)
+            .toList();
+    return prepared.page(allSummaries);
   }
 
   @Override

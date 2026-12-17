@@ -10,7 +10,7 @@
 .sp-form-designer-tabs > .ant-tabs-nav .ant-tabs-tab,
 .sp-form-designer-scenes > .ant-tabs > .ant-tabs-nav .ant-tabs-tab,
 .sp-form-designer-scenes > .ant-tabs > .ant-tabs-nav .ant-tabs-nav-more { padding-block: 6px; }
-.sp-form-designer-tabs > .ant-tabs-content-holder { display: none; }
+.sp-form-designer-tabs > .ant-tabs-body-holder { display: none; }
 .sp-form-designer-toolbar { display: flex; align-items: center; gap: 8px; flex: none; padding: 2px 0; }
 .sp-form-designer-toolbar .sp-table-button-group { flex-wrap: nowrap; gap: 4px !important; }
 .sp-form-designer-workspace { flex: 1; display: grid; grid-template-columns: 240px minmax(440px, 1fr); min-height: 0; min-width: 0; overflow: auto; }

@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {compileLocalQuery} from '../libs/components/DataTable/localQuery.ts';
+import {DEFAULT_TABLE_PAGE_SIZE} from '../libs/shared/types/pagination.ts';
 
 const parentBase = '/common/platform/dictionaries', itemBase = '/common/platform/dictionary-items';
 const parentSchema = JSON.parse(readFileSync(new URL('./common-main-schemas/Dictionary.json', import.meta.url), 'utf8'));
@@ -8,8 +9,8 @@ const tenantSchema = JSON.parse(readFileSync(new URL('./tenant-readonly-owner-sc
 const fields = properties => Object.fromEntries(Object.entries(properties).map(([key, value]) => [key,
   {type: value.type === 'boolean' ? 'boolean' : value.type === 'integer' ? 'integer' : 'string'}]));
 const page = (rows, schema, url) => {
-  const number = Number(url.searchParams.get('page') ?? 0), size = Number(url.searchParams.get('size') ?? 20);
-  if (!Number.isInteger(number) || number < 0 || !Number.isInteger(size) || size < 1 || size > 100) throw Error('Configuration reads require bounded real pages');
+  const number = Number(url.searchParams.get('page') ?? 0), size = Number(url.searchParams.get('size') ?? DEFAULT_TABLE_PAGE_SIZE);
+  if (!Number.isInteger(number) || number < 0 || !Number.isInteger(size) || size < 1 || size > 500) throw Error('Configuration reads require bounded real pages');
   const query = compileLocalQuery(fields(schema.schema.properties), {filters: Object.fromEntries([...url.searchParams]
     .filter(([key])=>!['page', 'size', 'sort', 'parentDictionaryCode'].includes(key))), sort: url.searchParams.getAll('sort')});
   const matches = rows.filter(query.matches).sort(query.compare);
@@ -19,7 +20,8 @@ const page = (rows, schema, url) => {
 /** Actual exported schema contracts with isolated rows and writes; never real dictionary mutations. */
 export function createDictionaryLifecycleFixture() {
   const parents = ['alpha', 'beta'].map(code=>({id: 'dictionary-' + code, code, name: 'Dictionary ' + code, enabled: true, sort: 0}));
-  const rows = parents.flatMap(parent=>Array.from({length: 521}, (_, index)=>({id: parent.code + '-item-' + index,
+  const itemsPerParent = Math.ceil(520 / DEFAULT_TABLE_PAGE_SIZE) * DEFAULT_TABLE_PAGE_SIZE + 1;
+  const rows = parents.flatMap(parent=>Array.from({length: itemsPerParent}, (_, index)=>({id: parent.code + '-item-' + index,
     dictionaryCode: parent.code, name: parent.code + ' item ' + String(index).padStart(3, '0'), value: 'value-' + index,
     i18nKey: null, enabled: true, sort: index, description: 'Actual item'})));
   const reads = [], writes = [];
@@ -36,7 +38,7 @@ export function createDictionaryLifecycleFixture() {
         reads.push({path, params: new URLSearchParams(url.searchParams), mode});
         if (path.endsWith('/schema')) return respond(tenantSchema), true;
         if (path.endsWith('/selected')) return respond([{id: tenant.ownerId, name: tenant.ownerName, email: 'owner@example.test'}]), true;
-        if (req.method === 'GET') return respond({content: [tenant], page: {number: 0, size: 20, totalElements: 1, totalPages: 1}}), true;
+        if (req.method === 'GET') return respond({content: [tenant], page: {number: 0, size: Number(url.searchParams.get('size') ?? DEFAULT_TABLE_PAGE_SIZE), totalElements: 1, totalPages: 1}}), true;
         if (req.method !== 'PUT') throw Error('Readonly owner fixture only grants tenant metadata editing');
         let raw = ''; for await (const chunk of req) raw += chunk;
         const data = JSON.parse(raw); if (data.id !== tenant.id || 'ownerId' in data) throw Error('Metadata editing must omit the readonly owner; the real service preserves it');

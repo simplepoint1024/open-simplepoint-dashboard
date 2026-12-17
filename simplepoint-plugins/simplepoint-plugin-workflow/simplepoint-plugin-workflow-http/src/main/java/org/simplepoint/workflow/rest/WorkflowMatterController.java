@@ -3,6 +3,7 @@ package org.simplepoint.workflow.rest;
 import java.util.List;
 import java.util.Map;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.plugin.workflow.api.model.WorkflowMatter;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.PageResult;
 import org.simplepoint.plugin.workflow.api.model.WorkflowStartOption;
@@ -42,7 +43,8 @@ public class WorkflowMatterController {
   @GetMapping("/startable")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('workflow.instances.start')")
   public Response<PageResult<WorkflowStartOption>> startable(
-      @RequestParam Map<String, String> filters, @PageableDefault(size = 20) Pageable page) {
+      @RequestParam Map<String, String> filters,
+      @PageableDefault(size = TablePagination.DEFAULT_PAGE_SIZE) Pageable page) {
     return Response.okay(queries.startable(filters, page));
   }
 
@@ -65,7 +67,7 @@ public class WorkflowMatterController {
   public Response<PageResult<WorkflowMatter>> list(
       @PathVariable("view") String view,
       @RequestParam Map<String, String> filters,
-      @PageableDefault(size = 20) Pageable pageable) {
+      @PageableDefault(size = TablePagination.DEFAULT_PAGE_SIZE) Pageable pageable) {
     return Response.okay(queries.query(view, filters, pageable));
   }
 
@@ -74,7 +76,7 @@ public class WorkflowMatterController {
   public Response<PageResult<WorkflowMatter>> archived(
       @PathVariable("view") String view,
       @RequestParam Map<String, String> filters,
-      Pageable pageable) {
+      @PageableDefault(size = TablePagination.DEFAULT_PAGE_SIZE) Pageable pageable) {
     return Response.okay(queries.query(view, true, filters, pageable));
   }
 

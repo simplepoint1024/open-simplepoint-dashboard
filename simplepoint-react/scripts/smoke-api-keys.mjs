@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import {DEFAULT_TABLE_PAGE_SIZE} from '../libs/shared/types/pagination.ts';
 
 export async function smokeApiKeys({clickMenu, clickReady, clickText, fill, poll, evaluate, fixture}) {
   fixture.enable(); const base = '/ai/workbench/api-keys', root = '.nb-tab-panel-active .ai-api-keys-page';
+  const lastPage = Math.ceil(fixture.rows.length / DEFAULT_TABLE_PAGE_SIZE);
   const form = '.sp-simple-table-drawer.ant-drawer-open', secret = '.ai-api-key-secret:not([style*="display: none"]) .ant-modal';
   const rotate = '.ai-api-key-rotate:not([style*="display: none"]) .ant-modal', deletion = '.sp-simple-table-delete:not([style*="display: none"]) .ant-modal';
   const context = async (mode, label = mode) => {
@@ -21,7 +23,7 @@ export async function smokeApiKeys({clickMenu, clickReady, clickText, fill, poll
   const unknownRow = root + ' [data-row-key="api-key-1"]';
   assert.equal(await evaluate(`[...document.querySelectorAll('${unknownRow} .ant-tag')].some(tag=>tag.classList.contains('ant-tag-green'))`), false, 'masked enabled is not success');
   assert.equal(await evaluate(`document.querySelector('${unknownRow}')?.textContent.includes('Invalid Date')`), false);
-  await clickReady(root + ' .ant-pagination-item-27'); await poll(()=>evaluate(`!!document.querySelector('${root} [data-row-key="api-key-520"]')`), 'key beyond first 500');
+  await clickReady(`${root} .ant-pagination-item-${lastPage}`); await poll(()=>evaluate(`!!document.querySelector('${root} [data-row-key="api-key-520"]')`), 'key beyond first 500');
   await clickReady(root + ' .ant-pagination-item-1'); await clickText(root + ' button', '新增'); await poll(()=>evaluate(`!!document.querySelector('${form} #root_name')`), 'standard issuance form');
   await fill(form + ' #root_name', '   '); await clickReady(form + ' button[type="submit"]'); await poll(()=>evaluate(`!!document.querySelector('${form} .ant-form-item-has-error')`), 'blank issuance rejected'); assert.equal(fixture.writes.length, 0);
   await fill(form + ' #root_name', 'Actual issued key');

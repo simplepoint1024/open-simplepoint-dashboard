@@ -1,4 +1,5 @@
 import api from '@/api';
+import type {RJSFSchema} from '@rjsf/utils';
 import {
   BookOutlined,
   CodeOutlined,
@@ -10,13 +11,18 @@ import {
   ThunderboltOutlined,
 } from '@simplepoint/shared/types/icon';
 import DataTable from '@simplepoint/components/DataTable';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
+import type {SFormHandle} from '@simplepoint/components/SForm';
+import SForm from '@simplepoint/components/SForm/Lazy';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {get, post} from '@simplepoint/shared/api/methods';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import {usePageSelected} from '@simplepoint/shared/page/hooks';
+import {DEFAULT_TABLE_PAGE_SIZE, TABLE_PAGE_SIZES} from '@simplepoint/shared/types/pagination';
 import {normalizePage, type Page} from '@simplepoint/shared/types/request';
-import {Alert, App as AntApp, Drawer, Input, Modal, Segmented, Space, Switch, Tag, Typography} from 'antd';
+import {Alert, App as AntApp, Drawer, Input, Modal, Segmented, Space, Tag, Typography} from 'antd';
 import type {ColumnsType} from 'antd/es/table';
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {copyTextToClipboard, formatDateTime, resolveErrorMessage} from '../shared';
 import {coerceParameterValue, type ParameterValueType} from './sqlConsoleParameters';
 import type {
@@ -39,6 +45,7 @@ type TemplatesDrawerProps = {
 export const SqlTemplatesDrawer = ({open, onClose, onApplyTemplate}: TemplatesDrawerProps) => {
   const {t} = useI18n();
   const {message} = AntApp.useApp();
+  const selected = usePageSelected();
   const [loading, setLoading] = useState(false);
   const [items, setItems] = useState<QueryTemplateRecord[]>([]);
 
@@ -55,8 +62,8 @@ export const SqlTemplatesDrawer = ({open, onClose, onApplyTemplate}: TemplatesDr
   }, [message, t]);
 
   useEffect(() => {
-    if (open) void loadTemplates();
-  }, [open, loadTemplates]);
+    if (open && selected) void loadTemplates();
+  }, [open, selected, loadTemplates]);
 
   const columns: ColumnsType<QueryTemplateRecord> = [
     {title: t('dna.federation.sqlConsole.page.templates.name', '模板名称'), dataIndex: 'name', key: 'name', width: 160},
@@ -80,12 +87,10 @@ export const SqlTemplatesDrawer = ({open, onClose, onApplyTemplate}: TemplatesDr
       key: 'actions',
       width: 170,
       render: (_val, row) => (
-        <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
+        <TableActions appearance="row" selectedKeys={[]} selectedRows={[]} buttons={[
           {
             key: 'loadCurrent',
             sort: 0,
-            size: 'small',
-            type: 'link',
             text: t('dna.federation.sqlConsole.page.templates.loadCurrent', '载入'),
             onClick: () => {
               onApplyTemplate(row, false);
@@ -95,8 +100,6 @@ export const SqlTemplatesDrawer = ({open, onClose, onApplyTemplate}: TemplatesDr
           {
             key: 'loadNewTab',
             sort: 1,
-            size: 'small',
-            type: 'link',
             text: t('dna.federation.sqlConsole.page.templates.openTab', '新标签'),
             onClick: () => {
               onApplyTemplate(row, true);
@@ -111,7 +114,7 @@ export const SqlTemplatesDrawer = ({open, onClose, onApplyTemplate}: TemplatesDr
   return (
     <Drawer
       title={<span><BookOutlined /> {t('dna.federation.sqlConsole.page.drawer.templates', '查询模板库')}</span>}
-      open={open}
+      open={open && selected}
       onClose={onClose}
       width={780}
       destroyOnHidden
@@ -143,7 +146,11 @@ export const SqlTemplatesDrawer = ({open, onClose, onApplyTemplate}: TemplatesDr
         }}}
         size="small"
         scroll={{x: 700}}
-        pagination={{defaultPageSize: 50, showSizeChanger: true, pageSizeOptions: [50, 100, 200]}}
+        pagination={{
+          defaultPageSize: DEFAULT_TABLE_PAGE_SIZE,
+          showSizeChanger: true,
+          pageSizeOptions: [...TABLE_PAGE_SIZES],
+        }}
       />
     </Drawer>
   );
@@ -158,6 +165,7 @@ type HistoryDrawerProps = {
 export const SqlHistoryDrawer = ({open, onClose, onReplay}: HistoryDrawerProps) => {
   const {t} = useI18n();
   const {message} = AntApp.useApp();
+  const selected = usePageSelected();
   const [loading, setLoading] = useState(false);
   const [items, setItems] = useState<SqlHistoryItem[]>([]);
 
@@ -174,8 +182,8 @@ export const SqlHistoryDrawer = ({open, onClose, onReplay}: HistoryDrawerProps) 
   }, [message, t]);
 
   useEffect(() => {
-    if (open) void loadHistory();
-  }, [open, loadHistory]);
+    if (open && selected) void loadHistory();
+  }, [open, selected, loadHistory]);
 
   const columns: ColumnsType<SqlHistoryItem> = [
     {
@@ -216,12 +224,10 @@ export const SqlHistoryDrawer = ({open, onClose, onReplay}: HistoryDrawerProps) 
       key: 'actions',
       width: 150,
       render: (_val, row) => (
-        <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
+        <TableActions appearance="row" selectedKeys={[]} selectedRows={[]} buttons={[
           {
             key: 'fill',
             sort: 0,
-            size: 'small',
-            type: 'link',
             text: t('dna.federation.sqlConsole.page.history.fill', '回填'),
             onClick: () => {
               onReplay(row, false);
@@ -231,8 +237,6 @@ export const SqlHistoryDrawer = ({open, onClose, onReplay}: HistoryDrawerProps) 
           {
             key: 'rerun',
             sort: 1,
-            size: 'small',
-            type: 'link',
             icon: <PlayCircleOutlined />,
             text: t('dna.federation.sqlConsole.page.history.rerun', '重跑'),
             onClick: () => {
@@ -248,7 +252,7 @@ export const SqlHistoryDrawer = ({open, onClose, onReplay}: HistoryDrawerProps) 
   return (
     <Drawer
       title={<span><HistoryOutlined /> {t('dna.federation.sqlConsole.page.drawer.history', '最近 SQL 执行历史')}</span>}
-      open={open}
+      open={open && selected}
       onClose={onClose}
       width={860}
       destroyOnHidden
@@ -280,7 +284,11 @@ export const SqlHistoryDrawer = ({open, onClose, onReplay}: HistoryDrawerProps) 
         }}}
         size="small"
         scroll={{x: 820}}
-        pagination={{defaultPageSize: 50, showSizeChanger: true, pageSizeOptions: [50, 100, 200]}}
+        pagination={{
+          defaultPageSize: DEFAULT_TABLE_PAGE_SIZE,
+          showSizeChanger: true,
+          pageSizeOptions: [...TABLE_PAGE_SIZES],
+        }}
       />
     </Drawer>
   );
@@ -294,6 +302,7 @@ type ActiveQueriesDrawerProps = {
 export const SqlActiveQueriesDrawer = ({open, onClose}: ActiveQueriesDrawerProps) => {
   const {t} = useI18n();
   const {message} = AntApp.useApp();
+  const selected = usePageSelected();
   const [loading, setLoading] = useState(false);
   const [items, setItems] = useState<ActiveSqlExecution[]>([]);
 
@@ -310,11 +319,11 @@ export const SqlActiveQueriesDrawer = ({open, onClose}: ActiveQueriesDrawerProps
   }, [message, t]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !selected) return;
     void loadActive();
     const timer = window.setInterval(() => void loadActive(), 3000);
     return () => window.clearInterval(timer);
-  }, [open, loadActive]);
+  }, [open, selected, loadActive]);
 
   const killQuery = async (executionId: string) => {
     try {
@@ -360,11 +369,10 @@ export const SqlActiveQueriesDrawer = ({open, onClose}: ActiveQueriesDrawerProps
       key: 'actions',
       width: 90,
       render: (_val, row) => (
-        <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
+        <TableActions appearance="row" selectedKeys={[]} selectedRows={[]} buttons={[
           {
             key: 'kill',
             sort: 0,
-            size: 'small',
             danger: true,
             icon: <StopOutlined />,
             disabled: row.cancelled === true,
@@ -379,7 +387,7 @@ export const SqlActiveQueriesDrawer = ({open, onClose}: ActiveQueriesDrawerProps
   return (
     <Drawer
       title={<span><ThunderboltOutlined /> {t('dna.federation.sqlConsole.page.drawer.activeQueries', '活跃 SQL 任务')}</span>}
-      open={open}
+      open={open && selected}
       onClose={onClose}
       width={840}
       destroyOnHidden
@@ -435,6 +443,7 @@ type ParameterModalProps = {
 
 export const SqlParameterModal = ({open, fields, onChange, onCancel, onConfirm}: ParameterModalProps) => {
   const {t} = useI18n();
+  const selected = usePageSelected();
   const [error, setError] = useState<string | null>(null);
 
   const updateField = (index: number, patch: Partial<ParameterFieldState>) => {
@@ -463,7 +472,7 @@ export const SqlParameterModal = ({open, fields, onChange, onCancel, onConfirm}:
 
   return (
     <Modal
-      open={open}
+      open={open && selected}
       title={t('dna.federation.sqlConsole.page.params.title', '填写 SQL 参数')}
       okText={t('dna.federation.sqlConsole.page.params.run', '带参数执行')}
       cancelText={t('cancel', '取消')}
@@ -513,27 +522,72 @@ type SaveArtifactModalProps = {
   onClose: () => void;
 };
 
+type SaveArtifactFormValues = {
+  name?: string;
+  code?: string;
+  description?: string;
+  isPublic?: boolean;
+};
+
+const defaultSaveArtifactValues = (): SaveArtifactFormValues => ({
+  isPublic: true,
+});
+
 export const SqlSaveArtifactModal = ({mode, catalogId, catalogCode, sql, onClose}: SaveArtifactModalProps) => {
   const {t} = useI18n();
   const {message} = AntApp.useApp();
-  const [name, setName] = useState('');
-  const [code, setCode] = useState('');
-  const [description, setDescription] = useState('');
-  const [isPublic, setIsPublic] = useState(true);
+  const formRef = useRef<SFormHandle>(null);
+  const [formData, setFormData] = useState<SaveArtifactFormValues>(defaultSaveArtifactValues);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (mode) {
-      setName('');
-      setCode('');
-      setDescription('');
-      setIsPublic(true);
+      setFormData(defaultSaveArtifactValues());
     }
   }, [mode]);
 
-  const handleSave = async () => {
-    const trimmedName = name.trim();
-    const trimmedCode = code.trim();
+  const saveSchema = useMemo<RJSFSchema>(() => ({
+    type: 'object',
+    required: ['name', 'code'],
+    properties: {
+      name: {
+        type: 'string',
+        title: t('dna.federation.sqlConsole.page.save.name', '名称'),
+        minLength: 1,
+        maxLength: 128,
+        pattern: '\\S',
+      },
+      code: {
+        type: 'string',
+        title: t('dna.federation.sqlConsole.page.save.code', '编码'),
+        minLength: 1,
+        maxLength: 128,
+        pattern: '\\S',
+      },
+      description: {
+        type: 'string',
+        title: t('dna.federation.sqlConsole.page.save.description', '描述'),
+        maxLength: 512,
+        'x-ui': {widget: 'textarea'},
+      },
+      ...(mode === 'template' ? {
+        isPublic: {
+          type: 'boolean',
+          title: t('dna.federation.sqlConsole.page.save.isPublic', '公开共享模板'),
+          default: true,
+        },
+      } : {}),
+    },
+  }), [mode, t]);
+
+  const saveUiSchema = useMemo(() => ({
+    name: {'ui:placeholder': 'e.g. Monthly Sales Summary'},
+    code: {'ui:placeholder': 'e.g. monthly_sales_summary'},
+  }), []);
+
+  const handleSave = async (values: SaveArtifactFormValues) => {
+    const trimmedName = values.name?.trim() ?? '';
+    const trimmedCode = values.code?.trim() ?? '';
     if (!trimmedName || !trimmedCode) {
       message.warning(t('dna.federation.sqlConsole.page.save.required', '请填写名称与编码'));
       return;
@@ -546,8 +600,8 @@ export const SqlSaveArtifactModal = ({mode, catalogId, catalogCode, sql, onClose
           code: trimmedCode,
           catalogId: catalogId || undefined,
           sql,
-          description: description.trim() || undefined,
-          isPublic,
+          description: values.description?.trim() || undefined,
+          isPublic: values.isPublic !== false,
           enabled: true,
         });
         message.success(t('dna.federation.sqlConsole.page.save.templateSuccess', '已保存为查询模板'));
@@ -557,7 +611,7 @@ export const SqlSaveArtifactModal = ({mode, catalogId, catalogCode, sql, onClose
           code: trimmedCode,
           catalogCode: catalogCode || undefined,
           definitionSql: sql,
-          description: description.trim() || undefined,
+          description: values.description?.trim() || undefined,
           enabled: true,
         });
         message.success(t('dna.federation.sqlConsole.page.save.viewSuccess', '已保存为联邦视图'));
@@ -571,38 +625,61 @@ export const SqlSaveArtifactModal = ({mode, catalogId, catalogCode, sql, onClose
   };
 
   return (
-    <Modal
+    <ResourceDrawer
+      rootClassName="dna-sql-save-artifact-drawer"
+      placement="right"
+      defaultWidth={540}
       open={Boolean(mode)}
+      locked={saving}
       title={mode === 'view'
         ? t('dna.federation.sqlConsole.page.save.viewTitle', '保存为联邦视图')
         : t('dna.federation.sqlConsole.page.save.templateTitle', '保存为查询模板')}
-      confirmLoading={saving}
-      onCancel={() => !saving && onClose()}
-      onOk={() => void handleSave()}
-      destroyOnHidden
+      onClose={() => !saving && onClose()}
+      footer={
+        <TableActions
+          selectedKeys={[]}
+          selectedRows={[]}
+          buttons={[
+            {
+              key: 'cancel',
+              sort: 1,
+              text: t('cancel', '取消'),
+              disabled: saving,
+              onClick: () => !saving && onClose(),
+            },
+            {
+              key: 'save',
+              sort: 2,
+              type: 'primary',
+              text: t('ok', '确定'),
+              loading: saving,
+              onClick: () => formRef.current?.submit(),
+            },
+          ]}
+        />
+      }
     >
-      <Space orientation="vertical" size={12} style={{display: 'flex'}}>
-        <label className="dna-sql-field-block">
-          <span>{t('dna.federation.sqlConsole.page.save.name', '名称')} *</span>
-          <Input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Monthly Sales Summary" />
-        </label>
-        <label className="dna-sql-field-block">
-          <span>{t('dna.federation.sqlConsole.page.save.code', '编码')} *</span>
-          <Input value={code} onChange={e => setCode(e.target.value)} placeholder="e.g. monthly_sales_summary" />
-        </label>
-        <label className="dna-sql-field-block">
-          <span>{t('dna.federation.sqlConsole.page.save.description', '描述')}</span>
-          <Input.TextArea value={description} onChange={e => setDescription(e.target.value)} autoSize={{minRows: 2, maxRows: 4}} />
-        </label>
-        {mode === 'template' ? (
-          <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
-            <span>{t('dna.federation.sqlConsole.page.save.isPublic', '公开共享模板')}</span>
-            <Switch checked={isPublic} onChange={setIsPublic} />
-          </div>
-        ) : null}
-        <Typography.Text type="secondary" code ellipsis={{tooltip: sql}}>{sql}</Typography.Text>
-      </Space>
-    </Modal>
+      {mode ? (
+        <Space orientation="vertical" size={12} style={{display: 'flex'}}>
+          <SForm
+            key={mode}
+            ref={formRef}
+            hideSubmit
+            schema={saveSchema}
+            uiSchema={saveUiSchema}
+            formData={formData}
+            disabled={saving}
+            onChange={(event) => {
+              setFormData((event.formData ?? defaultSaveArtifactValues()) as SaveArtifactFormValues);
+            }}
+            onSubmit={(event) => {
+              void handleSave((event.formData ?? {}) as SaveArtifactFormValues);
+            }}
+          />
+          <Typography.Text type="secondary" code ellipsis={{tooltip: sql}}>{sql}</Typography.Text>
+        </Space>
+      ) : null}
+    </ResourceDrawer>
   );
 };
 
@@ -619,10 +696,11 @@ type DdlModalProps = {
 export const SqlDdlModal = ({open, title, loading, ddl, error, onClose, onInsertSql}: DdlModalProps) => {
   const {t} = useI18n();
   const {message} = AntApp.useApp();
+  const selected = usePageSelected();
 
   return (
     <Modal
-      open={open}
+      open={open && selected}
       title={title}
       onCancel={onClose}
       width={760}

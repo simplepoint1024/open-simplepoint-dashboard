@@ -1,7 +1,18 @@
 package org.simplepoint.plugin.mobile.release.api.model;
 
+import io.swagger.v3.oas.annotations.extensions.Extension;
+import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
+import org.simplepoint.core.annotation.ButtonDeclaration;
+import org.simplepoint.core.annotation.ButtonDeclarations;
+import org.simplepoint.core.constants.Icons;
+import org.simplepoint.core.constants.PublicButtonKeys;
+import org.simplepoint.core.query.QueryField;
+import org.simplepoint.core.query.TablePagination;
+import org.simplepoint.core.query.TableQuery;
+import org.springframework.core.annotation.Order;
 
 /** Pure transportable DTO contracts for mobile app release management and client update checks. */
 public final class MobileReleaseModels {
@@ -40,28 +51,266 @@ public final class MobileReleaseModels {
    * @param updatedBy actor who last modified the release
    * @param version optimistic locking version
    */
+  @Schema(title = "i18n:mobileReleases.title")
+  @ButtonDeclarations({
+    @ButtonDeclaration(
+        key = PublicButtonKeys.ADD_KEY,
+        title = PublicButtonKeys.ADD_TITLE,
+        icon = Icons.PLUS_CIRCLE,
+        authority = "mobile.releases.manage",
+        sort = 0,
+        argumentMinSize = 0,
+        argumentMaxSize = 1),
+    @ButtonDeclaration(
+        key = PublicButtonKeys.EDIT_KEY,
+        title = PublicButtonKeys.EDIT_TITLE,
+        icon = Icons.EDIT,
+        color = "orange",
+        authority = "mobile.releases.manage",
+        sort = 1,
+        argumentMinSize = 1,
+        argumentMaxSize = 1),
+    @ButtonDeclaration(
+        key = "publish",
+        title = "i18n:mobileReleases.action.publish",
+        icon = "CheckCircleOutlined",
+        color = "green",
+        authority = "mobile.releases.manage",
+        sort = 2,
+        argumentMinSize = 1,
+        argumentMaxSize = 1),
+    @ButtonDeclaration(
+        key = "deprecate",
+        title = "i18n:mobileReleases.action.deprecate",
+        icon = "StopOutlined",
+        color = "orange",
+        authority = "mobile.releases.manage",
+        sort = 3,
+        argumentMinSize = 1,
+        argumentMaxSize = 1),
+    @ButtonDeclaration(
+        key = PublicButtonKeys.DELETE_KEY,
+        title = PublicButtonKeys.DELETE_TITLE,
+        icon = Icons.MINUS_CIRCLE,
+        color = "danger",
+        danger = true,
+        authority = "mobile.releases.manage",
+        sort = 4,
+        argumentMinSize = 1,
+        argumentMaxSize = 1)
+  })
+  @TableQuery(
+      value = {
+        @QueryField("platform"),
+        @QueryField("versionName"),
+        @QueryField("buildNumber"),
+        @QueryField("status"),
+        @QueryField("forceUpdate"),
+        @QueryField("latest"),
+        @QueryField("minSupportedBuildNumber"),
+        @QueryField("fileName"),
+        @QueryField("publishedAt"),
+        @QueryField("createdAt"),
+        @QueryField("updatedAt")
+      },
+      maxPageSize = TablePagination.MAX_PAGE_SIZE)
   public record MobileReleaseView(
-      String id,
-      String platform,
-      String versionName,
-      Long buildNumber,
-      String status,
-      boolean forceUpdate,
-      Long minSupportedBuildNumber,
-      String releaseNotes,
-      String downloadUrl,
-      String storageObjectId,
-      String fileName,
-      Long fileSize,
-      String sha256,
-      boolean latest,
-      Instant publishedAt,
-      String publishedBy,
-      Instant createdAt,
-      Instant updatedAt,
-      String createdBy,
-      String updatedBy,
-      Long version) {}
+      @Order(0)
+          @Schema(
+              hidden = true,
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String id,
+      @Order(1)
+          @Schema(
+              title = "i18n:mobileReleases.field.platform",
+              allowableValues = {"ANDROID", "IOS"},
+              requiredMode = Schema.RequiredMode.REQUIRED,
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String platform,
+      @Order(2)
+          @Schema(
+              title = "i18n:mobileReleases.field.versionName",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String versionName,
+      @Order(3)
+          @Schema(
+              title = "i18n:mobileReleases.field.buildNumber",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          Long buildNumber,
+      @Order(4)
+          @Schema(
+              title = "i18n:mobileReleases.field.status",
+              allowableValues = {"DRAFT", "PUBLISHED", "DEPRECATED"},
+              requiredMode = Schema.RequiredMode.REQUIRED,
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String status,
+      @Order(5)
+          @Schema(
+              title = "i18n:mobileReleases.field.forceUpdate",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          boolean forceUpdate,
+      @Order(6)
+          @Schema(
+              title = "i18n:mobileReleases.field.minSupportedBuildNumber",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          Long minSupportedBuildNumber,
+      @Order(7)
+          @Schema(
+              title = "i18n:mobileReleases.field.releaseNotes",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String releaseNotes,
+      @Order(8)
+          @Schema(
+              title = "i18n:mobileReleases.field.downloadUrl",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String downloadUrl,
+      @Order(9)
+          @Schema(
+              hidden = true,
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String storageObjectId,
+      @Order(10)
+          @Schema(
+              title = "i18n:mobileReleases.field.packageFile",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String fileName,
+      @Order(11)
+          @Schema(
+              title = "i18n:mobileReleases.field.fileSize",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          Long fileSize,
+      @Order(12)
+          @Schema(
+              title = "i18n:mobileReleases.field.sha256",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String sha256,
+      @Order(13)
+          @Schema(
+              title = "i18n:mobileReleases.badge.latest",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          boolean latest,
+      @Order(14)
+          @Schema(
+              title = "i18n:mobileReleases.field.publishedAt",
+              format = "date-time",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          Instant publishedAt,
+      @Order(15)
+          @Schema(
+              hidden = true,
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String publishedBy,
+      @Order(16)
+          @Schema(
+              title = "i18n:tenant.resources.createdAt",
+              format = "date-time",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          Instant createdAt,
+      @Order(17)
+          @Schema(
+              title = "i18n:tenant.resources.updatedAt",
+              format = "date-time",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          Instant updatedAt,
+      @Order(18)
+          @Schema(
+              hidden = true,
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String createdBy,
+      @Order(19)
+          @Schema(
+              hidden = true,
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String updatedBy,
+      @Order(20)
+          @Schema(
+              hidden = true,
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          Long version) {}
 
   /**
    * Paginated release listing view.

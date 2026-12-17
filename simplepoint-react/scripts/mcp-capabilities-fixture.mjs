@@ -1,8 +1,13 @@
 import {compileLocalQuery} from '../libs/components/DataTable/localQuery.ts';
 import {fixtureSchema, fixturePage} from './query-fixture.mjs';
 
-export const mcpCapabilitiesRoute = {id: 'mcp-capabilities-query', code: 'ai.view', type: 'PAGE', routeKind: 'item',
-  path: '/smoke/mcp-capabilities-query', component: 'ai/workbench/McpServers', label: 'MCP 分页测试', scopeTypes: ['PLATFORM']};
+export const mcpCapabilitiesRoutes = [
+  {id: 'mcp-capabilities-query', code: 'ai.workbench.tools.view', type: 'PAGE', routeKind: 'item',
+    path: '/smoke/mcp-capabilities-query', component: 'ai/workbench/McpCapabilities', label: 'MCP 分页测试', scopeTypes: ['PLATFORM']},
+  {id: 'mcp-publications-query', code: 'ai.workbench.mcp-publications.view', type: 'PAGE', routeKind: 'item',
+    path: '/smoke/mcp-publications-query', component: 'ai/workbench/McpPublications', label: 'MCP 发布测试', scopeTypes: ['PLATFORM']},
+];
+export const mcpCapabilitiesRoute = mcpCapabilitiesRoutes[0];
 
 /** Isolated domain fixtures: focus on bounded option/history queries and form semantics. */
 export function createMcpCapabilitiesFixture() {

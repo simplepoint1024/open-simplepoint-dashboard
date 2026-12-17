@@ -18,9 +18,9 @@ export async function smokeOrganization({clickMenu, clickReady, clickText, fill,
   await poll(() => evaluate(`!!document.querySelector('.organization-members-panel tr[data-row-key="org-user-50"]')`),
     'organization user page two is reachable');
   await clickText('.organization-members-panel button', '添加租户用户');
-  await poll(() => evaluate(`!!document.querySelector('.ant-modal tr[data-row-key="member-0"]')`),
+  await poll(() => evaluate(`!!document.querySelector('.organization-member-candidates.ant-drawer-open tr[data-row-key="member-0"]')`),
     'candidate picker searches existing tenant users');
-  await clickReady('.ant-modal .ant-modal-close');
+  await clickReady('.organization-member-candidates.ant-drawer-open .ant-drawer-close');
   await clickReady('.organization-members-panel tr[data-row-key="org-user-50"] td:nth-child(2)');
   await clickText('.organization-members-panel button', '移出组织');
   await poll(() => evaluate(`document.querySelector('.organization-member-removal .ant-modal')?.textContent.includes('保留租户成员身份')`),

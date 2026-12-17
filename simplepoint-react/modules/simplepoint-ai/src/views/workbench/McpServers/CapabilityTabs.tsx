@@ -16,6 +16,7 @@ import {
   type McpResourceTemplate,
   type McpTool,
 } from './capabilityModels';
+import './CapabilityTabs.css';
 
 const {Paragraph, Text} = Typography;
 
@@ -93,6 +94,7 @@ export function CapabilityTabs({
               width: 110,
               render: (_value: unknown, tool: McpTool) => (
                 <TableActions
+                  appearance="row"
                   selectedKeys={[]}
                   selectedRows={[]}
                   buttons={[
@@ -142,6 +144,7 @@ export function CapabilityTabs({
               width: 100,
               render: (_value: unknown, resource: McpResource) => (
                 <TableActions
+                  appearance="row"
                   selectedKeys={[]}
                   selectedRows={[]}
                   buttons={[
@@ -220,6 +223,7 @@ export function CapabilityTabs({
               width: 100,
               render: (_value: unknown, prompt: McpPrompt) => (
                 <TableActions
+                  appearance="row"
                   selectedKeys={[]}
                   selectedRows={[]}
                   buttons={[
@@ -320,6 +324,7 @@ export function CapabilityTabs({
           width: 110,
           render: (_value: unknown, snapshot: McpCapabilitySnapshotSummary) => (
             <TableActions
+              appearance="row"
               selectedKeys={[]}
               selectedRows={[]}
               buttons={[
@@ -341,117 +346,132 @@ export function CapabilityTabs({
 
   return (
     <Tabs
-      style={{flex: 1, minHeight: 0, overflow: 'auto'}}
+      className="ai-mcp-capability-tabs"
       items={[
         {
           key: 'tools',
           label: `${t('ai.mcp.capabilities.tools', 'Tools')} (${tools.length})`,
           children: (
-            <DataTable
-              rowKey="name"
-              loading={loading}
-              columns={toolColumns}
-              storageKey="ai.mcp.capabilities.tools"
-              query={{
-                mode: 'local',
-                scope: 'result',
-                contextKey: serverId,
-                fields: {
-                  name: {type: 'string'},
-                  title: {type: 'string'},
-                  description: {type: 'string'},
-                },
-              }}
-              dataSource={tools}
-              pagination={{defaultPageSize: 50, hideOnSinglePage: true}}
-            />
+            <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column'}}>
+              <DataTable
+                fitContainer
+                rowKey="name"
+                loading={loading}
+                columns={toolColumns}
+                storageKey="ai.mcp.capabilities.tools"
+                query={{
+                  mode: 'local',
+                  scope: 'result',
+                  contextKey: serverId,
+                  fields: {
+                    name: {type: 'string'},
+                    title: {type: 'string'},
+                    description: {type: 'string'},
+                  },
+                }}
+                dataSource={tools}
+                pagination={{defaultPageSize: 50, hideOnSinglePage: true}}
+              />
+            </div>
           ),
         },
         {
           key: 'resources',
           label: `${t('ai.mcp.capabilities.resources', 'Resources')} (${resources.length})`,
           children: (
-            <DataTable
-              rowKey="uri"
-              storageKey="ai.mcp.capabilities.resources"
-              query={{
-                mode: 'local',
-                scope: 'result',
-                contextKey: serverId,
-                fields: {
-                  uri: {type: 'string'},
-                  name: {type: 'string'},
-                  description: {type: 'string'},
-                  mimeType: {type: 'string'},
-                },
-              }}
-              loading={loading}
-              columns={resourceColumns}
-              dataSource={resources}
-              pagination={{defaultPageSize: 50, hideOnSinglePage: true}}
-            />
+            <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column'}}>
+              <DataTable
+                fitContainer
+                rowKey="uri"
+                storageKey="ai.mcp.capabilities.resources"
+                query={{
+                  mode: 'local',
+                  scope: 'result',
+                  contextKey: serverId,
+                  fields: {
+                    uri: {type: 'string'},
+                    name: {type: 'string'},
+                    description: {type: 'string'},
+                    mimeType: {type: 'string'},
+                  },
+                }}
+                loading={loading}
+                columns={resourceColumns}
+                dataSource={resources}
+                pagination={{defaultPageSize: 50, hideOnSinglePage: true}}
+              />
+            </div>
           ),
         },
         {
           key: 'resource-templates',
           label: `${t('ai.mcp.capabilities.templates', 'Templates')} (${resourceTemplates.length})`,
           children: (
-            <DataTable
-              rowKey="uriTemplate"
-              storageKey="ai.mcp.capabilities.templates"
-              query={{
-                mode: 'local',
-                scope: 'result',
-                contextKey: serverId,
-                fields: {
-                  uriTemplate: {type: 'string'},
-                  name: {type: 'string'},
-                  description: {type: 'string'},
-                  mimeType: {type: 'string'},
-                },
-              }}
-              loading={loading}
-              dataSource={resourceTemplates}
-              pagination={{defaultPageSize: 50, hideOnSinglePage: true}}
-              columns={templateColumns}
-            />
+            <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column'}}>
+              <DataTable
+                fitContainer
+                rowKey="uriTemplate"
+                storageKey="ai.mcp.capabilities.templates"
+                query={{
+                  mode: 'local',
+                  scope: 'result',
+                  contextKey: serverId,
+                  fields: {
+                    uriTemplate: {type: 'string'},
+                    name: {type: 'string'},
+                    description: {type: 'string'},
+                    mimeType: {type: 'string'},
+                  },
+                }}
+                loading={loading}
+                dataSource={resourceTemplates}
+                pagination={{defaultPageSize: 50, hideOnSinglePage: true}}
+                columns={templateColumns}
+              />
+            </div>
           ),
         },
         {
           key: 'prompts',
           label: `${t('ai.mcp.capabilities.prompts', 'Prompts')} (${prompts.length})`,
           children: (
-            <DataTable
-              rowKey="name"
-              loading={loading}
-              columns={promptColumns}
-              storageKey="ai.mcp.capabilities.prompts"
-              query={{
-                mode: 'local',
-                scope: 'result',
-                contextKey: serverId,
-                fields: {
-                  name: {type: 'string'},
-                  title: {type: 'string'},
-                  description: {type: 'string'},
-                },
-              }}
-              dataSource={prompts}
-              pagination={{defaultPageSize: 50, hideOnSinglePage: true}}
-            />
+            <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column'}}>
+              <DataTable
+                fitContainer
+                rowKey="name"
+                loading={loading}
+                columns={promptColumns}
+                storageKey="ai.mcp.capabilities.prompts"
+                query={{
+                  mode: 'local',
+                  scope: 'result',
+                  contextKey: serverId,
+                  fields: {
+                    name: {type: 'string'},
+                    title: {type: 'string'},
+                    description: {type: 'string'},
+                  },
+                }}
+                dataSource={prompts}
+                pagination={{defaultPageSize: 50, hideOnSinglePage: true}}
+              />
+            </div>
           ),
         },
         {
           key: 'snapshots',
           label: `${t('ai.mcp.snapshots.title', '发现历史')} (${history.page.page.totalElements})`,
           children: (
-            <DataTable
-              {...history.tableProps}
-              rowKey="id"
-              loading={!!history.tableProps.loading || snapshotLoading}
-              storageKey="ai.mcp.capabilities.snapshots"
-              columns={snapshotColumns}
-            />
+            <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column'}}>
+              <DataTable
+                fitContainer
+                {...history.tableProps}
+                rowKey="id"
+                loading={!!history.tableProps.loading || snapshotLoading}
+                storageKey="ai.mcp.capabilities.snapshots"
+                columns={snapshotColumns}
+              />
+            </div>
           ),
         },
       ]}

@@ -3,6 +3,7 @@ package org.simplepoint.plugin.mail.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -11,6 +12,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.simplepoint.core.query.CollectionQuery;
+import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.plugin.mail.api.MailException;
 import org.simplepoint.plugin.mail.api.entity.MailAccountEntity;
 import org.simplepoint.plugin.mail.api.entity.MailTemplateEntity;
@@ -27,6 +30,9 @@ import org.simplepoint.plugin.mail.repository.MailTemplateRepository;
 import org.simplepoint.plugin.mail.service.MailActorAccess.ActorScope;
 import org.simplepoint.plugin.mail.service.MailTemplateRenderer.RenderedMailContent;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -98,6 +104,35 @@ public class MailTemplateServiceImpl implements MailTemplateService {
         .filter(entity -> matchesFilters(entity, normCategory, normKeyword))
         .map(entity -> toView(entity, actor))
         .toList();
+  }
+
+  @Override
+  @Transactional
+  public Page<MailTemplateView> queryPage(
+      final Map<String, String> filters, final Pageable pageable) {
+    ActorScope actor = actorAccess.requireTemplateViewAccess();
+    Pageable effective =
+        pageable == null ? PageRequest.of(0, TablePagination.DEFAULT_PAGE_SIZE) : pageable;
+    CollectionQuery.Prepared<MailTemplateView> prepared =
+        CollectionQuery.prepare(
+            MailTemplateView.class,
+            filters == null ? Map.of() : filters,
+            effective,
+            Comparator.comparing(
+                MailTemplateView::id, Comparator.nullsLast(Comparator.reverseOrder())));
+    builtInTemplates.ensureSeeded();
+    List<MailTemplateView> rows =
+        loadVisibleTemplates(actor).stream().map(entity -> toView(entity, actor)).toList();
+    return prepared.page(rows);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Map<String, Boolean> capabilities() {
+    ActorScope actor = actorAccess.requireTemplateViewAccess();
+    return Map.of(
+        "view", actorAccess.canViewTemplates(actor),
+        "manage", actorAccess.canManageTemplates(actor));
   }
 
   @Override

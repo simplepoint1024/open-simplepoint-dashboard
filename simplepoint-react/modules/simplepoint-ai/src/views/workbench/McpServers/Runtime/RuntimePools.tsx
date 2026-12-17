@@ -1,4 +1,5 @@
 import DataTable from '@simplepoint/components/DataTable';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {useRuntimeServerNames} from './runtimeQueries';
 import {canEditPool, canScalePool} from './rowPolicy';
@@ -192,7 +193,7 @@ const RuntimePools = ({active = true, poolsUrl, secretsUrl, serversUrl, canManag
       fixed: 'right' as const,
       width: 390,
       render: (_: unknown, pool: RuntimePool) => (
-        <TableActions selectedKeys={[pool.id]} selectedRows={[pool]} buttons={[
+        <TableActions appearance="row" selectedKeys={[pool.id]} selectedRows={[pool]} buttons={[
           {key: 'edit', sort: 1, text: t('ai.runtime.action.edit', '编辑'), type: 'link', size: 'small', disabled: !canEditPool(pool)},
           {key: 'scale', sort: 2, text: t('ai.runtime.action.scale', '扩缩容'), type: 'link', size: 'small', disabled: !canScalePool(pool)},
           {key: 'activate', sort: 3, text: t('ai.runtime.action.activate', '激活'), type: 'link', size: 'small'},
@@ -216,13 +217,13 @@ const RuntimePools = ({active = true, poolsUrl, secretsUrl, serversUrl, canManag
 
   return (
     <>
-      <div className="runtime-list-pools" style={{display: 'flex', flexDirection: 'column', minHeight: 0, gap: 12}}>
-        {writeError && !scalingPool && !confirmation && <Alert type='error' showIcon title={writeError}/>}
+      <div className="runtime-list-pools" style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12, overflow: 'hidden'}}>
+        {writeError && !scalingPool && !confirmation && <Alert type='error' showIcon title={writeError} style={{flexShrink: 0}}/>}
         {loadError && (
           <Alert
             showIcon
             type="error"
-            style={{marginBottom: 16}}
+            style={{flexShrink: 0}}
             message={t('ai.runtime.error.pools.load', 'Runtime Pool 加载失败')}
             description={loadError}
             action={(
@@ -233,17 +234,8 @@ const RuntimePools = ({active = true, poolsUrl, secretsUrl, serversUrl, canManag
             )}
           />
         )}
-        <Alert
-          showIcon
-          type="info"
-          closable
-          style={{marginBottom: 16}}
-          message={t(
-            'ai.runtime.pool.notice',
-            'Pool 是托管 OCI MCP Server 的声明式副本配置，支持预热、弹性扩缩容和缩容到零。',
-          )}
-        />
         <DataTable<RuntimePool>
+          fitContainer
           {...list.tableProps}
           refresh={() => {if (!locked) void load();}}
           pagination={list.tableProps.pagination && typeof list.tableProps.pagination === 'object' ? {...list.tableProps.pagination, disabled: locked} : list.tableProps.pagination}
@@ -275,21 +267,30 @@ const RuntimePools = ({active = true, poolsUrl, secretsUrl, serversUrl, canManag
           void load();
         }}
       />
-      <Modal wrapClassName="runtime-pool-scale" open={!!scalingPool && operation.selected} destroyOnHidden={!scalingPool}
-        title={t('ai.runtime.pool.scale', '调整目标副本')} closable={!operation.busy} maskClosable={!operation.busy} keyboard={!operation.busy}
-        onCancel={() => {if (!operation.busy) {setScalingPool(undefined); setScaleDraft({});}}}
+      <ResourceDrawer
+        rootClassName="runtime-pool-scale"
+        placement="right"
+        open={!!scalingPool}
+        title={t('ai.runtime.pool.scale', '调整目标副本')}
+        defaultWidth={480}
+        minWidth={360}
+        locked={operation.busy}
+        onClose={() => {if (!operation.busy) {setScalingPool(undefined); setScaleDraft({});}}}
         footer={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[
           {key: 'cancel', sort: 1, text: t('ai.mcp.action.cancel', '取消'), disabled: operation.busy},
           {key: 'confirm', sort: 2, text: t('ai.runtime.action.confirm', '确认'), type: 'primary', loading: operation.busy, disabled: operation.busy},
         ]} onButtonEvents={{cancel: () => {if (!operation.busy) {setScalingPool(undefined); setScaleDraft({});}},
-          confirm: () => scaleForm.current?.submit()}}/>}>
-        {writeError && <Alert type="error" showIcon title={writeError}/>}
-        <SForm ref={scaleForm} hideSubmit disabled={operation.busy} schema={{type: 'object', required: ['desiredReplicas'], properties: {
-          desiredReplicas: {type: 'integer', minimum: scalingPool?.minReplicas, maximum: scalingPool?.maxReplicas,
-            title: t('ai.runtime.field.desiredReplicas', '目标副本数')},
-        }}} formData={scaleDraft} onChange={event => {if (!operation.busy) setScaleDraft(event.formData ?? {});}}
-          onSubmit={event => {void submitScale(event.formData ?? {});}}/>
-      </Modal>
+          confirm: () => scaleForm.current?.submit()}}/>}
+      >
+        <div style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
+          {writeError && <Alert type="error" showIcon title={writeError} style={{marginBottom: 12}}/>}
+          <SForm ref={scaleForm} hideSubmit disabled={operation.busy} schema={{type: 'object', required: ['desiredReplicas'], properties: {
+            desiredReplicas: {type: 'integer', minimum: scalingPool?.minReplicas, maximum: scalingPool?.maxReplicas,
+              title: t('ai.runtime.field.desiredReplicas', '目标副本数')},
+          }}} formData={scaleDraft} onChange={event => {if (!operation.busy) setScaleDraft(event.formData ?? {});}}
+            onSubmit={event => {void submitScale(event.formData ?? {});}}/>
+        </div>
+      </ResourceDrawer>
       <Modal wrapClassName="runtime-pool-confirmation" open={!!confirmation && operation.selected} destroyOnHidden={!confirmation}
         title={confirmation?.action === 'redeploy' ? t('ai.runtime.confirm.pool.redeploy', '确认使用当前配置替换全部 Runtime 副本？')
           : confirmation?.action === 'disable' ? t('ai.runtime.confirm.pool.disable', '确认禁用并回收该 Pool 的全部副本？')

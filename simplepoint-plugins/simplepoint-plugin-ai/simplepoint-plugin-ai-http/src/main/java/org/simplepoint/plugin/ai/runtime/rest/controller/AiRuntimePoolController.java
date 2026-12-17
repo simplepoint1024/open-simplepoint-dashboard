@@ -3,6 +3,7 @@ package org.simplepoint.plugin.ai.runtime.rest.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.core.permission.DomainDataAuthorization;
 import org.simplepoint.plugin.ai.runtime.api.constants.AiRuntimePaths;
 import org.simplepoint.plugin.ai.runtime.api.entity.AiRuntimePool;
 import org.simplepoint.plugin.ai.runtime.api.model.RuntimePoolRevisionRequest;
@@ -26,6 +27,7 @@ import org.springframework.web.server.ResponseStatusException;
 /** Current-scope desired-state API for reusable OCI MCP runtime pools. */
 @RestController
 @RequestMapping(AiRuntimePaths.POOLS)
+@DomainDataAuthorization
 @Tag(name = "AI Runtime Pool", description = "OCI MCP 弹性副本池")
 public class AiRuntimePoolController {
 
@@ -44,6 +46,7 @@ public class AiRuntimePoolController {
   @GetMapping
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.runtime.view') "
+          + "or hasAuthority('ai.workbench.runtime.pools.view') "
           + "or hasAuthority('ai.workbench.runtime.pools.manage')")
   @Operation(summary = "分页查询 OCI Runtime 副本池")
   public Response<Page<AiRuntimePool>> findAll(
@@ -57,6 +60,7 @@ public class AiRuntimePoolController {
   @GetMapping("/{poolId}")
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.runtime.view') "
+          + "or hasAuthority('ai.workbench.runtime.pools.view') "
           + "or hasAuthority('ai.workbench.runtime.pools.manage')")
   @Operation(summary = "查询 OCI Runtime 副本池")
   public Response<AiRuntimePool> find(@PathVariable("poolId") final String poolId) {
@@ -71,6 +75,7 @@ public class AiRuntimePoolController {
   @GetMapping("/by-server/{serverId}")
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.runtime.view') "
+          + "or hasAuthority('ai.workbench.runtime.pools.view') "
           + "or hasAuthority('ai.workbench.runtime.pools.manage')")
   @Operation(summary = "按 MCP Server 查询 OCI Runtime 副本池")
   public Response<AiRuntimePool> findByServer(@PathVariable("serverId") final String serverId) {

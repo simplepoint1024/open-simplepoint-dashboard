@@ -160,7 +160,10 @@ final class AttendanceConfigSupport {
   }
 
   List<AttendanceGroupView> listGroups(final String workspace) {
-    return repository.findGroups(workspace).stream().map(this::toGroupView).toList();
+    Map<String, ShiftView> shiftsById = loadShiftsMap(workspace);
+    return repository.findGroups(workspace).stream()
+        .map(entity -> toGroupView(entity, shiftsById))
+        .toList();
   }
 
   AttendanceGroupView saveGroup(
@@ -257,7 +260,8 @@ final class AttendanceConfigSupport {
             : Math.max(0, Math.min(180, input.reminderAfterMinutes())));
     entity.setUpdatedAt(now);
     entity.setUpdatedBy(actorUserId);
-    return toGroupView(repository.saveGroup(entity));
+    String linkedShiftName = linkedShift == null ? null : linkedShift.name();
+    return toGroupView(repository.saveGroup(entity), linkedShiftName);
   }
 
   void deleteGroup(final String workspace, final String groupId) {
@@ -420,10 +424,29 @@ final class AttendanceConfigSupport {
         entity.getEarlyGraceMinutes(),
         entity.getFlexMinutes(),
         entity.getColor(),
-        entity.isEnabled());
+        entity.isEnabled(),
+        entity.getCreatedAt(),
+        entity.getUpdatedAt());
   }
 
   AttendanceGroupView toGroupView(final AttendanceGroupEntity entity) {
+    return toGroupView(entity, (String) null);
+  }
+
+  AttendanceGroupView toGroupView(
+      final AttendanceGroupEntity entity, final Map<String, ShiftView> shiftsById) {
+    String shiftName = null;
+    if (shiftsById != null && entity.getDefaultShiftId() != null) {
+      ShiftView linked = shiftsById.get(entity.getDefaultShiftId());
+      if (linked != null) {
+        shiftName = linked.name();
+      }
+    }
+    return toGroupView(entity, shiftName);
+  }
+
+  private AttendanceGroupView toGroupView(
+      final AttendanceGroupEntity entity, final String defaultShiftName) {
     SchedulingMode mode =
         entity.getSchedulingMode() == null
             ? SchedulingMode.FIXED
@@ -448,7 +471,10 @@ final class AttendanceConfigSupport {
         readStringList(entity.getExcludedUserIdsJson()),
         entity.isDefaultGroup(),
         entity.getReminderBeforeMinutes(),
-        entity.getReminderAfterMinutes());
+        entity.getReminderAfterMinutes(),
+        defaultShiftName,
+        entity.getCreatedAt(),
+        entity.getUpdatedAt());
   }
 
   static List<GeofenceSite> validateGeofences(final List<GeofenceSite> raw) {

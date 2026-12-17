@@ -85,14 +85,12 @@ public class TenantMemberServiceImpl implements TenantMemberService {
     // authority.
     boolean configureRoles =
         manage
-            && (Boolean.TRUE.equals(context.getIsAdministrator())
-                || context.getResources().contains("users.config.role"));
+            && AuthorizationScopeGuards.hasEffectiveAuthority(context, "users.config.role");
     boolean viewPermissionLedger =
-        manage
-            || Boolean.TRUE.equals(context.getIsAdministrator())
-            || context.getResources().contains("users.view")
-            || context.getResources().contains("users.config.role")
-            || context.getResources().contains("roles.config.resource");
+        AuthorizationScopeGuards.hasEffectiveAuthority(context, "users.view")
+            || AuthorizationScopeGuards.hasEffectiveAuthority(context, "users.config.role")
+            || AuthorizationScopeGuards.hasEffectiveAuthority(context, "roles.view")
+            || AuthorizationScopeGuards.hasEffectiveAuthority(context, "roles.config.resource");
     return java.util.Map.of(
         "manage",
         manage,

@@ -1,6 +1,7 @@
 import {formatDateTime} from '@simplepoint/shared/format/temporal';
 import DataTable from '@simplepoint/components/DataTable';
 import {useRemoteList} from '@simplepoint/components/DataTable/useRemoteList';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import SForm from '@simplepoint/components/SForm/Lazy';
 import type {SFormHandle} from '@simplepoint/components/SForm';
 import TableActions from '@simplepoint/components/Table/Actions';
@@ -81,6 +82,7 @@ function DefinitionsSession() {
   const [editor, setEditor] = useState<DefinitionDetail>();
   const [editorMode, setEditorMode] = useState<'metadata' | 'design'>('metadata');
   const designerRef = useRef<WorkflowDesignerHandle>(null);
+  const createFormRef = useRef<SFormHandle>(null);
   const metadataFormRef = useRef<SFormHandle>(null);
   const publishFormRef = useRef<SFormHandle>(null);
   const editorRequest = useRef<AbortController | undefined>(undefined);
@@ -400,7 +402,7 @@ function DefinitionsSession() {
     {title: t('workflow.publish.time', '发布时间'), dataIndex: 'publishedAt', key: 'publishedAt', width: 190,
       render: (value: string) => formatDateTime(value, locale)},
     {title: t('workflow.actions', '操作'), key: 'actions', width: 260, render: (_, row) =>
-      <TableActions selectedKeys={[row.id]} selectedRows={[row]}
+      <TableActions appearance="row" selectedKeys={[row.id]} selectedRows={[row]}
         buttons={[
           {key: 'preview', sort: 5, text: t('workflow.action.preview', '查看版本'), type: 'link'},
           ...(history?.permissions.canCopyVersion ? [{key: 'copy', sort: 10,
@@ -459,7 +461,7 @@ function DefinitionsSession() {
         action={<TableActions selectedKeys={[]} selectedRows={[]}
           buttons={[{key: 'retry', sort: 10, text: t('workflow.retry', '重试'), argumentMinSize: 0, argumentMaxSize: 0}]}
           onButtonEvents={{retry: definitions.retry}}/>}/>}
-      <DataTable {...definitions.tableProps} storageKey="workflow.definitions" columns={definitions.columns(columns)}
+      <DataTable {...definitions.tableProps} fitContainer storageKey="workflow.definitions" columns={definitions.columns(columns)}
         rowSelection={{selectedRowKeys: selectedDefinitions.map(row => row.id), onChange: (_, rows) => setSelectedDefinitions(rows),
           getCheckboxProps: row => ({disabled: locked || !canRemoveDefinition(row)})}}
         selectable={permissions?.canDelete === true && !permissionsQuery.error}
@@ -484,15 +486,24 @@ function DefinitionsSession() {
         ? t('workflow.definition.deleteConfirmation', '永久删除流程「{name}」？', {name: deleteTarget.rows[0].name})
         : t('table.confirmPermanentDeleteContent', '永久删除选中的 {count} 条记录？', {count: deleteTarget.rows.length}))}
     </DeleteConfirmation>
-    <Modal title={t('workflow.action.create', '新建流程')} open={createOpen && mutation.selected} footer={null}
-      destroyOnHidden={!createOpen} closable={!saving} maskClosable={!saving} keyboard={!saving}
-      onCancel={() => closeDraft('create')}>
-      <SForm schema={createSchema} uiSchema={{description: {'ui:widget': 'textarea'}}}
-        formData={createData} submitLoading={saving} disabled={saving}
-        onChange={(event: {formData?: CreateValues}) => {setCreateData(event.formData ?? {}); setCreateDirty(true);}}
-        onSubmit={(event: {formData?: CreateValues}) => void createDefinition(event.formData ?? {})}/>
-      {writeError && <Alert type="error" showIcon title={writeError}/>}
-    </Modal>
+    <ResourceDrawer rootClassName="workflow-definition-create" placement="right" defaultWidth={640} minWidth={440}
+      title={t('workflow.action.create', '新建流程')} open={createOpen} locked={saving || discardOpen}
+      onClose={() => closeDraft('create')}
+      footer={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[
+        {key: 'cancel', sort: 1, text: t('workflow.dialog.cancel', '取消'), disabled: saving},
+        {key: 'create', sort: 2, text: t('workflow.action.create', '新建流程'), type: 'primary', loading: saving, disabled: saving},
+      ]} onButtonEvents={{
+        cancel: () => closeDraft('create'),
+        create: () => createFormRef.current?.submit(),
+      }}/>}>
+      <div style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
+        {writeError && <Alert type="error" showIcon title={writeError} style={{marginBottom: 12}}/>}
+        <SForm ref={createFormRef} hideSubmit schema={createSchema} uiSchema={{description: {'ui:widget': 'textarea'}}}
+          formData={createData} submitLoading={saving} disabled={saving}
+          onChange={(event: {formData?: CreateValues}) => {setCreateData(event.formData ?? {}); setCreateDirty(true);}}
+          onSubmit={(event: {formData?: CreateValues}) => void createDefinition(event.formData ?? {})}/>
+      </div>
+    </ResourceDrawer>
 
     <Drawer rootClassName="workflow-definition-editor" width="min(720px, 92vw)"
       placement={editorMode === 'design' ? 'bottom' : 'right'} height="min(90vh, 1000px)"

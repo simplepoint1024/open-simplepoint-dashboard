@@ -13,7 +13,7 @@ import {OssImageUpload} from '@simplepoint/components/SForm/widgets/OssImageUplo
 import {post, put} from '@simplepoint/shared/api/methods';
 import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
 import {userDisplayName, userFullName} from '@simplepoint/shared/utils/userIdentity';
-import {usePageRetention} from '@simplepoint/shared/page/hooks';
+import {usePageRetention, usePageSelected} from '@simplepoint/shared/page/hooks';
 import {useI18n} from '@/layouts/i18n/useI18n';
 import {type CurrentProfile, type UserInfo, useCurrentProfile, useUserInfo} from '@/fetches/user';
 import {ProfileAccessSection, ProfileOrganizationSection} from './ProfileSections';
@@ -41,6 +41,7 @@ const formatDate = (value?: string | null) => value ? formatDateTime(value) : '-
 export const Profile: React.FC = () => {
   const {message} = App.useApp();
   const {t, ensure, locale, languages} = useI18n();
+  const selected = usePageSelected();
   const queryClient = useQueryClient();
   const {data, isLoading, refetch} = useCurrentProfile();
   const {data: userInfo, refetch: refetchUserInfo} = useUserInfo();
@@ -53,7 +54,7 @@ export const Profile: React.FC = () => {
   const detailForm = useRef<SFormHandle>(null), pwdForm = useRef<SFormHandle>(null);
   const [securityLinks, setSecurityLinks] = useState<{twoFactor: string; externalIdentities: string} | null>(null);
   const [emailVerifyOpen, setEmailVerifyOpen] = useState(false);
-  usePageRetention(false, detailDirty || Object.values(password).some(Boolean) || !!busy);
+  usePageRetention(false, detailDirty || Object.values(password).some(Boolean) || !!busy || emailVerifyOpen);
   useEffect(() => {alive.current = true; return () => {alive.current = false;};}, []);
   useEffect(() => {void ensure(['profile', 'resources']);}, [ensure, locale]);
   useEffect(() => {if (data && !dirtyRef.current) setDraft(profileDraft(data));}, [data]);
@@ -259,7 +260,7 @@ export const Profile: React.FC = () => {
         </div>
       </section>}
       <EmailVerifyModal
-        open={emailVerifyOpen}
+        open={emailVerifyOpen && selected}
         email={data?.email}
         onClose={() => setEmailVerifyOpen(false)}
         onVerified={syncProfile}

@@ -1,7 +1,9 @@
-.sp-personal {box-sizing:border-box;height:100%;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 0 12px;scrollbar-gutter:stable;display:flex;flex-direction:column;}
+.sp-personal {box-sizing:border-box;height:100%;min-height:0;overflow:hidden;overscroll-behavior:contain;padding:0 0 12px;display:flex;flex-direction:column;}
 .sp-personal > .ant-tabs .ant-tabs-nav {margin-bottom:8px;}
 .sp-personal > :not(.sp-personal-table) {flex-shrink:0;}
-.sp-personal-table {flex:1;min-height:300px;}
+.sp-personal-table {flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;}
+.sp-personal-table > .ant-alert {flex-shrink:0;}
+.sp-personal-table > [data-resource] {flex:1;min-height:0;}
 .sp-personal .ant-alert {margin-bottom:12px;}
 .sp-personal-title {text-align:left;white-space:normal;height:auto;}
 .sp-personal-description {white-space:pre-wrap;overflow-wrap:anywhere;margin:16px 0;}

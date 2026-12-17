@@ -7,6 +7,7 @@ import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.simplepoint.core.base.controller.BaseController;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.core.permission.PermissionPage;
 import org.simplepoint.core.utils.StringUtil;
 import org.simplepoint.plugin.ai.core.api.constants.AiPaths;
 import org.simplepoint.plugin.ai.core.api.entity.AiProviderDefinition;
@@ -34,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** AI provider configuration and model discovery endpoints. */
 @RestController
 @RequestMapping(AiPaths.PROVIDERS)
+@PermissionPage(value = "ai.workbench.providers.view", model = AiProviderDefinition.class)
 @Tag(name = "AI供应商管理", description = "管理 OpenAI、Anthropic 与 OpenAI 兼容模型供应商")
 @Slf4j
 public class AiProviderDefinitionController
@@ -61,7 +63,10 @@ public class AiProviderDefinitionController
    * @return paged providers
    */
   @GetMapping
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.providers.view')")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAnyAuthority('ai.workbench.providers.view',"
+          + " 'ai.workbench.models.view', 'ai.workbench.models.create',"
+          + " 'ai.workbench.models.edit')")
   @Operation(summary = "分页查询 AI 供应商")
   public Response<Page<AiProviderDefinition>> limit(
       @RequestParam final Map<String, String> attributes, final Pageable pageable) {
@@ -127,7 +132,10 @@ public class AiProviderDefinitionController
 
   /** Bounded selected-value hydration under the same provider-view authority as the directory. */
   @GetMapping("/selected")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.providers.view')")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAnyAuthority('ai.workbench.providers.view',"
+          + " 'ai.workbench.models.view', 'ai.workbench.models.create',"
+          + " 'ai.workbench.models.edit')")
   public Response<?> selected(@RequestParam("ids") final String ids) {
     return invokeCrud(
         () -> {

@@ -2,7 +2,10 @@ package org.simplepoint.plugin.mail.rest;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.Map;
+import org.simplepoint.api.security.service.DetailsProviderService;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.core.schema.AnnotatedTableSchemaProvider;
 import org.simplepoint.plugin.mail.api.model.MailMessageStatus;
 import org.simplepoint.plugin.mail.api.model.MailModels.MailMessagePageView;
 import org.simplepoint.plugin.mail.api.model.MailModels.MailMessageView;
@@ -13,6 +16,10 @@ import org.simplepoint.plugin.mail.api.model.MailModels.MailStatisticsView;
 import org.simplepoint.plugin.mail.api.model.MailScopeType;
 import org.simplepoint.plugin.mail.api.model.MailSendSource;
 import org.simplepoint.plugin.mail.api.service.MailMessageService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,6 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class MailMessageController {
 
   private final MailMessageService messageService;
+  private final AnnotatedTableSchemaProvider schemas;
 
   /**
    * Creates the mail message REST controller backed by the owning domain service.
@@ -37,7 +45,23 @@ public class MailMessageController {
    * @param messageService mail message domain service
    */
   public MailMessageController(final MailMessageService messageService) {
+    this(messageService, null);
+  }
+
+  /**
+   * Creates the mail message REST controller with platform table schema support.
+   *
+   * @param messageService mail message domain service
+   * @param detailsProvider optional platform schema generator provider
+   */
+  @Autowired
+  public MailMessageController(
+      final MailMessageService messageService,
+      final ObjectProvider<DetailsProviderService> detailsProvider) {
     this.messageService = messageService;
+    this.schemas =
+        new AnnotatedTableSchemaProvider(
+            detailsProvider == null ? null : detailsProvider.getIfAvailable());
   }
 
   /** Queries paginated outbound mail messages visible in the active authorization scope. */
@@ -54,6 +78,37 @@ public class MailMessageController {
     return Response.okay(
         messageService.listMessages(
             page, size, scopeType, sendSource, status, accountCode, keyword));
+  }
+
+  /** Queries paginated mail messages using the platform table query contract. */
+  @GetMapping("/page")
+  @Operation(summary = "按平台表格契约分页查询邮件发送记录")
+  public Response<Page<MailMessageView>> page(
+      @RequestParam final Map<String, String> filters, final Pageable pageable) {
+    return Response.limit(messageService.queryPage(filters, pageable), MailMessageView.class);
+  }
+
+  /** Returns the platform table schema and capability-filtered actions for mail messages. */
+  @GetMapping("/page/schema")
+  @Operation(summary = "查询邮件发送记录表格结构与操作权限")
+  public Response<Map<String, Object>> pageSchema() {
+    Map<String, Boolean> capabilities = messageService.capabilities();
+    boolean canView = Boolean.TRUE.equals(capabilities.get("view"));
+    boolean canSend = Boolean.TRUE.equals(capabilities.get("send"));
+    return Response.okay(
+        MailTableSchemaSupport.schema(
+            schemas,
+            MailMessageView.class,
+            button -> allowMessageButton(button.key(), canView, canSend)));
+  }
+
+  private static boolean allowMessageButton(
+      final String key, final boolean canView, final boolean canSend) {
+    return switch (key) {
+      case "compose", "resend" -> canSend;
+      case "detail" -> canView;
+      default -> false;
+    };
   }
 
   /** Returns outbound mail statistics and configuration readiness for the active scope. */

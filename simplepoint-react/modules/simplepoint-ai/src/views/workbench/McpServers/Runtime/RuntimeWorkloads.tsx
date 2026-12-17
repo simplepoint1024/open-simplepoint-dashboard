@@ -1,4 +1,5 @@
 import DataTable from '@simplepoint/components/DataTable';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import TableActions from '@simplepoint/components/Table/Actions';
 import SForm from '@simplepoint/components/SForm/Lazy';
 import type {SFormHandle} from '@simplepoint/components/SForm';
@@ -210,7 +211,7 @@ const RuntimeWorkloads = ({
       fixed: 'right' as const,
       width: 150,
       render: (_: unknown, workload: RuntimeWorkload) => (
-        <TableActions selectedKeys={[workload.id]} selectedRows={[workload]} buttons={[
+        <TableActions appearance="row" selectedKeys={[workload.id]} selectedRows={[workload]} buttons={[
           {key: 'detail', sort: 1, text: t('ai.runtime.action.details', '详情'), type: 'link', size: 'small'},
           {key: 'stop', sort: 2, text: t('ai.runtime.action.stop', '停止'), type: 'link', size: 'small', danger: true,
             disabled: !canManage || TERMINAL_STATUSES.has(workload.status)},
@@ -226,13 +227,13 @@ const RuntimeWorkloads = ({
 
   return (
     <>
-      <div className="runtime-list-workloads" style={{display: 'flex', flexDirection: 'column', minHeight: 0, gap: 12}}>
-        {writeError && !submitOpen && !stopping && <Alert type='error' showIcon title={writeError}/>}
+      <div className="runtime-list-workloads" style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12, overflow: 'hidden'}}>
+        {writeError && !submitOpen && !stopping && <Alert type='error' showIcon title={writeError} style={{flexShrink: 0}}/>}
         {loadError && (
           <Alert
             showIcon
             type="error"
-            style={{marginBottom: 16}}
+            style={{flexShrink: 0}}
             message={t('ai.runtime.error.workloads.load', 'Runtime Workload 加载失败')}
             description={loadError}
             action={(
@@ -243,17 +244,8 @@ const RuntimeWorkloads = ({
             )}
           />
         )}
-        <Alert
-          showIcon
-          type="info"
-          closable
-          style={{marginBottom: 16}}
-          message={t(
-            'ai.runtime.workload.notice',
-            '这里同时显示 Pool 自动创建的副本和手动提交的 OCI MCP 测试任务。',
-          )}
-        />
         <DataTable<RuntimeWorkload>
+          fitContainer
           {...list.tableProps}
           refresh={() => {if (!locked) void load();}}
           pagination={list.tableProps.pagination && typeof list.tableProps.pagination === 'object' ? {...list.tableProps.pagination, disabled: locked} : list.tableProps.pagination}
@@ -282,75 +274,114 @@ const RuntimeWorkloads = ({
           scroll={{x: 1800}}
         />
       </div>
-      <Modal
-        wrapClassName='runtime-workload-submit'
-        open={submitOpen && operation.selected}
+      <ResourceDrawer
+        rootClassName="runtime-workload-submit"
+        placement="right"
+        open={submitOpen}
         title={t('ai.runtime.workload.submit', '提交 Runtime Workload')}
-        width={860}
-        okText={t('ai.runtime.action.submit', '提交')}
-        confirmLoading={submitting}
-        closable={!submitting} maskClosable={!submitting} keyboard={!submitting}
-        destroyOnHidden={!submitOpen}
-        onCancel={() => {
+        defaultWidth={860}
+        minWidth={480}
+        locked={submitting}
+        onClose={() => {
           if (submittingRef.current) return;
           setFormData({});
           setSubmitOpen(false);
         }}
-        onOk={() => form.current?.submit()}
+        footer={
+          <TableActions
+            selectedKeys={[]}
+            selectedRows={[]}
+            buttons={[
+              {
+                key: 'cancel',
+                sort: 1,
+                text: t('ai.mcp.action.cancel', '取消'),
+                disabled: submitting,
+              },
+              {
+                key: 'submit',
+                sort: 2,
+                type: 'primary',
+                text: t('ai.runtime.action.submit', '提交'),
+                loading: submitting,
+                disabled: submitting,
+              },
+            ]}
+            onButtonEvents={{
+              cancel: () => {
+                if (submittingRef.current) return;
+                setFormData({});
+                setSubmitOpen(false);
+              },
+              submit: () => form.current?.submit(),
+            }}
+          />
+        }
       >
-        {writeError && <Alert type='error' showIcon title={writeError}/>}
-<SForm ref={form} hideSubmit schema={schema} formData={formData} disabled={submitting}
-          uiSchema={{executionId: {'ui:readonly': !!attemptedExecution.current}}}
-          onChange={({formData}) => {if (!submittingRef.current) setFormData(formData ?? {});}}
-          onSubmit={({formData}) => void submit(formData as WorkloadFormValues)}/>
-      </Modal>
-      <Modal
-        open={Boolean(detail) && operation.selected}
-        destroyOnHidden={!detail}
+        <div style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
+          {writeError && <Alert type='error' showIcon title={writeError} style={{marginBottom: 12}}/>}
+          <SForm
+            ref={form}
+            hideSubmit
+            schema={schema}
+            formData={formData}
+            disabled={submitting}
+            uiSchema={{executionId: {'ui:readonly': !!attemptedExecution.current}}}
+            onChange={({formData: next}) => {if (!submittingRef.current) setFormData(next ?? {});}}
+            onSubmit={({formData: next}) => void submit(next as WorkloadFormValues)}
+          />
+        </div>
+      </ResourceDrawer>
+      <ResourceDrawer
+        rootClassName="runtime-workload-details"
+        placement="right"
+        open={Boolean(detail)}
         title={t('ai.runtime.workload.details', 'Workload 详情')}
-        width={900}
-        footer={null}
-        onCancel={() => setDetail(undefined)}
+        defaultWidth={900}
+        minWidth={480}
+        onClose={() => setDetail(undefined)}
       >
-        {detail && (
-          <Descriptions bordered size="small" column={2}>
-            <Descriptions.Item label={t('ai.runtime.workload.id', 'Workload ID')} span={2}>{detail.id}</Descriptions.Item>
-            <Descriptions.Item label={t('ai.runtime.field.executionId', '执行 ID')} span={2}>{detail.executionId}</Descriptions.Item>
-            <Descriptions.Item label={t('ai.runtime.field.status', '状态')}>
-              <Tag color={statusColor(detail.status)}>
-                {runtimeStatusLabel(t, detail.status)}
-              </Tag>
-            </Descriptions.Item>
-            <Descriptions.Item label={t('ai.runtime.field.node', '运行节点')}>
-              {detail.assignedNodeId || '-'}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('ai.runtime.workload.leaseId', '租约 ID')}>{detail.leaseId || '-'}</Descriptions.Item>
-            <Descriptions.Item label={t('ai.runtime.workload.fencingToken', '隔离令牌')}>{detail.fencingToken}</Descriptions.Item>
-            <Descriptions.Item label={t('ai.runtime.workload.containerId', '容器 ID')} span={2}>
-              <Text copyable>{detail.containerId || '-'}</Text>
-            </Descriptions.Item>
-            <Descriptions.Item label={t('ai.runtime.field.imageReference', 'OCI 镜像')} span={2}>
-              {detail.imageReference}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('ai.runtime.field.imageDigest', '镜像 Digest')} span={2}>{detail.imageDigest}</Descriptions.Item>
-            <Descriptions.Item label={t('ai.runtime.field.networkMode', '网络')}>
-              {runtimeNetworkModeLabel(t, detail.networkMode)}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('ai.runtime.field.secrets', 'Secrets')}>
-              {(detail.secretIds ?? []).length}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('ai.runtime.field.deadlineAt', '截止时间')}>
-              {formatDateTime(detail.deadlineAt)}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('ai.runtime.field.finishedAt', '结束时间')}>
-              {formatDateTime(detail.finishedAt)}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('ai.runtime.field.lastError', '最后错误')} span={2}>
-              {detail.lastError ? runtimeErrorLabel(t, detail.lastError) : '-'}
-            </Descriptions.Item>
-          </Descriptions>
-        )}
-      </Modal>
+        <div style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
+          {detail && (
+            <Descriptions bordered size="small" column={2}>
+              <Descriptions.Item label={t('ai.runtime.workload.id', 'Workload ID')} span={2}>{detail.id}</Descriptions.Item>
+              <Descriptions.Item label={t('ai.runtime.field.executionId', '执行 ID')} span={2}>{detail.executionId}</Descriptions.Item>
+              <Descriptions.Item label={t('ai.runtime.field.status', '状态')}>
+                <Tag color={statusColor(detail.status)}>
+                  {runtimeStatusLabel(t, detail.status)}
+                </Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label={t('ai.runtime.field.node', '运行节点')}>
+                {detail.assignedNodeId || '-'}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('ai.runtime.workload.leaseId', '租约 ID')}>{detail.leaseId || '-'}</Descriptions.Item>
+              <Descriptions.Item label={t('ai.runtime.workload.fencingToken', '隔离令牌')}>{detail.fencingToken}</Descriptions.Item>
+              <Descriptions.Item label={t('ai.runtime.workload.containerId', '容器 ID')} span={2}>
+                <Text copyable>{detail.containerId || '-'}</Text>
+              </Descriptions.Item>
+              <Descriptions.Item label={t('ai.runtime.field.imageReference', 'OCI 镜像')} span={2}>
+                {detail.imageReference}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('ai.runtime.field.imageDigest', '镜像 Digest')} span={2}>{detail.imageDigest}</Descriptions.Item>
+              <Descriptions.Item label={t('ai.runtime.field.networkMode', '网络')}>
+                {runtimeNetworkModeLabel(t, detail.networkMode)}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('ai.runtime.field.secrets', 'Secrets')}>
+                {(detail.secretIds ?? []).length}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('ai.runtime.field.deadlineAt', '截止时间')}>
+                {formatDateTime(detail.deadlineAt)}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('ai.runtime.field.finishedAt', '结束时间')}>
+                {formatDateTime(detail.finishedAt)}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('ai.runtime.field.lastError', '最后错误')} span={2}>
+                {detail.lastError ? runtimeErrorLabel(t, detail.lastError) : '-'}
+              </Descriptions.Item>
+            </Descriptions>
+          )}
+        </div>
+      </ResourceDrawer>
       <Modal wrapClassName="runtime-workload-stop" open={!!stopping && operation.selected} destroyOnHidden={!stopping}
         title={t('ai.runtime.confirm.workload.stop', '确认停止该 Runtime Workload？')}
         closable={!operation.busy} maskClosable={!operation.busy} keyboard={!operation.busy}

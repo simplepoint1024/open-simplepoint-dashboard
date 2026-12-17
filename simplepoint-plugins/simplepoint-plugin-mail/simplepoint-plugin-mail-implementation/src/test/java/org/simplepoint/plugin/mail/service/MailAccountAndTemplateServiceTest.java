@@ -29,6 +29,7 @@ import org.simplepoint.core.AuthorizationActorRole;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.AuthorizationScopeType;
+import org.simplepoint.core.query.InvalidQueryException;
 import org.simplepoint.plugin.mail.api.MailException;
 import org.simplepoint.plugin.mail.api.entity.MailAccountEntity;
 import org.simplepoint.plugin.mail.api.entity.MailMessageEntity;
@@ -53,6 +54,9 @@ import org.simplepoint.plugin.mail.repository.MailAccountRepository;
 import org.simplepoint.plugin.mail.repository.MailMessageRepository;
 import org.simplepoint.plugin.mail.repository.MailTemplateRepository;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -626,6 +630,96 @@ class MailAccountAndTemplateServiceTest {
                 null, null, "Inline", "<p>Body</p>", null, MailContentType.HTML, null, Map.of()));
     assertNull(previewNoAccount.resolvedAccountCode());
     assertTrue(previewNoAccount.warnings().stream().anyMatch(w -> w.contains("默认发信账号")));
+  }
+
+  @Test
+  void queryPageAndCapabilitiesSupportFilteringSortingAndFineGrainedPermissions() {
+    setSystemAdmin();
+    clockInstant.set(Instant.parse("2026-12-16T08:00:00Z"));
+    accountService.createAccount(accountReq("alpha", "Alpha SMTP", "p1", true, true));
+    clockInstant.set(Instant.parse("2026-12-16T08:10:00Z"));
+    accountService.createAccount(
+        new MailAccountUpsertRequest(
+            "beta", "Beta SSL", "desc", "SMTP", "ssl.example.com", 465, "u", "p2", false,
+            "beta@example.com", "Beta", null, MailSecurityMode.SSL, true, 10000, 15000, 15000,
+            false, false, 100, Map.of()));
+
+    // Default ordering is createdAt DESC
+    Page<MailAccountView> allAccounts =
+        accountService.queryPage(Map.of(), PageRequest.of(0, 50));
+    assertEquals(2, allAccounts.getTotalElements());
+    assertEquals("beta", allAccounts.getContent().get(0).code());
+    assertEquals("alpha", allAccounts.getContent().get(1).code());
+
+    // Filter by securityMode and sort ascending by code
+    Page<MailAccountView> sslOnly =
+        accountService.queryPage(
+            Map.of("securityMode", "equals:SSL"),
+            PageRequest.of(0, 50, Sort.by(Sort.Order.asc("code"))));
+    assertEquals(1, sslOnly.getTotalElements());
+    assertEquals("beta", sslOnly.getContent().get(0).code());
+
+    // Reject unexposed query fields
+    assertThrows(
+        InvalidQueryException.class,
+        () -> accountService.queryPage(Map.of("encryptedPassword", "like:a"), PageRequest.of(0, 50)));
+
+    // Account capabilities for SYSTEM admin, delegated test-only, view-only, and non-SYSTEM
+    assertEquals(Map.of("view", true, "manage", true, "test", true), accountService.capabilities());
+    setSystemDelegated("sys-tester", Set.of("mail.accounts.test"));
+    assertEquals(Map.of("view", true, "manage", false, "test", true), accountService.capabilities());
+    setSystemDelegated("sys-viewer", Set.of("mail.accounts.view"));
+    assertEquals(Map.of("view", true, "manage", false, "test", false), accountService.capabilities());
+    setPlatformAdmin();
+    assertThrows(AccessDeniedException.class, () -> accountService.capabilities());
+
+    // Templates queryPage + capabilities across TENANT_OWNER, TENANT_ADMIN, mail.manage, view-only
+    setTenantActor("tenant-a", "owner-a", AuthorizationActorRole.TENANT_OWNER, Set.of());
+    assertEquals(Map.of("view", true, "manage", true), templateService.capabilities());
+    templateService.createTemplate(
+        new MailTemplateUpsertRequest(
+            "tenant.custom", "Tenant Custom", "CUSTOM", "Custom desc", "Sub", "<p>Body</p>", null,
+            MailContentType.HTML, null, List.of(), true));
+
+    Page<MailTemplateView> customOnly =
+        templateService.queryPage(
+            Map.of("builtIn", "equals:false", "scopeType", "equals:TENANT"), PageRequest.of(0, 50));
+    assertEquals(1, customOnly.getTotalElements());
+    assertEquals("tenant.custom", customOnly.getContent().get(0).code());
+
+    // Unexposed template field rejected
+    assertThrows(
+        InvalidQueryException.class,
+        () -> templateService.queryPage(Map.of("htmlBodyTemplate", "like:Body"), PageRequest.of(0, 50)));
+
+    // TENANT_ADMIN is elevated
+    setTenantActor("tenant-a", "admin-a", AuthorizationActorRole.TENANT_ADMIN, Set.of());
+    assertEquals(Map.of("view", true, "manage", true), templateService.capabilities());
+
+    // Delegated member with mail.manage alias can manage templates
+    setTenantActor("tenant-a", "mgr-a", AuthorizationActorRole.TENANT_MEMBER, Set.of("mail.manage"));
+    assertEquals(Map.of("view", true, "manage", true), templateService.capabilities());
+
+    // Delegated member with mail.management.view or mail.templates.view is read-only
+    setTenantActor(
+        "tenant-a", "viewer-a", AuthorizationActorRole.TENANT_MEMBER, Set.of("mail.management.view"));
+    assertEquals(Map.of("view", true, "manage", false), templateService.capabilities());
+
+    // Cross-tenant isolation on queryPage
+    setTenantActor("tenant-b", "owner-b", AuthorizationActorRole.TENANT_OWNER, Set.of());
+    Page<MailTemplateView> tenantBetaCustom =
+        templateService.queryPage(Map.of("scopeType", "equals:TENANT"), PageRequest.of(0, 50));
+    assertEquals(0, tenantBetaCustom.getTotalElements());
+  }
+
+  private void setSystemDelegated(final String userId, final Set<String> resources) {
+    AuthorizationContext ctx = new AuthorizationContext();
+    ctx.setUserId(userId);
+    ctx.setScopeType(AuthorizationScopeType.SYSTEM);
+    ctx.setIsAdministrator(false);
+    ctx.setResources(resources);
+    ctx.setAttributes(Map.of("X-User-Name", userId));
+    holderMock.when(AuthorizationContextHolder::getContext).thenReturn(ctx);
   }
 
   private int countActiveDefaults() {

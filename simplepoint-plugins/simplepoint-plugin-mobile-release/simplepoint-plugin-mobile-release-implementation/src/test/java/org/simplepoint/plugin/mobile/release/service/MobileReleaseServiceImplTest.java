@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,7 @@ import org.mockito.ArgumentCaptor;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationScopeType;
 import org.simplepoint.core.RequestContextHolder;
+import org.simplepoint.core.query.InvalidQueryException;
 import org.simplepoint.plugin.mobile.release.api.MobileReleaseException;
 import org.simplepoint.plugin.mobile.release.api.entity.MobileAppReleaseEntity;
 import org.simplepoint.plugin.mobile.release.api.model.MobileReleaseModels;
@@ -51,6 +53,9 @@ import org.simplepoint.plugin.storage.api.model.ObjectStorageUploadRequest;
 import org.simplepoint.plugin.storage.api.service.ObjectStorageObjectService;
 import org.simplepoint.plugin.storage.api.service.ObjectStorageSourceService;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -862,6 +867,156 @@ class MobileReleaseServiceImplTest {
     assertThrows(MobileReleaseException.class, () -> service.getById("   "));
   }
 
+  @Test
+  void queryPageSupportsFilteringSortingPaginationDefaultOrderAndRejectsDisallowedFields() {
+    MobileReleaseView androidOld =
+        service.create(
+            new MobileReleaseUpsertRequest(
+                "ANDROID",
+                "1.0.0",
+                100L,
+                false,
+                null,
+                "Old",
+                "https://cdn.example.com/100.apk",
+                null,
+                "app-100.apk",
+                100L,
+                null,
+                true));
+    store.get(androidOld.id()).setCreatedAt(BASE_TIME.minusSeconds(120));
+
+    MobileReleaseView androidLatest =
+        service.create(
+            new MobileReleaseUpsertRequest(
+                "ANDROID",
+                "1.1.0",
+                200L,
+                true,
+                100L,
+                "Latest Android",
+                "https://cdn.example.com/200.apk",
+                null,
+                "app-200.apk",
+                200L,
+                null,
+                true));
+    store.get(androidLatest.id()).setCreatedAt(BASE_TIME.minusSeconds(60));
+
+    MobileReleaseView iosDraft =
+        service.create(
+            new MobileReleaseUpsertRequest(
+                "IOS",
+                "2.0.0",
+                150L,
+                false,
+                null,
+                "iOS draft",
+                "https://apps.apple.com/app/id1",
+                null,
+                null,
+                null,
+                null,
+                false));
+    store.get(iosDraft.id()).setCreatedAt(BASE_TIME);
+
+    // Default unsorted query orders by createdAt DESC and computes latest per platform
+    Page<MobileReleaseView> defaultPage = service.queryPage(Map.of(), PageRequest.of(0, 2));
+    assertEquals(3L, defaultPage.getTotalElements());
+    assertEquals(2, defaultPage.getContent().size());
+    assertEquals(iosDraft.id(), defaultPage.getContent().get(0).id());
+    assertEquals(androidLatest.id(), defaultPage.getContent().get(1).id());
+    assertTrue(defaultPage.getContent().get(1).latest());
+
+    Page<MobileReleaseView> secondPage = service.queryPage(Map.of(), PageRequest.of(1, 2));
+    assertEquals(1, secondPage.getContent().size());
+    assertEquals(androidOld.id(), secondPage.getContent().get(0).id());
+    assertFalse(secondPage.getContent().get(0).latest());
+
+    // Null pageable defaults cleanly
+    Page<MobileReleaseView> nullPageable = service.queryPage(null, null);
+    assertEquals(3L, nullPageable.getTotalElements());
+    assertEquals(50, nullPageable.getSize());
+
+    // Column filtering + explicit ascending buildNumber sort
+    Page<MobileReleaseView> filtered =
+        service.queryPage(
+            Map.of(
+                "platform", "equals:ANDROID",
+                "status", "in:PUBLISHED,DRAFT",
+                "buildNumber", "than:equal:greater:100"),
+            PageRequest.of(0, 50, Sort.by(Sort.Order.asc("buildNumber"))));
+    assertEquals(2L, filtered.getTotalElements());
+    assertEquals(100L, filtered.getContent().get(0).buildNumber());
+    assertEquals(200L, filtered.getContent().get(1).buildNumber());
+
+    // Latest boolean filter
+    Page<MobileReleaseView> latestOnly =
+        service.queryPage(Map.of("latest", "equals:true"), PageRequest.of(0, 50));
+    assertEquals(1L, latestOnly.getTotalElements());
+    assertEquals(androidLatest.id(), latestOnly.getContent().get(0).id());
+
+    // Disallowed non-TableQuery field is rejected before loading
+    assertThrows(
+        InvalidQueryException.class,
+        () -> service.queryPage(Map.of("sha256", "equals:abc"), PageRequest.of(0, 50)));
+  }
+
+  @Test
+  void delegatedSystemViewAndManagePermissionsAreEnforcedIndependently() {
+    MobileReleaseView existing =
+        service.create(
+            new MobileReleaseUpsertRequest(
+                "ANDROID",
+                "1.0.0",
+                100L,
+                false,
+                null,
+                "Initial",
+                "https://cdn.example.com/100.apk",
+                null,
+                null,
+                null,
+                null,
+                false));
+
+    // Delegated SYSTEM user with ONLY mobile.releases.view can read but cannot mutate
+    setSystemOperatorContext("sys-viewer", Set.of("mobile.releases.view"));
+    Page<MobileReleaseView> viewed = service.queryPage(Map.of(), PageRequest.of(0, 50));
+    assertEquals(1L, viewed.getTotalElements());
+    assertEquals(existing.id(), service.getById(existing.id()).id());
+    assertEquals(1L, service.list(null, null, null, 0, 50).totalElements());
+
+    assertThrows(
+        AccessDeniedException.class,
+        () ->
+            service.create(
+                new MobileReleaseUpsertRequest(
+                    "IOS", "1.0.0", 101L, false, null, null, "https://a.com/a", null, null, null,
+                    null, false)));
+    assertThrows(AccessDeniedException.class, () -> service.publish(existing.id()));
+    assertThrows(AccessDeniedException.class, () -> service.deprecate(existing.id()));
+    assertThrows(AccessDeniedException.class, () -> service.delete(existing.id()));
+    assertThrows(
+        AccessDeniedException.class,
+        () -> service.uploadPackage("app.apk", null, new byte[] {1, 2}));
+
+    // Delegated SYSTEM user without either permission is denied even for queryPage
+    setSystemOperatorContext("sys-unrelated", Set.of("monitoring.view"));
+    assertThrows(
+        AccessDeniedException.class, () -> service.queryPage(Map.of(), PageRequest.of(0, 50)));
+
+    // Delegated SYSTEM user with mobile.releases.manage can both read and mutate
+    setSystemOperatorContext("sys-manager", Set.of("mobile.releases.manage"));
+    assertEquals(1L, service.queryPage(Map.of(), PageRequest.of(0, 50)).getTotalElements());
+    MobileReleaseView published = service.publish(existing.id());
+    assertEquals("PUBLISHED", published.status());
+    MobileReleaseView deprecated = service.deprecate(existing.id());
+    assertEquals("DEPRECATED", deprecated.status());
+    service.delete(existing.id());
+    assertEquals(0L, service.queryPage(Map.of(), PageRequest.of(0, 50)).getTotalElements());
+  }
+
   private void wireInMemoryRepository() {
     when(repository.save(any(MobileAppReleaseEntity.class)))
         .thenAnswer(
@@ -939,6 +1094,15 @@ class MobileReleaseServiceImplTest {
     if (tenantHeader != null) {
       ctx.setAttributes(Map.of("X-Tenant-Id", tenantHeader));
     }
+    RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, ctx);
+  }
+
+  private static void setSystemOperatorContext(final String userId, final Set<String> resources) {
+    AuthorizationContext ctx = new AuthorizationContext();
+    ctx.setUserId(userId);
+    ctx.setIsAdministrator(Boolean.FALSE);
+    ctx.setScopeType(AuthorizationScopeType.SYSTEM);
+    ctx.setResources(resources);
     RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, ctx);
   }
 

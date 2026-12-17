@@ -11,8 +11,6 @@ import {
   type UpdatePortalCommand,
 } from '@simplepoint/components/Portal';
 
-export type StatusFilter = 'ALL' | PortalStatus;
-
 export const STATUS_TONE: Record<PortalStatus, 'success' | 'warning' | 'neutral'> = {
   PUBLISHED: 'success',
   DRAFT: 'warning',

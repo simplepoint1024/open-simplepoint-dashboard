@@ -53,13 +53,14 @@ export async function smokeWorkflow({clickMenu, clickReady, clickText, fill, pol
   assert.ok(await evaluate(`document.querySelector('${drawer} .workflow-version-preview').textContent.includes('历史名称')`),
     'historical preview displays snapshotted metadata, not the current definition name');
   await clickText(`${drawer} tr[data-row-key="version1"] button`, '发起流程');
-  await poll(() => evaluate(`!!document.querySelector('.ant-modal .ant-select')`), 'typed start form with user selector');
-  await evaluate(`document.querySelector('.ant-modal #root_approver').closest('.ant-select').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);
+  await poll(() => evaluate(`!!document.querySelector('.workflow-process-start.ant-drawer-open #root_approver')`), 'typed start form with user selector');
+  await evaluate(`document.querySelector('.workflow-process-start.ant-drawer-open #root_approver').closest('.ant-select').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);
   await poll(() => fixture.requests.some(request => request.path === '/common/tenant-directory/users'), 'bounded tenant user search');
   await clickText('.ant-select-dropdown .ant-select-item-option', '租户成员 1');
-  await poll(() => evaluate(`!!document.querySelector('.workflow-process-start button[type="submit"]:not(:disabled)')`), 'required user value enables submission');
-  await clickText('.workflow-process-start button[type="submit"]', '发起流程');
+  await poll(() => evaluate(`!!document.querySelector('.workflow-process-start.ant-drawer-open .ant-drawer-footer .ant-btn-primary:not(:disabled)')`), 'required user value enables submission');
+  await clickText('.workflow-process-start.ant-drawer-open .ant-drawer-footer button', '发起流程');
   await poll(() => fixture.writes.some(write => write.path.endsWith('/instances')), 'historical start submitted');
+  await poll(() => evaluate(`!document.querySelector('.workflow-process-start.ant-drawer-open')`), 'start drawer closes after submission');
   const started = fixture.writes.find(write => write.path.endsWith('/instances')).data;
   assert.equal(started.version, 1, 'start pins the chosen published version');
   assert.deepEqual(started.variables, {approver: 'member-1'});

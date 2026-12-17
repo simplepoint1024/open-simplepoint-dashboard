@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  ALL_DAILY_STATUSES,
   ALL_USERS_SCOPE,
   REST_SHIFT_SENTINEL,
   buildAdjustmentInput,
@@ -13,6 +14,10 @@ import {
   currentYearMonth,
   dailyStatusMeta,
   dayTypeLabel,
+  enrichDailyLedgerTableSchema,
+  enrichGroupTableSchema,
+  enrichPunchAuditTableSchema,
+  enrichShiftTableSchema,
   enumerateDates,
   escapeCsvCell,
   extractErrorMessage,
@@ -410,4 +415,52 @@ test('extractErrorMessage reads Error, object message, or falls back cleanly', (
   assert.equal(extractErrorMessage({message: 'backend error'}, 'fallback'), 'backend error');
   assert.equal(extractErrorMessage({message: '   '}, 'fallback'), 'fallback');
   assert.equal(extractErrorMessage(null, 'fallback'), 'fallback');
+});
+
+test('table schema enrichers populate all enum oneOf labels without mutating source schema', () => {
+  const dailySource = {
+    type: 'object',
+    properties: {
+      status: {type: 'string', enum: [...ALL_DAILY_STATUSES]},
+      dayType: {type: 'string', enum: ['WORKDAY', 'WEEKEND']},
+    },
+  };
+  const enrichedDaily = enrichDailyLedgerTableSchema(dailySource, {MISSING_IN: '缺上班卡'});
+  assert.equal(dailySource.properties.status.enum.length, 12);
+  assert.equal(enrichedDaily.properties.status.enum, undefined);
+  assert.equal(enrichedDaily.properties.status.oneOf.length, 12);
+  assert.deepEqual(
+    enrichedDaily.properties.status.oneOf.map(o => o.const),
+    [...ALL_DAILY_STATUSES],
+  );
+  assert.equal(
+    enrichedDaily.properties.status.oneOf.find(o => o.const === 'MISSING_IN')?.title,
+    '缺上班卡',
+  );
+  assert.equal(enrichedDaily.properties.dayType.oneOf.length, 5);
+
+  const enrichedShift = enrichShiftTableSchema({
+    type: 'object',
+    properties: {shiftType: {type: 'string', enum: ['FIXED', 'FLEXIBLE', 'OVERNIGHT']}},
+  });
+  assert.equal(enrichedShift.properties.shiftType.oneOf.length, 3);
+
+  const enrichedGroup = enrichGroupTableSchema({
+    type: 'object',
+    properties: {schedulingMode: {type: 'string', enum: ['FIXED', 'ROSTER']}},
+  });
+  assert.equal(enrichedGroup.properties.schedulingMode.oneOf.length, 2);
+
+  const enrichedPunch = enrichPunchAuditTableSchema(
+    {
+      type: 'object',
+      properties: {
+        punchType: {type: 'string', enum: ['CHECK_IN', 'CHECK_OUT']},
+        status: {type: 'string', enum: ['NORMAL', 'LATE']},
+      },
+    },
+    {checkIn: '上班卡', checkOut: '下班卡'},
+  );
+  assert.equal(enrichedPunch.properties.punchType.oneOf.length, 2);
+  assert.equal(enrichedPunch.properties.status.oneOf.length, 5);
 });

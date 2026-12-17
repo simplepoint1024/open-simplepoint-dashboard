@@ -2,6 +2,7 @@ import {createContext, useContext, useEffect, useMemo, useRef, useState} from 'r
 import {Alert, Modal} from 'antd';
 import {Widgets} from '@rjsf/antd';
 import type {ArrayFieldItemTemplateProps, ArrayFieldTemplateProps, ObjectFieldTemplateProps, WidgetProps} from '@rjsf/utils';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import SForm from '@simplepoint/components/SForm/Lazy';
 import type {SFormHandle} from '@simplepoint/components/SForm';
 import TableActions from '@simplepoint/components/Table/Actions';
@@ -82,14 +83,22 @@ export function HomeEditor({initial, options, saving, onSave, onClose}: {
     } catch (cause) {if (alive.current) setError(resolveApiErrorMessage(cause, t('home.saveError', '保存失败，设置已保留，请重试。')));}
     finally {flight.current = false; if (alive.current) setSubmitting(false);}
   };
-  return <><Modal wrapClassName="host-home-editor" open={selected} title={t('home.customize', '自定义首页')} width={760} onCancel={close} destroyOnHidden
-    maskClosable={!dirty && !busy} closable={!busy} keyboard={!busy}
+  return <><ResourceDrawer
+    rootClassName="host-home-editor"
+    open={selected}
+    locked={busy || !!confirmation}
+    title={t('home.customize', '自定义首页')}
+    placement="right"
+    defaultWidth={760}
+    push={false}
+    onClose={close}
     footer={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[
       {key: 'cancel', sort: 0, text: t('action.cancel', '取消'), disabled: busy || !!confirmation, onClick: close},
       {key: 'save', sort: 1, type: 'primary', text: t('action.save', '保存'), loading: busy, disabled: busy || !!confirmation,
         onClick: () => {if (!flight.current) form.current?.submit();}},
-    ]}/>}>
-    <div className="sp-home-editor">
+    ]}/>}
+  >
+    <div className="sp-home-editor" style={{maxHeight: 'none', flex: 1, minHeight: 0}}>
       {error && <Alert type="error" showIcon title={error}/>}
       <p className="sp-home-muted">{t('home.editorHint', '设置保存在当前账号和工作空间中。仅显示当前角色有权限的应用。')}</p>
       <ConfirmRemove.Provider value={id => ask({kind: 'remove', id})}>
@@ -102,7 +111,7 @@ export function HomeEditor({initial, options, saving, onSave, onClose}: {
           }} onSubmit={event => void save(event.formData)}/>
       </ConfirmRemove.Provider>
     </div>
-  </Modal><Modal wrapClassName="host-home-confirmation" open={selected && !!confirmation} title={confirmation?.kind === 'discard'
+  </ResourceDrawer><Modal wrapClassName="host-home-confirmation" open={selected && !!confirmation} title={confirmation?.kind === 'discard'
     ? t('home.discard', '放弃尚未保存的首页设置？') : t('home.deleteConfirm', '删除此分组及其快捷入口？')}
     onCancel={cancelConfirmation} onOk={() => {
       const target = confirmationRef.current; if (flight.current || busy || !target) return;

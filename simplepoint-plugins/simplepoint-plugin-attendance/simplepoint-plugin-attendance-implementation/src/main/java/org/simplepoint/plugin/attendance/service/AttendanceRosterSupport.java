@@ -14,6 +14,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.simplepoint.core.query.CollectionQuery;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.AttendanceGroupView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.BatchRosterCommand;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.DayType;
@@ -35,6 +37,8 @@ import org.simplepoint.plugin.attendance.service.AttendanceSettlementSupport.Act
 import org.simplepoint.plugin.rbac.tenant.api.service.WorkCalendarDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.vo.ContactsDirectoryModels.MemberSnapshot;
 import org.simplepoint.plugin.rbac.tenant.api.vo.WorkCalendarSnapshot;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 /**
  * Package-private collaborator managing per-day multi-shift monthly rosters, batch roster
@@ -142,6 +146,26 @@ final class AttendanceRosterSupport {
         allShifts,
         rows,
         settlementSupport.periodLockStatus(actor.workspace(), normalizedMonth));
+  }
+
+  Page<RosterRowView> queryRostersPage(
+      final ActorScope actor,
+      final String yearMonth,
+      final String orgId,
+      final String groupId,
+      final Map<String, String> filters,
+      final Pageable pageable) {
+    var prepared =
+        CollectionQuery.prepare(
+            RosterRowView.class,
+            AttendanceSettlementSupport.stripParams(filters, Set.of("month", "orgId", "groupId")),
+            AttendanceSettlementSupport.defaultPageable(pageable),
+            Comparator.comparing(
+                    RosterRowView::userName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+                .thenComparing(
+                    RosterRowView::userId, Comparator.nullsLast(Comparator.naturalOrder())));
+    MonthlyRosterView roster = monthlyRoster(actor, yearMonth, orgId, groupId);
+    return prepared.page(roster.rows());
   }
 
   int saveRostersBatch(final ActorScope actor, final BatchRosterCommand command) {

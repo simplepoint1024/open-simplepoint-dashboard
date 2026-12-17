@@ -1,6 +1,7 @@
 package org.simplepoint.plugin.portal.api;
 
 import java.util.List;
+import java.util.Map;
 import org.simplepoint.plugin.portal.api.PortalModels.ActivePortalBundleView;
 import org.simplepoint.plugin.portal.api.PortalModels.ClientType;
 import org.simplepoint.plugin.portal.api.PortalModels.CreatePortalCommand;
@@ -21,6 +22,8 @@ import org.simplepoint.plugin.portal.api.PortalModels.PortalWidgetDefinition;
 import org.simplepoint.plugin.portal.api.PortalModels.SavePersonalOverlayCommand;
 import org.simplepoint.plugin.portal.api.PortalModels.SavePortalNavigationCommand;
 import org.simplepoint.plugin.portal.api.PortalModels.UpdatePortalCommand;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 /** Domain service governing enterprise portal lifecycle, runtime resolution, and personal overlays. */
 public interface PortalService {
@@ -60,6 +63,12 @@ public interface PortalService {
   /** Lists non-deleted portal definitions in the active tenant for administration. */
   PagedResult<PortalSummaryView> listDefinitions(
       PortalStatus status, String keyword, int page, int size);
+
+  /**
+   * Queries non-deleted portal definitions in the active workspace using the standard platform
+   * table query contract (column filters, dynamic sorting, and bounded pagination).
+   */
+  Page<PortalSummaryView> queryDefinitionsPage(Map<String, String> filters, Pageable pageable);
 
   /** Reads one portal definition (draft + published documents) for administration. */
   PortalDefinitionView getDefinition(String id);

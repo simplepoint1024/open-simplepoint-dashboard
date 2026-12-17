@@ -74,8 +74,8 @@ function TenantSession() {
     </Space>},
     ownerGender: {width: 100, sorter: false}, ownerPhoneNumber: {width: 150, sorter: false}, ownerEmail: {width: 210, sorter: false},
   }), []);
-  return <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column'}}>
-    {capability.error && selectedId && !configuration && <Alert className="tenant-member-capability-error" type="error" showIcon title={t('table.schemaLoadFail', '页面结构加载失败，请稍后重试。')}
+  return <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden'}}>
+    {capability.error && selectedId && !configuration && <Alert className="tenant-member-capability-error" style={{flexShrink: 0}} type="error" showIcon title={t('table.schemaLoadFail', '页面结构加载失败，请稍后重试。')}
       action={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'retryCapability', sort: 0, argumentMinSize: 0,
         argumentMaxSize: 0, text: t('table.retry', '重试'), disabled: capability.isFetching || !operation.selected}]}
         onButtonEvents={{retryCapability: () => {if (operation.isSelected() && operation.current()) void capability.refetch();}}}/>}/>}

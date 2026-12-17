@@ -3,8 +3,8 @@ import {compileLocalQuery, localQuerySchema} from '../libs/components/DataTable/
 export const jdbcArtifactRoutes = [
   {id: 'driver-artifact', code: 'dna.drivers.view', type: 'PAGE', routeKind: 'item', path: '/smoke/driver-artifact',
     component: 'dna/platform/JdbcDriver', label: '驱动导入测试', scopeTypes: ['PLATFORM']},
-  {id: 'dialect-artifact', code: 'dna.dialects.view', type: 'PAGE', routeKind: 'item', path: '/smoke/dialect-artifact',
-    component: 'dna/platform/JdbcDialect', label: '方言导入测试', scopeTypes: ['PLATFORM']},
+  {id: 'dialect-artifact', code: 'dna.dialect-sources.view', type: 'PAGE', routeKind: 'item', path: '/smoke/dialect-artifact',
+    component: 'dna/platform/JdbcDialectSources', label: '方言导入测试', scopeTypes: ['PLATFORM']},
 ];
 const driversBase = '/dna/platform/dna/drivers', dialectsBase = '/dna/platform/dna/dialects';
 const fields = {id: {type: 'string'}, name: {type: 'string'}, code: {type: 'string'}, databaseType: {type: 'string'},

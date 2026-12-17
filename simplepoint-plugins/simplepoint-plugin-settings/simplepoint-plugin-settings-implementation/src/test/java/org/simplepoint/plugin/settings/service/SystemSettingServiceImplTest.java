@@ -33,6 +33,8 @@ import org.simplepoint.cache.CacheService;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationScopeType;
 import org.simplepoint.core.RequestContextHolder;
+import org.simplepoint.core.query.InvalidQueryException;
+import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.plugin.settings.api.SystemSettingException;
 import org.simplepoint.plugin.settings.api.constants.SystemSettingKeys;
 import org.simplepoint.plugin.settings.api.entity.SystemSettingEntity;
@@ -47,6 +49,9 @@ import org.simplepoint.plugin.settings.api.model.SystemSettingModels.SystemSetti
 import org.simplepoint.plugin.settings.repository.SystemSettingRepository;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -202,6 +207,93 @@ class SystemSettingServiceImplTest {
     assertEquals("general.site.title", byKeywordDesc.get(0).settingKey());
 
     assertTrue(service.list("MOBILE", "nonexistent").isEmpty());
+  }
+
+  @Test
+  void queryPageSupportsFilteringSortingPaginationMaskingAndAccessChecks() {
+    service.create(
+        new SystemSettingCreateRequest(
+            "general.site.title",
+            "GENERAL",
+            "站点标题",
+            "门户标题",
+            "STRING",
+            "SimplePoint",
+            "SimplePoint",
+            null,
+            false,
+            true,
+            50));
+    service.create(
+        new SystemSettingCreateRequest(
+            "notification.sms.secret",
+            "NOTIFICATION",
+            "短信密钥",
+            null,
+            "SECRET",
+            "raw-top-secret-value",
+            null,
+            null,
+            true,
+            false,
+            60));
+
+    // Default sortOrder asc + settingKey asc with pagination
+    Page<SystemSettingView> firstPage = service.queryPage(Map.of(), PageRequest.of(0, 2));
+    assertEquals(5, firstPage.getTotalElements());
+    assertEquals(2, firstPage.getContent().size());
+    assertEquals(
+        SystemSettingKeys.AUTH_REGISTRATION_REQUIRE_EMAIL_VERIFICATION,
+        firstPage.getContent().get(0).settingKey());
+    assertEquals(
+        SystemSettingKeys.AUTH_REGISTRATION_REQUIRE_PHONE_VERIFICATION,
+        firstPage.getContent().get(1).settingKey());
+
+    // Null pageable falls back cleanly to default page size
+    Page<SystemSettingView> defaultPage = service.queryPage(null, null);
+    assertEquals(5, defaultPage.getTotalElements());
+    assertEquals(TablePagination.DEFAULT_PAGE_SIZE, defaultPage.getSize());
+
+    // Filter by category and builtIn
+    Page<SystemSettingView> customGeneral =
+        service.queryPage(
+            Map.of("category", "equals:GENERAL", "builtIn", "equals:false"),
+            PageRequest.of(0, 50));
+    assertEquals(1, customGeneral.getTotalElements());
+    assertEquals("general.site.title", customGeneral.getContent().get(0).settingKey());
+
+    // Explicit descending sort
+    Page<SystemSettingView> sortedDesc =
+        service.queryPage(
+            Map.of(), PageRequest.of(0, 50, Sort.by(Sort.Direction.DESC, "settingKey")));
+    assertEquals("notification.sms.secret", sortedDesc.getContent().get(0).settingKey());
+
+    // Secret values remain masked and plaintext secret cannot be matched via query inference
+    Page<SystemSettingView> secretProbe =
+        service.queryPage(Map.of("value", "like:raw-top-secret"), PageRequest.of(0, 50));
+    assertEquals(0, secretProbe.getTotalElements());
+
+    // Invalid query field or oversized page rejected with InvalidQueryException
+    assertThrows(
+        InvalidQueryException.class,
+        () -> service.queryPage(Map.of("unknownField", "equals:x"), PageRequest.of(0, 50)));
+    assertThrows(
+        InvalidQueryException.class,
+        () ->
+            service.queryPage(
+                Map.of(), PageRequest.of(0, TablePagination.MAX_PAGE_SIZE + 1)));
+
+    // SYSTEM viewer is allowed; PLATFORM admin is rejected
+    setContext("sys-viewer", AuthorizationScopeType.SYSTEM, false, Set.of("system.settings.view"));
+    assertEquals(5, service.queryPage(Map.of(), PageRequest.of(0, 50)).getTotalElements());
+
+    setContext("plat-admin", AuthorizationScopeType.PLATFORM, true, Set.of("system.settings.manage"));
+    assertEquals(
+        "SETTINGS_SYSTEM_SCOPE_REQUIRED",
+        assertThrows(
+                SystemSettingException.class,
+                () -> service.queryPage(Map.of(), PageRequest.of(0, 50)))
+            .code());
   }
 
   @Test

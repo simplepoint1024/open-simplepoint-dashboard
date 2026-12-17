@@ -1,6 +1,11 @@
 import {compileLocalQuery, localQuerySchema} from '../libs/components/DataTable/localQuery.ts';
-export const billingRoute = {id: 'billing-standard', code: 'ai.billing.view', type: 'PAGE', routeKind: 'item',
-  path: '/smoke/billing-standard', component: 'ai/workbench/Billing', label: '计费标准测试', scopeTypes: ['PLATFORM', 'TENANT']};
+export const billingRoutes = [
+  {id: 'billing-standard', code: 'ai.billing.view', type: 'PAGE', routeKind: 'item',
+    path: '/smoke/billing-standard', component: 'ai/workbench/Billing', label: '计费标准测试', scopeTypes: ['PLATFORM', 'TENANT']},
+  {id: 'invocations-standard', code: 'ai.workbench.invocations.view', type: 'PAGE', routeKind: 'item',
+    path: '/smoke/invocations-standard', component: 'ai/workbench/Invocations', label: '调用明细标准测试', scopeTypes: ['PLATFORM', 'TENANT']},
+];
+export const billingRoute = billingRoutes[0];
 const base = '/ai/workbench/billing';
 export function createBillingFixture() {
   let enabled = false, fail = false, delay = 0;
@@ -27,16 +32,23 @@ export function createBillingFixture() {
             currency: i % 2 ? 'CNY' : 'USD', totalCost: i === 0 ? currencies[0].totalCost : '0.00000001', invocationCount: 20, inputTokens: 100, outputTokens: 100}))}), true;
       }
       if (path === base + '/invocations') {
-        const document = JSON.parse(params.get('$query'));
-        if (document.version !== 1 || document.where.op !== 'and') throw Error('Invocation period is not constrained');
-        const [start, end] = document.where.children;
-        if (start.field !== 'startedAt' || start.op !== 'than:equal:greater' || end.field !== 'startedAt' || end.op !== 'than:less') throw Error('Invocation period boundaries differ');
+        const rawQuery = params.get('$query');
+        let startMs = Date.parse('2026-10-01T00:00:00Z');
+        let endIso = null;
+        if (rawQuery) {
+          const document = JSON.parse(rawQuery);
+          if (document.version === 1 && document.where?.op === 'and') {
+            const [start, end] = document.where.children;
+            if (start?.field === 'startedAt') startMs = Date.parse(start.value);
+            if (end?.field === 'startedAt') endIso = end.value;
+          }
+        }
         const rows = Array.from({length: 521}, (_, i) => ({id: 'invocation-' + i, modelId: 'Invocation' + i,
-          startedAt: new Date(Date.parse(start.value) + i * 1000).toISOString(), billingCurrency: 'USD', totalCost: '0.00000001'}));
-        rows.push({id: 'outside', modelId: 'Outside period', startedAt: end.value, billingCurrency: 'USD', totalCost: '999'});
+          startedAt: new Date(startMs + i * 1000).toISOString(), billingCurrency: 'USD', totalCost: '0.00000001'}));
+        if (endIso) rows.push({id: 'outside', modelId: 'Outside period', startedAt: endIso, billingCurrency: 'USD', totalCost: '999'});
         const query = compileLocalQuery(fields, {filters: Object.fromEntries([...params].filter(([key]) => !['page', 'size', 'sort'].includes(key))), sort: params.getAll('sort')});
-        const result = rows.filter(query.matches).sort(query.compare), page = Number(params.get('page')), size = Number(params.get('size'));
-        if (size < 1 || size > 100) throw Error('Unbounded billing invocation page');
+        const result = rows.filter(query.matches).sort(query.compare), page = Number(params.get('page') ?? 0), size = Number(params.get('size') ?? 50);
+        if (size < 1 || size > 500) throw Error('Unbounded billing invocation page');
         return respond({content: result.slice(page * size, (page + 1) * size), page: {number: page, size, totalElements: result.length, totalPages: Math.ceil(result.length / size)}}), true;
       }
       throw Error('Unexpected billing read ' + path);

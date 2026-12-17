@@ -237,7 +237,7 @@ function TasksSession() {
     {title: t('workflow.task.priority', '优先级'), dataIndex: 'priority', key: 'priority', width: 90,
       render: (value: number) => value >= 75 ? <Tag color="red">{value}</Tag> : value},
     {title: t('workflow.actions', '操作'), key: 'actions', width: view === 'pending' ? 230 : 100,
-      fixed: 'right', render: (_, row) => <TableActions selectedKeys={[row.id]} selectedRows={[row]}
+      fixed: 'right', render: (_, row) => <TableActions appearance="row" selectedKeys={[row.id]} selectedRows={[row]}
         buttons={[
           {key: 'diagram', sort: 10, icon: view === 'completed' ? 'FileSearchOutlined' : 'ApartmentOutlined', text: view === 'completed' ? t('workflow.action.view', '查看') : t('workflow.action.diagram', '进度'), type: 'link',
             argumentMinSize: 1, argumentMaxSize: 1},
@@ -345,7 +345,7 @@ function TasksSession() {
     </Modal>
 
     {diagramId && <ProgressDrawer id={diagramId} onClose={() => {setDiagramId(undefined); clearLink();}}/>}
-    <DelegationsDrawer open={delegationsOpen && mutation.selected} onClose={() => setDelegationsOpen(false)}/>
+    <DelegationsDrawer open={delegationsOpen} onClose={() => setDelegationsOpen(false)}/>
     <Modal wrapClassName="workflow-task-oa-action" open={Boolean(oaAction) && mutation.selected}
       title={oaAction === 'transfer' ? t('workflow.action.transfer', '转交') : t('workflow.action.delegate', '委派')}
       footer={null} closable={!submitting} maskClosable={false} keyboard={!submitting}

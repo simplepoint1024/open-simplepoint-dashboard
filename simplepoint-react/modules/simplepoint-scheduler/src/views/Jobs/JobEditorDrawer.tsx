@@ -2,6 +2,7 @@ import {useMemo, useRef} from 'react';
 import {Alert} from 'antd';
 import type {RJSFSchema, UiSchema} from '@rjsf/utils';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import {usePageSelected} from '@simplepoint/shared/page/hooks';
 import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import SForm from '@simplepoint/components/SForm/Lazy';
 import type {SFormHandle} from '@simplepoint/components/SForm';
@@ -29,6 +30,7 @@ export default function JobEditorDrawer({
   onSubmit,
 }: Props) {
   const {t} = useI18n();
+  const selected = usePageSelected();
   const formRef = useRef<SFormHandle>(null);
   const isEditingManaged = editor?.mode === 'edit' && editor.job.sourceModule !== 'scheduler';
 
@@ -142,7 +144,7 @@ export default function JobEditorDrawer({
 
   return (
     <ResourceDrawer
-      open={Boolean(editor)}
+      open={Boolean(editor) && selected}
       placement="right"
       defaultWidth={760}
       locked={saving}

@@ -31,6 +31,8 @@ import org.junit.jupiter.api.Test;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationScopeType;
 import org.simplepoint.core.RequestContextHolder;
+import org.simplepoint.core.query.InvalidQueryException;
+import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.plugin.app.form.api.model.FormScheduleCallbackResult;
 import org.simplepoint.plugin.app.form.api.service.AppFormScheduleCallbackPort;
 import org.simplepoint.plugin.notification.api.service.NotificationDeliveryService;
@@ -55,6 +57,7 @@ import org.simplepoint.plugin.scheduler.engine.SchedulerTaskPayload;
 import org.simplepoint.plugin.scheduler.entity.ScheduledJobDefinitionEntity;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 
@@ -774,6 +777,194 @@ class SchedulerJobServiceDatabaseTest {
     boolean afterDeleteSeed = jobService.ensureBuiltInMaintenanceJobs();
     em.getTransaction().commit();
     assertThat(afterDeleteSeed).isFalse();
+  }
+
+  @Test
+  void listAndExecutionsSupportTableQueryFilteringDynamicSortingAndPagination() {
+    setPlatformContext("admin-query");
+    em.getTransaction().begin();
+    final var jobAlpha =
+        jobService.create(
+            new ScheduledJobCommand(
+                "alpha-job",
+                "Alpha 巡检任务",
+                "平台健康巡检",
+                ScheduledJobHandlerType.PLATFORM_BUILTIN,
+                Map.of("taskKey", "scheduler.heartbeat.ping"),
+                new ScheduleRuleSpec(
+                    ScheduleMode.INTERVAL,
+                    null,
+                    null,
+                    60,
+                    "Asia/Shanghai",
+                    null,
+                    HolidayPolicy.RUN,
+                    null,
+                    null),
+                2,
+                10,
+                5,
+                true));
+    final var jobBeta =
+        jobService.create(
+            new ScheduledJobCommand(
+                "beta-job",
+                "Beta 通知任务",
+                "每日播报",
+                ScheduledJobHandlerType.NOTIFICATION_DISPATCH,
+                Map.of("title", "播报", "content", "内容", "recipientUserIds", List.of("admin-query")),
+                new ScheduleRuleSpec(
+                    ScheduleMode.INTERVAL,
+                    null,
+                    null,
+                    120,
+                    "Asia/Shanghai",
+                    null,
+                    HolidayPolicy.RUN,
+                    null,
+                    null),
+                3,
+                15,
+                5,
+                false));
+    em.getTransaction().commit();
+
+    setTenantContext("user-q", "tenant-q");
+    em.getTransaction().begin();
+    final var jobGamma =
+        jobService.create(
+            new ScheduledJobCommand(
+                "gamma-job",
+                "Gamma 租户任务",
+                "租户提醒",
+                ScheduledJobHandlerType.NOTIFICATION_DISPATCH,
+                Map.of("title", "提醒", "content", "租户消息", "recipientUserIds", List.of("user-q")),
+                new ScheduleRuleSpec(
+                    ScheduleMode.INTERVAL,
+                    null,
+                    null,
+                    300,
+                    "Asia/Shanghai",
+                    null,
+                    HolidayPolicy.RUN,
+                    null,
+                    null),
+                1,
+                30,
+                5,
+                true));
+    em.getTransaction().commit();
+
+    // Tenant scope cannot bypass isolation with a scope=PLATFORM column filter.
+    assertThat(
+            jobService
+                .list(Map.of("scope", "PLATFORM"), PageRequest.of(0, 50))
+                .getTotalElements())
+        .isZero();
+    assertThat(jobService.list(Map.of(), PageRequest.of(0, 50)).getContent())
+        .extracting(j -> j.code())
+        .containsExactly("gamma-job");
+
+    // Platform scope: column-header structured JSON AST filter, legacy op filter, and multi-sort.
+    setPlatformContext("admin-query");
+    var byNameLike =
+        jobService.list(
+            Map.of(
+                "name",
+                "{\"version\":1,\"where\":{\"op\":\"like\",\"field\":\"name\",\"value\":\"通知\"}}"),
+            PageRequest.of(0, 50));
+    assertThat(byNameLike.getContent()).extracting(j -> j.code()).containsExactly("beta-job");
+
+    var byStatusIn =
+        jobService.list(
+            Map.of(
+                "status",
+                "{\"version\":1,\"where\":{\"op\":\"in\",\"field\":\"status\","
+                    + "\"value\":[\"ACTIVE\",\"PAUSED\"]}}"),
+            PageRequest.of(0, 50, Sort.by(Sort.Order.asc("code"))));
+    assertThat(byStatusIn.getContent())
+        .extracting(j -> j.code())
+        .containsExactly("alpha-job", "beta-job", "gamma-job");
+
+    var byMultiSort =
+        jobService.list(
+            Map.of("handlerType", "equals:NOTIFICATION_DISPATCH"),
+            PageRequest.of(0, 50, Sort.by(Sort.Order.desc("status"), Sort.Order.desc("code"))));
+    assertThat(byMultiSort.getContent())
+        .extracting(j -> j.code())
+        .containsExactly("beta-job", "gamma-job");
+
+    var byCompoundQuery =
+        jobService.list(
+            Map.of(
+                "$query",
+                "{\"version\":1,\"where\":{\"op\":\"or\",\"children\":["
+                    + "{\"op\":\"equals\",\"field\":\"code\",\"value\":\"alpha-job\"},"
+                    + "{\"op\":\"equals\",\"field\":\"scope\",\"value\":\"TENANT\"}]}}"),
+            PageRequest.of(0, 1, Sort.by(Sort.Order.asc("code"))));
+    assertThat(byCompoundQuery.getTotalElements()).isEqualTo(2L);
+    assertThat(byCompoundQuery.getContent()).extracting(j -> j.code()).containsExactly("alpha-job");
+
+    // Reject unknown/non-queryable fields and oversized pages.
+    assertThatThrownBy(
+            () ->
+                jobService.list(
+                    Map.of("payload", "equals:secret"), PageRequest.of(0, 50)))
+        .isInstanceOf(InvalidQueryException.class);
+    assertThatThrownBy(
+            () ->
+                jobService.list(
+                    Map.of(), PageRequest.of(0, TablePagination.MAX_PAGE_SIZE + 1)))
+        .isInstanceOf(SchedulerException.class)
+        .extracting(ex -> ((SchedulerException) ex).errorCode())
+        .isEqualTo(SchedulerErrorCode.JOB_INVALID);
+
+    // Record two executions (one SCHEDULED, one MANUAL) on jobAlpha and verify filtering/sorting.
+    em.getTransaction().begin();
+    executionService.executeTask(
+        new SchedulerTaskPayload(jobAlpha.id(), 1L, "SCHEDULED", 1, null),
+        Instant.now().minusSeconds(60));
+    executionService.executeTask(
+        new SchedulerTaskPayload(jobAlpha.id(), 1L, "MANUAL", 2, "admin-query"), Instant.now());
+    em.getTransaction().commit();
+
+    var manualOnly =
+        jobService.executions(
+            jobAlpha.id(),
+            Map.of(
+                "triggerType",
+                "{\"version\":1,\"where\":{\"op\":\"equals\",\"field\":\"triggerType\","
+                    + "\"value\":\"MANUAL\"}}"),
+            PageRequest.of(0, 50));
+    assertThat(manualOnly.getTotalElements()).isEqualTo(1L);
+    assertThat(manualOnly.getContent().get(0).triggerType()).isEqualTo("MANUAL");
+    assertThat(manualOnly.getContent().get(0).attempt()).isEqualTo(2);
+
+    var sortedAscAttempt =
+        jobService.executions(
+            jobAlpha.id(),
+            Map.of("status", "equals:SUCCEEDED"),
+            PageRequest.of(0, 1, Sort.by(Sort.Order.asc("attempt"))));
+    assertThat(sortedAscAttempt.getTotalElements()).isEqualTo(2L);
+    assertThat(sortedAscAttempt.getContent()).hasSize(1);
+    assertThat(sortedAscAttempt.getContent().get(0).attempt()).isEqualTo(1);
+
+    var secondPageAttempt =
+        jobService.executions(
+            jobAlpha.id(),
+            Map.of("status", "equals:SUCCEEDED"),
+            PageRequest.of(1, 1, Sort.by(Sort.Order.asc("attempt"))));
+    assertThat(secondPageAttempt.getContent()).hasSize(1);
+    assertThat(secondPageAttempt.getContent().get(0).attempt()).isEqualTo(2);
+
+    // Reject disallowed filter field on executions.
+    assertThatThrownBy(
+            () ->
+                jobService.executions(
+                    jobAlpha.id(), Map.of("jobId", "equals:" + jobAlpha.id()), PageRequest.of(0, 50)))
+        .isInstanceOf(InvalidQueryException.class);
+    assertThat(jobBeta.id()).isNotBlank();
+    assertThat(jobGamma.id()).isNotBlank();
   }
 
   private static void setPlatformContext(final String userId) {

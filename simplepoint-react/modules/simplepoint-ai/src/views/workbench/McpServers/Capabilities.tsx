@@ -164,7 +164,7 @@ const McpCapabilities = ({initialServerId}: McpCapabilitiesProps = {}) => {
 
   return (
     <>
-      <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column'}}>
+      <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden'}}>
         <Space style={{marginBottom: 16, flexShrink: 0}}>
           <div style={{width: 320}}>
             <EntitySelect

@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.core.permission.DomainDataAuthorization;
 import org.simplepoint.plugin.ai.runtime.api.constants.AiRuntimePaths;
 import org.simplepoint.plugin.ai.runtime.api.entity.AiRuntimeMcpProfile;
 import org.simplepoint.plugin.ai.runtime.api.entity.AiRuntimeMcpRevision;
@@ -28,6 +29,7 @@ import org.springframework.web.server.ResponseStatusException;
 /** Management API for normalized MCP Runtime Profiles and revisions. */
 @RestController
 @RequestMapping(AiRuntimePaths.PROFILES)
+@DomainDataAuthorization
 @Tag(name = "AI Runtime MCP Profile", description = "标准 MCP 运行配置和不可变版本")
 public class AiRuntimeMcpProfileController {
 
@@ -56,6 +58,7 @@ public class AiRuntimeMcpProfileController {
   @GetMapping
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.runtime.view') "
+          + "or hasAuthority('ai.workbench.runtime.pools.view') "
           + "or hasAuthority('ai.workbench.runtime.pools.manage')")
   @Operation(summary = "分页查询 MCP Runtime Profile")
   public Response<Page<AiRuntimeMcpProfile>> findAll(final Pageable pageable) {
@@ -66,6 +69,7 @@ public class AiRuntimeMcpProfileController {
   @GetMapping("/{profileId}")
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.runtime.view') "
+          + "or hasAuthority('ai.workbench.runtime.pools.view') "
           + "or hasAuthority('ai.workbench.runtime.pools.manage')")
   @Operation(summary = "查询 MCP Runtime Profile")
   public Response<AiRuntimeMcpProfile> find(@PathVariable("profileId") final String profileId) {
@@ -110,6 +114,7 @@ public class AiRuntimeMcpProfileController {
   @GetMapping("/{profileId}/revisions")
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.runtime.view') "
+          + "or hasAuthority('ai.workbench.runtime.pools.view') "
           + "or hasAuthority('ai.workbench.runtime.pools.manage')")
   @Operation(summary = "查询 MCP Runtime Profile 版本")
   public Response<List<AiRuntimeMcpRevision>> findRevisions(

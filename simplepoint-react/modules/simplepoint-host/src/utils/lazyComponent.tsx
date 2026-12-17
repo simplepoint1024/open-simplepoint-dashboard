@@ -11,9 +11,11 @@ type LazyComponent = React.ComponentType;
 type LazyModule = {default: LazyComponent};
 
 // 简单缓存，避免重复创建 React.lazy
+// Must stay well above the full registered route catalog; evicting an active route on render
+// creates a fresh React.lazy wrapper and re-suspends already mounted tabs.
 const lazyCache = new Map<string, React.LazyExoticComponent<LazyComponent>>();
 const moduleCache = new Map<string, Promise<LazyModule>>();
-const LAZY_CACHE_MAX = 50;
+const LAZY_CACHE_MAX = 500;
 const prefetchScheduler = createPrefetchScheduler();
 
 const specAliases: Record<string, string> = {
@@ -149,7 +151,12 @@ export function getLazyComponent(
   if (!spec) return React.lazy(async () => fallback);
   const key = cacheKey(spec, remoteRegistryKey);
   const cached = lazyCache.get(key);
-  if (cached) return cached;
+  if (cached) {
+    // Promote accessed entry so active routes are never evicted before stale ones.
+    lazyCache.delete(key);
+    lazyCache.set(key, cached);
+    return cached;
+  }
   const s = spec as string; // 保证后续为非空字符串
   const comp = React.lazy(async () => {
     prefetchScheduler.cancel(key);
@@ -159,6 +166,12 @@ export function getLazyComponent(
       return fallback;
     }
   });
+  if (lazyCache.size >= LAZY_CACHE_MAX) {
+    const activePrefix = `${remoteRegistryKey ?? 'default'}::`;
+    for (const existingKey of lazyCache.keys()) {
+      if (!existingKey.startsWith(activePrefix)) lazyCache.delete(existingKey);
+    }
+  }
   if (lazyCache.size >= LAZY_CACHE_MAX) {
     const firstKey = lazyCache.keys().next().value as string | undefined;
     if (firstKey) lazyCache.delete(firstKey);

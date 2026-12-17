@@ -1,14 +1,15 @@
 import {post} from '@simplepoint/shared/api/methods';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import SForm from '@simplepoint/components/SForm/Lazy';
 import type {SFormHandle} from '@simplepoint/components/SForm';
+import TableActions from '@simplepoint/components/Table/Actions';
 import {useDeploymentSchema} from './useDeploymentSchema';
 import {useOperationScope} from './useOperationScope';
 import {usePageRetention} from '@simplepoint/shared/page/hooks';
 import {
   Alert,
   App,
-  Modal,
 } from 'antd';
 import {useEffect, useRef, useState} from 'react';
 import type {
@@ -139,37 +140,68 @@ const RuntimePoolEditorDialog = ({
   };
 
   return (
-    <Modal
-      wrapClassName="mcp-pool-editor"
-      open={open && operation.selected}
+    <ResourceDrawer
+      rootClassName="mcp-pool-editor"
+      placement="right"
+      open={open}
       title={pool
         ? t('ai.runtime.pool.edit', '编辑 Runtime Pool')
         : t('ai.runtime.pool.create', '部署托管 OCI MCP Server')}
-      width={920}
-      okText={t('ai.runtime.action.saveDeploy', '保存并部署')}
-      confirmLoading={submitting}
-      closable={!submitting} maskClosable={!submitting} keyboard={!submitting}
-      okButtonProps={{disabled: !!pool && !canEditPool(pool)}}
-      destroyOnHidden={!open}
-      onCancel={() => {if (!submittingRef.current) onCancel();}}
-      onOk={() => form.current?.submit()}
+      defaultWidth={920}
+      minWidth={480}
+      locked={submitting}
+      onClose={() => {if (!submittingRef.current) onCancel();}}
+      footer={
+        <TableActions
+          selectedKeys={[]}
+          selectedRows={[]}
+          buttons={[
+            {
+              key: 'cancel',
+              sort: 1,
+              text: t('ai.mcp.action.cancel', '取消'),
+              disabled: submitting,
+            },
+            {
+              key: 'save',
+              sort: 2,
+              type: 'primary',
+              text: t('ai.runtime.action.saveDeploy', '保存并部署'),
+              loading: submitting,
+              disabled: submitting || (!!pool && !canEditPool(pool)),
+            },
+          ]}
+          onButtonEvents={{
+            cancel: () => {if (!submittingRef.current) onCancel();},
+            save: () => form.current?.submit(),
+          }}
+        />
+      }
     >
-      {submitError && <Alert type="error" showIcon title={submitError} style={{marginBottom: 12}}/>}
-      <Alert
-        showIcon
-        type="info"
-        closable
-        style={{marginBottom: 16}}
-        message={t(
-          'ai.runtime.pool.digestNotice',
-          '镜像必须使用独立 sha256 Digest，并包含 stdio MCP 与协议版本标签。',
-        )}
-      />
-<SForm ref={form} hideSubmit schema={schema} formData={formData} disabled={submitting || !!pool && !canEditPool(pool)}
-        uiSchema={{code: {'ui:readonly': Boolean(pool)}, ...(fixedServer ? {serverId: {'ui:readonly': true}} : {})}}
-        onChange={({formData}) => {if (!submittingRef.current) setFormData(formData ?? {});}}
-        onSubmit={({formData}) => void submit(formData as RuntimePoolFormValues)}/>
-    </Modal>
+      <div style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
+        {submitError && <Alert type="error" showIcon title={submitError} style={{marginBottom: 12}}/>}
+        <Alert
+          showIcon
+          type="info"
+          closable
+          style={{marginBottom: 16}}
+          message={t(
+            'ai.runtime.pool.digestNotice',
+            '镜像必须使用独立 sha256 Digest，并包含 stdio MCP 与协议版本标签。',
+          )}
+        />
+        <SForm
+          ref={form}
+          hideSubmit
+          schema={schema}
+          formData={formData}
+          disabled={submitting || (!!pool && !canEditPool(pool))}
+          uiSchema={{code: {'ui:readonly': Boolean(pool)}, ...(fixedServer ? {serverId: {'ui:readonly': true}} : {})}}
+          onChange={({formData: next}) => {if (!submittingRef.current) setFormData(next ?? {});}}
+          onSubmit={({formData: next}) => void submit(next as RuntimePoolFormValues)}
+        />
+      </div>
+    </ResourceDrawer>
   );
 };
 

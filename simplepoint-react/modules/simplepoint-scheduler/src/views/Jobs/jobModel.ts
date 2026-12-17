@@ -1,4 +1,6 @@
+import type {QuerySchema} from '@simplepoint/components/DataTable';
 import type {StatusTone} from '@simplepoint/components/StatusTag';
+import type {TableSchema} from '@simplepoint/shared/hooks/useSchema';
 import {
   DEFAULT_SCHEDULE_RULE,
   normalizeScheduleRule,
@@ -145,4 +147,83 @@ export function jobHandlerLabel(t: TranslateFn, handler: ScheduledJobHandlerType
   if (handler === 'APP_FORM_CALLBACK') return t('scheduler.handler.APP_FORM_CALLBACK', 'APP 表单回调');
   if (handler === 'PLATFORM_BUILTIN') return t('scheduler.handler.PLATFORM_BUILTIN', '平台内置维护');
   return t('scheduler.handler.NOTIFICATION_DISPATCH', '站内通知提醒');
+}
+
+function setEnumOptions(
+  properties: Record<string, TableSchema> | undefined,
+  field: string,
+  options: Array<{const: string; title: string}>,
+) {
+  const target = properties?.[field];
+  if (!target) return;
+  delete target.enum;
+  target.oneOf = options;
+}
+
+export function enrichJobQuerySchema(
+  rawSchema: TableSchema | undefined,
+  t: TranslateFn,
+  isPlatform: boolean,
+): QuerySchema | undefined {
+  if (!rawSchema?.['x-query']) return undefined;
+  const next = structuredClone(rawSchema);
+  if (isPlatform) {
+    setEnumOptions(next.properties, 'scope', [
+      {const: 'PLATFORM', title: t('scheduler.scope.PLATFORM', '平台级')},
+      {const: 'TENANT', title: t('scheduler.scope.TENANT', '租户级')},
+    ]);
+  } else {
+    if (next.properties) delete next.properties.scope;
+    const xQuery = next['x-query'] as QuerySchema['x-query'] | undefined;
+    if (xQuery?.fields) delete xQuery.fields.scope;
+  }
+  setEnumOptions(next.properties, 'handlerType', [
+    {const: 'APP_FORM_CALLBACK', title: jobHandlerLabel(t, 'APP_FORM_CALLBACK')},
+    {const: 'NOTIFICATION_DISPATCH', title: jobHandlerLabel(t, 'NOTIFICATION_DISPATCH')},
+    {const: 'PLATFORM_BUILTIN', title: jobHandlerLabel(t, 'PLATFORM_BUILTIN')},
+  ]);
+  setEnumOptions(next.properties, 'status', [
+    {const: 'ACTIVE', title: jobStatusPresentation(t, 'ACTIVE').label},
+    {const: 'PAUSED', title: jobStatusPresentation(t, 'PAUSED').label},
+    {const: 'COMPLETED', title: jobStatusPresentation(t, 'COMPLETED').label},
+    {const: 'CANCELLED', title: jobStatusPresentation(t, 'CANCELLED').label},
+    {const: 'CIRCUIT_OPEN', title: jobStatusPresentation(t, 'CIRCUIT_OPEN').label},
+  ]);
+  setEnumOptions(next.properties, 'lastStatus', [
+    {const: 'RUNNING', title: execStatusPresentation(t, 'RUNNING').label},
+    {const: 'SUCCEEDED', title: execStatusPresentation(t, 'SUCCEEDED').label},
+    {const: 'FAILED', title: execStatusPresentation(t, 'FAILED').label},
+    {const: 'SKIPPED', title: execStatusPresentation(t, 'SKIPPED').label},
+    {const: 'RETRYING', title: execStatusPresentation(t, 'RETRYING').label},
+  ]);
+  return next as unknown as QuerySchema;
+}
+
+export function enrichExecutionQuerySchema(
+  rawSchema: TableSchema | undefined,
+  t: TranslateFn,
+): QuerySchema | undefined {
+  if (!rawSchema?.['x-query']) return undefined;
+  const next = structuredClone(rawSchema);
+  setEnumOptions(next.properties, 'status', [
+    {const: 'RUNNING', title: execStatusPresentation(t, 'RUNNING').label},
+    {const: 'SUCCEEDED', title: execStatusPresentation(t, 'SUCCEEDED').label},
+    {const: 'FAILED', title: execStatusPresentation(t, 'FAILED').label},
+    {const: 'SKIPPED', title: execStatusPresentation(t, 'SKIPPED').label},
+    {const: 'RETRYING', title: execStatusPresentation(t, 'RETRYING').label},
+  ]);
+  setEnumOptions(next.properties, 'triggerType', [
+    {const: 'SCHEDULED', title: t('scheduler.exec.trigger.SCHEDULED', '定时触发')},
+    {const: 'MANUAL', title: t('scheduler.exec.trigger.MANUAL', '手动触发')},
+  ]);
+  setEnumOptions(next.properties, 'handlerType', [
+    {const: 'APP_FORM_CALLBACK', title: jobHandlerLabel(t, 'APP_FORM_CALLBACK')},
+    {const: 'NOTIFICATION_DISPATCH', title: jobHandlerLabel(t, 'NOTIFICATION_DISPATCH')},
+    {const: 'PLATFORM_BUILTIN', title: jobHandlerLabel(t, 'PLATFORM_BUILTIN')},
+  ]);
+  setEnumOptions(next.properties, 'scope', [
+    {const: 'PLATFORM', title: t('scheduler.scope.PLATFORM', '平台级')},
+    {const: 'TENANT', title: t('scheduler.scope.TENANT', '租户级')},
+  ]);
+  return next as unknown as QuerySchema;
 }

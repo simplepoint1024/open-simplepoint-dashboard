@@ -93,21 +93,23 @@ const App = () => {
   }), [t]);
 
   return (
-    <div>
+    <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden'}}>
       {dataSourcesLoaded && dataSources.length === 0 ? (
         <Alert
           type="warning"
           showIcon
-          style={{marginBottom: 16}}
+          style={{marginBottom: 16, flexShrink: 0}}
           message={t('dna.federation.queryPolicies.page.alert.noDataSources.title', '当前还没有数据源')}
           description={t('dna.federation.queryPolicies.page.alert.noDataSources.description', '请先到数据源页面新增数据源，再回来配置查询策略。')}
         />
       ) : null}
-      <SimpleTable
-        {...baseConfig}
-        formSchemaTransform={formSchemaTransform}
-        columnOverrides={columnOverrides}
-      />
+      <div style={{flex: 1, minHeight: 0}}>
+        <SimpleTable
+          {...baseConfig}
+          formSchemaTransform={formSchemaTransform}
+          columnOverrides={columnOverrides}
+        />
+      </div>
     </div>
   );
 };

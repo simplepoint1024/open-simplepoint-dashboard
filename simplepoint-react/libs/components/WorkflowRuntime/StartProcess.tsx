@@ -5,8 +5,10 @@ import {isHttpError, resolveApiErrorMessage} from '@simplepoint/shared/api/clien
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {workflowApi, type WorkflowResubmission, type WorkflowStartCommand} from '@simplepoint/shared/workflow/api';
 import {useWorkflowFormAdapters} from '../WorkflowForms/useWorkflowFormAdapters';
-import {usePageRetention} from '@simplepoint/shared/page/hooks';
+import {usePageRetention, usePageSelected} from '@simplepoint/shared/page/hooks';
 import EntitySelect, {type EntitySelectSource} from '../EntitySelect';
+import ResourceDrawer from '../ResourceDrawer';
+import type {SFormHandle} from '../SForm';
 import SForm from '../SForm/Lazy';
 import TableActions from '../Table/Actions';
 import type {WorkflowVariablesEditorHandle} from '../WorkflowForms/VariablesEditor';
@@ -27,6 +29,7 @@ type Values = {title?: string; businessKey?: string; ccUserIds?: string[]};
 export default function StartProcess({onClose, resubmission, initialDefinition}: {onClose: () => void; resubmission?: WorkflowResubmission;
   initialDefinition?: {id: string; name: string; version?: number}}) {
   const {t} = useI18n(), {message} = App.useApp();
+  const selected = usePageSelected();
   const mutation = useMutationScope(), refresh = useWorkflowRefresh();
   const [selection, setSelection] = useState<{id: string; name: string} | undefined>(() => resubmission
     ? {id: resubmission.source.definitionId, name: resubmission.source.definitionName} : initialDefinition);
@@ -35,7 +38,9 @@ export default function StartProcess({onClose, resubmission, initialDefinition}:
   } : {}), [variables, setVariables] = useState<Record<string, unknown>>({});
   const [valid, setValid] = useState(false), [dirty, setDirty] = useState(false), [busy, setBusy] = useState(false);
   const [discard, setDiscard] = useState<'close' | 'selection'>();
-  const [error, setError] = useState(''), flight = useRef(false), editor = useRef<WorkflowVariablesEditorHandle>(null);
+  const [error, setError] = useState(''), flight = useRef(false);
+  const editor = useRef<WorkflowVariablesEditorHandle>(null);
+  const formRef = useRef<SFormHandle>(null);
   const [pending, setPending] = useState<WorkflowStartCommand>();
   const adapters = useWorkflowFormAdapters();
   usePageRetention(!dirty && !busy && !pending, dirty || busy || !!pending);
@@ -72,41 +77,50 @@ export default function StartProcess({onClose, resubmission, initialDefinition}:
       }
     } finally {flight.current = false; if (mutation.current()) setBusy(false);}
   };
+  const showStandardFooter = Boolean(selection && runtimeForm && !fetching && !formError && !startEntry);
   return <>
-    <Modal wrapClassName="workflow-process-start" open={mutation.selected} title={submitLabel} width={700} footer={null}
-      closable={!busy && !pending} maskClosable={false} keyboard={!busy && !pending} onCancel={close}>
-      {error && <Alert showIcon type="error" title={error}/>}
-      {resubmission && <Alert showIcon type="info" title={t('workflow.resubmit.hint', '将按原流程版本创建关联的新事项。原审批结果和处理历史保持不变。')}/>}
-      {!selection ? <EntitySelect endpoint="/workflow/matters/startable" source={startableSource}
-        ariaLabel={t('workflow.personal.chooseProcess', '选择流程')} placeholder={t('workflow.personal.chooseProcess', '选择流程')}
-        onChange={(id, option) => {if (id) setSelection({id, name: String(option?.label ?? '')});}}/> : <>
-        <Typography.Paragraph>{selection.name}{runtimeForm ? ` · v${runtimeForm.definitionVersion}` : ''}</Typography.Paragraph>
-        {!resubmission && !initialDefinition && <TableActions selectedKeys={[]} selectedRows={[]} isButtonDisabled={() => busy || !!pending} buttons={[
-          {key: 'change', sort: 1, text: t('workflow.personal.changeProcess', '重新选择流程')},
-        ]} onButtonEvents={{change: () => {if (dirty) setDiscard('selection'); else clearSelection();}}}/>}
-        {fetching ? <Spin/> : formError ? <Alert showIcon type="error" title={t('workflow.form.loadFailed', '流程表单加载失败，请关闭后重试')}
-          action={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'retry', sort: 1, text: t('workflow.retry', '重试')}]}
-            onButtonEvents={{retry: () => void form.refetch()}}/>}/> : runtimeForm && (startEntry
-          ? startEntry({definitionId: selection.id, form: runtimeForm, previousInstanceId: resubmission?.source.id, onClose}) : <>
-          <Suspense fallback={<Spin/>}><VariablesEditor ref={editor} key={`${selection.id}:${runtimeForm.definitionVersion}`}
-            form={runtimeForm} stage="start" value={variables} onChange={next => {setVariables(next); setDirty(true);}}
-            onDirtyChange={setDirty} onValidityChange={setValid} disabled={busy || !!pending}/></Suspense>
-          <SForm schema={{type: 'object', properties: {
-            title: {type: 'string', title: t('workflow.instance.title', '事项标题'), maxLength: 240},
-            businessKey: {type: 'string', title: t('workflow.instance.businessKey', '业务标识'), maxLength: 160},
-            ccUserIds: {type: 'array', title: t('workflow.instance.ccUsers', '抄送人'), items: {type: 'string'}, uniqueItems: true, maxItems: 50},
-          }}} uiSchema={{ccUserIds: {'ui:widget': 'UserSelect', 'ui:options': {multiple: true}},
-            'ui:submitButtonOptions': {submitText: submitLabel}}}
-            formData={values} disabled={busy || !!pending} hideSubmit={!!pending} submitLoading={busy} submitDisabled={!valid}
-            onChange={(event: {formData?: Values}) => {setValues(event.formData ?? {}); setDirty(true);}}
-            onSubmit={(event: {formData?: Values}) => void submit(event.formData ?? {})}/>
-          {pending && <TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'retry', sort: 0,
-            icon: 'ReloadOutlined', disabled: busy, text: t('workflow.retry', '重试')}]}
-            onButtonEvents={{retry: () => void submit(values)}}/>}
-        </>)}
-      </>}
-    </Modal>
-    <Modal wrapClassName="workflow-start-discard" open={Boolean(discard) && mutation.selected} title={t('workflow.unsaved.title', '放弃未保存的修改？')}
+    <ResourceDrawer rootClassName="workflow-process-start" placement="right" defaultWidth={720} minWidth={480}
+      open title={submitLabel} locked={busy || Boolean(pending) || Boolean(discard)} onClose={close}
+      footer={showStandardFooter ? <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
+        {key: 'cancel', sort: 1, text: t('workflow.dialog.cancel', '取消'), disabled: busy || Boolean(pending)},
+        ...(pending
+          ? [{key: 'retry', sort: 2, icon: 'ReloadOutlined', type: 'primary' as const, loading: busy, disabled: busy, text: t('workflow.retry', '重试')}]
+          : [{key: 'submit', sort: 2, type: 'primary' as const, loading: busy, disabled: busy || !valid, text: submitLabel}]),
+      ]} onButtonEvents={{
+        cancel: close,
+        submit: () => formRef.current?.submit(),
+        retry: () => void submit(values),
+      }}/> : undefined}>
+      <div style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
+        {error && <Alert showIcon type="error" title={error} style={{marginBottom: 12}}/>}
+        {resubmission && <Alert showIcon type="info" style={{marginBottom: 12}} title={t('workflow.resubmit.hint', '将按原流程版本创建关联的新事项。原审批结果和处理历史保持不变。')}/>}
+        {!selection ? <EntitySelect endpoint="/workflow/matters/startable" source={startableSource}
+          ariaLabel={t('workflow.personal.chooseProcess', '选择流程')} placeholder={t('workflow.personal.chooseProcess', '选择流程')}
+          onChange={(id, option) => {if (id) setSelection({id, name: String(option?.label ?? '')});}}/> : <>
+          <Typography.Paragraph>{selection.name}{runtimeForm ? ` · v${runtimeForm.definitionVersion}` : ''}</Typography.Paragraph>
+          {!resubmission && !initialDefinition && <TableActions selectedKeys={[]} selectedRows={[]} isButtonDisabled={() => busy || !!pending} buttons={[
+            {key: 'change', sort: 1, text: t('workflow.personal.changeProcess', '重新选择流程')},
+          ]} onButtonEvents={{change: () => {if (dirty) setDiscard('selection'); else clearSelection();}}}/>}
+          {fetching ? <Spin/> : formError ? <Alert showIcon type="error" title={t('workflow.form.loadFailed', '流程表单加载失败，请关闭后重试')}
+            action={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'retry', sort: 1, text: t('workflow.retry', '重试')}]}
+              onButtonEvents={{retry: () => void form.refetch()}}/>}/> : runtimeForm && (startEntry
+            ? startEntry({definitionId: selection.id, form: runtimeForm, previousInstanceId: resubmission?.source.id, onClose}) : <>
+            <Suspense fallback={<Spin/>}><VariablesEditor ref={editor} key={`${selection.id}:${runtimeForm.definitionVersion}`}
+              form={runtimeForm} stage="start" value={variables} onChange={next => {setVariables(next); setDirty(true);}}
+              onDirtyChange={setDirty} onValidityChange={setValid} disabled={busy || !!pending}/></Suspense>
+            <SForm ref={formRef} hideSubmit schema={{type: 'object', properties: {
+              title: {type: 'string', title: t('workflow.instance.title', '事项标题'), maxLength: 240},
+              businessKey: {type: 'string', title: t('workflow.instance.businessKey', '业务标识'), maxLength: 160},
+              ccUserIds: {type: 'array', title: t('workflow.instance.ccUsers', '抄送人'), items: {type: 'string'}, uniqueItems: true, maxItems: 50},
+            }}} uiSchema={{ccUserIds: {'ui:widget': 'UserSelect', 'ui:options': {multiple: true}}}}
+              formData={values} disabled={busy || !!pending} submitLoading={busy} submitDisabled={!valid || Boolean(pending)}
+              onChange={(event: {formData?: Values}) => {setValues(event.formData ?? {}); setDirty(true);}}
+              onSubmit={(event: {formData?: Values}) => void submit(event.formData ?? {})}/>
+          </>)}
+        </>}
+      </div>
+    </ResourceDrawer>
+    <Modal wrapClassName="workflow-start-discard" open={Boolean(discard) && selected} title={t('workflow.unsaved.title', '放弃未保存的修改？')}
       onCancel={() => setDiscard(undefined)} footer={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[
         {key: 'continue', sort: 1, text: t('workflow.unsaved.continue', '继续编辑')},
         {key: 'discard', sort: 2, text: t('workflow.unsaved.discard', '放弃修改'), danger: true},

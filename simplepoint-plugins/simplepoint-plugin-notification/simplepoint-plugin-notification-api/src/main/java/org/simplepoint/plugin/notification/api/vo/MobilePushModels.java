@@ -1,11 +1,20 @@
 package org.simplepoint.plugin.notification.api.vo;
 
+import io.swagger.v3.oas.annotations.extensions.Extension;
+import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
+import org.simplepoint.core.annotation.ButtonDeclaration;
+import org.simplepoint.core.annotation.ButtonDeclarations;
+import org.simplepoint.core.query.QueryField;
+import org.simplepoint.core.query.TablePagination;
+import org.simplepoint.core.query.TableQuery;
 import org.simplepoint.plugin.notification.api.model.MobilePlatform;
 import org.simplepoint.plugin.notification.api.model.MobilePushChannel;
 import org.simplepoint.plugin.notification.api.model.MobilePushOutboxStatus;
 import org.simplepoint.plugin.notification.api.model.NotificationPriority;
+import org.springframework.core.annotation.Order;
 
 /** DTOs for authenticated mobile push device registration and inspection. */
 public final class MobilePushModels {
@@ -38,34 +47,283 @@ public final class MobilePushModels {
   ) {}
 
   /** Admin view of registered mobile devices with masked push tokens. */
+  @ButtonDeclarations({
+    @ButtonDeclaration(
+        title = "i18n:notifications.mobile.action.deactivate",
+        key = "deactivate",
+        icon = "StopOutlined",
+        color = "danger",
+        danger = true,
+        sort = 0,
+        argumentMinSize = 1,
+        argumentMaxSize = 1,
+        authority = "notifications.publish")
+  })
+  @Schema(title = "i18n:notifications.mobile.tab.devices")
+  @TableQuery(
+      value = {
+        @QueryField("platform"),
+        @QueryField("pushChannel"),
+        @QueryField("userId"),
+        @QueryField("deviceId"),
+        @QueryField("appVersion"),
+        @QueryField("osVersion"),
+        @QueryField("locale"),
+        @QueryField("active"),
+        @QueryField("lastSeenAt"),
+        @QueryField("createdAt")
+      },
+      maxPageSize = TablePagination.MAX_PAGE_SIZE)
   public record AdminMobileDeviceView(
+      @Schema(hidden = true, accessMode = Schema.AccessMode.READ_ONLY)
       String id,
+      @Order(0)
+      @Schema(
+          title = "i18n:notifications.mobile.device.userId",
+          accessMode = Schema.AccessMode.READ_ONLY,
+          extensions = @Extension(
+              name = "x-ui",
+              properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       String userId,
+      @Order(1)
+      @Schema(
+          title = "i18n:notifications.mobile.device.deviceId",
+          accessMode = Schema.AccessMode.READ_ONLY,
+          extensions = @Extension(
+              name = "x-ui",
+              properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       String deviceId,
+      @Order(2)
+      @Schema(
+          title = "i18n:notifications.mobile.device.platform",
+          accessMode = Schema.AccessMode.READ_ONLY,
+          allowableValues = {"ANDROID", "IOS"},
+          extensions = @Extension(
+              name = "x-ui",
+              properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       MobilePlatform platform,
+      @Order(3)
+      @Schema(
+          title = "i18n:notifications.mobile.device.channel",
+          accessMode = Schema.AccessMode.READ_ONLY,
+          allowableValues = {"APNS", "FCM", "HMS", "XIAOMI", "OPPO", "VIVO", "HONOR", "SSE"},
+          extensions = @Extension(
+              name = "x-ui",
+              properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       MobilePushChannel pushChannel,
+      @Order(4)
+      @Schema(
+          title = "i18n:notifications.mobile.device.token",
+          accessMode = Schema.AccessMode.READ_ONLY,
+          extensions = @Extension(
+              name = "x-ui",
+              properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       String tokenPreview,
+      @Order(5)
+      @Schema(
+          title = "i18n:notifications.mobile.device.appVersion",
+          accessMode = Schema.AccessMode.READ_ONLY,
+          extensions = @Extension(
+              name = "x-ui",
+              properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       String appVersion,
+      @Order(6)
+      @Schema(
+          title = "系统版本",
+          accessMode = Schema.AccessMode.READ_ONLY,
+          extensions = @Extension(
+              name = "x-ui",
+              properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       String osVersion,
+      @Order(7)
+      @Schema(
+          title = "i18n:form.localized.language",
+          accessMode = Schema.AccessMode.READ_ONLY,
+          extensions = @Extension(
+              name = "x-ui",
+              properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       String locale,
+      @Order(8)
+      @Schema(
+          title = "i18n:notifications.mobile.device.active",
+          accessMode = Schema.AccessMode.READ_ONLY,
+          extensions = @Extension(
+              name = "x-ui",
+              properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       boolean active,
-      Instant lastSeenAt
-  ) {}
+      @Order(9)
+      @Schema(
+          title = "i18n:notifications.mobile.device.lastSeenAt",
+          format = "date-time",
+          accessMode = Schema.AccessMode.READ_ONLY,
+          extensions = @Extension(
+              name = "x-ui",
+              properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+      Instant lastSeenAt,
+      @Order(10)
+      @Schema(
+          title = "i18n:notifications.mobile.outbox.createdAt",
+          format = "date-time",
+          accessMode = Schema.AccessMode.READ_ONLY,
+          extensions = @Extension(
+              name = "x-ui",
+              properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+      Instant createdAt
+  ) {
+    /** Backward-compatible constructor omitting {@code createdAt}. */
+    public AdminMobileDeviceView(
+        final String id,
+        final String userId,
+        final String deviceId,
+        final MobilePlatform platform,
+        final MobilePushChannel pushChannel,
+        final String tokenPreview,
+        final String appVersion,
+        final String osVersion,
+        final String locale,
+        final boolean active,
+        final Instant lastSeenAt) {
+      this(
+          id,
+          userId,
+          deviceId,
+          platform,
+          pushChannel,
+          tokenPreview,
+          appVersion,
+          osVersion,
+          locale,
+          active,
+          lastSeenAt,
+          null);
+    }
+  }
 
   /** Admin view of transactional mobile push outbox delivery entries. */
+  @ButtonDeclarations({
+    @ButtonDeclaration(
+        title = "i18n:notifications.mobile.action.retry",
+        key = "retry",
+        icon = "ReloadOutlined",
+        color = "orange",
+        sort = 0,
+        argumentMinSize = 1,
+        argumentMaxSize = 1,
+        authority = "notifications.publish")
+  })
+  @Schema(title = "i18n:notifications.mobile.tab.outbox")
+  @TableQuery(
+      value = {
+        @QueryField("status"),
+        @QueryField("priority"),
+        @QueryField("source"),
+        @QueryField("userId"),
+        @QueryField("tenantId"),
+        @QueryField("sanitizedTitle"),
+        @QueryField("routePath"),
+        @QueryField("attempts"),
+        @QueryField("nextAttemptAt"),
+        @QueryField("sentAt"),
+        @QueryField("createdAt")
+      },
+      maxPageSize = TablePagination.MAX_PAGE_SIZE)
   public record MobilePushOutboxView(
+      @Schema(hidden = true, accessMode = Schema.AccessMode.READ_ONLY)
       String id,
+      @Order(4)
+      @Schema(
+          title = "i18n:notifications.mobile.outbox.userId",
+          accessMode = Schema.AccessMode.READ_ONLY,
+          extensions = @Extension(
+              name = "x-ui",
+              properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       String userId,
+      @Order(5)
+      @Schema(
+          title = "i18n:label.tenant",
+          accessMode = Schema.AccessMode.READ_ONLY)
       String tenantId,
+      @Order(3)
+      @Schema(
+          title = "i18n:notifications.mobile.outbox.source",
+          accessMode = Schema.AccessMode.READ_ONLY,
+          extensions = @Extension(
+              name = "x-ui",
+              properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       String source,
+      @Order(2)
+      @Schema(
+          title = "i18n:notifications.title.priority",
+          accessMode = Schema.AccessMode.READ_ONLY,
+          allowableValues = {"LOW", "NORMAL", "HIGH", "URGENT"},
+          extensions = @Extension(
+              name = "x-ui",
+              properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       NotificationPriority priority,
+      @Order(0)
+      @Schema(
+          title = "i18n:notifications.mobile.outbox.title",
+          accessMode = Schema.AccessMode.READ_ONLY,
+          extensions = @Extension(
+              name = "x-ui",
+              properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       String sanitizedTitle,
+      @Order(6)
+      @Schema(
+          title = "i18n:notifications.title.linkUrl",
+          accessMode = Schema.AccessMode.READ_ONLY)
       String routePath,
+      @Order(1)
+      @Schema(
+          title = "i18n:notifications.mobile.outbox.status",
+          accessMode = Schema.AccessMode.READ_ONLY,
+          allowableValues = {"PENDING", "RETRY", "SENT", "DEAD"},
+          extensions = @Extension(
+              name = "x-ui",
+              properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       MobilePushOutboxStatus status,
+      @Order(7)
+      @Schema(
+          title = "i18n:notifications.mobile.outbox.attempts",
+          accessMode = Schema.AccessMode.READ_ONLY,
+          extensions = @Extension(
+              name = "x-ui",
+              properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       int attempts,
+      @Order(8)
+      @Schema(
+          title = "下次重试时间",
+          format = "date-time",
+          accessMode = Schema.AccessMode.READ_ONLY,
+          extensions = @Extension(
+              name = "x-ui",
+              properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       Instant nextAttemptAt,
+      @Order(9)
+      @Schema(
+          title = "送达时间",
+          format = "date-time",
+          accessMode = Schema.AccessMode.READ_ONLY,
+          extensions = @Extension(
+              name = "x-ui",
+              properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       Instant sentAt,
+      @Order(10)
+      @Schema(
+          title = "i18n:notifications.mobile.outbox.lastError",
+          accessMode = Schema.AccessMode.READ_ONLY,
+          extensions = @Extension(
+              name = "x-ui",
+              properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       String lastError,
+      @Order(11)
+      @Schema(
+          title = "i18n:notifications.mobile.outbox.createdAt",
+          format = "date-time",
+          accessMode = Schema.AccessMode.READ_ONLY,
+          extensions = @Extension(
+              name = "x-ui",
+              properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       Instant createdAt
   ) {}
 

@@ -135,7 +135,9 @@ public class JdbcDataSourceDefinitionController
    * @return list of datasource health statuses
    */
   @GetMapping("/health")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('dna.data-sources.view')")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('dna.data-sources.view')"
+          + " or hasAuthority('dna.health.view')")
   @Operation(summary = "数据源健康检查", description = "检查所有已启用数据源的连接状态")
   public Response<?> health() {
     List<JdbcDataSourceDefinition> defs = service.listEnabledDefinitions();
@@ -171,7 +173,9 @@ public class JdbcDataSourceDefinitionController
    * @return statistics map
    */
   @GetMapping("/statistics")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('dna.data-sources.view')")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('dna.data-sources.view')"
+          + " or hasAuthority('dna.health.view')")
   @Operation(summary = "数据源统计", description = "获取数据源汇总统计信息")
   public Response<?> statistics() {
     List<JdbcDataSourceDefinition> defs = service.listEnabledDefinitions();
@@ -194,7 +198,9 @@ public class JdbcDataSourceDefinitionController
 
   /** Returns live HikariCP connection pool metrics for all enabled datasources. */
   @GetMapping("/pool-metrics")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('dna.data-sources.view')")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('dna.data-sources.view')"
+          + " or hasAuthority('dna.health.view')")
   @Operation(summary = "数据源连接池实时指标", description = "查看各已启用数据源的活跃连接数、空闲连接数及等待线程数")
   public Response<?> poolMetrics() {
     return ok(service.poolMetrics());

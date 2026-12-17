@@ -1,5 +1,6 @@
-import type {StatusTone} from '@simplepoint/components/StatusTag';
 import type {RJSFSchema} from '@rjsf/utils';
+import type {StatusTone} from '@simplepoint/components/StatusTag';
+import type {TableSchema} from '@simplepoint/shared/hooks/useSchema';
 
 export type MailSecurityMode = 'STARTTLS' | 'SSL' | 'NONE';
 
@@ -172,10 +173,7 @@ export function toMailAccountFormValues(account: MailAccountView): MailAccountFo
   };
 }
 
-export function toMailAccountUpsertPayload(
-  values: MailAccountFormValues,
-  isEdit: boolean,
-): MailAccountUpsertRequest {
+export function toMailAccountUpsertPayload(values: MailAccountFormValues, isEdit: boolean): MailAccountUpsertRequest {
   const password = trimToUndefined(values.password);
   return {
     code: values.code.trim(),
@@ -197,9 +195,7 @@ export function toMailAccountUpsertPayload(
   };
 }
 
-export function toMailAccountTestPayload(
-  values: MailAccountTestFormValues,
-): MailAccountTestRequest {
+export function toMailAccountTestPayload(values: MailAccountTestFormValues): MailAccountTestRequest {
   const sendTestMail = Boolean(values.sendTestMail);
   return {
     sendTestMail,
@@ -218,10 +214,7 @@ export function mailTestStatusTone(status?: string | null): StatusTone {
   return 'neutral';
 }
 
-export function buildMailAccountSchema(
-  labels: MailAccountFormLabels,
-  isEdit: boolean,
-): RJSFSchema {
+export function buildMailAccountSchema(labels: MailAccountFormLabels, isEdit: boolean): RJSFSchema {
   return {
     type: 'object',
     required: ['code', 'name', 'host', 'port', 'securityMode', 'fromAddress'],
@@ -355,4 +348,27 @@ export function buildMailAccountTestSchema(labels: MailAccountTestLabels): RJSFS
       },
     ],
   };
+}
+
+export function enrichMailAccountTableSchema(
+  schema: TableSchema,
+  labels: {success: string; failure: string},
+): TableSchema {
+  const next = structuredClone(schema);
+  if (next.properties?.securityMode) {
+    delete next.properties.securityMode.enum;
+    next.properties.securityMode.oneOf = [
+      {const: 'STARTTLS', title: 'STARTTLS'},
+      {const: 'SSL', title: 'SSL'},
+      {const: 'NONE', title: 'NONE'},
+    ];
+  }
+  if (next.properties?.lastTestStatus) {
+    delete next.properties.lastTestStatus.enum;
+    next.properties.lastTestStatus.oneOf = [
+      {const: 'SUCCESS', title: labels.success},
+      {const: 'FAILED', title: labels.failure},
+    ];
+  }
+  return next;
 }

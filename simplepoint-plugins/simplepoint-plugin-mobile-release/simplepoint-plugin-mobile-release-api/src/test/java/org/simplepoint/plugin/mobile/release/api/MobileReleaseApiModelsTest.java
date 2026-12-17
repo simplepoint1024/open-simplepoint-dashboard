@@ -9,11 +9,22 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.simplepoint.core.annotation.ButtonDeclaration;
+import org.simplepoint.core.annotation.ButtonDeclarations;
+import org.simplepoint.core.constants.PublicButtonKeys;
+import org.simplepoint.core.query.QueryField;
+import org.simplepoint.core.query.TablePagination;
+import org.simplepoint.core.query.TableQuery;
 import org.simplepoint.plugin.mobile.release.api.entity.MobileAppReleaseEntity;
 import org.simplepoint.plugin.mobile.release.api.model.MobileReleaseModels;
 import org.simplepoint.plugin.mobile.release.api.model.MobileReleaseModels.MobileLatestReleasesView;
@@ -224,5 +235,60 @@ class MobileReleaseApiModelsTest {
     RemoteOperation latestOp = latest.getAnnotation(RemoteOperation.class);
     assertNotNull(latestOp);
     assertTrue(latestOp.idempotent());
+  }
+
+  @Test
+  void mobileReleaseViewDeclaresPlatformTableSchemaButtonsAndQueryContract() throws Exception {
+    Schema viewSchema = MobileReleaseView.class.getAnnotation(Schema.class);
+    assertNotNull(viewSchema);
+    assertEquals("i18n:mobileReleases.title", viewSchema.title());
+
+    ButtonDeclarations declarations =
+        MobileReleaseView.class.getAnnotation(ButtonDeclarations.class);
+    assertNotNull(declarations);
+    List<ButtonDeclaration> buttons = Arrays.asList(declarations.value());
+    assertEquals(5, buttons.size());
+    assertEquals(
+        List.of(
+            PublicButtonKeys.ADD_KEY,
+            PublicButtonKeys.EDIT_KEY,
+            "publish",
+            "deprecate",
+            PublicButtonKeys.DELETE_KEY),
+        buttons.stream().map(ButtonDeclaration::key).toList());
+    assertTrue(
+        buttons.stream().allMatch(btn -> "mobile.releases.manage".equals(btn.authority())));
+    assertTrue(buttons.get(4).danger());
+
+    TableQuery tableQuery = MobileReleaseView.class.getAnnotation(TableQuery.class);
+    assertNotNull(tableQuery);
+    assertEquals(TablePagination.MAX_PAGE_SIZE, tableQuery.maxPageSize());
+    Set<String> queryFields =
+        Arrays.stream(tableQuery.value()).map(QueryField::value).collect(Collectors.toSet());
+    assertEquals(
+        Set.of(
+            "platform",
+            "versionName",
+            "buildNumber",
+            "status",
+            "forceUpdate",
+            "latest",
+            "minSupportedBuildNumber",
+            "fileName",
+            "publishedAt",
+            "createdAt",
+            "updatedAt"),
+        queryFields);
+
+    Field platformField = MobileReleaseView.class.getDeclaredField("platform");
+    Schema platformSchema = platformField.getAnnotation(Schema.class);
+    assertNotNull(platformSchema);
+    assertEquals(List.of("ANDROID", "IOS"), Arrays.asList(platformSchema.allowableValues()));
+
+    Field statusField = MobileReleaseView.class.getDeclaredField("status");
+    Schema statusSchema = statusField.getAnnotation(Schema.class);
+    assertNotNull(statusSchema);
+    assertEquals(
+        List.of("DRAFT", "PUBLISHED", "DEPRECATED"), Arrays.asList(statusSchema.allowableValues()));
   }
 }

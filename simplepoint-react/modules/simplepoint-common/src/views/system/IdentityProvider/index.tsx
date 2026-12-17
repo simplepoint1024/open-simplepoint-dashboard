@@ -90,12 +90,6 @@ const IdentityProviderSession = () => {
   const failed = t('external-idp.page.test.failedTitle', '配置测试失败');
 
   return <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column'}}>
-    <Alert type="info" closable showIcon style={{marginBottom: 16, flexShrink: 0}}
-      title={t('external-idp.entity.title', '外部身份提供商')}
-      description={t('external-idp.page.callbackInstruction', '测试配置后，使用服务端返回的回调地址在外部平台登记；回调地址必须与授权服务公开地址一致。')}/>
-    <Alert type="warning" showIcon style={{marginBottom: 16, flexShrink: 0}}
-      title={t('external-idp.page.github.title', 'GitHub 接入检查')}
-      description={t('external-idp.page.github.configurationDescription', 'GitHub OAuth App 必须填写与授权服务完全一致的 Authorization callback URL；授权范围保留 read:user,user:email。配置测试只校验端点与格式，Client ID/Secret 需要通过一次真实登录确认。')}/>
     <div style={{flex: 1, minHeight: 0}}><SimpleTable {...baseConfig} schemaStaleTime={30_000}
       allowTabEviction={!probe && !operation.busy} confirmDiscard onInteractionLockChange={rootInteraction}
       rowSelection={{isRowSelectable: () => !probeRef.current && !operation.isBusy() && !rootLockRef.current}}

@@ -14,7 +14,6 @@ import org.simplepoint.plugin.scheduler.api.model.ScheduleRuleSpec;
 import org.simplepoint.plugin.scheduler.api.model.ScheduledJobCommand;
 import org.simplepoint.plugin.scheduler.api.model.ScheduledJobExecutionView;
 import org.simplepoint.plugin.scheduler.api.model.ScheduledJobHandlerType;
-import org.simplepoint.plugin.scheduler.api.model.ScheduledJobStatus;
 import org.simplepoint.plugin.scheduler.api.model.ScheduledJobView;
 import org.simplepoint.plugin.scheduler.api.model.SchedulerScope;
 import org.simplepoint.plugin.scheduler.entity.ScheduledJobDefinitionEntity;
@@ -198,30 +197,6 @@ final class SchedulerJobSupport {
       lower = lower.substring(0, 128);
     }
     return "%" + lower.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
-  }
-
-  static SchedulerScope parseScope(final String raw) {
-    try {
-      return SchedulerScope.valueOf(raw.trim().toUpperCase(Locale.ROOT));
-    } catch (IllegalArgumentException error) {
-      throw new SchedulerException(SchedulerErrorCode.JOB_INVALID, "无效的作用域过滤条件: " + raw);
-    }
-  }
-
-  static ScheduledJobStatus parseStatus(final String raw) {
-    try {
-      return ScheduledJobStatus.valueOf(raw.trim().toUpperCase(Locale.ROOT));
-    } catch (IllegalArgumentException error) {
-      throw new SchedulerException(SchedulerErrorCode.JOB_INVALID, "无效的状态过滤条件: " + raw);
-    }
-  }
-
-  static ScheduledJobHandlerType parseHandlerType(final String raw) {
-    try {
-      return ScheduledJobHandlerType.valueOf(raw.trim().toUpperCase(Locale.ROOT));
-    } catch (IllegalArgumentException error) {
-      throw new SchedulerException(SchedulerErrorCode.JOB_INVALID, "无效的执行器过滤条件: " + raw);
-    }
   }
 
   static @Nullable String trimBounded(final @Nullable String value, final int max) {

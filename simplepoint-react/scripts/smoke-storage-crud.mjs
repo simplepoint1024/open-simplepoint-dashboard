@@ -32,19 +32,19 @@ export async function smokeStorageCrud({clickMenu, clickReady, clickText, fill, 
   assert.equal('quotaMb' in fixture.writes[2].data, false, 'presentation field does not leak into backend DTO');
   await clickMenu('对象上传测试');
   await clickText(`${page} button`, '上传对象');
-  const modal = '.object-storage-upload:not([style*="display: none"]) .ant-modal';
-  await poll(() => evaluate(`!!document.querySelector('${modal} #root_directory')`), 'upload metadata uses SForm');
-  await fill(`${modal} #root_directory`, 'folder');
+  const uploadDrawer = '.object-storage-upload.ant-drawer-open';
+  await poll(() => evaluate(`!!document.querySelector('${uploadDrawer} #root_directory')`), 'upload metadata uses SForm');
+  await fill(`${uploadDrawer} #root_directory`, 'folder');
   await evaluate(`(() => {const transfer=new DataTransfer();transfer.items.add(new File(['abc'],'fixture.txt',{type:'text/plain'}));
-    const input=document.querySelector('${modal} input[type="file"]');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-  try {await poll(() => evaluate(`document.querySelector('${modal}')?.textContent.includes('fixture.txt')`), 'binary file selected');}
-  catch (error) {console.log('Storage upload modal diagnostics', await evaluate(`({modals:[...document.querySelectorAll('.ant-modal')].map(m=>({visible:!!m.getClientRects().length,text:m.textContent.slice(0,600),inputs:[...m.querySelectorAll('input[type="file"]')].map(i=>({disabled:i.disabled,files:[...i.files].map(f=>f.name)}))})),scope:localStorage.getItem('sp.contextId:__platform__')})`)); throw error;}
+    const input=document.querySelector('${uploadDrawer} input[type="file"]');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  try {await poll(() => evaluate(`document.querySelector('${uploadDrawer}')?.textContent.includes('fixture.txt')`), 'binary file selected');}
+  catch (error) {console.log('Storage upload drawer diagnostics', await evaluate(`({drawers:[...document.querySelectorAll('.ant-drawer')].map(d=>({visible:!!d.getClientRects().length,text:d.textContent.slice(0,600),inputs:[...d.querySelectorAll('input[type="file"]')].map(i=>({disabled:i.disabled,files:[...i.files].map(f=>f.name)}))})),scope:localStorage.getItem('sp.contextId:__platform__')})`)); throw error;}
   await evaluate(`location.hash='#/profile'`);
-  await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && !document.querySelector('${modal}')`), 'inactive upload is hidden');
+  await poll(() => evaluate(`document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && !document.querySelector('${uploadDrawer}')`), 'inactive upload is hidden');
   assert.equal(fixture.writes.length, 3, 'switching pages does not upload or abandon the captured binary');
   await clickMenu('对象上传测试');
-  await poll(() => evaluate(`document.querySelector('${modal} #root_directory')?.value==='folder' && document.querySelector('${modal}')?.textContent.includes('fixture.txt')`), 'upload metadata and actual binary draft retained');
-  await evaluate(`(() => {const button=document.querySelector('${modal} .ant-modal-footer button.ant-btn-primary');button.click();button.click();})()`);
+  await poll(() => evaluate(`document.querySelector('${uploadDrawer} #root_directory')?.value==='folder' && document.querySelector('${uploadDrawer}')?.textContent.includes('fixture.txt')`), 'upload metadata and actual binary draft retained');
+  await evaluate(`(() => {const button=document.querySelector('${uploadDrawer} .ant-drawer-footer button.ant-btn-primary');button.click();button.click();})()`);
   await poll(() => fixture.writes.length === 4, 'single multipart upload');
   assert.match(fixture.writes[3].contentType, /^multipart\/form-data; boundary=/);
   assert.match(fixture.writes[3].body, /name="directory"\r\n\r\nfolder/);

@@ -6,6 +6,7 @@ import TableActions from '@simplepoint/components/Table/Actions';
 import type {TableButtonProps} from '@simplepoint/components/Table';
 import DataTable, {type QuerySchema, type TableQueryState} from '@simplepoint/components/DataTable';
 import {transportFilters} from '@simplepoint/components/Table/query';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import SForm from '@simplepoint/components/SForm/Lazy';
 import type {SFormHandle} from '@simplepoint/components/SForm';
 import {del, get, put, useData} from '@simplepoint/shared/api/methods';
@@ -32,7 +33,6 @@ function MemberSession({organization, scope, onBlockedChange, externalBlocked = 
   const {t, ensure} = useI18n(), {message} = App.useApp(), selected = usePageSelected();
   const [selectedKeys, setSelectedKeys] = useState<React.Key[]>([]), [page, setPage] = useState(0);
   const [size, setSize] = useState<number>(DEFAULT_TABLE_PAGE_SIZE), [candidateSize, setCandidateSize] = useState<number>(DEFAULT_TABLE_PAGE_SIZE);
-  const [keywordInput, setKeywordInput] = useState(''), [keyword, setKeyword] = useState('');
   const [candidateOpen, setCandidateOpen] = useState(false), candidateOpenRef = useRef(false);
   const [candidatePage, setCandidatePage] = useState(0), [candidateInput, setCandidateInput] = useState(''), [candidateKeyword, setCandidateKeyword] = useState('');
   const [memberQuery, setMemberQuery] = useState<TableQueryState>({filters: {}});
@@ -51,11 +51,11 @@ function MemberSession({organization, scope, onBlockedChange, externalBlocked = 
   useLayoutEffect(() => {onBlockedChange?.(ownedBlock); return () => onBlockedChange?.(false);}, [ownedBlock, onBlockedChange]);
   useEffect(() => {void ensure(['tenant-members', 'platform-accounts', 'common']);}, [ensure]);
   useEffect(() => {alive.current = true; return () => {alive.current = false; request.current?.abort();};}, []);
-  useEffect(() => {setSelectedKeys([]);}, [page, keyword, memberQuery]);
+  useEffect(() => {setSelectedKeys([]);}, [page, memberQuery]);
 
-  const members = useData(['organization-members', scope, organization?.id, keyword, page, size, memberQuery],
+  const members = useData(['organization-members', scope, organization?.id, page, size, memberQuery],
     ({signal}) => get<RawPage<Member>>(`${base}/by-organization`,
-      {...transportFilters(memberQuery.filters), ...(memberQuery.sort ? {sort: memberQuery.sort} : {}), orgId: organization?.id, keyword, page, size}, {signal}).then(raw => normalizePage(raw, size)),
+      {...transportFilters(memberQuery.filters), ...(memberQuery.sort ? {sort: memberQuery.sort} : {}), orgId: organization?.id, page, size}, {signal}).then(raw => normalizePage(raw, size)),
     {enabled: !!organization?.id && !!querySchema, retry: false});
   const candidates = useData(['organization-candidates', scope, organization?.id, candidateKeyword, candidatePage, candidateSize, candidateQuery],
     ({signal}) => get<RawPage<Member>>(`${base}/organization-candidates`,
@@ -136,76 +136,144 @@ function MemberSession({organization, scope, onBlockedChange, externalBlocked = 
       render: (_: unknown, row: Member) => row.orgName || '-'},
     {key: 'userType', title: t('tenant-members.userType', '用户类型'), dataIndex: 'userType', width: 130,
       render: (_: unknown, row: Member) => canManage && writable('userType') && visible('orgId')
-        ? <TableActions selectedKeys={[row.userId]} selectedRows={[row]} buttons={[{key: 'type', sort: 0, type: 'link', size: 'small',
+        ? <TableActions appearance="row" selectedKeys={[row.userId]} selectedRows={[row]} buttons={[{key: 'type', sort: 0, size: 'small',
           icon: 'EditOutlined', text: typeLabel(row.userType), disabled: blocked || !identifiableMember(row) || !hasOwn(row, 'orgId')
             || row.orgId === '***' || !typeOptions.length, onClick: () => openType(row)}]}/>
         : <Tag>{typeLabel(row.userType)}</Tag>},
   ].filter(column => visible(column.key));
   const retry = (refetch: () => unknown) => <TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'retry', sort: 0,
     text: t('table.retry', '重试'), onClick: () => {void refetch();}}]}/>;
-  const writeError = error && <Alert type="error" showIcon title={error}/>;
+  const writeError = error && <Alert type="error" showIcon style={{flexShrink: 0}} title={error}/>;
   return <section className="organization-members-panel" aria-label={t('tenant-members.panel', '组织用户')}>
     {!organization ? <Empty description={t('tenant-members.selectOrganization', '请从左侧选择组织，查看本级及下级用户')}/> : <>
-      <div className="organization-members-header"><div><Typography.Title level={5}>{t('organizations.members', '人员列表')} · {organization.name}</Typography.Title>
-        <Typography.Text type="secondary">{t('tenant-members.descendantsHint', '显示当前组织及所有下级组织的用户')}</Typography.Text></div></div>
-      <Input.Search allowClear disabled={!canSearch || blocked} value={keywordInput} placeholder={t('tenant-members.search', '搜索姓名、邮箱或用户 ID')}
-        onChange={event => {setKeywordInput(event.target.value); if (!event.target.value) {setKeyword(''); setPage(0);}}}
-        onSearch={value => {setKeyword(value.trim()); setPage(0);}}/>
-      {schema.isError && <Alert type="error" showIcon title={t('table.schemaLoadFail', '页面结构加载失败，请稍后重试。')} action={retry(schema.refetch)}/>}
-      {members.isError && <Alert type="error" showIcon title={t('tenant-members.loadFailed', '组织用户加载失败')} action={retry(members.refetch)}/>}
-      <div className="organization-members-table"><DataTable<Member> rowKey={canIdentify ? 'userId' : (_row, index) => `redacted-member-${index}`} storageKey="organization-members"
+      {schema.isError && <Alert type="error" showIcon style={{flexShrink: 0}} title={t('table.schemaLoadFail', '页面结构加载失败，请稍后重试。')} action={retry(schema.refetch)}/>}
+      {members.isError && <Alert type="error" showIcon style={{flexShrink: 0}} title={t('tenant-members.loadFailed', '组织用户加载失败')} action={retry(members.refetch)}/>}
+      <div className="organization-members-table"><DataTable<Member> fitContainer rowKey={canIdentify ? 'userId' : (_row, index) => `redacted-member-${index}`} storageKey="organization-members"
         query={querySchema ? {mode: 'remote', schema: querySchema, state: memberQuery, onChange: next => {
           if (blocked) return; setMemberQuery(next); setPage(0); setSelectedKeys([]);
         }} : undefined}
         columns={columns} rowSelection={canIdentify ? {type: 'radio', selectedRowKeys: selectedKeys, onChange: setSelectedKeys,
           getCheckboxProps: row => ({disabled: blocked || !identifiableMember(row)})} : undefined}
-        toolbarExtra={<TableActions<Member> buttons={actions.filter(action => action.key !== 'remove' || capabilities.data?.remove)}
-          selectedKeys={selectedKeys} selectedRows={selectedMember ? [selectedMember] : []}
-          isButtonDisabled={button => !canAssign || blocked || button.key === 'remove' && !identifiableMember(selectedMember)}
-          onButtonEvents={{add: openCandidates, remove}}/>}
+        toolbarExtra={<Space size={8} wrap>
+          <TableActions<Member> buttons={actions.filter(action => action.key !== 'remove' || capabilities.data?.remove)}
+            selectedKeys={selectedKeys} selectedRows={selectedMember ? [selectedMember] : []}
+            isButtonDisabled={button => !canAssign || blocked || button.key === 'remove' && !identifiableMember(selectedMember)}
+            onButtonEvents={{add: openCandidates, remove}}/>
+          <Typography.Text type="secondary">
+            {organization.name} · {t('tenant-members.descendantsHint', '显示当前组织及所有下级组织的用户')}
+          </Typography.Text>
+        </Space>}
         dataSource={members.isError ? [] : members.data?.content ?? []} loading={members.isFetching} refresh={() => {if (!blocked) void members.refetch();}}
         pagination={{current: page + 1, pageSize: size, total: members.data?.page.totalElements ?? 0, disabled: blocked,
           onChange: (next, nextSize) => {if (!blocked) {setSize(nextSize); setPage(nextSize === size ? next - 1 : 0);}}}} scroll={{x: 680}}/></div>
     </>}
-    <Modal wrapClassName="organization-member-candidates" open={candidateOpen && selected} title={t('tenant-members.addTenantUser', '添加租户用户')} width={760}
-      onCancel={close} onOk={() => {if (!flight.current) {if (writable('userType')) candidateForm.current?.submit(); else assign({});}}}
-      closable={!saving} maskClosable={!saving} keyboard={!saving}
-      okButtonProps={{disabled: !identifiableMember(candidate) || !canAssign || saving || writable('userType') && !typeOptions.length}} confirmLoading={saving} destroyOnHidden>
-      <Space direction="vertical" style={{width: '100%'}} size={12}>
-        {writeError}
-        <Typography.Text type="secondary">{t('tenant-members.transferHint', '仅搜索当前租户已有用户；若用户属于其他组织，保存后会转移到所选组织。')}</Typography.Text>
-        <Input.Search allowClear disabled={!canSearch || saving} value={candidateInput} placeholder={t('tenant-members.search', '搜索姓名、邮箱或用户 ID')}
-          onChange={event => {setCandidateInput(event.target.value); if (!event.target.value) {setCandidateKeyword(''); setCandidatePage(0);}}}
-          onSearch={value => {chooseCandidate(undefined); setCandidateKeyword(value.trim()); setCandidatePage(0);}}/>
-        {candidates.isError && <Alert type="error" showIcon title={t('tenant-members.candidatesFailed', '可添加用户加载失败')} action={retry(candidates.refetch)}/>}
-        <DataTable<Member> size="small" rowKey="userId" storageKey="organization-member-candidates" loading={candidates.isFetching}
-          query={querySchema ? {mode: 'remote', schema: querySchema, state: candidateQuery, onChange: next => {
-            if (saving) return; chooseCandidate(undefined); setCandidateQuery(next); setCandidatePage(0);
-          }} : undefined}
-          dataSource={candidates.isError ? [] : candidates.data?.content ?? []} columns={[
-            {title: t('tenant-members.name', '用户'), dataIndex: 'name'}, {title: t('platform-accounts.email', '邮箱'), dataIndex: 'email'},
-            {title: t('tenant-members.organization', '所属组织'), dataIndex: 'orgName', render: (value: unknown) => String(value || '-')},
-          ].filter(column => visible(column.dataIndex))}
-          rowSelection={{type: 'radio', selectedRowKeys: candidate ? [candidate.userId] : [],
-            getCheckboxProps: row => ({disabled: saving || !identifiableMember(row)}),
-            onChange: keys => chooseCandidate(candidates.data?.content.find(row => row.userId === keys[0]))}}
-          onRow={row => ({onClick: () => {if (!saving && identifiableMember(row)) chooseCandidate(row);}})}
-          pagination={{current: candidatePage + 1, pageSize: candidateSize, total: candidates.data?.page.totalElements ?? 0, disabled: saving,
-            onChange: (next, nextSize) => {if (!saving) {chooseCandidate(undefined); setCandidateSize(nextSize); setCandidatePage(nextSize === candidateSize ? next - 1 : 0);}}}}/>
-        {dictionary.isError && <Alert type="error" showIcon title={t('table.loadFail', '加载失败')} action={retry(dictionary.refetch)}/>}
-        {writable('userType') && (typeOptions.length ? <SForm ref={candidateForm} hideSubmit schema={typeSchema} formData={candidateDraft} disabled={saving}
-          onChange={event => {if (!flight.current) setCandidateDraft(event.formData ?? {});}} onSubmit={event => assign(event.formData ?? {})}/>
-          : dictionary.isFetching ? <Spin size="small"/> : <Alert type="warning" title={t('tenant-members.userTypesUnavailable', '当前没有可用的用户类型')}/>)}
-      </Space>
-    </Modal>
-    <Modal wrapClassName="organization-member-type" open={!!typeEditor && selected} title={t('tenant-members.userType', '用户类型')} onCancel={close}
-      onOk={() => {if (!flight.current) typeForm.current?.submit();}} confirmLoading={saving} closable={!saving} maskClosable={!saving} keyboard={!saving}
-      okButtonProps={{disabled: saving}} destroyOnHidden>
-      {writeError}
-      {typeEditor && <SForm ref={typeForm} hideSubmit schema={typeSchema} formData={typeEditor.draft} disabled={saving}
-        onChange={event => {if (flight.current || !typeRef.current) return; const next = {...typeRef.current, draft: event.formData ?? {}}; typeRef.current = next; setTypeEditor(next);}}
-        onSubmit={event => saveType(event.formData ?? {})}/>}
-    </Modal>
+    <ResourceDrawer
+      rootClassName="organization-member-candidates"
+      placement="right"
+      defaultWidth={760}
+      minWidth={480}
+      open={candidateOpen && selected}
+      locked={saving}
+      title={t('tenant-members.addTenantUser', '添加租户用户')}
+      onClose={close}
+      footer={(
+        <TableActions
+          selectedKeys={[]}
+          selectedRows={[]}
+          buttons={[
+            {key: 'cancel', sort: 0, text: t('cancel', '取消'), disabled: saving, onClick: close},
+            {
+              key: 'save',
+              sort: 1,
+              type: 'primary',
+              text: t('ok', '确定'),
+              loading: saving,
+              disabled: !identifiableMember(candidate) || !canAssign || saving || (writable('userType') && !typeOptions.length),
+              onClick: () => {
+                if (!flight.current) {
+                  if (writable('userType')) candidateForm.current?.submit();
+                  else assign({});
+                }
+              },
+            },
+          ]}
+        />
+      )}
+    >
+      {candidateOpen && (
+        <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12}}>
+          {writeError}
+          <Typography.Text type="secondary" style={{flexShrink: 0}}>{t('tenant-members.transferHint', '仅搜索当前租户已有用户；若用户属于其他组织，保存后会转移到所选组织。')}</Typography.Text>
+          {candidates.isError && <Alert type="error" showIcon style={{flexShrink: 0}} title={t('tenant-members.candidatesFailed', '可添加用户加载失败')} action={retry(candidates.refetch)}/>}
+          <div style={{flex: 1, minHeight: 240, display: 'flex', flexDirection: 'column', overflow: 'hidden'}}>
+            <DataTable<Member> fitContainer size="small" rowKey="userId" storageKey="organization-member-candidates" loading={candidates.isFetching}
+              query={querySchema ? {mode: 'remote', schema: querySchema, state: candidateQuery, onChange: next => {
+                if (saving) return; chooseCandidate(undefined); setCandidateQuery(next); setCandidatePage(0);
+              }} : undefined}
+              toolbarExtra={
+                <Input.Search allowClear style={{maxWidth: 280}} disabled={!canSearch || saving} value={candidateInput} placeholder={t('tenant-members.search', '搜索姓名、邮箱或用户 ID')}
+                  onChange={event => {setCandidateInput(event.target.value); if (!event.target.value) {setCandidateKeyword(''); setCandidatePage(0);}}}
+                  onSearch={value => {chooseCandidate(undefined); setCandidateKeyword(value.trim()); setCandidatePage(0);}}/>
+              }
+              dataSource={candidates.isError ? [] : candidates.data?.content ?? []} columns={[
+                {title: t('tenant-members.name', '用户'), dataIndex: 'name'}, {title: t('platform-accounts.email', '邮箱'), dataIndex: 'email'},
+                {title: t('tenant-members.organization', '所属组织'), dataIndex: 'orgName', render: (value: unknown) => String(value || '-')},
+              ].filter(column => visible(column.dataIndex))}
+              rowSelection={{type: 'radio', selectedRowKeys: candidate ? [candidate.userId] : [],
+                getCheckboxProps: row => ({disabled: saving || !identifiableMember(row)}),
+                onChange: keys => chooseCandidate(candidates.data?.content.find(row => row.userId === keys[0]))}}
+              onRow={row => ({onClick: () => {if (!saving && identifiableMember(row)) chooseCandidate(row);}})}
+              pagination={{current: candidatePage + 1, pageSize: candidateSize, total: candidates.data?.page.totalElements ?? 0, disabled: saving,
+                onChange: (next, nextSize) => {if (!saving) {chooseCandidate(undefined); setCandidateSize(nextSize); setCandidatePage(nextSize === candidateSize ? next - 1 : 0);}}}}/>
+          </div>
+          {dictionary.isError && <Alert type="error" showIcon style={{flexShrink: 0}} title={t('table.loadFail', '加载失败')} action={retry(dictionary.refetch)}/>}
+          {writable('userType') && (
+            <div style={{flexShrink: 0}}>
+              {typeOptions.length ? <SForm ref={candidateForm} hideSubmit schema={typeSchema} formData={candidateDraft} disabled={saving}
+                onChange={event => {if (!flight.current) setCandidateDraft(event.formData ?? {});}} onSubmit={event => assign(event.formData ?? {})}/>
+                : dictionary.isFetching ? <Spin size="small"/> : <Alert type="warning" title={t('tenant-members.userTypesUnavailable', '当前没有可用的用户类型')}/>}
+            </div>
+          )}
+        </div>
+      )}
+    </ResourceDrawer>
+    <ResourceDrawer
+      rootClassName="organization-member-type"
+      placement="right"
+      defaultWidth={440}
+      minWidth={320}
+      open={!!typeEditor && selected}
+      locked={saving}
+      title={t('tenant-members.userType', '用户类型')}
+      onClose={close}
+      footer={(
+        <TableActions
+          selectedKeys={[]}
+          selectedRows={[]}
+          buttons={[
+            {key: 'cancel', sort: 0, text: t('cancel', '取消'), disabled: saving, onClick: close},
+            {
+              key: 'save',
+              sort: 1,
+              type: 'primary',
+              text: t('ok', '确定'),
+              loading: saving,
+              disabled: saving,
+              onClick: () => {if (!flight.current) typeForm.current?.submit();},
+            },
+          ]}
+        />
+      )}
+    >
+      {typeEditor && (
+        <div style={{display: 'flex', flexDirection: 'column', gap: 12}}>
+          {writeError}
+          <SForm key={typeEditor.row.userId} ref={typeForm} hideSubmit schema={typeSchema} formData={typeEditor.draft} disabled={saving}
+            onChange={event => {if (flight.current || !typeRef.current) return; const next = {...typeRef.current, draft: event.formData ?? {}}; typeRef.current = next; setTypeEditor(next);}}
+            onSubmit={event => saveType(event.formData ?? {})}/>
+        </div>
+      )}
+    </ResourceDrawer>
     <Modal wrapClassName="organization-member-removal" open={!!removal && selected} title={t('tenant-members.removeFromOrganization', '移出组织')} onCancel={close}
       onOk={confirmRemove} confirmLoading={saving} closable={!saving} maskClosable={!saving} keyboard={!saving} okButtonProps={{danger: true, disabled: saving}} destroyOnHidden>
       {writeError}<Typography.Paragraph>{t('tenant-members.removeOrganizationBoundary', '只解除用户与所属组织的关系，保留租户成员身份、角色与账号。')}</Typography.Paragraph>

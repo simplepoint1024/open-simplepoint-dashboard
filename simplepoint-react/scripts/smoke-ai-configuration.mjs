@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {DEFAULT_TABLE_PAGE_SIZE} from '../libs/shared/types/pagination.ts';
 
 export async function smokeAiConfiguration({clickMenu, clickReady, clickText, fill, poll, evaluate, fixture}) {
   fixture.enable();
@@ -7,6 +8,7 @@ export async function smokeAiConfiguration({clickMenu, clickReady, clickText, fi
   const modal = '.ai-provider-operation .ant-modal', debug = '.ai-model-debug .ant-modal';
   const form = '.sp-simple-table-drawer.ant-drawer-open', popup = '.ant-select-dropdown:not(.ant-select-dropdown-hidden)';
   const providerTarget = fixture.providers[520].id, modelTarget = fixture.models[0].id;
+  const lastPage = Math.ceil(fixture.providers.length / DEFAULT_TABLE_PAGE_SIZE);
   const showProviders = () => clickMenu('AI 接入配置测试'), showModels = () => clickMenu('模型管理');
   const button = async (root, text) => {
     await poll(() => evaluate(`[...document.querySelectorAll(${JSON.stringify(root + ' button')})].some(e=>e.textContent.replaceAll(' ','')===${JSON.stringify(text)}&&!e.disabled)`), 'available action ' + text);
@@ -38,14 +40,14 @@ export async function smokeAiConfiguration({clickMenu, clickReady, clickText, fi
   await evaluate(`[...document.querySelectorAll('${providerRoot} th')].find(e=>e.textContent.includes('接入名称')).querySelector('.ant-table-filter-trigger').click()`);
   await poll(() => evaluate(`!!document.querySelector('${dropdown} input.ant-input')`), 'actual provider query');
   await fill(dropdown + ' input.ant-input', 'Provider'); await button(dropdown, '应用');
-  await clickReady(providerRoot + ' .ant-pagination-item-27'); await select(providerRoot, providerTarget);
+  await clickReady(`${providerRoot} .ant-pagination-item-${lastPage}`); await select(providerRoot, providerTarget);
   await evaluate(`(()=>{window.__aiProviderTable=document.querySelector('${providerRoot}');const buttons=[...document.querySelectorAll('${providerRoot} button')];const test=buttons.find(e=>e.textContent.replaceAll(' ','')==='测试连接');test.click();test.click();buttons.find(e=>e.textContent.replaceAll(' ','')==='编辑')?.click();return true;})()`);
   await poll(() => evaluate(`!!document.querySelector('${modal} .ai-provider-operation-result.ant-alert-success')`), 'captured connection result');
   assert.equal(fixture.operations.length, 1, 'same-frame test writes exactly once'); assert.equal(fixture.operations[0].id, providerTarget);
   assert.deepEqual(fixture.operations[0].data, {}); assert.equal(await evaluate(`!!document.querySelector('${form}')`), false, 'action owns the record before editor can open');
   assert.ok(await evaluate(`document.querySelector('${modal}').textContent.includes('会更新接入状态')`)); await close(); await settled(providerRoot);
   assert.equal(await evaluate(`window.__aiProviderTable===document.querySelector('${providerRoot}')`), true, 'write refresh does not remount table');
-  assert.equal(await evaluate(`document.querySelector('${providerRoot} .ant-pagination-item-active').textContent`), '27');
+  assert.equal(await evaluate(`document.querySelector('${providerRoot} .ant-pagination-item-active').textContent`), String(lastPage));
   assert.equal(await evaluate(`document.querySelector('${providerRoot} [data-row-key="${providerTarget}"] .ant-checkbox-input').checked`), true);
   for (const result of ['false', 'malformed', 'foreign', 'error']) {
     fixture.result(result); await button(providerRoot, '测试连接');
@@ -61,9 +63,9 @@ export async function smokeAiConfiguration({clickMenu, clickReady, clickText, fi
   await poll(() => evaluate(`!!document.querySelector('${modal} .ai-provider-operation-result.ant-alert-success')`), 'return retains only captured status result'); await close();
   const beforeDiscovery = fixture.reads.filter(read => read.kind === 'list' && read.resource === 'providers').length;
   await button(providerRoot, '查看模型'); await poll(() => evaluate(`!!document.querySelector('${modal} .ant-table')`), 'actual platform discovery table');
-  assert.ok(await evaluate(`document.querySelectorAll('${modal} .ant-table-row').length<=10`), '521-item result has bounded rows');
+  assert.ok(await evaluate(`document.querySelectorAll('${modal} .ant-table-row').length<=${DEFAULT_TABLE_PAGE_SIZE}`), '521-item result has bounded rows');
   await clickReady(modal + ' .ant-pagination-item-2');
-  assert.ok(await evaluate(`document.querySelector('${modal} .ant-table').textContent.includes('remote-010')`)); await close();
+  assert.ok(await evaluate(`document.querySelector('${modal} .ant-table').textContent.includes(${JSON.stringify('remote-' + String(DEFAULT_TABLE_PAGE_SIZE).padStart(3, '0'))})`)); await close();
   assert.equal(fixture.reads.filter(read => read.kind === 'list' && read.resource === 'providers').length, beforeDiscovery, 'read-only discovery never refreshes catalog');
   fixture.hold(); await button(providerRoot, '查看模型'); await poll(() => fixture.operations.at(-1).release, 'held discovery read');
   const hiddenRead = fixture.operations.at(-1), readSignal = await evaluate('window.__aiSignals.length-1');
@@ -101,7 +103,7 @@ export async function smokeAiConfiguration({clickMenu, clickReady, clickText, fi
   await button(modelRoot, '编辑'); await poll(() => evaluate(`!!document.querySelector('${form} #root_providerId')`), 'native model provider directory widget');
   await poll(() => evaluate(`document.querySelector('${form}').textContent.includes('Provider 520')`), 'selected provider beyond first 500 hydrates exactly');
   assert.deepEqual(fixture.reads.filter(read => read.kind === 'selected').at(-1).ids, [providerTarget]);
-  assert.equal(fixture.reads.filter(read => read.kind === 'list' && read.resource === 'providers' && Number(read.params.get('size')) > 20).length, 0);
+  assert.equal(fixture.reads.filter(read => read.kind === 'list' && read.resource === 'providers' && Number(read.params.get('size')) > DEFAULT_TABLE_PAGE_SIZE).length, 0);
   await evaluate(`document.querySelector('${form} #root_providerId').closest('.ant-select').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);
   await poll(() => evaluate(`!!document.querySelector('${popup} .ant-select-item-option')`), 'bounded provider browse');
   const browse = fixture.reads.filter(read => read.kind === 'list' && read.resource === 'providers').at(-1);
@@ -122,8 +124,9 @@ export async function smokeAiConfiguration({clickMenu, clickReady, clickText, fi
   await poll(() => evaluate(`!!document.querySelector('${debug} textarea')`), 'owned debug dialog');
   assert.ok(await evaluate(`document.querySelector('${debug}').textContent.includes('可能产生费用')`));
   await fill(debug + ' textarea', '实际调试消息'); fixture.hold();
+  await poll(() => evaluate(`[...document.querySelectorAll('${debug} button')].some(e=>e.textContent.replaceAll(' ','')==='发送'&&!e.disabled)`), 'send action enabled');
   await evaluate(`(()=>{const send=[...document.querySelectorAll('${debug} button')].find(e=>e.textContent.replaceAll(' ','')==='发送');send.click();send.click();return true;})()`);
-  await poll(() => fixture.generations.at(-1).release, 'held actual stream request');
+  await poll(() => fixture.generations.at(-1)?.release, 'held actual stream request');
   assert.equal(fixture.generations.length, 1); assert.equal(fixture.generations[0].id, modelTarget);
   const generation = fixture.generations.at(-1), generationSignal = await evaluate('window.__aiSignals.length-1');
   await hide(); assert.equal(await evaluate(`window.__aiSignals[${generationSignal}].signal.aborted`), false, 'started generation is not a disposable read');
@@ -133,7 +136,7 @@ export async function smokeAiConfiguration({clickMenu, clickReady, clickText, fi
   await poll(() => evaluate(`!!document.querySelector('${debug} .ai-model-debug-error')`), 'truncated response remains an inline failure');
   assert.equal(await evaluate(`!!document.querySelector('.ant-message-notice-error')`), false);
   fixture.hold(); await fill(debug + ' textarea', '停止接收测试'); await button(debug, '发送');
-  await poll(() => fixture.generations.at(-1).release, 'held stoppable stream');
+  await poll(() => fixture.generations.at(-1)?.release, 'held stoppable stream');
   const stopped = fixture.generations.at(-1); await button(debug, '停止接收');
   await poll(() => evaluate(`[...document.querySelectorAll('${debug} button')].some(e=>e.textContent.replaceAll(' ','')==='发送')&&!document.querySelector('${debug} textarea').disabled`), 'cancel releases only owned generation');
   fixture.release(stopped); await poll(() => stopped.completed, 'late stopped stream settles');
@@ -147,6 +150,6 @@ export async function smokeAiConfiguration({clickMenu, clickReady, clickText, fi
   assert.ok(fixture.reads.some(read => read.kind === 'selected' && read.mode === 'no-directory'));
   await transition('no-external', modelRoot);
   assert.equal(await evaluate(`[...document.querySelectorAll('${modelRoot} button')].some(e=>e.textContent.replaceAll(' ','')==='调试')`), false);
-  assert.ok(fixture.reads.filter(read => read.kind === 'list').every(read => Number(read.params.get('size')) <= 20));
+  assert.ok(fixture.reads.filter(read => read.kind === 'list').every(read => Number(read.params.get('size')) <= DEFAULT_TABLE_PAGE_SIZE));
   console.log('PASS: AI configuration real-form policies, retained writes, cancelled reads, bounded selected lookup and captured SSE calls');
 }

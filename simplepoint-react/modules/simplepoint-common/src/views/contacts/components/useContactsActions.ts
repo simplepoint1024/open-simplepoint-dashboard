@@ -1,6 +1,9 @@
-import {App} from 'antd';
+import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
+import {usePageSelected} from '@simplepoint/shared/page/hooks';
+import {App} from 'antd';
+import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {
   contactsApi,
   type ContactMemberDetail,
@@ -12,21 +15,22 @@ import {
 import type {ContactsDrawerMode} from './ContactsFormsDrawer';
 import {
   buildExportFilename,
-  extractErrorMessage,
   hasVisibilityUpdate,
   normalizeSearchKeyword,
   patchMemberDetailFavorite,
 } from './model';
 
 type UseContactsActionsParams = {
-  onReload: () => void;
+  ownerKey: string;
+  onReload: () => Promise<void> | void;
 };
 
-export function useContactsActions({onReload}: UseContactsActionsParams) {
+export function useContactsActions({ownerKey, onReload}: UseContactsActionsParams) {
   const {t} = useI18n();
-  const {message, modal} = App.useApp();
+  const {message} = App.useApp();
+  const operation = useOperationScope(ownerKey);
+  const selected = usePageSelected();
 
-  const [busy, setBusy] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [selectedDetail, setSelectedDetail] = useState<ContactMemberDetail | null>(null);
@@ -42,32 +46,65 @@ export function useContactsActions({onReload}: UseContactsActionsParams) {
     };
   }, []);
 
-  const openMemberDetail = useCallback((userId: string) => {
+  useLayoutEffect(() => {
+    if (!selected) {
+      detailAbortRef.current?.abort();
+      profileAbortRef.current?.abort();
+    }
+  }, [selected]);
+
+  const closeAllOverlays = useCallback(() => {
     detailAbortRef.current?.abort();
-    const controller = new AbortController();
-    detailAbortRef.current = controller;
-    setDetailOpen(true);
-    setDetailLoading(true);
+    profileAbortRef.current?.abort();
+    setDetailOpen(false);
+    setDetailLoading(false);
     setSelectedDetail(null);
-    contactsApi
-      .memberDetail(userId, controller.signal)
-      .then(detail => {
-        if (!controller.signal.aborted) setSelectedDetail(detail);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setSelectedDetail(null);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setDetailLoading(false);
-      });
+    setDrawerMode(null);
   }, []);
+
+  const openMemberDetail = useCallback(
+    (userId: string) => {
+      if (!operation.current() || !operation.isSelected()) return;
+      detailAbortRef.current?.abort();
+      const controller = new AbortController();
+      detailAbortRef.current = controller;
+      setDetailOpen(true);
+      setDetailLoading(true);
+      setSelectedDetail(null);
+      contactsApi
+        .memberDetail(userId, controller.signal)
+        .then(detail => {
+          if (operation.current(controller.signal) && !controller.signal.aborted) {
+            setSelectedDetail(detail);
+          }
+        })
+        .catch((err: unknown) => {
+          if (operation.current(controller.signal) && !controller.signal.aborted) {
+            setSelectedDetail(null);
+            if (operation.isSelected()) {
+              message.error(
+                resolveApiErrorMessage(err, t('contacts.error.memberNotFound', '未找到该组织成员')),
+              );
+            }
+          }
+        })
+        .finally(() => {
+          if (operation.current(controller.signal) && !controller.signal.aborted) {
+            setDetailLoading(false);
+          }
+        });
+    },
+    [message, operation, t],
+  );
 
   const closeMemberDetail = useCallback(() => {
+    if (operation.isBusy()) return;
     detailAbortRef.current?.abort();
     setDetailOpen(false);
-  }, []);
+  }, [operation]);
 
   const openMyProfileDrawer = useCallback(() => {
+    if (!operation.current() || !operation.isSelected() || operation.isBusy()) return;
     profileAbortRef.current?.abort();
     const controller = new AbortController();
     profileAbortRef.current = controller;
@@ -75,30 +112,74 @@ export function useContactsActions({onReload}: UseContactsActionsParams) {
     contactsApi
       .myProfile(controller.signal)
       .then(profile => {
-        if (!controller.signal.aborted) {
+        if (operation.current(controller.signal) && !controller.signal.aborted) {
           setDrawerMode({kind: 'myProfile', initial: profile, loading: false});
         }
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setDrawerMode(null);
+      .catch((err: unknown) => {
+        if (operation.current(controller.signal) && !controller.signal.aborted) {
+          setDrawerMode(null);
+          if (operation.isSelected()) {
+            message.error(
+              resolveApiErrorMessage(err, t('contacts.error.invalidRequest', '通讯录请求参数无效')),
+            );
+          }
+        }
       });
-  }, []);
+  }, [message, operation, t]);
 
-  const openMemberProfileDrawer = useCallback((member: ContactMemberDetail) => {
-    setDrawerMode({kind: 'memberProfile', member});
-  }, []);
+  const openMemberProfileDrawer = useCallback(
+    (member: ContactMemberDetail) => {
+      if (!operation.current() || !operation.isSelected() || operation.isBusy()) return;
+      setDrawerMode({kind: 'memberProfile', member: structuredClone(member)});
+    },
+    [operation],
+  );
+
+  const openMemberProfileById = useCallback(
+    (userId: string) => {
+      if (!operation.current() || !operation.isSelected() || operation.isBusy()) return;
+      profileAbortRef.current?.abort();
+      const controller = new AbortController();
+      profileAbortRef.current = controller;
+      contactsApi
+        .memberDetail(userId, controller.signal)
+        .then(detail => {
+          if (!operation.current(controller.signal) || controller.signal.aborted) return;
+          if (detail.self) {
+            openMyProfileDrawer();
+          } else {
+            setDrawerMode({kind: 'memberProfile', member: detail});
+          }
+        })
+        .catch((err: unknown) => {
+          if (operation.current(controller.signal) && !controller.signal.aborted && operation.isSelected()) {
+            message.error(
+              resolveApiErrorMessage(err, t('contacts.error.memberNotFound', '未找到该组织成员')),
+            );
+          }
+        });
+    },
+    [message, openMyProfileDrawer, operation, t],
+  );
 
   const openExternalDrawer = useCallback(
     (editing: ExternalContact | null, sharedSupported: boolean) => {
-      setDrawerMode({kind: 'external', editing, sharedSupported});
+      if (!operation.current() || !operation.isSelected() || operation.isBusy()) return;
+      setDrawerMode({
+        kind: 'external',
+        editing: editing ? structuredClone(editing) : null,
+        sharedSupported,
+      });
     },
-    [],
+    [operation],
   );
 
   const closeFormsDrawer = useCallback(() => {
+    if (operation.isBusy()) return;
     profileAbortRef.current?.abort();
     setDrawerMode(null);
-  }, []);
+  }, [operation]);
 
   const copyText = useCallback(
     async (value: string) => {
@@ -114,65 +195,100 @@ export function useContactsActions({onReload}: UseContactsActionsParams) {
 
   const toggleFavorite = useCallback(
     async (targetType: FavoriteTargetType, targetId: string, currentlyFavorite: boolean) => {
-      if (busy) return;
-      setBusy(true);
+      const req = operation.begin();
+      if (!req) return;
       try {
         if (currentlyFavorite) {
-          await contactsApi.removeFavorite(targetType, targetId);
-          message.success(t('contacts.message.favoriteRemoved', '已移出常用联系人'));
+          await contactsApi.removeFavorite(targetType, targetId, req.signal);
+          if (operation.current(req.signal) && operation.isSelected()) {
+            message.success(t('contacts.message.favoriteRemoved', '已移出常用联系人'));
+          }
         } else {
-          await contactsApi.addFavorite(targetType, targetId);
-          message.success(t('contacts.message.favoriteAdded', '已加入常用联系人'));
+          await contactsApi.addFavorite(targetType, targetId, req.signal);
+          if (operation.current(req.signal) && operation.isSelected()) {
+            message.success(t('contacts.message.favoriteAdded', '已加入常用联系人'));
+          }
         }
+        if (!operation.current(req.signal)) return;
         setSelectedDetail(prev =>
           patchMemberDetailFavorite(prev, targetType, targetId, currentlyFavorite),
         );
-        onReload();
+        await onReload();
+      } catch (err: unknown) {
+        if (operation.current(req.signal) && operation.isSelected()) {
+          message.error(
+            resolveApiErrorMessage(err, t('error.operationFailed', '操作失败，请重试')),
+          );
+        }
       } finally {
-        setBusy(false);
+        operation.finish(req);
       }
     },
-    [busy, message, onReload, t],
+    [message, onReload, operation, t],
   );
 
   const handleSubmitMyProfile = useCallback(
     async (payload: ContactProfileUpdateCommand) => {
-      setBusy(true);
+      const req = operation.begin();
+      if (!req) return;
       try {
-        await contactsApi.updateMyProfile(payload);
-        message.success(t('contacts.message.profileSaved', '名片与隐私设置已保存'));
+        await contactsApi.updateMyProfile(payload, req.signal);
+        if (!operation.current(req.signal)) return;
+        if (operation.isSelected()) {
+          message.success(t('contacts.message.profileSaved', '名片与隐私设置已保存'));
+        }
         setDrawerMode(null);
-        onReload();
+        await onReload();
         if (selectedDetail?.self) {
           openMemberDetail(selectedDetail.userId);
         }
+      } catch (err: unknown) {
+        if (operation.current(req.signal) && operation.isSelected()) {
+          message.error(
+            resolveApiErrorMessage(err, t('error.operationFailed', '操作失败，请重试')),
+          );
+        }
       } finally {
-        setBusy(false);
+        operation.finish(req);
       }
     },
-    [message, onReload, openMemberDetail, selectedDetail, t],
+    [message, onReload, openMemberDetail, operation, selectedDetail, t],
   );
 
   const handleSubmitMemberProfile = useCallback(
     async (userId: string, payload: ContactProfileUpdateCommand) => {
-      setBusy(true);
+      const req = operation.begin();
+      if (!req) return;
       try {
-        let updated = await contactsApi.updateMemberProfile(userId, payload);
+        let updated = await contactsApi.updateMemberProfile(userId, payload, req.signal);
         if (hasVisibilityUpdate(payload)) {
-          updated = await contactsApi.updateMemberVisibility(userId, {
-            phoneVisibility: payload.phoneVisibility,
-            emailVisibility: payload.emailVisibility,
-          });
+          updated = await contactsApi.updateMemberVisibility(
+            userId,
+            {
+              phoneVisibility: payload.phoneVisibility,
+              emailVisibility: payload.emailVisibility,
+            },
+            req.signal,
+          );
         }
-        message.success(t('contacts.message.memberProfileSaved', '成员企业名片已更新'));
+        if (!operation.current(req.signal)) return;
+        if (operation.isSelected()) {
+          message.success(t('contacts.message.memberProfileSaved', '成员企业名片已更新'));
+        }
         setDrawerMode(null);
         setSelectedDetail(updated);
-        onReload();
+        await onReload();
+      } catch (err: unknown) {
+        if (operation.current(req.signal) && operation.isSelected()) {
+          message.error(
+            resolveApiErrorMessage(err, t('error.operationFailed', '操作失败，请重试')),
+          );
+        }
       } finally {
-        setBusy(false);
+        operation.finish(req);
       }
     },
-    [message, onReload, t],
+    [message, onReload, operation, t],
   );
 
   const handleExportContacts = useCallback(
@@ -181,14 +297,19 @@ export function useContactsActions({onReload}: UseContactsActionsParams) {
       exportScope: 'organization' | 'external',
       options?: {orgId?: string; keyword?: string},
     ) => {
-      setBusy(true);
+      const req = operation.begin();
+      if (!req) return;
       try {
-        const blob = await contactsApi.downloadExport({
-          format,
-          scope: exportScope,
-          orgId: exportScope === 'organization' ? options?.orgId : undefined,
-          keyword: normalizeSearchKeyword(options?.keyword),
-        });
+        const blob = await contactsApi.downloadExport(
+          {
+            format,
+            scope: exportScope,
+            orgId: exportScope === 'organization' ? options?.orgId : undefined,
+            keyword: normalizeSearchKeyword(options?.keyword),
+          },
+          req.signal,
+        );
+        if (!operation.current(req.signal)) return;
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
@@ -196,68 +317,64 @@ export function useContactsActions({onReload}: UseContactsActionsParams) {
         link.click();
         URL.revokeObjectURL(url);
       } catch (err: unknown) {
-        message.error(extractErrorMessage(err, t('contacts.error.exportFailed', '导出通讯录失败')));
+        if (operation.current(req.signal) && operation.isSelected()) {
+          message.error(
+            resolveApiErrorMessage(err, t('contacts.error.exportFailed', '导出通讯录失败')),
+          );
+        }
       } finally {
-        setBusy(false);
+        operation.finish(req);
       }
     },
-    [message, t],
+    [message, operation, t],
   );
 
   const handleSubmitExternal = useCallback(
     async (editingId: string | null, payload: ExternalContactInput) => {
-      setBusy(true);
+      const req = operation.begin();
+      if (!req) return;
       try {
         if (editingId) {
-          await contactsApi.updateExternalContact(editingId, payload);
-          message.success(t('contacts.message.externalUpdated', '联系人已更新'));
+          await contactsApi.updateExternalContact(editingId, payload, req.signal);
+          if (operation.current(req.signal) && operation.isSelected()) {
+            message.success(t('contacts.message.externalUpdated', '联系人已更新'));
+          }
         } else {
-          await contactsApi.createExternalContact(payload);
-          message.success(t('contacts.message.externalCreated', '联系人已创建'));
+          await contactsApi.createExternalContact(payload, req.signal);
+          if (operation.current(req.signal) && operation.isSelected()) {
+            message.success(t('contacts.message.externalCreated', '联系人已创建'));
+          }
         }
+        if (!operation.current(req.signal)) return;
         setDrawerMode(null);
-        onReload();
+        await onReload();
+      } catch (err: unknown) {
+        if (operation.current(req.signal) && operation.isSelected()) {
+          message.error(
+            resolveApiErrorMessage(err, t('error.operationFailed', '操作失败，请重试')),
+          );
+        }
       } finally {
-        setBusy(false);
+        operation.finish(req);
       }
     },
-    [message, onReload, t],
-  );
-
-  const confirmDeleteExternal = useCallback(
-    (record: ExternalContact) => {
-      modal.confirm({
-        title: t('contacts.action.deleteExternal', '删除'),
-        content: t(
-          'contacts.message.deleteConfirm',
-          '确定删除该联系人吗？删除后将从常用联系人中同步移除。',
-        ),
-        okType: 'danger',
-        onOk: async () => {
-          setBusy(true);
-          try {
-            await contactsApi.deleteExternalContact(record.id);
-            message.success(t('contacts.message.externalDeleted', '联系人已删除'));
-            onReload();
-          } finally {
-            setBusy(false);
-          }
-        },
-      });
-    },
-    [message, modal, onReload, t],
+    [message, onReload, operation, t],
   );
 
   return {
-    busy,
+    operation,
+    busy: operation.busy,
+    hasActiveOverlay: detailOpen || Boolean(drawerMode),
     detailOpen,
     detailLoading,
     selectedDetail,
     drawerMode,
+    closeAllOverlays,
     openMemberDetail,
     closeMemberDetail,
     openMyProfileDrawer,
     openMemberProfileDrawer,
+    openMemberProfileById,
     openExternalDrawer,
     closeFormsDrawer,
     copyText,
@@ -266,6 +383,5 @@ export function useContactsActions({onReload}: UseContactsActionsParams) {
     handleSubmitMemberProfile,
     handleExportContacts,
     handleSubmitExternal,
-    confirmDeleteExternal,
   };
 }

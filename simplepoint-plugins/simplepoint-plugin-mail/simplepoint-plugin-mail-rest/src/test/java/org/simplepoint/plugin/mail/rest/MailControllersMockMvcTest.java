@@ -1,5 +1,7 @@
 package org.simplepoint.plugin.mail.rest;
 
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -16,6 +18,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -23,6 +27,9 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.simplepoint.api.security.generator.JsonSchemaGenerator;
+import org.simplepoint.api.security.service.DetailsProviderService;
+import org.simplepoint.api.security.service.JsonSchemaDetailsService;
 import org.simplepoint.platform.composition.ModuleHttp;
 import org.simplepoint.platform.composition.ModuleMigrations;
 import org.simplepoint.platform.composition.PlatformModule;
@@ -48,8 +55,12 @@ import org.simplepoint.plugin.mail.api.service.MailMessageService;
 import org.simplepoint.plugin.mail.api.service.MailTemplateService;
 import org.simplepoint.plugin.mail.rest.configuration.MailHttpModule;
 import org.simplepoint.security.oauth2.resourceserver.composition.ModuleAuthorizationInitializer;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.web.PageableHandlerMethodArgumentResolver;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -64,15 +75,32 @@ class MailControllersMockMvcTest {
   private MockMvc mockMvc;
 
   @BeforeEach
+  @SuppressWarnings("unchecked")
   void setUp() {
     accountService = mock(MailAccountService.class);
     templateService = mock(MailTemplateService.class);
     messageService = mock(MailMessageService.class);
+    DetailsProviderService detailsProviderService = mock(DetailsProviderService.class);
+    when(detailsProviderService.getDialect(JsonSchemaDetailsService.class))
+        .thenReturn(mock(JsonSchemaDetailsService.class));
+    ObjectMapper mapper = new ObjectMapper();
+    JsonSchemaGenerator schemaGenerator =
+        modelClass -> {
+          ObjectNode root = mapper.createObjectNode();
+          root.put("type", "object");
+          ObjectNode properties = root.putObject("properties");
+          properties.putObject("id").put("type", "string").put("x-order", 0);
+          return root;
+        };
+    when(detailsProviderService.getDialect(JsonSchemaGenerator.class)).thenReturn(schemaGenerator);
+    ObjectProvider<DetailsProviderService> detailsProvider = mock(ObjectProvider.class);
+    when(detailsProvider.getIfAvailable()).thenReturn(detailsProviderService);
     mockMvc =
         MockMvcBuilders.standaloneSetup(
-                new MailAccountController(accountService),
-                new MailTemplateController(templateService),
-                new MailMessageController(messageService))
+                new MailAccountController(accountService, detailsProvider),
+                new MailTemplateController(templateService, detailsProvider),
+                new MailMessageController(messageService, detailsProvider))
+            .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
             .setControllerAdvice(new MailExceptionHandler())
             .build();
   }
@@ -275,6 +303,105 @@ class MailControllersMockMvcTest {
         .perform(post("/mail/messages/msg-1/resend"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.id").value("msg-1"));
+  }
+
+  @Test
+  void pageAndSchemaEndpointsExposeTableContractsAndFilterButtonsByCapabilities() throws Exception {
+    // Verify 1-arg backwards-compatible constructors remain usable
+    assertNotNull(new MailAccountController(accountService));
+    assertNotNull(new MailTemplateController(templateService));
+    assertNotNull(new MailMessageController(messageService));
+
+    MailAccountView account = sampleAccountView("acc-1", "primary", true);
+    MailMessageView message =
+        sampleMessageView("msg-1", MailSendSource.MANUAL, MailMessageStatus.SENT);
+    MailTemplateView template = sampleTemplateView("tpl-1", "welcome");
+
+    when(accountService.queryPage(any(), any()))
+        .thenReturn(new PageImpl<>(List.of(account), PageRequest.of(0, 50), 1));
+    when(messageService.queryPage(any(), any()))
+        .thenReturn(new PageImpl<>(List.of(message), PageRequest.of(0, 50), 1));
+    when(templateService.queryPage(any(), any()))
+        .thenReturn(new PageImpl<>(List.of(template), PageRequest.of(0, 50), 1));
+
+    mockMvc
+        .perform(get("/system/mail/accounts/page").param("page", "0").param("size", "50"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].code").value("primary"))
+        .andExpect(jsonPath("$.totalElements").value(1));
+
+    mockMvc
+        .perform(get("/mail/messages/page").param("page", "0").param("size", "50"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].subject").value("Hello"))
+        .andExpect(jsonPath("$.totalElements").value(1));
+
+    mockMvc
+        .perform(get("/mail/templates/page").param("page", "0").param("size", "50"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].code").value("welcome"))
+        .andExpect(jsonPath("$.totalElements").value(1));
+
+    // Accounts schema button filtering: full manage+test vs test-only vs view-only
+    when(accountService.capabilities()).thenReturn(Map.of("view", true, "manage", true, "test", true));
+    mockMvc
+        .perform(get("/system/mail/accounts/page/schema"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.schema['x-query'].fields.securityMode.sortable").value(true))
+        .andExpect(jsonPath("$.buttons", hasSize(5)))
+        .andExpect(
+            jsonPath(
+                "$.buttons[*].key",
+                containsInAnyOrder("add", "edit", "setDefault", "test", "delete")));
+
+    when(accountService.capabilities())
+        .thenReturn(Map.of("view", true, "manage", false, "test", true));
+    mockMvc
+        .perform(get("/system/mail/accounts/page/schema"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.buttons", hasSize(1)))
+        .andExpect(jsonPath("$.buttons[0].key").value("test"));
+
+    when(accountService.capabilities())
+        .thenReturn(Map.of("view", true, "manage", false, "test", false));
+    mockMvc
+        .perform(get("/system/mail/accounts/page/schema"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.buttons", hasSize(0)));
+
+    // Messages schema button filtering: view+send vs view-only
+    when(messageService.capabilities()).thenReturn(Map.of("view", true, "send", true));
+    mockMvc
+        .perform(get("/mail/messages/page/schema"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.schema['x-query'].fields.operatorName.sortable").value(true))
+        .andExpect(jsonPath("$.buttons", hasSize(3)))
+        .andExpect(
+            jsonPath("$.buttons[*].key", containsInAnyOrder("compose", "detail", "resend")));
+
+    when(messageService.capabilities()).thenReturn(Map.of("view", true, "send", false));
+    mockMvc
+        .perform(get("/mail/messages/page/schema"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.buttons", hasSize(1)))
+        .andExpect(jsonPath("$.buttons[0].key").value("detail"));
+
+    // Templates schema button filtering: view+manage vs view-only
+    when(templateService.capabilities()).thenReturn(Map.of("view", true, "manage", true));
+    mockMvc
+        .perform(get("/mail/templates/page/schema"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.schema['x-query'].fields.scopeType.sortable").value(true))
+        .andExpect(jsonPath("$.buttons", hasSize(4)))
+        .andExpect(
+            jsonPath("$.buttons[*].key", containsInAnyOrder("add", "edit", "preview", "delete")));
+
+    when(templateService.capabilities()).thenReturn(Map.of("view", true, "manage", false));
+    mockMvc
+        .perform(get("/mail/templates/page/schema"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.buttons", hasSize(1)))
+        .andExpect(jsonPath("$.buttons[0].key").value("preview"));
   }
 
   @Test

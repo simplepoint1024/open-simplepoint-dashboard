@@ -1,15 +1,18 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import {Alert, App, Input, Segmented, Space, Tag, Tooltip, Typography} from 'antd';
+import {Alert, App, Space, Tag, Tooltip, Typography} from 'antd';
 import type {ColumnsType} from 'antd/es/table';
 import {DEFAULT_TABLE_PAGE_SIZE} from '@simplepoint/shared/types/pagination';
 import {formatDateTime} from '@simplepoint/shared/format/temporal';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
+import {useSchema} from '@simplepoint/shared/hooks/useSchema';
 import {useData} from '@simplepoint/shared/api/methods';
 import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
 import {usePageRetention, usePageSelected} from '@simplepoint/shared/page/hooks';
-import DataTable from '@simplepoint/components/DataTable';
+import DataTable, {type TableQueryState} from '@simplepoint/components/DataTable';
+import type {TableButtonProps} from '@simplepoint/components/Table';
 import TableActions from '@simplepoint/components/Table/Actions';
+import {transportFilters} from '@simplepoint/components/Table/query';
 import StatusTag from '@simplepoint/components/StatusTag';
 import {
   formatScheduleSummary,
@@ -26,6 +29,7 @@ import {
 import JobEditorDrawer from './JobEditorDrawer';
 import JobExecutionsDrawer from './JobExecutionsDrawer';
 import {
+  enrichJobQuerySchema,
   execStatusPresentation,
   jobHandlerLabel,
   jobStatusPresentation,
@@ -37,27 +41,25 @@ import {
 
 export default function SchedulerJobsPage() {
   const scopeKey = useQueryScope();
-  return <SchedulerJobsSession key={JSON.stringify(scopeKey)}/>;
+  const scopeContextKey = JSON.stringify(scopeKey);
+  return <SchedulerJobsSession key={scopeContextKey} scopeContextKey={scopeContextKey}/>;
 }
 
-function SchedulerJobsSession() {
+function SchedulerJobsSession({scopeContextKey}: {scopeContextKey: string}) {
   const {t, ensure, locale} = useI18n();
   const {message, modal} = App.useApp();
   const selected = usePageSelected();
-  useEffect(() => {void ensure(['scheduler', 'common']);}, [ensure, locale]);
+  useEffect(() => {void ensure(['scheduler', 'common', 'table']);}, [ensure, locale]);
 
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
-  const [keyword, setKeyword] = useState('');
-  const [scopeFilter, setScopeFilter] = useState<'ALL' | 'PLATFORM' | 'TENANT'>('ALL');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | ScheduledJobStatus>('ALL');
+  const [tableQuery, setTableQuery] = useState<TableQueryState>({filters: {}});
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [formData, setFormData] = useState<JobFormData>(() => toJobFormData());
   const [saving, setSaving] = useState(false);
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [historyJob, setHistoryJob] = useState<ScheduledJobView | null>(null);
-  const [execPage, setExecPage] = useState(0);
-  const [execPageSize, setExecPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
+  const [execRefreshToken, setExecRefreshToken] = useState(0);
 
   const locked = Boolean(editor || historyJob || saving || actionBusyId);
   usePageRetention(!locked, locked);
@@ -68,27 +70,44 @@ function SchedulerJobsSession() {
     {retry: false},
   );
   const caps = capabilitiesQuery.data;
+  const canView = caps?.canView === true;
   const isPlatform = caps?.scope === 'PLATFORM';
 
+  const jobsSchemaQuery = useSchema('/scheduler/jobs', {
+    enabled: canView,
+    retry: false,
+    staleTime: 30_000,
+  });
+  const jobQuerySchema = useMemo(
+    () => enrichJobQuerySchema(jobsSchemaQuery.data?.schema, t, isPlatform),
+    [isPlatform, jobsSchemaQuery.data?.schema, t],
+  );
+  const schemaButtonsByKey = useMemo(
+    () => new Map<string, TableButtonProps>(
+      (jobsSchemaQuery.data?.buttons ?? []).map(button => [String(button.key), button]),
+    ),
+    [jobsSchemaQuery.data?.buttons],
+  );
+
   const listParams = useMemo(() => ({
+    ...transportFilters(tableQuery.filters),
     page,
     size: pageSize,
-    ...(keyword.trim() ? {keyword: keyword.trim()} : {}),
-    ...(isPlatform && scopeFilter !== 'ALL' ? {scope: scopeFilter} : {}),
-    ...(statusFilter !== 'ALL' ? {status: statusFilter} : {}),
-  }), [page, pageSize, keyword, isPlatform, scopeFilter, statusFilter]);
+    ...(tableQuery.sort ? {sort: tableQuery.sort} : {}),
+  }), [page, pageSize, tableQuery]);
 
   const jobsQuery = useData(
     ['scheduler', 'jobs', listParams],
     ({signal}) => schedulerApi.list(listParams, signal),
-    {enabled: caps?.canView !== false, retry: false},
+    {enabled: canView && Boolean(jobQuerySchema), retry: false},
   );
 
-  const execQuery = useData(
-    ['scheduler', 'executions', historyJob?.id, execPage, execPageSize],
-    ({signal}) => schedulerApi.executions(historyJob!.id, {page: execPage, size: execPageSize}, signal),
-    {enabled: Boolean(historyJob?.id), retry: false},
-  );
+  const totalPages = jobsQuery.data?.page?.totalPages;
+  useEffect(() => {
+    if (!jobsQuery.error && totalPages != null && page > 0 && page >= totalPages) {
+      setPage(Math.max(0, totalPages - 1));
+    }
+  }, [jobsQuery.error, page, totalPages]);
 
   const formatTime = useCallback((iso?: string | null) => (iso ? formatDateTime(iso, locale) : '—'), [locale]);
 
@@ -103,7 +122,6 @@ function SchedulerJobsSession() {
   }, [isPlatform]);
 
   const openHistory = useCallback((job: ScheduledJobView) => {
-    setExecPage(0);
     setHistoryJob(job);
   }, []);
 
@@ -123,14 +141,14 @@ function SchedulerJobsSession() {
       }
       await jobsQuery.refetch();
       if (historyJob?.id === job.id) {
-        await execQuery.refetch();
+        setExecRefreshToken(token => token + 1);
       }
     } catch (cause) {
       message.error(resolveApiErrorMessage(cause, t('scheduler.message.actionFailed', '操作失败')));
     } finally {
       setActionBusyId(null);
     }
-  }, [actionBusyId, execQuery, historyJob?.id, jobsQuery, message, t]);
+  }, [actionBusyId, historyJob?.id, jobsQuery, message, t]);
 
   const handleDelete = useCallback((job: ScheduledJobView) => {
     modal.confirm({
@@ -173,19 +191,40 @@ function SchedulerJobsSession() {
     }
   }, [editor, jobsQuery, message, saving, t]);
 
-  const columns: ColumnsType<ScheduledJobView> = useMemo(() => [
+  const toolbarButtons = useMemo<TableButtonProps[]>(() => {
+    if (!caps?.canCreate) return [];
+    const createButton = schemaButtonsByKey.get('create');
+    return createButton ? [createButton] : [];
+  }, [caps?.canCreate, schemaButtonsByKey]);
+
+  const hasRowActions = useMemo(() => (
+    Boolean(caps?.canViewExecutions && schemaButtonsByKey.has('executions'))
+    || Boolean(caps?.canControl && (
+      schemaButtonsByKey.has('trigger')
+      || schemaButtonsByKey.has('pause')
+      || schemaButtonsByKey.has('resume')
+    ))
+    || Boolean(caps?.canEdit && schemaButtonsByKey.has('edit'))
+    || Boolean(caps?.canDelete && schemaButtonsByKey.has('delete'))
+  ), [caps, schemaButtonsByKey]);
+
+  const columns = useMemo<ColumnsType<ScheduledJobView>>(() => [
+    {
+      key: 'code',
+      dataIndex: 'code',
+      title: t('scheduler.field.code', '任务编码'),
+      width: 170,
+      render: (code: string) => <Typography.Text code>{code}</Typography.Text>,
+    },
     {
       key: 'name',
       dataIndex: 'name',
       title: t('scheduler.field.name', '任务名称'),
-      width: 240,
-      render: (_, row) => (
-        <Space direction="vertical" size={2}>
-          <Space size={6}>
-            <Typography.Text strong>{row.name}</Typography.Text>
-            {row.sourceModule !== 'scheduler' && <Tag color="purple">{row.sourceModule}</Tag>}
-          </Space>
-          <Typography.Text type="secondary" style={{fontSize: 12}}>{row.code}</Typography.Text>
+      width: 220,
+      render: (_: unknown, row: ScheduledJobView) => (
+        <Space size={6}>
+          <Typography.Text strong>{row.name}</Typography.Text>
+          {row.sourceModule !== 'scheduler' && <Tag color="purple">{row.sourceModule}</Tag>}
         </Space>
       ),
     },
@@ -244,44 +283,28 @@ function SchedulerJobsSession() {
       dataIndex: 'lastStatus',
       title: t('scheduler.field.lastStatus', '上次结果'),
       width: 115,
-      render: (v: ExecutionStatus | null | undefined, row) => {
+      render: (v: ExecutionStatus | null | undefined, row: ScheduledJobView) => {
         if (!v) return '—';
         const tag = <StatusTag {...execStatusPresentation(t, v)}/>;
         return row.lastError ? <Tooltip title={row.lastError}>{tag}</Tooltip> : tag;
       },
     },
-    {
+    ...(hasRowActions ? [{
       key: 'actions',
       title: t('scheduler.field.actions', '操作'),
       width: 310,
-      fixed: 'right',
-      render: (_, row) => {
-        const buttons = [
-          ...(caps?.canViewExecutions ? [{
-            key: 'executions', sort: 1, icon: 'HistoryOutlined',
-            text: t('scheduler.action.executions', '执行记录'),
-          }] : []),
-          ...(caps?.canControl ? [{
-            key: 'trigger', sort: 2, icon: 'ThunderboltOutlined',
-            text: t('scheduler.action.trigger', '立即触发'),
-          }] : []),
-          ...(caps?.canControl && row.status === 'ACTIVE' ? [{
-            key: 'pause', sort: 3, icon: 'PauseCircleOutlined',
-            text: t('scheduler.action.pause', '暂停'),
-          }] : []),
-          ...(caps?.canControl && (row.status === 'PAUSED' || row.status === 'CIRCUIT_OPEN') ? [{
-            key: 'resume', sort: 3, icon: 'PlayCircleOutlined',
-            text: t('scheduler.action.resume', '恢复'),
-          }] : []),
-          ...(caps?.canEdit ? [{
-            key: 'edit', sort: 4, icon: 'EditOutlined',
-            text: t('scheduler.action.edit', '编辑任务'),
-          }] : []),
-          ...(caps?.canDelete ? [{
-            key: 'delete', sort: 5, icon: 'DeleteOutlined', danger: true,
-            text: t('scheduler.action.delete', '删除任务'),
-          }] : []),
-        ];
+      fixed: 'right' as const,
+      render: (_: unknown, row: ScheduledJobView) => {
+        const executionsBtn = caps?.canViewExecutions ? schemaButtonsByKey.get('executions') : undefined;
+        const triggerBtn = caps?.canControl ? schemaButtonsByKey.get('trigger') : undefined;
+        const pauseBtn = caps?.canControl && row.status === 'ACTIVE' ? schemaButtonsByKey.get('pause') : undefined;
+        const resumeBtn = caps?.canControl && (row.status === 'PAUSED' || row.status === 'CIRCUIT_OPEN')
+          ? schemaButtonsByKey.get('resume')
+          : undefined;
+        const editBtn = caps?.canEdit ? schemaButtonsByKey.get('edit') : undefined;
+        const deleteBtn = caps?.canDelete ? schemaButtonsByKey.get('delete') : undefined;
+        const buttons = [executionsBtn, triggerBtn, pauseBtn, resumeBtn, editBtn, deleteBtn]
+          .filter((button): button is TableButtonProps => Boolean(button));
         return (
           <TableActions
             appearance="row"
@@ -300,22 +323,64 @@ function SchedulerJobsSession() {
           />
         );
       },
-    },
-  ], [actionBusyId, caps, formatTime, handleControl, handleDelete, isPlatform, locale, openEdit, openHistory, selected, t]);
+    }] : []),
+  ], [
+    actionBusyId,
+    caps,
+    formatTime,
+    handleControl,
+    handleDelete,
+    hasRowActions,
+    isPlatform,
+    locale,
+    openEdit,
+    openHistory,
+    schemaButtonsByKey,
+    selected,
+    t,
+  ]);
+
+  if (capabilitiesQuery.isError || caps?.canView === false) {
+    const deniedTitle = capabilitiesQuery.isError
+      ? resolveApiErrorMessage(
+        capabilitiesQuery.error,
+        t('scheduler.error.accessDenied', '当前账号无权操作此定时任务'),
+      )
+      : t('scheduler.error.accessDenied', '当前账号无权操作此定时任务');
+    return (
+      <div style={{display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, padding: 12}}>
+        <Alert type="error" showIcon title={deniedTitle}/>
+      </div>
+    );
+  }
+
+  const tableError = jobsSchemaQuery.error ?? jobsQuery.error;
+  const tableLoading = capabilitiesQuery.isLoading
+    || jobsSchemaQuery.isLoading
+    || jobsQuery.isLoading
+    || jobsQuery.isFetching;
+
+  const handleRefresh = () => {
+    if (jobsSchemaQuery.error) {
+      void jobsSchemaQuery.refetch();
+    } else {
+      void jobsQuery.refetch();
+    }
+  };
 
   return (
     <div style={{display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, padding: 12, gap: 10}}>
-      {jobsQuery.error && (
+      {tableError && (
         <Alert
           type="error"
           showIcon
-          title={resolveApiErrorMessage(jobsQuery.error, t('scheduler.message.loadFailed', '加载定时任务失败'))}
+          title={resolveApiErrorMessage(tableError, t('scheduler.message.loadFailed', '加载定时任务失败'))}
           action={(
             <TableActions
               selectedKeys={[]}
               selectedRows={[]}
               buttons={[{key: 'retry', sort: 1, text: t('scheduler.action.retry', '重试')}]}
-              onButtonEvents={{retry: () => void jobsQuery.refetch()}}
+              onButtonEvents={{retry: handleRefresh}}
             />
           )}
         />
@@ -327,11 +392,21 @@ function SchedulerJobsSession() {
           fitContainer
           defaultOrder="provided"
           storageKey="scheduler.jobs"
-          loading={jobsQuery.isLoading || jobsQuery.isFetching}
-          dataSource={jobsQuery.data?.content ?? []}
+          query={jobQuerySchema ? {
+            mode: 'remote',
+            schema: jobQuerySchema,
+            state: tableQuery,
+            contextKey: scopeContextKey,
+            onChange: next => {
+              setTableQuery(next);
+              setPage(0);
+            },
+          } : undefined}
+          loading={tableLoading}
+          dataSource={tableError ? [] : (jobsQuery.data?.content ?? [])}
           columns={columns}
-          scroll={{x: 1500}}
-          refresh={() => void jobsQuery.refetch()}
+          scroll={{x: 1620}}
+          refresh={handleRefresh}
           pagination={{
             current: page + 1,
             pageSize,
@@ -341,67 +416,15 @@ function SchedulerJobsSession() {
               setPageSize(nextSize);
             },
           }}
-          toolbarExtra={(
-            <Space wrap size={8}>
-              {caps?.canCreate && (
-                <TableActions
-                  selectedKeys={[]}
-                  selectedRows={[]}
-                  buttons={[{
-                    key: 'create',
-                    sort: 1,
-                    type: 'primary',
-                    icon: 'PlusOutlined',
-                    text: t('scheduler.action.create', '新建任务'),
-                  }]}
-                  onButtonEvents={{create: openCreate}}
-                />
-              )}
-              {isPlatform && (
-                <Segmented
-                  value={scopeFilter}
-                  onChange={val => {
-                    setScopeFilter(val as 'ALL' | 'PLATFORM' | 'TENANT');
-                    setPage(0);
-                  }}
-                  options={[
-                    {value: 'ALL', label: t('scheduler.filter.all', '全部')},
-                    {value: 'PLATFORM', label: t('scheduler.scope.PLATFORM', '平台级')},
-                    {value: 'TENANT', label: t('scheduler.scope.TENANT', '租户级')},
-                  ]}
-                />
-              )}
-              <Segmented
-                value={statusFilter}
-                onChange={val => {
-                  setStatusFilter(val as 'ALL' | ScheduledJobStatus);
-                  setPage(0);
-                }}
-                options={[
-                  {value: 'ALL', label: t('scheduler.filter.all', '全部')},
-                  {value: 'ACTIVE', label: t('scheduler.status.ACTIVE', '运行中')},
-                  {value: 'PAUSED', label: t('scheduler.status.PAUSED', '已暂停')},
-                  {value: 'COMPLETED', label: t('scheduler.status.COMPLETED', '已完成')},
-                  {value: 'CIRCUIT_OPEN', label: t('scheduler.status.CIRCUIT_OPEN', '熔断保护')},
-                ]}
-              />
-              <Input.Search
-                allowClear
-                style={{width: 220}}
-                placeholder={t('scheduler.filter.searchPlaceholder', '搜索任务名称或编码')}
-                onSearch={val => {
-                  setKeyword(val);
-                  setPage(0);
-                }}
-                onChange={e => {
-                  if (!e.target.value) {
-                    setKeyword('');
-                    setPage(0);
-                  }
-                }}
-              />
-            </Space>
-          )}
+          toolbarExtra={toolbarButtons.length > 0 ? (
+            <TableActions
+              selectedKeys={[]}
+              selectedRows={[]}
+              isButtonDisabled={() => !selected || saving}
+              buttons={toolbarButtons}
+              onButtonEvents={{create: openCreate}}
+            />
+          ) : undefined}
         />
       </div>
 
@@ -417,16 +440,8 @@ function SchedulerJobsSession() {
 
       <JobExecutionsDrawer
         job={historyJob}
-        page={execPage}
-        pageSize={execPageSize}
-        loading={execQuery.isLoading || execQuery.isFetching}
-        data={execQuery.data}
+        refreshToken={execRefreshToken}
         onClose={() => setHistoryJob(null)}
-        onRefresh={() => void execQuery.refetch()}
-        onPageChange={(nextPage, nextSize) => {
-          setExecPage(nextSize !== execPageSize ? 0 : nextPage - 1);
-          setExecPageSize(nextSize);
-        }}
       />
     </div>
   );

@@ -2,6 +2,8 @@ package org.simplepoint.plugin.ai.core.rest.controller;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -17,6 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.simplepoint.core.permission.PermissionPage;
 import org.simplepoint.plugin.ai.core.api.entity.AiProviderDefinition;
 import org.simplepoint.plugin.ai.core.api.model.AiProviderErrorCode;
 import org.simplepoint.plugin.ai.core.api.model.AiProviderMessageCode;
@@ -182,5 +185,14 @@ class AiProviderDefinitionControllerTest {
         .andExpect(
             jsonPath("$.errorCode").value(AiProviderErrorCode.AI_PROVIDER_OPERATION_FAILED.name()))
         .andExpect(content().string(not(containsString(privateProse))));
+  }
+
+  @Test
+  void declaresExplicitPermissionPageForSchemaResolution() {
+    PermissionPage permissionPage =
+        AiProviderDefinitionController.class.getAnnotation(PermissionPage.class);
+    assertNotNull(permissionPage);
+    assertEquals("ai.workbench.providers.view", permissionPage.value());
+    assertEquals(AiProviderDefinition.class, permissionPage.model());
   }
 }

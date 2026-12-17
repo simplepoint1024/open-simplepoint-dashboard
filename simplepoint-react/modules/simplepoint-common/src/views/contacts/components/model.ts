@@ -1,3 +1,4 @@
+import type {TableSchema} from '@simplepoint/shared/hooks/useSchema';
 import type {
   ContactFavoriteItem,
   ContactMemberDetail,
@@ -209,4 +210,48 @@ export function buildExternalContactInput(raw: Record<string, unknown>): Externa
 
 export function hasVisibilityUpdate(payload: ContactProfileUpdateCommand): boolean {
   return Boolean(payload.phoneVisibility || payload.emailVisibility);
+}
+
+export function enrichExternalContactsTableSchema(
+  schema: TableSchema,
+  labels: {personal: string; shared: string; hideScopeColumn?: boolean},
+): TableSchema {
+  const next = structuredClone(schema);
+  if (next.properties?.scopeType) {
+    delete next.properties.scopeType.enum;
+    next.properties.scopeType.oneOf = [
+      {const: 'PERSONAL', title: labels.personal},
+      {const: 'SHARED', title: labels.shared},
+    ];
+    if (labels.hideScopeColumn) {
+      const existingUi =
+        next.properties.scopeType['x-ui'] && typeof next.properties.scopeType['x-ui'] === 'object'
+          ? (next.properties.scopeType['x-ui'] as Record<string, unknown>)
+          : {};
+      next.properties.scopeType['x-ui'] = {...existingUi, 'x-list-visible': 'false'};
+    }
+  }
+  return next;
+}
+
+export function enrichFavoriteContactsTableSchema(
+  schema: TableSchema,
+  labels: {member: string; external: string},
+): TableSchema {
+  const next = structuredClone(schema);
+  if (next.properties?.targetType) {
+    delete next.properties.targetType.enum;
+    next.properties.targetType.oneOf = [
+      {const: 'MEMBER', title: labels.member},
+      {const: 'EXTERNAL', title: labels.external},
+    ];
+  }
+  if (next.properties?.id) {
+    const existingUi =
+      next.properties.id['x-ui'] && typeof next.properties.id['x-ui'] === 'object'
+        ? (next.properties.id['x-ui'] as Record<string, unknown>)
+        : {};
+    next.properties.id['x-ui'] = {...existingUi, 'x-list-visible': 'false'};
+  }
+  return next;
 }

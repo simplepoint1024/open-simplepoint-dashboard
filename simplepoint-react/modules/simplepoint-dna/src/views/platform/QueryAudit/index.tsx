@@ -4,6 +4,8 @@ import SimpleTable from '@simplepoint/components/SimpleTable';
 import TableActions from '@simplepoint/components/Table/Actions';
 import type {TableButtonProps} from '@simplepoint/components/Table';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
+import {usePageSelected} from '@simplepoint/shared/page/hooks';
 import {Alert, App as AntApp, Descriptions, Drawer, Space, Tag, Typography} from 'antd';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {useNavigate} from 'react-router';
@@ -35,6 +37,7 @@ const App = () => {
   const {t, ensure, locale} = useI18n();
   const {message} = AntApp.useApp();
   const navigate = useNavigate();
+  const selected = usePageSelected();
   const [selectedAudit, setSelectedAudit] = useState<QueryAuditRow | null>(null);
 
   useEffect(() => {
@@ -113,7 +116,7 @@ const App = () => {
       />
       <Drawer
         title={t('dna.federation.queryAudits.page.drawer.title', 'SQL 执行审计详情')}
-        open={Boolean(selectedAudit)}
+        open={Boolean(selectedAudit) && selected}
         onClose={() => setSelectedAudit(null)}
         width={680}
         destroyOnHidden
@@ -195,4 +198,7 @@ const App = () => {
   );
 };
 
-export default App;
+export default function ScopedQueryAudit() {
+  const scope = useQueryScope();
+  return <App key={JSON.stringify(scope)} />;
+}

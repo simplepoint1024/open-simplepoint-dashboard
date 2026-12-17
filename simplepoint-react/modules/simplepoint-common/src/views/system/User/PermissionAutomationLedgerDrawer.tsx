@@ -1,10 +1,11 @@
 import {useMemo, useState} from 'react';
 import {useNavigate} from 'react-router';
-import {Alert, Input, Segmented, Space, Tag, Typography} from 'antd';
+import {Alert, Space, Tag, Typography} from 'antd';
 import type {ColumnsType} from 'antd/es/table';
-import DataTable from '@simplepoint/components/DataTable';
+import DataTable, {type QuerySchema, type TableQueryState} from '@simplepoint/components/DataTable';
 import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import TableActions from '@simplepoint/components/Table/Actions';
+import {filterNode, readDocument, type QueryNode} from '@simplepoint/components/Table/query';
 import {get} from '@simplepoint/shared/api/methods';
 import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
 import {formatDateTime} from '@simplepoint/shared/format/temporal';
@@ -59,6 +60,41 @@ const operationTone: Record<string, string> = {
 
 const ledgerEndpoint = `${contextPath}/permission-automation/ledger`;
 
+function extractLedgerFilters(filters: Record<string, string>): {operation?: string; keyword?: string} {
+  let operation: string | undefined;
+  let keyword: string | undefined;
+  const visit = (node?: QueryNode) => {
+    if (!node) return;
+    if (node.op === 'and' && Array.isArray(node.children)) {
+      node.children.forEach(visit);
+      return;
+    }
+    if (node.op === 'or' || node.op === 'not') {
+      throw new Error('当前台账仅支持“满足全部”组合筛选');
+    }
+    if (node.field === 'operation' && node.op === 'equals' && typeof node.value === 'string' && node.value.trim()) {
+      const value = node.value.trim();
+      if (operation && operation !== value) {
+        throw new Error('变更类型仅支持单个筛选条件');
+      }
+      operation = value;
+    } else if (node.field === 'targetUser' && node.op === 'like' && typeof node.value === 'string' && node.value.trim()) {
+      const value = node.value.trim();
+      if (keyword && keyword !== value) {
+        throw new Error('目标成员关键词仅支持单个筛选条件');
+      }
+      keyword = value;
+    }
+  };
+  for (const [field, raw] of Object.entries(filters)) {
+    visit(field === '$query' ? readDocument(raw) : filterNode(field, raw));
+  }
+  return {
+    ...(operation ? {operation} : {}),
+    ...(keyword ? {keyword} : {}),
+  };
+}
+
 interface Props {
   open: boolean;
   scope: string;
@@ -70,18 +106,18 @@ export default function PermissionAutomationLedgerDrawer({open, scope, onClose}:
   const navigate = useNavigate();
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(50);
-  const [operationFilter, setOperationFilter] = useState<string>('ALL');
-  const [keyword, setKeyword] = useState('');
+  const [tableQuery, setTableQuery] = useState<TableQueryState>({filters: {}});
+
+  const ledgerFilters = useMemo(() => extractLedgerFilters(tableQuery.filters), [tableQuery.filters]);
 
   const query = useOwnedData(
-    ['permissionAutomationLedger', scope, open, page, pageSize, operationFilter, keyword],
+    ['permissionAutomationLedger', scope, open, page, pageSize, ledgerFilters],
     async ({signal}) => normalizePage(await get<RawPage<PermissionAutomationLedgerItem>>(
       ledgerEndpoint,
       {
         page,
         size: pageSize,
-        ...(operationFilter !== 'ALL' ? {operation: operationFilter} : {}),
-        ...(keyword.trim() ? {keyword: keyword.trim()} : {}),
+        ...ledgerFilters,
       },
       {signal, notifyOnError: false},
     )),
@@ -97,14 +133,36 @@ export default function PermissionAutomationLedgerDrawer({open, scope, onClose}:
     SYNC_MEMBER_ORG: t('tenant-members.permissionLedger.op.SYNC_MEMBER_ORG', '同步组织部门'),
   }), [t]);
 
-  const operationOptions = useMemo(() => [
-    {value: 'ALL', label: t('tenant-members.permissionLedger.allOperations', '全部操作')},
-    {value: 'GRANT_ROLES', label: operationLabels.GRANT_ROLES},
-    {value: 'REPLACE_ROLES', label: operationLabels.REPLACE_ROLES},
-    {value: 'REVOKE_ROLES', label: operationLabels.REVOKE_ROLES},
-    {value: 'OFFBOARD_TENANT_MEMBER', label: operationLabels.OFFBOARD_TENANT_MEMBER},
-    {value: 'SYNC_MEMBER_ORG', label: operationLabels.SYNC_MEMBER_ORG},
-  ], [operationLabels, t]);
+  const ledgerQuerySchema = useMemo<QuerySchema>(() => ({
+    properties: {
+      targetUser: {
+        title: t('tenant-members.permissionLedger.col.targetUser', '目标成员'),
+        type: 'string',
+      },
+      operation: {
+        title: t('tenant-members.permissionLedger.col.operation', '变更类型'),
+        type: 'string',
+        oneOf: [
+          {const: 'GRANT_ROLES', title: operationLabels.GRANT_ROLES},
+          {const: 'REPLACE_ROLES', title: operationLabels.REPLACE_ROLES},
+          {const: 'REVOKE_ROLES', title: operationLabels.REVOKE_ROLES},
+          {const: 'REVOKE_ALL_NON_ADMIN_ROLES', title: operationLabels.REVOKE_ALL_NON_ADMIN_ROLES},
+          {const: 'OFFBOARD_TENANT_MEMBER', title: operationLabels.OFFBOARD_TENANT_MEMBER},
+          {const: 'SYNC_MEMBER_ORG', title: operationLabels.SYNC_MEMBER_ORG},
+        ],
+      },
+    },
+    'x-query': {
+      version: 1,
+      maxSort: 0,
+      maxDepth: 1,
+      maxNodes: 2,
+      fields: {
+        targetUser: {javaType: 'String', sortable: false, operators: ['like']},
+        operation: {javaType: 'String', sortable: false, operators: ['equals']},
+      },
+    },
+  }), [operationLabels, t]);
 
   const columns = useMemo<ColumnsType<PermissionAutomationLedgerItem>>(() => [
     {
@@ -230,40 +288,11 @@ export default function PermissionAutomationLedgerDrawer({open, scope, onClose}:
       title={t('tenant-members.permissionLedger', '自动权限变更台账')}
     >
       <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12}}>
-        <Alert
-          type="info"
-          showIcon
-          title={t('tenant-members.permissionLedger.hint', '展示本租户内由业务表单或自动化流程触发的入职拉人、角色授予/回收、组织同步与离职移出留痕记录。')}
-        />
-        <Space wrap style={{justifyContent: 'space-between', width: '100%'}}>
-          <Segmented
-            value={operationFilter}
-            options={operationOptions}
-            onChange={value => {
-              setOperationFilter(String(value));
-              setPage(0);
-            }}
-          />
-          <Input.Search
-            allowClear
-            style={{width: 280}}
-            placeholder={t('tenant-members.permissionLedger.searchPlaceholder', '搜索成员姓名、邮箱、操作单号或源记录 ID')}
-            onSearch={value => {
-              setKeyword(value);
-              setPage(0);
-            }}
-            onChange={event => {
-              if (!event.target.value && keyword) {
-                setKeyword('');
-                setPage(0);
-              }
-            }}
-          />
-        </Space>
         {query.error && (
           <Alert
             type="error"
             showIcon
+            style={{flexShrink: 0}}
             title={resolveApiErrorMessage(query.error, t('tenant-members.permissionLedger.loadFailed', '自动权限变更台账加载失败，请稍后重试'))}
             action={(
               <TableActions
@@ -274,14 +303,27 @@ export default function PermissionAutomationLedgerDrawer({open, scope, onClose}:
             )}
           />
         )}
-        <div style={{flex: 1, minHeight: 0}}>
+        <div style={{flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden'}}>
           <DataTable<PermissionAutomationLedgerItem>
+            fitContainer
+            defaultOrder="provided"
             rowKey="operationId"
             storageKey="tenant-permission-automation-ledger"
             dataSource={rows}
             loading={query.isFetching}
             columns={columns}
             refresh={() => void query.refetch()}
+            query={{
+              mode: 'remote',
+              schema: ledgerQuerySchema,
+              state: tableQuery,
+              contextKey: scope,
+              onChange: next => {
+                extractLedgerFilters(next.filters);
+                setTableQuery(next);
+                setPage(0);
+              },
+            }}
             pagination={{
               current: page + 1,
               pageSize,

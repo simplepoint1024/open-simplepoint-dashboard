@@ -97,7 +97,7 @@ function CatalogSession() {
     {title: t('ai.catalog.column.action', '操作'), key: 'action', fixed: 'right', width: 230, render: (_, item) => {
       const link = catalogLink(item.repositoryUrl);
       return <Space>{link && <Link href={link} target="_blank" rel="noreferrer">{t('ai.catalog.action.source', '源码')}</Link>}
-        <TableActions<CatalogItem> selectedKeys={[item.id]} selectedRows={[item]} buttons={[
+        <TableActions<CatalogItem> appearance="row" selectedKeys={[item.id]} selectedRows={[item]} buttons={[
           {key: 'remote', sort: 1, type: 'link' as const, text: t('ai.catalog.action.import', '导入'), argumentMinSize: 1, argumentMaxSize: 1},
           {key: 'runtime', sort: 2, type: 'link' as const, text: t('ai.catalog.action.importRuntime', '导入运行草稿'), argumentMinSize: 1, argumentMaxSize: 1},
         ].filter(button => canImport(item, button.key as ImportOperation, permissions.data))}
@@ -108,27 +108,29 @@ function CatalogSession() {
   const syncStatus = resolveCatalogSyncStatus(syncState.data?.status), syncMode = resolveCatalogSyncMode(syncState.data?.syncMode);
   const retry = (key: string, action: () => void) => <TableActions selectedKeys={[]} selectedRows={[]}
     buttons={[{key, sort: 1, text: t('table.retry', '重试'), disabled: locked}]} onButtonEvents={{[key]: action}}/>;
-  return <div className="ai-catalog" style={{height: '100%', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12, overflow: 'auto'}}>
-    <Alert type={syncNotice?.tone || 'info'} showIcon title={t('ai.catalog.notice.title', '隔离式 AI 扩展市场')}
-      description={syncNotice ? t(syncNotice.key, syncNotice.fallback) : t('ai.catalog.notice.description',
-        '内部扩展按当前工作空间实时展示；官方 Registry 仅同步元数据，导入后仍使用现有安全校验与 OAuth 流程。')}
-      action={<Space wrap>{syncState.isPending && <Spin size="small"/>}{syncState.data && <>
-        <Tag>{t(syncStatus.key, syncStatus.fallback)} · {t(syncMode.key, syncMode.fallback)}</Tag>
-        <Text type="secondary">{t('ai.catalog.sync.last', '最近完成')}：{formatTime(syncState.data.lastCompletedAt)}</Text></>}
-        {permissions.data?.sync === true && !permissions.error && <TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'sync', sort: 1,
-          text: t('ai.catalog.action.sync', '同步官方 Registry'), loading: busy && !target, disabled: locked || !selected}]}
-          onButtonEvents={{sync: () => void mutate('sync')}}/>}</Space>}/>
-    {permissions.error && <Alert type="error" showIcon title={t('ai.catalog.error.permissions', '操作权限加载失败，业务操作已禁用')}
+  return <div className="ai-catalog" style={{height: '100%', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12, overflow: 'hidden'}}>
+    {syncNotice && <Alert type={syncNotice.tone} showIcon title={t(syncNotice.key, syncNotice.fallback)} style={{flexShrink: 0}}/>}
+    {permissions.error && <Alert type="error" showIcon title={t('ai.catalog.error.permissions', '操作权限加载失败，业务操作已禁用')} style={{flexShrink: 0}}
       action={retry('permissions', () => {void permissions.refetch();})}/>}
-    {syncState.error && <Alert type="error" showIcon title={t('ai.catalog.error.syncStatus', '同步状态加载失败')}
+    {syncState.error && <Alert type="error" showIcon title={t('ai.catalog.error.syncStatus', '同步状态加载失败')} style={{flexShrink: 0}}
       action={retry('syncState', () => {void syncState.refetch();})}/>}
-    {catalog.error && <Alert type="error" showIcon title={operationError(catalog.error, 'ai.catalog.error.load', '扩展市场加载失败')}
+    {catalog.error && <Alert type="error" showIcon title={operationError(catalog.error, 'ai.catalog.error.load', '扩展市场加载失败')} style={{flexShrink: 0}}
       action={retry('catalog', catalog.retry)}/>}
-    {writeError && !target && <Alert type="error" showIcon title={writeError}/>}
-    {receipt?.id && <Alert type="success" showIcon title={t('ai.catalog.import.receipt', '已创建草稿')}
+    {writeError && !target && <Alert type="error" showIcon title={writeError} style={{flexShrink: 0}}/>}
+    {receipt?.id && <Alert type="success" showIcon title={t('ai.catalog.import.receipt', '已创建草稿')} style={{flexShrink: 0}}
       description={<Space wrap><Text>{receipt.name || receipt.code || '—'}</Text><Text code>{receipt.id}</Text></Space>}/>}
-    <DataTable<CatalogItem> {...catalog.tableProps} storageKey={config.name} rowKey="id" loading={!!catalog.tableProps.loading || permissions.isPending}
+    <DataTable<CatalogItem> fitContainer {...catalog.tableProps} storageKey={config.name} rowKey="id" loading={!!catalog.tableProps.loading || permissions.isPending}
       columns={catalog.columns(columns ?? [])} refresh={() => {if (!locked) void catalog.refresh();}} scroll={{x: 1400}}
+      toolbarExtra={<Space wrap>
+        {syncState.isPending && <Spin size="small"/>}
+        {syncState.data && <>
+          <Tag>{t(syncStatus.key, syncStatus.fallback)} · {t(syncMode.key, syncMode.fallback)}</Tag>
+          <Text type="secondary">{t('ai.catalog.sync.last', '最近完成')}：{formatTime(syncState.data.lastCompletedAt)}</Text>
+        </>}
+        {permissions.data?.sync === true && !permissions.error && <TableActions appearance="toolbar" selectedKeys={[]} selectedRows={[]} buttons={[{key: 'sync', sort: 1,
+          text: t('ai.catalog.action.sync', '同步官方 Registry'), loading: busy && !target, disabled: locked || !selected}]}
+          onButtonEvents={{sync: () => void mutate('sync')}}/>}
+      </Space>}
       pagination={catalog.tableProps.pagination === false ? false : {...catalog.tableProps.pagination, disabled: locked}}/>
     <Modal wrapClassName="catalog-import" open={!!target && selected} title={target?.operation === 'runtime'
       ? t('ai.catalog.action.importRuntime', '导入运行草稿') : t('ai.catalog.import.title', '导入 MCP Server')}

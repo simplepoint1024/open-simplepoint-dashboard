@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import {DEFAULT_TABLE_PAGE_SIZE} from '../libs/shared/types/pagination.ts';
 import {smokePackageAdministration} from './smoke-tenant-package-administration.mjs';
 
 export async function smokeConfigurationLifecycle({clickMenu, clickReady, clickText, fill, poll, evaluate, fixture}) {
   fixture.enable();
+  const memberLastPage = Math.ceil((fixture.members.length - fixture.memberGrants.get(fixture.tenants[0].id).size) / DEFAULT_TABLE_PAGE_SIZE);
+  const appLastPage = Math.ceil((fixture.applications.length - fixture.applicationGrants.get('parent-a').size) / DEFAULT_TABLE_PAGE_SIZE);
   const tenant = '.nb-tab-panel-active [data-resource="/common/platform/tenants"]', packages = '.nb-tab-panel-active [data-resource="/common/platform/packages"]';
   const members = '.tenant-user-config.ant-drawer-open', tenantPackages = '.tenant-package-config.ant-drawer-open', applications = '.package-application-config.ant-drawer-open';
   const side = (panel, selected) => panel + ' .sp-assignment-panel[data-selected="' + selected + '"]';
@@ -32,7 +35,7 @@ export async function smokeConfigurationLifecycle({clickMenu, clickReady, clickT
   assert.equal(await evaluate(`!!document.querySelector('${tenantPackages}')`), false, 'same-frame configuration clicks cannot overwrite the first captured target');
   assert.equal(await evaluate(`document.querySelector('${side(members, true)} [data-row-key="member-000"] .ant-checkbox-input').disabled`), true, 'existing owner protection is preserved');
   assert.equal(fixture.reads.filter(read=>read.path.endsWith('/users/items/schema')).length, 1, 'two assignment sides share one actual schema read');
-  await clickReady(side(members, false) + ' .ant-pagination-item-21'); await poll(()=>hasRow(side(members, false), 'member-520'), 'member candidate beyond 500');
+  await clickReady(`${side(members, false)} .ant-pagination-item-${memberLastPage}`); await poll(()=>hasRow(side(members, false), 'member-520'), 'member candidate beyond 500');
   await select(side(members, false), 'member-520'); fixture.failWrite(); const initialWrites = fixture.writes.length;
   await doubleMove(side(members, false), '分配');
   await poll(()=>evaluate(`!document.querySelector('${members} .ant-drawer-close')`), 'parent cannot close during captured assignment');
@@ -48,7 +51,7 @@ export async function smokeConfigurationLifecycle({clickMenu, clickReady, clickT
   await poll(()=>evaluate(`!document.querySelector('${members} .ant-spin-spinning')`), 'returning owner legitimately completes its revalidation');
   assert.ok(fixture.reads.filter(read=>read.kind === 'members' && !read.path.endsWith('/schema')).length >= settledReads);
   await doubleMove(side(members, false), '分配');
-  await poll(()=>evaluate(`document.querySelector('${side(members, false)} .ant-pagination-item-active')?.textContent==='20'`) && hasRow(side(members, false), 'member-519'), 'assignment of the last page row clamps using the settled server response');
+  await poll(()=>evaluate(`document.querySelector('${side(members, false)} .ant-pagination-item-active')?.textContent===${JSON.stringify(String(memberLastPage - 1))}`) && hasRow(side(members, false), 'member-519'), 'assignment of the last page row clamps using the settled server response');
   assert.equal(fixture.writes.length, initialWrites + 2); assert.deepEqual(fixture.writes.at(-1).data.userIds, ['member-520']);
   await clickReady(members + ' .ant-drawer-close'); await poll(()=>evaluate(`!document.querySelector('${members}')`), 'clean member configuration closes');
   console.log('PASS: Tenant real lazy capabilities/retry, owner protection, 521 member pages, parent write barrier, retained owned failure, no inactive toast, captured retry and last-page clamp');
@@ -56,11 +59,11 @@ export async function smokeConfigurationLifecycle({clickMenu, clickReady, clickT
   await smokePackageAdministration({clickReady, clickText, fill, poll, evaluate, fixture: fixture.administration, tenant, tenantId: fixture.tenants[0].id});
   await clickMenu('套餐包管理'); await select(packages, fixture.parentPackages[0].id); await clickText(packages + ' button', '配置应用');
   await poll(()=>hasRow(side(applications, false), 'application-120'), 'actual package application assignment');
-  await clickReady(side(applications, false) + ' .ant-pagination-item-21'); await poll(()=>hasRow(side(applications, false), 'application-520'), 'application candidate beyond 500');
+  await clickReady(`${side(applications, false)} .ant-pagination-item-${appLastPage}`); await poll(()=>hasRow(side(applications, false), 'application-520'), 'application candidate beyond 500');
   await select(side(applications, false), 'application-520'); fixture.failWrite(); await doubleMove(side(applications, false), '分配');
   await poll(()=>evaluate(`document.querySelector('${applications} .sp-assignment-write-error')?.textContent.includes('配置保存失败')`), 'package failure is owned and retryable');
   await doubleMove(side(applications, false), '分配');
-  await poll(()=>evaluate(`document.querySelector('${side(applications, false)} .ant-pagination-item-active')?.textContent==='20'`), 'package last-page mutation settles');
+  await poll(()=>evaluate(`document.querySelector('${side(applications, false)} .ant-pagination-item-active')?.textContent===${JSON.stringify(String(appLastPage - 1))}`), 'package last-page mutation settles');
   assert.equal(fixture.writes.at(-1).data.packageCode, 'parent-a'); assert.deepEqual(fixture.writes.at(-1).data.applicationCodes, ['application-520']);
   await clickReady(applications + ' .ant-drawer-close');
   await clickReady(packages + ' [data-row-key="' + fixture.parentPackages[0].id + '"] .ant-checkbox-input');
@@ -90,6 +93,6 @@ export async function smokeConfigurationLifecycle({clickMenu, clickReady, clickT
   assert.equal(new Set(protectedKeys).size, protectedKeys.length, 'protected rows have unique presentation-only keys');
   await clickReady(members + ' .ant-drawer-close'); await transition('package-masked'); await clickMenu('套餐包管理'); await select(packages, fixture.parentPackages[0].id);
   await poll(()=>evaluate(`(()=>{const button=[...document.querySelectorAll('${packages} button')].find(element=>element.textContent.replaceAll(' ','')==='配置应用');return !!button && button.disabled;})()`), 'real action is disabled without a readable package code');
-  assert.ok(fixture.reads.filter(read=>read.kind && !read.path.endsWith('/schema')).every(read=>Number(read.params.get('size')) <= 20));
+  assert.ok(fixture.reads.filter(read=>read.kind && !read.path.endsWith('/schema')).every(read=>Number(read.params.get('size')) <= DEFAULT_TABLE_PAGE_SIZE));
   console.log('PASS: configuration scope/parent isolation, old pending write suppression, fresh owner recovery, real viewer denial and non-actionable unique protected identities');
 }

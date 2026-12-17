@@ -6,6 +6,7 @@ import {resolveLocalizedText, type LocalizedText} from '@simplepoint/shared/i18n
 import {formatDateTime} from '@simplepoint/shared/format/temporal';
 import DataTable from '@simplepoint/components/DataTable';
 import {useRemoteList} from '@simplepoint/components/DataTable/useRemoteList';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import TableActions from '@simplepoint/components/Table/Actions';
 import DeleteConfirmation from '@simplepoint/components/Table/DeleteConfirmation';
 import SForm from '@simplepoint/components/SForm/Lazy';
@@ -201,65 +202,132 @@ function WorkbenchSession() {
   ], [locale, openDetail, chooseApplications, canRemove, t, locked, error, operation.selected, operation.isSelected, permissions?.canDeleteApplication, permissions?.canExportApplication, permissions?.canImportApplication, permissionsQuery.error]);
 
   return (
-    <section className="app-workbench" style={{height: '100%', minHeight: 0}}>
+    <section
+      className="app-workbench"
+      style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden'}}
+    >
         {removals.length > 0 && <Alert showIcon type={complete ? 'success' : 'info'}
+          style={{flexShrink: 0, marginBottom: 12}}
           title={t('app.application.removalProgress', '已永久删除 {completed}/{total} 个应用',
             {completed: removed, total: removals.length})}/>}
-        {permissionsQuery.error && <Alert showIcon type="error" title={t('app.permissions.failed', '操作权限加载失败')}
+        {permissionsQuery.error && <Alert showIcon type="error"
+          style={{flexShrink: 0, marginBottom: 12}}
+          title={t('app.permissions.failed', '操作权限加载失败')}
           action={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[
             {key: 'retryPermissions', sort: 1, text: t('app.retry', '重试')},
           ]} onButtonEvents={{retryPermissions: () => void permissionsQuery.refetch()}}/>}/>}
-        {error && <Alert showIcon type="error" style={{marginBottom: 16}}
+        {error && <Alert showIcon type="error" style={{flexShrink: 0, marginBottom: 16}}
           message={t('app.application.loadFailed', '应用列表加载失败')}
           action={<TableActions selectedKeys={[]} selectedRows={[]}
             buttons={[{key: 'retry', sort: 0, text: t('app.retry', '重试')}]}
             onButtonEvents={{retry: table.retry}}/>}/>}
-        <DataTable<ApplicationSummary> {...table.tableProps} rowKey="id" storageKey="app.workbench.applications"
-          columns={table.columns(columns)} refresh={() => {if (!locked) void load();}}
-          rowSelection={{selectedRowKeys: selectedApplications.map(row => row.id), onChange: (_, rows) => setSelectedApplications(rows),
-            getCheckboxProps: row => ({disabled: locked || !canRemove(row)})}}
-          selectable={permissions?.canDeleteApplication === true && !permissionsQuery.error}
-          toolbarExtra={<Space wrap>{permissions?.canCreateApplication && !permissionsQuery.error && <TableActions selectedKeys={[]} selectedRows={[]}
-            buttons={[{key: 'add', sort: 0, text: t('app.application.create', '新建应用'),
-              icon: 'PlusOutlined', type: 'primary', argumentMinSize: 0, argumentMaxSize: 0, disabled: locked || !!error || !operation.selected}]}
-            onButtonEvents={{add: () => {
-              if (locked || error || !operation.isSelected()) return;
-              setDirty(false); setWriteError('');
-              setApplicationValues({mainPageName: t('app.page.defaultMain', '首页')});
-              setCreateOpen(true);
-            }}}/>}
-            {permissions?.canImportApplication && !permissionsQuery.error && <TableActions selectedKeys={[]} selectedRows={[]}
-              buttons={[{key: 'import', sort: 1, text: t('app.bundle.import', '导入应用'),
-                icon: 'UploadOutlined', argumentMinSize: 0, argumentMaxSize: 0, disabled: locked || !!error || !operation.selected}]}
-              onButtonEvents={{import: () => {
+        <div style={{flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden'}}>
+          <DataTable<ApplicationSummary> {...table.tableProps} fitContainer rowKey="id" storageKey="app.workbench.applications"
+            columns={table.columns(columns)} refresh={() => {if (!locked) void load();}}
+            rowSelection={{selectedRowKeys: selectedApplications.map(row => row.id), onChange: (_, rows) => setSelectedApplications(rows),
+              getCheckboxProps: row => ({disabled: locked || !canRemove(row)})}}
+            selectable={permissions?.canDeleteApplication === true && !permissionsQuery.error}
+            toolbarExtra={<Space wrap>{permissions?.canCreateApplication && !permissionsQuery.error && <TableActions selectedKeys={[]} selectedRows={[]}
+              buttons={[{key: 'add', sort: 0, text: t('app.application.create', '新建应用'),
+                icon: 'PlusOutlined', type: 'primary', argumentMinSize: 0, argumentMaxSize: 0, disabled: locked || !!error || !operation.selected}]}
+              onButtonEvents={{add: () => {
                 if (locked || error || !operation.isSelected()) return;
-                setImportOpen(true);
+                setDirty(false); setWriteError('');
+                setApplicationValues({mainPageName: t('app.page.defaultMain', '首页')});
+                setCreateOpen(true);
               }}}/>}
-            {permissions?.canDeleteApplication && !permissionsQuery.error && <TableActions
-              selectedKeys={selectedApplications.map(row => row.id)} selectedRows={selectedApplications}
-              buttons={[{key: 'delete', icon: 'DeleteOutlined', danger: true, sort: 2, argumentMinSize: 1,
-                argumentMaxSize: hasRemoval ? 100 : 500,
-                disabled: locked || error || !operation.selected || selectedApplications.some(row => !canRemove(row))}]}
-              onButtonEvents={{delete: (_, rows) => chooseApplications(rows)}}/>}
-          </Space>}
-          pagination={table.tableProps.pagination === false ? false : {...table.tableProps.pagination, disabled: locked}}/>
+              {permissions?.canImportApplication && !permissionsQuery.error && <TableActions selectedKeys={[]} selectedRows={[]}
+                buttons={[{key: 'import', sort: 1, text: t('app.bundle.import', '导入应用'),
+                  icon: 'UploadOutlined', argumentMinSize: 0, argumentMaxSize: 0, disabled: locked || !!error || !operation.selected}]}
+                onButtonEvents={{import: () => {
+                  if (locked || error || !operation.isSelected()) return;
+                  setImportOpen(true);
+                }}}/>}
+              {permissions?.canDeleteApplication && !permissionsQuery.error && <TableActions
+                selectedKeys={selectedApplications.map(row => row.id)} selectedRows={selectedApplications}
+                buttons={[{key: 'delete', icon: 'DeleteOutlined', danger: true, sort: 2, argumentMinSize: 1,
+                  argumentMaxSize: hasRemoval ? 100 : 500,
+                  disabled: locked || error || !operation.selected || selectedApplications.some(row => !canRemove(row))}]}
+                onButtonEvents={{delete: (_, rows) => chooseApplications(rows)}}/>}
+            </Space>}
+            pagination={table.tableProps.pagination === false ? false : {...table.tableProps.pagination, disabled: locked}}/>
+        </div>
 
-      <Modal wrapClassName="app-application-create" title={t('app.application.create', '新建应用')} open={createOpen && operation.selected}
-        confirmLoading={saving} destroyOnHidden={!createOpen} closable={!saving} maskClosable={!saving} keyboard={!saving}
-        onOk={() => appForm.current?.submit()}
-        onCancel={() => closeDraft()} cancelButtonProps={{disabled: saving}}
-        okButtonProps={{disabled: !permissions?.canCreateApplication || !!permissionsQuery.error || error}}
-        okText={t('app.create', '创建')}>
-        {writeError && <Alert showIcon type="error" title={writeError}/>}
-        <SForm ref={appForm} hideSubmit disabled={saving} schema={{type: 'object', required: ['nameLocalization', 'mainPageNameLocalization'], properties: {
-          nameLocalization: localizedTextSchema(t('app.application.name', '应用名称'), 100),
-          description: {type: 'string', maxLength: 500, title: t('app.application.description', '说明')},
-          mainPageNameLocalization: localizedTextSchema(t('app.application.mainPage', '主页面'), 100),
-          navigationGroup: {type: 'boolean', default: false, title: t('app.application.navigationGroup', '独立菜单目录')},
-        }}} uiSchema={{description: {'ui:widget': 'textarea'}}} formData={{...applicationValues, mainPageNameLocalization: localizedDraft(applicationValues.mainPageName ?? '', applicationValues.mainPageNameLocalization, locale)}}
-          onChange={({formData}) => {if (!savingRef.current) {setApplicationValues(formData ?? {}); setDirty(true);}}}
-          onSubmit={({formData}) => void createApplication(formData as CreateApplicationValues)}/>
-      </Modal>
+      <ResourceDrawer
+        rootClassName="app-application-create"
+        title={t('app.application.create', '新建应用')}
+        open={createOpen}
+        locked={saving || discard}
+        placement="right"
+        defaultWidth={520}
+        push={false}
+        onClose={() => closeDraft()}
+        footer={
+          <TableActions
+            selectedKeys={[]}
+            selectedRows={[]}
+            buttons={[
+              {
+                key: 'cancel',
+                sort: 0,
+                text: t('app.cancel', '取消'),
+                disabled: saving || discard || !operation.selected,
+              },
+              {
+                key: 'create',
+                sort: 1,
+                type: 'primary',
+                text: t('app.create', '创建'),
+                loading: saving,
+                disabled:
+                  saving
+                  || discard
+                  || !operation.selected
+                  || !permissions?.canCreateApplication
+                  || !!permissionsQuery.error
+                  || error,
+              },
+            ]}
+            onButtonEvents={{
+              cancel: () => closeDraft(),
+              create: () => {
+                if (!savingRef.current) appForm.current?.submit();
+              },
+            }}
+          />
+        }
+      >
+        <div style={{display: 'flex', flexDirection: 'column', gap: 12}}>
+          {writeError && <Alert showIcon type="error" title={writeError}/>}
+          <SForm
+            ref={appForm}
+            hideSubmit
+            disabled={saving || discard}
+            schema={{
+              type: 'object',
+              required: ['nameLocalization', 'mainPageNameLocalization'],
+              properties: {
+                nameLocalization: localizedTextSchema(t('app.application.name', '应用名称'), 100),
+                description: {type: 'string', maxLength: 500, title: t('app.application.description', '说明')},
+                mainPageNameLocalization: localizedTextSchema(t('app.application.mainPage', '主页面'), 100),
+                navigationGroup: {type: 'boolean', default: false, title: t('app.application.navigationGroup', '独立菜单目录')},
+              },
+            }}
+            uiSchema={{description: {'ui:widget': 'textarea'}}}
+            formData={{
+              ...applicationValues,
+              mainPageNameLocalization: localizedDraft(applicationValues.mainPageName ?? '', applicationValues.mainPageNameLocalization, locale),
+            }}
+            onChange={({formData}) => {
+              if (!savingRef.current) {
+                setApplicationValues(formData ?? {});
+                setDirty(true);
+              }
+            }}
+            onSubmit={({formData}) => void createApplication(formData as CreateApplicationValues)}
+          />
+        </div>
+      </ResourceDrawer>
 
       {detailId && <ApplicationDetails key={detailId} applicationId={detailId}
         permissions={permissionsQuery.error ? undefined : permissions}

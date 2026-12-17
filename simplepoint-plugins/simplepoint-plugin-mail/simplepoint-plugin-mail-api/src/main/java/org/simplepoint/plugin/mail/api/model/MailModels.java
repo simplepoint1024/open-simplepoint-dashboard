@@ -1,10 +1,21 @@
 package org.simplepoint.plugin.mail.api.model;
 
+import io.swagger.v3.oas.annotations.extensions.Extension;
+import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.simplepoint.core.annotation.ButtonDeclaration;
+import org.simplepoint.core.annotation.ButtonDeclarations;
+import org.simplepoint.core.constants.Icons;
+import org.simplepoint.core.enums.ButtonType;
+import org.simplepoint.core.query.QueryField;
+import org.simplepoint.core.query.TablePagination;
+import org.simplepoint.core.query.TableQuery;
+import org.springframework.core.annotation.Order;
 
 /**
  * Pure transportable DTO records for mail account management, template authoring, manual dispatch,
@@ -65,36 +76,345 @@ public final class MailModels {
    * @param updatedBy last updater user id
    * @param version optimistic locking version
    */
+  @Schema(title = "i18n:mail.accounts.title", description = "i18n:mail.accounts.subtitle")
+  @ButtonDeclarations({
+    @ButtonDeclaration(
+        key = "add",
+        title = "i18n:mail.accounts.add",
+        authority = "mail.accounts.manage",
+        icon = Icons.PLUS_CIRCLE,
+        sort = 0,
+        argumentMinSize = 0,
+        argumentMaxSize = 0,
+        type = ButtonType.PRIMARY),
+    @ButtonDeclaration(
+        key = "edit",
+        title = "i18n:mail.accounts.edit",
+        authority = "mail.accounts.manage",
+        icon = Icons.EDIT,
+        sort = 1,
+        argumentMinSize = 1,
+        argumentMaxSize = 1),
+    @ButtonDeclaration(
+        key = "setDefault",
+        title = "i18n:mail.accounts.setDefault",
+        authority = "mail.accounts.manage",
+        icon = "StarOutlined",
+        sort = 2,
+        argumentMinSize = 1,
+        argumentMaxSize = 1),
+    @ButtonDeclaration(
+        key = "test",
+        title = "i18n:mail.accounts.test",
+        authority = "mail.accounts.test",
+        icon = "ApiOutlined",
+        sort = 3,
+        argumentMinSize = 1,
+        argumentMaxSize = 1),
+    @ButtonDeclaration(
+        key = "delete",
+        title = "i18n:mail.accounts.delete",
+        authority = "mail.accounts.manage",
+        icon = Icons.MINUS_CIRCLE,
+        sort = 4,
+        argumentMinSize = 1,
+        argumentMaxSize = 1,
+        danger = true,
+        color = "danger")
+  })
+  @TableQuery(
+      value = {
+        @QueryField("code"),
+        @QueryField("name"),
+        @QueryField("host"),
+        @QueryField("port"),
+        @QueryField("securityMode"),
+        @QueryField("username"),
+        @QueryField("fromAddress"),
+        @QueryField("defaultAccount"),
+        @QueryField("enabled"),
+        @QueryField("dailyLimit"),
+        @QueryField("lastTestStatus"),
+        @QueryField("lastTestedAt"),
+        @QueryField("createdAt"),
+        @QueryField("updatedAt")
+      },
+      maxPageSize = TablePagination.MAX_PAGE_SIZE)
   public record MailAccountView(
-      String id,
-      String code,
-      String name,
-      String description,
-      String protocol,
-      String host,
-      int port,
-      String username,
-      boolean hasPassword,
-      String fromAddress,
-      String fromName,
-      String replyTo,
-      MailSecurityMode securityMode,
-      boolean authEnabled,
-      int connectionTimeoutMs,
-      int readTimeoutMs,
-      int writeTimeoutMs,
-      boolean enabled,
-      boolean defaultAccount,
-      int dailyLimit,
-      Map<String, String> extraProperties,
-      String lastTestStatus,
-      String lastTestMessage,
-      Instant lastTestedAt,
-      Instant createdAt,
-      Instant updatedAt,
-      String createdBy,
-      String updatedBy,
-      Long version) {
+      @Order(0)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String id,
+      @Order(1)
+          @Schema(
+              title = "i18n:mail.accounts.code",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String code,
+      @Order(2)
+          @Schema(
+              title = "i18n:mail.accounts.name",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String name,
+      @Order(15)
+          @Schema(
+              title = "i18n:mail.accounts.description",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String description,
+      @Order(16)
+          @Schema(
+              title = "i18n:mail.accounts.protocol",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String protocol,
+      @Order(3)
+          @Schema(
+              title = "i18n:mail.accounts.host",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String host,
+      @Order(4)
+          @Schema(
+              title = "i18n:mail.accounts.port",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          int port,
+      @Order(11)
+          @Schema(
+              title = "i18n:mail.accounts.username",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          String username,
+      @Order(17)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          boolean hasPassword,
+      @Order(6)
+          @Schema(
+              title = "i18n:mail.accounts.fromAddress",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String fromAddress,
+      @Order(18)
+          @Schema(
+              title = "i18n:mail.accounts.fromName",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String fromName,
+      @Order(19)
+          @Schema(
+              title = "i18n:mail.accounts.replyTo",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String replyTo,
+      @Order(5)
+          @Schema(
+              title = "i18n:mail.accounts.securityMode",
+              allowableValues = {"STARTTLS", "SSL", "NONE"},
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          MailSecurityMode securityMode,
+      @Order(20)
+          @Schema(
+              title = "i18n:mail.accounts.authEnabled",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          boolean authEnabled,
+      @Order(21)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          int connectionTimeoutMs,
+      @Order(22)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          int readTimeoutMs,
+      @Order(23)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          int writeTimeoutMs,
+      @Order(8)
+          @Schema(
+              title = "i18n:mail.accounts.enabled",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          boolean enabled,
+      @Order(7)
+          @Schema(
+              title = "i18n:mail.accounts.defaultBadge",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          boolean defaultAccount,
+      @Order(9)
+          @Schema(
+              title = "i18n:mail.accounts.dailyLimit",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          int dailyLimit,
+      @Order(24)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          Map<String, String> extraProperties,
+      @Order(10)
+          @Schema(
+              title = "i18n:mail.accounts.lastTest",
+              allowableValues = {"SUCCESS", "FAILED"},
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String lastTestStatus,
+      @Order(25)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String lastTestMessage,
+      @Order(12)
+          @Schema(
+              title = "i18n:mail.accounts.test",
+              format = "date-time",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          Instant lastTestedAt,
+      @Order(13)
+          @Schema(
+              title = "i18n:mail.field.createdAt",
+              format = "date-time",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          Instant createdAt,
+      @Order(14)
+          @Schema(
+              title = "i18n:tenant.resources.updatedAt",
+              format = "date-time",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          Instant updatedAt,
+      @Order(26)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String createdBy,
+      @Order(27)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String updatedBy,
+      @Order(28)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          Long version) {
 
     /** Normalizes extra properties to an immutable map. */
     public MailAccountView {
@@ -234,29 +554,259 @@ public final class MailModels {
    * @param updatedBy last updater user id
    * @param version optimistic locking version
    */
+  @Schema(title = "i18n:mail.tab.templates", description = "i18n:mail.management.subtitle")
+  @ButtonDeclarations({
+    @ButtonDeclaration(
+        key = "add",
+        title = "i18n:mail.action.newTemplate",
+        authority = "mail.templates.manage",
+        icon = Icons.PLUS_CIRCLE,
+        sort = 0,
+        argumentMinSize = 0,
+        argumentMaxSize = 0,
+        type = ButtonType.PRIMARY),
+    @ButtonDeclaration(
+        key = "edit",
+        title = "i18n:mail.action.editTemplate",
+        authority = "mail.templates.manage",
+        icon = Icons.EDIT,
+        sort = 1,
+        argumentMinSize = 1,
+        argumentMaxSize = 1),
+    @ButtonDeclaration(
+        key = "preview",
+        title = "i18n:mail.action.preview",
+        authority = "mail.templates.view",
+        icon = "EyeOutlined",
+        sort = 2,
+        argumentMinSize = 1,
+        argumentMaxSize = 1),
+    @ButtonDeclaration(
+        key = "delete",
+        title = "i18n:table.button.delete",
+        authority = "mail.templates.manage",
+        icon = Icons.MINUS_CIRCLE,
+        sort = 3,
+        argumentMinSize = 1,
+        argumentMaxSize = 1,
+        danger = true,
+        color = "danger")
+  })
+  @TableQuery(
+      value = {
+        @QueryField("code"),
+        @QueryField("name"),
+        @QueryField("category"),
+        @QueryField("scopeType"),
+        @QueryField("builtIn"),
+        @QueryField("enabled"),
+        @QueryField("description"),
+        @QueryField("preferredAccountCode"),
+        @QueryField("createdAt"),
+        @QueryField("updatedAt")
+      },
+      maxPageSize = TablePagination.MAX_PAGE_SIZE)
   public record MailTemplateView(
-      String id,
-      MailScopeType scopeType,
-      String tenantId,
-      String code,
-      String name,
-      String category,
-      String description,
-      String subjectTemplate,
-      String htmlBodyTemplate,
-      String textBodyTemplate,
-      MailContentType contentType,
-      String preferredAccountCode,
-      List<MailTemplateVariableSpec> variables,
-      boolean builtIn,
-      boolean enabled,
-      boolean editable,
-      boolean deletable,
-      Instant createdAt,
-      Instant updatedAt,
-      String createdBy,
-      String updatedBy,
-      Long version) {
+      @Order(0)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String id,
+      @Order(4)
+          @Schema(
+              title = "i18n:mail.field.scope",
+              allowableValues = {"SYSTEM", "PLATFORM", "TENANT"},
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          MailScopeType scopeType,
+      @Order(11)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String tenantId,
+      @Order(1)
+          @Schema(
+              title = "i18n:mail.field.templateCode",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String code,
+      @Order(2)
+          @Schema(
+              title = "i18n:form.localized.value",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String name,
+      @Order(3)
+          @Schema(
+              title = "i18n:mail.field.category",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String category,
+      @Order(8)
+          @Schema(
+              title = "i18n:tenant.resources.description",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String description,
+      @Order(12)
+          @Schema(
+              title = "i18n:mail.field.subject",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String subjectTemplate,
+      @Order(13)
+          @Schema(
+              title = "i18n:mail.field.htmlBody",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String htmlBodyTemplate,
+      @Order(14)
+          @Schema(
+              title = "i18n:mail.field.textBody",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String textBodyTemplate,
+      @Order(15)
+          @Schema(
+              title = "i18n:mail.field.contentType",
+              allowableValues = {"HTML", "TEXT", "MULTIPART"},
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          MailContentType contentType,
+      @Order(6)
+          @Schema(
+              title = "i18n:mail.field.preferredAccount",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String preferredAccountCode,
+      @Order(16)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          List<MailTemplateVariableSpec> variables,
+      @Order(5)
+          @Schema(
+              title = "i18n:mail.field.builtIn",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          boolean builtIn,
+      @Order(7)
+          @Schema(
+              title = "i18n:mail.accounts.enabled",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          boolean enabled,
+      @Order(17)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          boolean editable,
+      @Order(18)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          boolean deletable,
+      @Order(10)
+          @Schema(
+              title = "i18n:mail.field.createdAt",
+              format = "date-time",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          Instant createdAt,
+      @Order(9)
+          @Schema(
+              title = "i18n:tenant.resources.updatedAt",
+              format = "date-time",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          Instant updatedAt,
+      @Order(19)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String createdBy,
+      @Order(20)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String updatedBy,
+      @Order(21)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          Long version) {
 
     /** Normalizes variable list to an immutable copy. */
     public MailTemplateView {
@@ -482,40 +1032,343 @@ public final class MailModels {
    * @param createdAt creation timestamp
    * @param updatedAt last update timestamp
    */
+  @Schema(title = "i18n:mail.tab.messages", description = "i18n:mail.management.subtitle")
+  @ButtonDeclarations({
+    @ButtonDeclaration(
+        key = "compose",
+        title = "i18n:mail.action.compose",
+        authority = "mail.messages.send",
+        icon = "SendOutlined",
+        sort = 0,
+        argumentMinSize = 0,
+        argumentMaxSize = 1,
+        type = ButtonType.PRIMARY),
+    @ButtonDeclaration(
+        key = "detail",
+        title = "i18n:mail.action.viewDetail",
+        authority = "mail.messages.view",
+        icon = "EyeOutlined",
+        sort = 1,
+        argumentMinSize = 1,
+        argumentMaxSize = 1),
+    @ButtonDeclaration(
+        key = "resend",
+        title = "i18n:mail.action.resend",
+        authority = "mail.messages.send",
+        icon = "ReloadOutlined",
+        sort = 2,
+        argumentMinSize = 1,
+        argumentMaxSize = 1)
+  })
+  @TableQuery(
+      value = {
+        @QueryField("sendSource"),
+        @QueryField("status"),
+        @QueryField("subject"),
+        @QueryField("accountCode"),
+        @QueryField("fromAddress"),
+        @QueryField("templateCode"),
+        @QueryField("scopeType"),
+        @QueryField("operatorName"),
+        @QueryField("triggerKey"),
+        @QueryField("sentAt"),
+        @QueryField("createdAt")
+      },
+      maxPageSize = TablePagination.MAX_PAGE_SIZE)
   public record MailMessageView(
-      String id,
-      MailScopeType scopeType,
-      String tenantId,
-      String accountId,
-      String accountCode,
-      String accountName,
-      MailSendSource sendSource,
-      String triggerKey,
-      String templateCode,
-      String fromAddress,
-      String fromName,
-      List<String> to,
-      List<String> cc,
-      List<String> bcc,
-      String replyTo,
-      String subject,
-      String htmlBody,
-      String textBody,
-      MailContentType contentType,
-      List<MailAttachmentSpec> attachments,
-      Map<String, String> customHeaders,
-      MailPriority priority,
-      MailMessageStatus status,
-      int retryCount,
-      String providerMessageId,
-      String errorCode,
-      String errorMessage,
-      Instant sentAt,
-      String operatorId,
-      String operatorName,
-      String correlationId,
-      Instant createdAt,
-      Instant updatedAt) {
+      @Order(0)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String id,
+      @Order(7)
+          @Schema(
+              title = "i18n:mail.field.scope",
+              allowableValues = {"SYSTEM", "PLATFORM", "TENANT"},
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          MailScopeType scopeType,
+      @Order(13)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String tenantId,
+      @Order(14)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String accountId,
+      @Order(3)
+          @Schema(
+              title = "i18n:mail.accounts.code",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String accountCode,
+      @Order(15)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String accountName,
+      @Order(6)
+          @Schema(
+              title = "i18n:mail.field.sendSource",
+              allowableValues = {"SYSTEM", "MANUAL"},
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          MailSendSource sendSource,
+      @Order(12)
+          @Schema(
+              title = "i18n:mail.field.triggerKey",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          String triggerKey,
+      @Order(5)
+          @Schema(
+              title = "i18n:mail.field.templateCode",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String templateCode,
+      @Order(4)
+          @Schema(
+              title = "i18n:mail.accounts.fromAddress",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String fromAddress,
+      @Order(16)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String fromName,
+      @Order(2)
+          @Schema(
+              title = "i18n:mail.field.recipients",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          List<String> to,
+      @Order(17)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          List<String> cc,
+      @Order(18)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          List<String> bcc,
+      @Order(19)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String replyTo,
+      @Order(1)
+          @Schema(
+              title = "i18n:mail.field.subject",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String subject,
+      @Order(20)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String htmlBody,
+      @Order(21)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String textBody,
+      @Order(22)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          MailContentType contentType,
+      @Order(23)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          List<MailAttachmentSpec> attachments,
+      @Order(24)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          Map<String, String> customHeaders,
+      @Order(25)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          MailPriority priority,
+      @Order(8)
+          @Schema(
+              title = "i18n:mail.field.status",
+              allowableValues = {"PENDING", "SENDING", "SENT", "FAILED", "CANCELLED"},
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          MailMessageStatus status,
+      @Order(26)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          int retryCount,
+      @Order(27)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String providerMessageId,
+      @Order(28)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String errorCode,
+      @Order(29)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String errorMessage,
+      @Order(10)
+          @Schema(
+              title = "i18n:mail.field.sentAt",
+              format = "date-time",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          Instant sentAt,
+      @Order(30)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String operatorId,
+      @Order(9)
+          @Schema(
+              title = "i18n:mail.field.operator",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String operatorName,
+      @Order(31)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String correlationId,
+      @Order(11)
+          @Schema(
+              title = "i18n:mail.field.createdAt",
+              format = "date-time",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          Instant createdAt,
+      @Order(32)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          Instant updatedAt) {
 
     /** Normalizes collections and maps. */
     public MailMessageView {

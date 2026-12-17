@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import org.simplepoint.core.query.CollectionQuery;
+import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.plugin.contacts.api.ContactsException;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMemberDetailView;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ContactMemberView;
@@ -29,6 +31,10 @@ import org.simplepoint.plugin.rbac.tenant.api.service.ContactsDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.vo.ContactsDirectoryModels.MemberSnapshot;
 import org.simplepoint.plugin.rbac.tenant.api.vo.ContactsDirectoryModels.OrganizationNode;
 import org.simplepoint.plugin.rbac.tenant.api.vo.ContactsDirectoryModels.TenantSummary;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 /**
  * Projects organization trees, searchable member directories, detail cards, and self work profiles
@@ -134,6 +140,51 @@ final class ContactsDirectoryProjectionSupport {
       final boolean favoritesOnly,
       final int page,
       final int size) {
+    String normalizedOrgId = ContactsServiceSupport.trimToNull(orgId);
+    List<ContactMemberView> filtered =
+        collectProjectedMembers(actor, normalizedOrgId, includeSubOrgs, keyword, favoritesOnly);
+    filtered.sort(defaultMemberComparator(normalizedOrgId));
+    return ContactsServiceSupport.paginate(filtered, page, size);
+  }
+
+  Page<ContactMemberView> queryMembersPage(
+      final ActorScope actor,
+      final String orgId,
+      final boolean includeSubOrgs,
+      final Map<String, String> filters,
+      final Pageable pageable) {
+    String normalizedOrgId = ContactsServiceSupport.trimToNull(orgId);
+    Pageable effective =
+        pageable == null ? PageRequest.of(0, TablePagination.DEFAULT_PAGE_SIZE) : pageable;
+    Map<String, String> sanitizedFilters = sanitizeMemberFilters(filters);
+    CollectionQuery.Prepared<ContactMemberView> prepared =
+        CollectionQuery.prepare(
+            ContactMemberView.class,
+            sanitizedFilters,
+            effective,
+            defaultMemberComparator(normalizedOrgId));
+
+    List<ContactMemberView> displayRows =
+        collectProjectedMembers(actor, normalizedOrgId, includeSubOrgs, null, false);
+    Map<String, ContactMemberView> displayByUserId = new LinkedHashMap<>();
+    List<ContactMemberView> querySafeRows = new ArrayList<>(displayRows.size());
+    for (ContactMemberView row : displayRows) {
+      displayByUserId.put(row.userId(), row);
+      querySafeRows.add(toQuerySafeMemberView(row));
+    }
+
+    Page<ContactMemberView> matched = prepared.page(querySafeRows);
+    List<ContactMemberView> content =
+        matched.getContent().stream().map(row -> displayByUserId.get(row.userId())).toList();
+    return new PageImpl<>(content, matched.getPageable(), matched.getTotalElements());
+  }
+
+  private List<ContactMemberView> collectProjectedMembers(
+      final ActorScope actor,
+      final String normalizedOrgId,
+      final boolean includeSubOrgs,
+      final String keyword,
+      final boolean favoritesOnly) {
     List<OrganizationNode> allOrgs = directory.listEnabledOrganizations(actor.tenantId());
     final List<MemberSnapshot> allMembers = directory.listActiveMembers(actor.tenantId());
     final Map<String, ContactMemberProfileEntity> profiles =
@@ -143,7 +194,6 @@ final class ContactsDirectoryProjectionSupport {
             repository.findFavorites(actor.workspace(), actor.userId()),
             FavoriteTargetType.MEMBER);
 
-    final String normalizedOrgId = ContactsServiceSupport.trimToNull(orgId);
     final Set<String> allowedOrgIds =
         normalizedOrgId == null
             ? null
@@ -200,20 +250,59 @@ final class ContactsDirectoryProjectionSupport {
               favoriteMemberIds.contains(snapshot.userId()),
               snapshot.userType()));
     }
+    return filtered;
+  }
 
-    filtered.sort(
-        Comparator.comparing(
-                (ContactMemberView memberView) ->
-                    normalizedOrgId != null
-                            && normalizedOrgId.equals(memberView.orgId())
-                            && memberView.departmentLeader()
-                        ? 0
-                        : 1)
-            .thenComparing(
-                memberView ->
-                    memberView.name() == null ? "" : memberView.name().toLowerCase(Locale.ROOT))
-            .thenComparing(ContactMemberView::userId));
-    return ContactsServiceSupport.paginate(filtered, page, size);
+  private static Comparator<ContactMemberView> defaultMemberComparator(
+      final String normalizedOrgId) {
+    return Comparator.comparing(
+            (ContactMemberView memberView) ->
+                normalizedOrgId != null
+                        && normalizedOrgId.equals(memberView.orgId())
+                        && memberView.departmentLeader()
+                    ? 0
+                    : 1)
+        .thenComparing(
+            memberView ->
+                memberView.name() == null ? "" : memberView.name().toLowerCase(Locale.ROOT))
+        .thenComparing(
+            ContactMemberView::userId, Comparator.nullsLast(Comparator.naturalOrder()));
+  }
+
+  private static Map<String, String> sanitizeMemberFilters(final Map<String, String> filters) {
+    if (filters == null || filters.isEmpty()) {
+      return Map.of();
+    }
+    Map<String, String> sanitized = new LinkedHashMap<>(filters);
+    sanitized.remove("orgId");
+    sanitized.remove("includeSubOrgs");
+    return sanitized;
+  }
+
+  private static ContactMemberView toQuerySafeMemberView(final ContactMemberView row) {
+    if (row.phoneVisible() && row.emailVisible()) {
+      return row;
+    }
+    return new ContactMemberView(
+        row.userId(),
+        row.name(),
+        row.nickname(),
+        row.avatarUrl(),
+        row.orgId(),
+        row.orgName(),
+        row.departmentLeader(),
+        row.jobTitle(),
+        row.employeeNo(),
+        row.workLocation(),
+        row.phoneVisible() ? row.phone() : null,
+        row.phoneVisibility(),
+        row.phoneVisible(),
+        row.emailVisible() ? row.email() : null,
+        row.emailVisibility(),
+        row.emailVisible(),
+        row.self(),
+        row.favorite(),
+        row.userType());
   }
 
   ContactMemberDetailView memberDetail(

@@ -1,6 +1,7 @@
 package org.simplepoint.plugin.attendance.api;
 
 import java.util.List;
+import java.util.Map;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.AdjustmentInput;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.AdjustmentView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.AttendanceCapabilitiesView;
@@ -8,20 +9,26 @@ import org.simplepoint.plugin.attendance.api.AttendanceModels.AttendanceGroupInp
 import org.simplepoint.plugin.attendance.api.AttendanceModels.AttendanceGroupView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.BatchRosterCommand;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.DailyLedgerPageView;
+import org.simplepoint.plugin.attendance.api.AttendanceModels.DailyLedgerView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.DailyStatus;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.MonthlyRosterView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.MonthlySummaryView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PeriodLockView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchAuditPageView;
+import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchAuditView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchCommand;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.PunchRecordView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.RecalculateCommand;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.ReminderDispatchResult;
+import org.simplepoint.plugin.attendance.api.AttendanceModels.RosterRowView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.ServerTimeView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.ShiftInput;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.ShiftView;
+import org.simplepoint.plugin.attendance.api.AttendanceModels.TeamMonthlySummaryRow;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.TeamMonthlySummaryView;
 import org.simplepoint.plugin.attendance.api.AttendanceModels.TodayAttendanceView;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 /** Tenant-scoped attendance check-in, multi-shift roster, ledger settlement, and closing service. */
 public interface AttendanceService {
@@ -115,4 +122,44 @@ public interface AttendanceService {
 
   /** Exports formula-injection-safe UTF-8 BOM CSV for the team monthly attendance summary. */
   String exportTeamMonthlyCsv(String yearMonth, String orgId, String keyword);
+
+  /** Queries shift templates using the platform table query contract. */
+  Page<ShiftView> queryShiftsPage(Map<String, String> filters, Pageable pageable);
+
+  /** Queries attendance groups using the platform table query contract. */
+  Page<AttendanceGroupView> queryGroupsPage(Map<String, String> filters, Pageable pageable);
+
+  /** Queries settled daily attendance ledgers using the platform table query contract. */
+  Page<DailyLedgerView> queryDailyPage(
+      String startDate,
+      String endDate,
+      String month,
+      String orgId,
+      Map<String, String> filters,
+      Pageable pageable);
+
+  /** Queries raw punch audit records using the platform table query contract. */
+  Page<PunchAuditView> queryPunchesPage(
+      String startDate,
+      String endDate,
+      String month,
+      String orgId,
+      Map<String, String> filters,
+      Pageable pageable);
+
+  /** Queries team monthly attendance rollups using the platform table query contract. */
+  Page<TeamMonthlySummaryRow> queryTeamMonthlyPage(
+      String yearMonth, String orgId, Map<String, String> filters, Pageable pageable);
+
+  /** Queries monthly per-day roster rows using the platform table query contract. */
+  Page<RosterRowView> queryRostersPage(
+      String yearMonth,
+      String orgId,
+      String groupId,
+      Map<String, String> filters,
+      Pageable pageable);
+
+  /** Queries the current user's monthly daily ledgers using the platform table query contract. */
+  Page<DailyLedgerView> queryMyMonthlyPage(
+      String yearMonth, Map<String, String> filters, Pageable pageable);
 }

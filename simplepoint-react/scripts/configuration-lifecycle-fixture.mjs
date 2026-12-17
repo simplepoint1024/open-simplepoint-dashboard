@@ -1,6 +1,7 @@
 import {createPackageAdministrationFixture} from './tenant-package-administration-fixture.mjs';
 import {readFileSync} from 'node:fs';
 import {compileLocalQuery} from '../libs/components/DataTable/localQuery.ts';
+import {DEFAULT_TABLE_PAGE_SIZE} from '../libs/shared/types/pagination.ts';
 
 const tenantBase = '/common/platform/tenants', packageBase = '/common/platform/packages', applicationBase = '/common/platform/applications';
 const readSchema = name => JSON.parse(readFileSync(new URL('./configuration-' + name + '-schema.fixture.json', import.meta.url), 'utf8'));
@@ -9,8 +10,8 @@ const memberSchema = JSON.parse(readFileSync(new URL('./user-assignment-schema.f
 const fields = schema => Object.fromEntries(Object.entries(schema.schema['x-query'].fields).map(([name, field])=>[name,
   {type: ['Boolean', 'boolean'].includes(field.javaType) ? 'boolean' : ['Integer', 'Long', 'int', 'long'].includes(field.javaType) ? 'integer' : 'string'}]));
 const page = (rows, schema, url) => {
-  const number = Number(url.searchParams.get('page') ?? 0), size = Number(url.searchParams.get('size') ?? 20);
-  if (!Number.isSafeInteger(number) || number < 0 || !Number.isSafeInteger(size) || size < 1 || size > 100) throw Error('Configuration lost bounded server paging');
+  const number = Number(url.searchParams.get('page') ?? 0), size = Number(url.searchParams.get('size') ?? DEFAULT_TABLE_PAGE_SIZE);
+  if (!Number.isSafeInteger(number) || number < 0 || !Number.isSafeInteger(size) || size < 1 || size > 500) throw Error('Configuration lost bounded server paging');
   const query = compileLocalQuery(fields(schema), {filters: Object.fromEntries([...url.searchParams]
     .filter(([name])=>!['page', 'size', 'sort', 'selected', 'tenantId', 'packageCode'].includes(name))), sort: url.searchParams.getAll('sort')});
   const matches = rows.filter(query.matches).sort(query.compare);

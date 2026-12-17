@@ -151,26 +151,7 @@ const ApiKeysSession = () => {
   ), [t]);
 
   return (
-    <div className="ai-api-keys-page" style={{height: '100%', display: 'flex', flexDirection: 'column', gap: 12}}>
-      <Alert
-        type="info"
-        closable
-        showIcon
-        message={t('ai.api-keys.guide.title', 'OpenAI / Anthropic 兼容模型 API')}
-        description={(
-          <Space direction="vertical" size={2}>
-            <Text>
-              {t('ai.api-keys.guide.openai', 'OpenAI：POST /ai/v1/chat/completions，使用 Authorization: Bearer <API_KEY>')}
-            </Text>
-            <Text>
-              {t('ai.api-keys.guide.anthropic', 'Anthropic：POST /ai/v1/messages，使用 x-api-key: <API_KEY>')}
-            </Text>
-            <Text type="secondary">
-              {t('ai.api-keys.guide.models', '可先调用 GET /ai/v1/models 获取当前 Key 可访问的模型 ID。')}
-            </Text>
-          </Space>
-        )}
-      />
+    <div className="ai-api-keys-page" style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden'}}>
       <div style={{flex: 1, minHeight: 0}}>
         <SimpleTable
           {...baseConfig}
@@ -205,6 +186,18 @@ const ApiKeysSession = () => {
           {disclosure.key ? <>
             <Text type="warning">{t('ai.api-keys.secret.once', '完整 Key 只显示这一次，关闭后无法再次查看。')}</Text>
             <Paragraph copyable={{text: disclosure.key}} code style={{wordBreak: 'break-all', marginBottom: 0}}>{disclosure.key}</Paragraph>
+            <Space direction="vertical" size={2}>
+              <Text strong>{t('ai.api-keys.guide.title', 'OpenAI / Anthropic 兼容模型 API')}</Text>
+              <Text type="secondary">
+                {t('ai.api-keys.guide.openai', 'OpenAI：POST /ai/v1/chat/completions，使用 Authorization: Bearer <API_KEY>')}
+              </Text>
+              <Text type="secondary">
+                {t('ai.api-keys.guide.anthropic', 'Anthropic：POST /ai/v1/messages，使用 x-api-key: <API_KEY>')}
+              </Text>
+              <Text type="secondary">
+                {t('ai.api-keys.guide.models', '可先调用 GET /ai/v1/models 获取当前 Key 可访问的模型 ID。')}
+              </Text>
+            </Space>
           </> : <Alert type="warning" showIcon title={t('ai.api-keys.secret.unavailable', '操作已完成，但未取得可显示的密钥。请检查当前权限，必要时再次轮换。')}/>}
         </Space>}</Modal>}
     </div>

@@ -1,4 +1,6 @@
-import {fixtureSchema, fixturePage} from './query-fixture.mjs';
+import {compileLocalQuery} from '../libs/components/DataTable/localQuery.ts';
+import {DEFAULT_TABLE_PAGE_SIZE} from '../libs/shared/types/pagination.ts';
+import {fixtureSchema} from './query-fixture.mjs';
 
 export const catalogRoute = {id: 'catalog-standard-test', code: 'ai.catalog.view', type: 'PAGE', routeKind: 'item',
   path: '/smoke/catalog-standard', component: 'ai/workbench/Catalog', label: '扩展市场标准测试', scopeTypes: ['PLATFORM', 'TENANT']};
@@ -23,6 +25,7 @@ export function createCatalogFixture() {
         reads.push({path, params, tenant});
         if (path === base + '/schema') {
           const schema = fixtureSchema(fields);
+          schema.schema['x-query'].maxPageSize = 500;
           schema.schema.properties.source.oneOf = [{const: 'INTERNAL', title: '内部'}, {const: 'OFFICIAL_MCP', title: '官方 MCP Registry'}];
           delete schema.schema.properties.source.enum;
           return respond(schema), true;
@@ -34,7 +37,12 @@ export function createCatalogFixture() {
         if (path.endsWith('/sync-status')) return respond({status: 'SUCCEEDED', syncMode: 'FULL', lastCompletedAt: '2026-10-10T01:00:00Z'}), true;
         if (path !== base) throw Error('Unexpected catalog read: ' + path);
         if (failRead) {failRead = false; expectedFailure(503); return respond({errorCode: 'AI_CATALOG_OPERATION_FAILED'}, 503), true;}
-        return respond(fixturePage([...internal, ...official], fields, url)), true;
+        const filters = Object.fromEntries([...url.searchParams].filter(([key]) => !['page', 'size', 'sort'].includes(key)));
+        const query = compileLocalQuery(fields, {filters, sort: url.searchParams.getAll('sort')});
+        const filtered = [...internal, ...official].filter(query.matches).sort(query.compare);
+        const page = Number(url.searchParams.get('page') ?? 0), size = Number(url.searchParams.get('size') ?? DEFAULT_TABLE_PAGE_SIZE);
+        if (!Number.isInteger(page) || page < 0 || !Number.isInteger(size) || size < 1 || size > 500) throw Error('Invalid fixture query page');
+        return respond({content: filtered.slice(page * size, (page + 1) * size), page, size, totalElements: filtered.length}), true;
       }
       if (readOnly || req.method !== 'POST') throw Error('Unauthorized catalog mutation');
       let raw = ''; for await (const chunk of req) raw += chunk;

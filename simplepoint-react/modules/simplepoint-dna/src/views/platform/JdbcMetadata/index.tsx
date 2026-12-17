@@ -2,6 +2,7 @@ import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type 
 import {Alert, App, Descriptions, Empty, Modal, Space, Spin, Splitter, Tabs, Tag, Tree, Typography, theme} from 'antd';
 import type {ColumnsType} from 'antd/es/table';
 import DataTable from '@simplepoint/components/DataTable';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import TableActions from '@simplepoint/components/Table/Actions';
 import type {TableButtonProps} from '@simplepoint/components/Table';
 import {get, post, useData} from '@simplepoint/shared/api/methods';
@@ -259,7 +260,7 @@ function MetadataSession({source, permissions, onLock, sourceSelector}: {
         ? value.tablePath.map(part => part.name).join(' / ') + (value.columns?.length ? ' (' + value.columns.join(', ') + ')' : '') : '—'},
     {key: 'checkExpression', dataIndex: 'checkExpression', title: t('dna.metadata.page.table.constraints.checkExpression', 'CHECK Expression'), width: 200},
     ...(permissions.dropConstraint ? [{key: 'actions', title: t('dna.metadata.page.table.constraints.actions', 'Actions'), width: 120,
-      render: (_value: unknown, constraint: Constraint) => <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
+      render: (_value: unknown, constraint: Constraint) => <TableActions appearance="row" selectedKeys={[]} selectedRows={[]} buttons={[
         action('dropConstraint', t('dna.metadata.page.table.constraints.drop', 'Delete'),
           () => open({kind: 'dropConstraint', path: tablePath!, currentName: constraint.name, constraintType: constraint.type, data: {}}),
           !tablePath || !constraint.name, true)]}/>,
@@ -281,6 +282,8 @@ function MetadataSession({source, permissions, onLock, sourceSelector}: {
     drop: t('dna.metadata.page.button.dropObject', 'Delete Object'), dropColumn: t('dna.metadata.page.button.dropColumn', 'Delete Column'),
     dropConstraint: t('dna.metadata.page.table.constraints.drop', 'Delete'),
   };
+  const isDeleteDialog = Boolean(dialog && isDelete(dialog.kind));
+  const isFormDrawer = Boolean(dialog && !isDelete(dialog.kind));
   const retry = (run: () => void) => <TableActions selectedKeys={[]} selectedRows={[]} buttons={[{
     key: 'retry', sort: 0, text: t('table.retry', '重试'), disabled: submitting || !!dialog, onClick: run}]}/>;
   return <>
@@ -392,20 +395,103 @@ function MetadataSession({source, permissions, onLock, sourceSelector}: {
         </div>
       </Splitter.Panel>
     </Splitter>
-    <Modal rootClassName="dna-metadata-dialog" open={!!dialog && selectedPage} title={dialog && titles[dialog.kind]}
-      destroyOnHidden width={dialog?.kind === 'table' || dialog?.kind === 'view' ? 760 : 600}
-      confirmLoading={submitting} closable={!submitting} maskClosable={!submitting} keyboard={!submitting}
-      onCancel={close} onOk={() => form.current?.submit()} okButtonProps={{danger: dialog && isDelete(dialog.kind)}}
-      afterClose={() => {if (!dialog) onLock(false);}}>
-      {dialog && <Space orientation="vertical" style={{width: '100%'}}>
-        <Typography.Text code>{source.name ?? source.code} / {dialog.path.map(part => part.name).join(' / ')}
-          {dialog.currentName ? ' / ' + dialog.currentName : ''}</Typography.Text>
-        {isDelete(dialog.kind) && <Alert type="warning" showIcon title={t('dna.metadata.page.delete.warning',
-          'This operation changes the physical database and cannot be undone here. Confirm the source and target before proceeding.')}/>}
-        {submitError && <Alert type="error" showIcon title={submitError}/>}
-        <Suspense fallback={<Spin/>}><MetadataForm key={JSON.stringify([dialog.kind, dialog.path, dialog.currentName])}
-          ref={form} target={dialog} namespaceTypes={namespaceTypes} columns={columnNames} disabled={submitting} onSubmit={data => void submit(data)}/></Suspense>
-      </Space>}
+    <ResourceDrawer
+      rootClassName="dna-metadata-dialog"
+      placement="right"
+      defaultWidth={680}
+      open={isFormDrawer}
+      locked={submitting}
+      title={dialog && !isDeleteDialog ? titles[dialog.kind] : undefined}
+      onClose={close}
+      footer={
+        <TableActions
+          selectedKeys={[]}
+          selectedRows={[]}
+          buttons={[
+            {
+              key: 'cancel',
+              sort: 1,
+              text: t('cancel', '取消'),
+              disabled: submitting,
+              onClick: close,
+            },
+            {
+              key: 'submit',
+              sort: 2,
+              type: 'primary',
+              text: t('ok', '确定'),
+              loading: submitting,
+              onClick: () => form.current?.submit(),
+            },
+          ]}
+        />
+      }
+    >
+      {dialog && !isDeleteDialog ? (
+        <Space orientation="vertical" style={{width: '100%'}}>
+          <Typography.Text code>
+            {source.name ?? source.code} / {dialog.path.map(part => part.name).join(' / ')}
+            {dialog.currentName ? ' / ' + dialog.currentName : ''}
+          </Typography.Text>
+          {submitError && <Alert type="error" showIcon title={submitError} />}
+          <Suspense fallback={<Spin />}>
+            <MetadataForm
+              key={JSON.stringify([dialog.kind, dialog.path, dialog.currentName])}
+              ref={form}
+              target={dialog}
+              namespaceTypes={namespaceTypes}
+              columns={columnNames}
+              disabled={submitting}
+              onSubmit={data => void submit(data)}
+            />
+          </Suspense>
+        </Space>
+      ) : null}
+    </ResourceDrawer>
+
+    <Modal
+      rootClassName="dna-metadata-dialog"
+      open={isDeleteDialog && selectedPage}
+      title={dialog && isDeleteDialog ? titles[dialog.kind] : undefined}
+      destroyOnHidden
+      width={600}
+      confirmLoading={submitting}
+      closable={!submitting}
+      maskClosable={!submitting}
+      keyboard={!submitting}
+      onCancel={close}
+      onOk={() => form.current?.submit()}
+      okButtonProps={{danger: true}}
+      afterClose={() => {if (!dialog) onLock(false);}}
+    >
+      {dialog && isDeleteDialog ? (
+        <Space orientation="vertical" style={{width: '100%'}}>
+          <Typography.Text code>
+            {source.name ?? source.code} / {dialog.path.map(part => part.name).join(' / ')}
+            {dialog.currentName ? ' / ' + dialog.currentName : ''}
+          </Typography.Text>
+          <Alert
+            type="warning"
+            showIcon
+            title={t(
+              'dna.metadata.page.delete.warning',
+              'This operation changes the physical database and cannot be undone here. Confirm the source and target before proceeding.',
+            )}
+          />
+          {submitError && <Alert type="error" showIcon title={submitError} />}
+          <Suspense fallback={<Spin />}>
+            <MetadataForm
+              key={JSON.stringify([dialog.kind, dialog.path, dialog.currentName])}
+              ref={form}
+              target={dialog}
+              namespaceTypes={namespaceTypes}
+              columns={columnNames}
+              disabled={submitting}
+              onSubmit={data => void submit(data)}
+            />
+          </Suspense>
+        </Space>
+      ) : null}
     </Modal>
   </>;
 }

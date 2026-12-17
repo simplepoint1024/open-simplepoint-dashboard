@@ -1,9 +1,15 @@
 .workflow-page {
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   height: 100%;
   min-height: 0;
-  overflow: auto;
+  min-width: 0;
+  overflow: hidden;
 }
+.workflow-page > .sp-data-table-fit { flex: 1; }
+.workflow-page > .ant-alert { flex-shrink: 0; }
 .workflow-definition-editor .ant-drawer-body { display: flex; flex-direction: column; gap: 12px; }
 .workflow-definition-editor .workflow-designer { flex: 1; min-height: 0; }
 .workflow-definition-editor__meta { max-width: 640px; }

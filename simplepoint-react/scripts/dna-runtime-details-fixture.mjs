@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
-export const dnaRuntimeRoute = {id: 'dna-runtime-details-test', code: 'dna.runtime.models.view', type: 'PAGE', routeKind: 'item',
-  path: '/smoke/dna-runtime-details', component: 'dna/platform/RuntimeGovernance', label: '表单数据底座测试', scopeTypes: ['PLATFORM']};
+export const dnaRuntimeRoutes = [
+  {id: 'dna-runtime-details-test', code: 'dna.runtime.models.view', type: 'PAGE', routeKind: 'item',
+    path: '/smoke/dna-runtime-details', component: 'dna/platform/RuntimeGovernance', label: '表单数据底座测试', scopeTypes: ['PLATFORM']},
+  {id: 'dna-runtime-versions-test', code: 'dna.runtime.versions.view', type: 'PAGE', routeKind: 'item',
+    path: '/smoke/dna-runtime-versions', component: 'dna/platform/RuntimeVersions', label: '模型版本测试', scopeTypes: ['PLATFORM']},
+  {id: 'dna-runtime-migrations-test', code: 'dna.runtime.migrations.view', type: 'PAGE', routeKind: 'item',
+    path: '/smoke/dna-runtime-migrations', component: 'dna/platform/RuntimeMigrations', label: '结构迁移测试', scopeTypes: ['PLATFORM']},
+  {id: 'dna-runtime-audits-test', code: 'dna.runtime.audits.view', type: 'PAGE', routeKind: 'item',
+    path: '/smoke/dna-runtime-audits', component: 'dna/platform/RuntimeAudits', label: '运行审计测试', scopeTypes: ['PLATFORM']},
+];
+export const dnaRuntimeRoute = dnaRuntimeRoutes[0];
 const base = '/dna/platform/dna/runtime';
 export function createDnaRuntimeFixture() {
   let enabled = false, holdPlan = false, releasePlan, canPublish = false, releasePublication;
@@ -50,7 +59,7 @@ export function createDnaRuntimeFixture() {
 }
 export async function smokeDnaRuntimeDetails({clickMenu, clickReady, clickText, poll, evaluate, send, fixture, preferences}) {
   await clickMenu('表单数据底座测试');
-  const root = '.nb-tab-panel-active .dna-runtime-tabs';
+  const root = '.nb-tab-panel-active';
   await poll(() => evaluate(`!!document.querySelector('${root} tr[data-row-key="model-one"]')`), 'model table');
   await clickReady(root + ' tr[data-row-key="model-one"] input[type="checkbox"]');
   await clickText(root + ' button', '查看详情');
@@ -107,13 +116,19 @@ export async function smokeDnaRuntimeDetails({clickMenu, clickReady, clickText, 
   assert.equal(fixture.publications.length, 1);
   await clickReady('.ant-drawer-open .ant-drawer-close');
 
+  const runtimeMenuLabels = [
+    ['models', '表单数据底座测试'],
+    ['versions', '模型版本测试'],
+    ['migrations', '结构迁移测试'],
+    ['audits', '运行审计测试'],
+  ];
   for (const viewport of [{width: 1440, height: 900}, {width: 1024, height: 700}]) {
     await send('Emulation.setDeviceMetricsOverride', {...viewport, deviceScaleFactor: 1, mobile: false});
-    for (const key of ['models', 'versions', 'migrations', 'audits']) {
-      await clickReady(root + ` > .ant-tabs-nav .ant-tabs-tab[data-node-key="${key}"]`);
-      await poll(() => evaluate(`[...document.querySelectorAll('${root} .ant-pagination')].some(e=>e.getClientRects().length)`), 'visible pagination in '+key);
+    for (const [key, label] of runtimeMenuLabels) {
+      await clickMenu(label);
+      await poll(() => evaluate(`[...document.querySelectorAll('${root} .ant-pagination')].some(e=>e.getClientRects().length)`), 'visible pagination in ' + key);
       const bounds = await evaluate(`(() => {const pagination=[...document.querySelectorAll('${root} .ant-pagination')].find(e=>e.getClientRects().length),
-        pane=pagination.closest('[role="tabpanel"]'), table=pane.querySelector('.sp-table-root');
+        pane=document.querySelector('${root}'), table=pane.querySelector('.sp-table-root');
         return {pane:pane.getBoundingClientRect().height,table:table.getBoundingClientRect().height,
           paginationBottom:pagination.getBoundingClientRect().bottom,viewport:innerHeight,overflow:pane.scrollHeight-pane.clientHeight};})()`);
       assert.ok(bounds.table > 200 && Math.abs(bounds.pane - bounds.table) < 3, JSON.stringify(bounds));

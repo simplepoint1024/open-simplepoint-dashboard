@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {DEFAULT_TABLE_PAGE_SIZE} from '../libs/shared/types/pagination.ts';
 
 export async function smokeIdentityProvider({clickMenu, clickReady, clickText, fill, poll, evaluate, fixture}) {
   fixture.enable();
@@ -6,6 +7,7 @@ export async function smokeIdentityProvider({clickMenu, clickReady, clickText, f
   const modal = '.identity-provider-test .ant-modal', form = '.sp-simple-table-drawer.ant-drawer-open';
   const dropdown = '.ant-dropdown:not(.ant-dropdown-hidden) .ant-table-filter-dropdown';
   const popup = '.ant-select-dropdown:not(.ant-select-dropdown-hidden)', target = fixture.rows[520].id;
+  const lastPage = Math.ceil(fixture.rows.length / DEFAULT_TABLE_PAGE_SIZE);
   const show = () => clickMenu('契约测试 ExternalIdentityProvider');
   const settled = () => poll(() => evaluate(`!!document.querySelector('${root}') && !document.querySelector('${root} .ant-spin-spinning')`), 'identity table settles');
   const select = async id => {
@@ -36,7 +38,7 @@ export async function smokeIdentityProvider({clickMenu, clickReady, clickText, f
   if (!await evaluate(`!!document.querySelector('${dropdown}')`)) await evaluate(`[...document.querySelectorAll('${root} th')].find(element=>element.textContent.includes('登录方式名称')).querySelector('.ant-table-filter-trigger').click()`);
   await poll(() => evaluate(`!!document.querySelector('${dropdown} input.ant-input')`), 'actual name query');
   await fill(dropdown + ' input.ant-input', 'Provider'); await clickText(dropdown + ' button', '应用');
-  await clickReady(root + ' .ant-pagination-item-27'); await select(target);
+  await clickReady(`${root} .ant-pagination-item-${lastPage}`); await select(target);
   const initialReads = fixture.reads.filter(read => read.kind === 'list').length;
   await evaluate(`(()=>{window.__identityTable=document.querySelector('${root}');const buttons=[...document.querySelectorAll('${root} button')];const test=buttons.find(button=>button.textContent.replaceAll(' ','')==='测试配置');test.click();test.click();buttons.find(button=>button.textContent.replaceAll(' ','')==='编辑')?.click();return true;})()`);
   await poll(() => evaluate(`!!document.querySelector('${modal} .identity-provider-test-result.ant-alert-success')`), 'strict successful test');
@@ -47,7 +49,7 @@ export async function smokeIdentityProvider({clickMenu, clickReady, clickText, f
   await close();
   assert.equal(fixture.reads.filter(read => read.kind === 'list').length, initialReads, 'read-only test does not invalidate or refetch list');
   assert.equal(await evaluate(`window.__identityTable===document.querySelector('${root}')`), true);
-  assert.equal(await evaluate(`document.querySelector('${root} .ant-pagination-item-active').textContent`), '27');
+  assert.equal(await evaluate(`document.querySelector('${root} .ant-pagination-item-active').textContent`), String(lastPage));
   assert.equal(await evaluate(`document.querySelector('${root} [data-row-key="${target}"] .ant-checkbox-input').checked`), true);
 
   fixture.result('error'); await test();
@@ -137,6 +139,6 @@ export async function smokeIdentityProvider({clickMenu, clickReady, clickText, f
   fixture.mode('all'); await clickText(root + ' button', '重试'); await select('provider-000');
   await test(); await poll(() => evaluate(`!!document.querySelector('${modal} .identity-provider-test-result')`), 'schema retry restores only real granted test'); await close();
   await evaluate(`window.fetch=window.__identityFetch;delete window.__identityFetch;delete window.__identitySignals`);
-  assert.ok(fixture.reads.filter(read => read.kind === 'list').every(read => Number(read.params.get('size')) <= 200));
+  assert.ok(fixture.reads.filter(read => read.kind === 'list').every(read => Number(read.params.get('size')) <= 500));
   console.log('PASS: IdentityProvider genuine Table/SForm, read-only test ownership, strict results, real server callback and protected field editing');
 }

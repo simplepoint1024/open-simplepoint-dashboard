@@ -1,4 +1,5 @@
 import {DEFAULT_TABLE_PAGE_SIZE} from '@simplepoint/shared/types/pagination';
+import ResourceDrawer from "@simplepoint/components/ResourceDrawer";
 import TableActions from "@simplepoint/components/Table/Actions";
 import { canEditPool } from "./Runtime/rowPolicy";
 import DataTable, {type QuerySchema, type TableQueryState} from "@simplepoint/components/DataTable";
@@ -367,16 +368,15 @@ const McpDeploymentStatusDialog = ({
 
   return (
     <>
-    <Modal
-      wrapClassName="mcp-deployment-status"
-      open={open && operation.selected}
-      destroyOnHidden={!open}
-      width={980}
+    <ResourceDrawer
+      rootClassName="mcp-deployment-status"
+      placement="right"
+      open={open}
+      defaultWidth={980}
+      minWidth={480}
       title={t("ai.mcp.deployment.title", "托管 MCP 部署中心")}
-      onCancel={() => {if (!operatingRef.current && !discoveringRef.current && !confirmation) onClose();}}
-      closable={!operating && !discovering && !confirmation}
-      maskClosable={!operating && !discovering && !confirmation}
-      keyboard={!operating && !discovering && !confirmation}
+      locked={operating || discovering || !!confirmation}
+      onClose={() => {if (!operatingRef.current && !discoveringRef.current && !confirmation) onClose();}}
       footer={
         <TableActions
           selectedKeys={[currentPool.id]}
@@ -448,6 +448,7 @@ const McpDeploymentStatusDialog = ({
         />
       }
     >
+      <div style={{flex: 1, minHeight: 0, overflow: "auto"}}>
       {loadError && <Alert type="error" showIcon title={loadError} style={{marginBottom: 12}}/>}
       {schemaFailed && <Alert type="error" showIcon title={t('table.schemaLoadFail', '页面结构加载失败，请稍后重试。')}
         action={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'retrySchema', sort: 0,
@@ -654,7 +655,7 @@ const McpDeploymentStatusDialog = ({
                 rowKey="name"
                 size="small"
                 dataSource={toolRows}
-                pagination={{ pageSize: 5, hideOnSinglePage: true }}
+                pagination={{ defaultPageSize: DEFAULT_TABLE_PAGE_SIZE, hideOnSinglePage: true }}
                 columns={[
                   {
                     title: t("ai.mcp.tools.name", "工具名称"),
@@ -683,7 +684,8 @@ const McpDeploymentStatusDialog = ({
           )}
         </Paragraph>
       )}
-    </Modal>
+      </div>
+    </ResourceDrawer>
     <Modal wrapClassName="mcp-deployment-confirmation" open={!!confirmation && open && operation.selected} destroyOnHidden={!confirmation}
       title={confirmation === "redeploy" ? t("ai.runtime.confirm.pool.redeploy", "确认使用当前配置替换全部 Runtime 副本？")
         : confirmation === "disable" ? t("ai.runtime.confirm.pool.disable", "确认禁用并回收该 Pool 的全部副本？")

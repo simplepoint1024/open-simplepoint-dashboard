@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.Collection;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.core.permission.DomainDataAuthorization;
 import org.simplepoint.plugin.ai.runtime.api.constants.AiRuntimePaths;
 import org.simplepoint.plugin.ai.runtime.api.entity.AiRuntimeSecret;
 import org.simplepoint.plugin.ai.runtime.api.model.RuntimeSecretRotateRequest;
@@ -24,6 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
 /** Current-scope management API for encrypted Runtime secret references. */
 @RestController
 @RequestMapping(AiRuntimePaths.SECRETS)
+@DomainDataAuthorization
 @Tag(name = "AI Runtime Secret", description = "OCI 工作负载短期 Secret")
 public class AiRuntimeSecretController {
 
@@ -38,6 +40,7 @@ public class AiRuntimeSecretController {
   @GetMapping
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.runtime.view') "
+          + "or hasAuthority('ai.workbench.runtime.secrets.view') "
           + "or hasAuthority('ai.workbench.runtime.secrets.manage') "
           + "or hasAuthority('ai.workbench.runtime.pools.manage') "
           + "or hasAuthority('ai.workbench.runtime.workloads.manage')")
@@ -53,6 +56,7 @@ public class AiRuntimeSecretController {
   @GetMapping("/{id}")
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.runtime.view') "
+          + "or hasAuthority('ai.workbench.runtime.secrets.view') "
           + "or hasAuthority('ai.workbench.runtime.secrets.manage') "
           + "or hasAuthority('ai.workbench.runtime.pools.manage') "
           + "or hasAuthority('ai.workbench.runtime.workloads.manage')")

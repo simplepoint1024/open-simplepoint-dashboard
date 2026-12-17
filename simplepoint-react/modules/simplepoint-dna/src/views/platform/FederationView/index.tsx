@@ -79,21 +79,23 @@ const App = () => {
   }), [t]);
 
   return (
-    <div>
+    <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden'}}>
       {schemasLoaded && schemas.length === 0 ? (
         <Alert
           type="warning"
           showIcon
-          style={{marginBottom: 16}}
+          style={{marginBottom: 16, flexShrink: 0}}
           message={t('dna.federation.views.page.alert.noSchemas.title', '当前还没有逻辑 Schema')}
           description={t('dna.federation.views.page.alert.noSchemas.description', '请先到逻辑 Schema 页面新增对象，再回来配置逻辑视图。')}
         />
       ) : null}
-      <SimpleTable
-        {...baseConfig}
-        formSchemaTransform={formSchemaTransform}
-        columnOverrides={columnOverrides}
-      />
+      <div style={{flex: 1, minHeight: 0}}>
+        <SimpleTable
+          {...baseConfig}
+          formSchemaTransform={formSchemaTransform}
+          columnOverrides={columnOverrides}
+        />
+      </div>
     </div>
   );
 };

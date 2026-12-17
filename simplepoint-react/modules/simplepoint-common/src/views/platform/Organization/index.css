@@ -24,15 +24,13 @@
   border-radius: 8px;
 }
 
-.organization-members-header {
+.organization-members-table {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
 }
-
-.organization-members-header .ant-typography {margin: 0;}
-.organization-members-table {flex: 1; min-height: 0; overflow: auto;}
 .organization-members-type {display: flex; align-items: center; gap: 12px;}
 
 .organization-workspace-detail {

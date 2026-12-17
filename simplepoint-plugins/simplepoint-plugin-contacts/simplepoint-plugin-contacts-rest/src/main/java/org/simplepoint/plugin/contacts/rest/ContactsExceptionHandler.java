@@ -2,6 +2,7 @@ package org.simplepoint.plugin.contacts.rest;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.simplepoint.core.query.InvalidQueryException;
 import org.simplepoint.plugin.contacts.api.ContactsException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -24,6 +25,16 @@ public class ContactsExceptionHandler {
     body.put("messageKey", error.messageKey());
     body.put("message", error.getMessage());
     return ResponseEntity.status(error.httpStatus()).body(body);
+  }
+
+  /** Maps invalid platform table query expressions to HTTP 400. */
+  @ExceptionHandler(InvalidQueryException.class)
+  public ResponseEntity<Map<String, Object>> invalidQuery(final InvalidQueryException error) {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("code", "CONTACTS_INVALID_QUERY");
+    body.put("messageKey", "contacts.error.invalidRequest");
+    body.put("message", error.getMessage());
+    return ResponseEntity.badRequest().body(body);
   }
 
   /** Maps illegal arguments to HTTP 400 with a namespaced validation messageKey. */

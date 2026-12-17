@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.core.permission.DomainDataAuthorization;
 import org.simplepoint.dna.http.DnaHttpErrors;
 import org.simplepoint.plugin.dna.federation.api.constants.DnaFederationPaths;
 import org.simplepoint.plugin.dna.federation.api.service.FederationSqlConsoleService;
@@ -33,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** Federation SQL console endpoints. */
 @RestController
 @RequestMapping({DnaFederationPaths.SQL_CONSOLE, DnaFederationPaths.PLATFORM_SQL_CONSOLE})
+@DomainDataAuthorization
 @Tag(name = "联邦 SQL 控制台", description = "用于执行和分析联邦/原生 SQL（支持 SELECT / DML / DDL / FLUSH CACHE / 取消 / 导出）")
 public class FederationSqlConsoleController {
 
@@ -60,7 +62,8 @@ public class FederationSqlConsoleController {
   @GetMapping("/workbench-permissions")
   @PreAuthorize(
       "hasRole('Administrator') or hasAnyAuthority('dna.federation.sql-console.view', "
-          + "'dna.federation.sql-console.execute', 'dna.federation.sql-console.explain')")
+          + "'dna.federation.sql-console.execute', 'dna.federation.sql-console.explain', "
+          + "'dna.health.view')")
   @Operation(summary = "查询 SQL 工作台权限")
   public Response<?> workbenchPermissions(final Authentication authentication) {
     return Response.okay(
@@ -156,7 +159,7 @@ public class FederationSqlConsoleController {
   @GetMapping("/active-queries")
   @PreAuthorize(
       "hasRole('Administrator') or hasAnyAuthority('dna.federation.sql-console.view', "
-          + "'dna.federation.sql-console.execute')")
+          + "'dna.federation.sql-console.execute', 'dna.health.view')")
   @Operation(summary = "查询活跃执行任务", description = "返回当前用户（或管理员视角下的全部）运行中的 SQL 任务")
   public Response<?> activeQueries() {
     return Response.okay(service.listActiveQueries());

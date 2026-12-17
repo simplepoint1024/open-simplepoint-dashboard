@@ -93,10 +93,12 @@ export function pageTotal<T>(data?: PageSlice<T>): number {
   return data?.page?.totalElements ?? data?.totalElements ?? data?.content?.length ?? 0;
 }
 
+export type SchedulerQueryParams = Record<string, string | number | string[] | undefined>;
+
 export const schedulerApi = {
   capabilities: (signal?: AbortSignal) =>
     get<SchedulerCapabilities>('/scheduler/jobs/capabilities', undefined, {signal}),
-  list: (params: Record<string, string | number | undefined>, signal?: AbortSignal) =>
+  list: (params: SchedulerQueryParams, signal?: AbortSignal) =>
     get<PageSlice<ScheduledJobView>>('/scheduler/jobs', params, {signal}),
   get: (id: string, signal?: AbortSignal) =>
     get<ScheduledJobView>(`/scheduler/jobs/${encodeURIComponent(id)}`, undefined, {signal}),
@@ -112,7 +114,7 @@ export const schedulerApi = {
     post<ScheduledJobView>(`/scheduler/jobs/${encodeURIComponent(id)}/resume`, undefined, {signal}),
   triggerNow: (id: string, signal?: AbortSignal) =>
     post<ScheduledJobView>(`/scheduler/jobs/${encodeURIComponent(id)}/trigger`, undefined, {signal}),
-  executions: (id: string, params: {page: number; size: number}, signal?: AbortSignal) =>
+  executions: (id: string, params: SchedulerQueryParams, signal?: AbortSignal) =>
     get<PageSlice<ScheduledJobExecutionView>>(
       `/scheduler/jobs/${encodeURIComponent(id)}/executions`,
       params,

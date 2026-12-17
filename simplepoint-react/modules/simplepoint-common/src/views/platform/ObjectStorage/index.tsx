@@ -1,10 +1,12 @@
 import {formatDateTime} from '@simplepoint/shared/format/temporal';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Alert, App, Descriptions, Modal, Tag, Typography, Upload} from 'antd';
+import {Alert, App, Descriptions, Tag, Typography, Upload} from 'antd';
 import type {UploadFile} from 'antd/es/upload/interface';
 import {InboxOutlined} from '@simplepoint/shared/types/icon';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import SimpleTable from '@simplepoint/components/SimpleTable';
 import type {SimpleTableColumnOverride} from '@simplepoint/components/SimpleTable/types';
+import TableActions from '@simplepoint/components/Table/Actions';
 import LazySForm from '@simplepoint/components/SForm/Lazy';
 import type {SFormHandle} from '@simplepoint/components/SForm';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
@@ -208,35 +210,77 @@ function StorageSession({section}: {section: Section}) {
         upload: () => {if (selected && can('upload') && !mutationLock.current && !uploadOpen && !detailId) {
           setUploadDraft({}); setFiles([]); setUploadError(undefined); setUploadOpen(true);
         }}}}/>
-    <Modal wrapClassName="object-storage-upload" open={uploadOpen && selected} title={t('storage.upload', '上传对象')} destroyOnHidden={!uploadOpen} confirmLoading={uploading}
-      closable={!uploading} maskClosable={!uploading} keyboard={!uploading}
-      onCancel={() => {if (!mutationLock.current) {setUploadOpen(false); setFiles([]); setUploadDraft({});}}}
-      onOk={() => form.current?.submit()} okButtonProps={{disabled: !can('upload')}}>
-      <Alert type="info" showIcon title={t('storage.upload.defaultProvider',
-        '文件将通过统一上传入口写入系统默认 OSS，并自动加入当前租户目录。')}/>
-      {uploadError && <Alert type="error" showIcon title={uploadError}/>}
-      <LazySForm ref={form} hideSubmit disabled={uploading} schema={{type: 'object', properties: {
-        directory: {type: 'string', maxLength: 512, title: t('storage.directory', '目录前缀')}}}}
-        formData={uploadDraft} onChange={event => {if (!mutationLock.current) setUploadDraft(event.formData ?? {});}} onSubmit={upload}/>
-      {/* Binary file selection is specialized; ordinary metadata still uses the platform form. */}
-      <Upload.Dragger beforeUpload={() => false} multiple={false} maxCount={1} fileList={files}
-        disabled={uploading || !selected} onChange={event => {if (!mutationLock.current && selected) setFiles(event.fileList);}}>
-        <p className="ant-upload-drag-icon"><InboxOutlined/></p>
-        <p className="ant-upload-text">{t('storage.upload.drag', '点击或拖拽文件到此区域上传')}</p>
-      </Upload.Dragger>
-    </Modal>
-    <Modal open={!!detailId && selected} title={t('storage.detail', '对象详情')} destroyOnHidden={!detailId} footer={null} onCancel={closeDetail}>
-      {detailLoading ? <Text>{t('loading.resources', '资源加载中，请稍候...')}</Text>
-        : detailError ? <Alert type="error" showIcon title={detailError}/>
-          : detail && <Descriptions column={1} bordered size="small">
-            {visible.filter(field => field in detail).map(field => <Descriptions.Item key={field}
-              label={typeof schema?.properties?.[field] === 'object' ? schema.properties[field].title || field : field}>
-              {field === 'contentLength' ? formatBytes(detail[field]) : field === 'createdAt'
-                ? dateTime(detail[field]) : String(detail[field] ?? '—')}
-            </Descriptions.Item>)}
-            {['contentType', 'eTag', 'accessUrl'].filter(field => field in detail).map(field =>
-              <Descriptions.Item key={field} label={detailLabels[field]}>{String(detail[field] ?? '—')}</Descriptions.Item>)}
-          </Descriptions>}
-    </Modal>
+    <ResourceDrawer
+      rootClassName="object-storage-upload"
+      placement="right"
+      defaultWidth={560}
+      minWidth={380}
+      open={uploadOpen}
+      locked={uploading}
+      title={t('storage.upload', '上传对象')}
+      onClose={() => {if (!mutationLock.current) {setUploadOpen(false); setFiles([]); setUploadDraft({});}}}
+      footer={
+        <TableActions
+          selectedKeys={[]}
+          selectedRows={[]}
+          buttons={[
+            {
+              key: 'cancel',
+              sort: 1,
+              text: t('cancel', '取消'),
+              disabled: uploading,
+              onClick: () => {if (!mutationLock.current) {setUploadOpen(false); setFiles([]); setUploadDraft({});}},
+            },
+            {
+              key: 'ok',
+              sort: 2,
+              type: 'primary',
+              text: t('ok', '确定'),
+              loading: uploading,
+              disabled: uploading || !can('upload'),
+              onClick: () => form.current?.submit(),
+            },
+          ]}
+        />
+      }
+    >
+      <div style={{flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 12}}>
+        <Alert type="info" showIcon title={t('storage.upload.defaultProvider',
+          '文件将通过统一上传入口写入系统默认 OSS，并自动加入当前租户目录。')}/>
+        {uploadError && <Alert type="error" showIcon title={uploadError}/>}
+        <LazySForm ref={form} hideSubmit disabled={uploading} schema={{type: 'object', properties: {
+          directory: {type: 'string', maxLength: 512, title: t('storage.directory', '目录前缀')}}}}
+          formData={uploadDraft} onChange={event => {if (!mutationLock.current) setUploadDraft(event.formData ?? {});}} onSubmit={upload}/>
+        {/* Binary file selection is specialized; ordinary metadata still uses the platform form. */}
+        <Upload.Dragger beforeUpload={() => false} multiple={false} maxCount={1} fileList={files}
+          disabled={uploading || !selected} onChange={event => {if (!mutationLock.current && selected) setFiles(event.fileList);}}>
+          <p className="ant-upload-drag-icon"><InboxOutlined/></p>
+          <p className="ant-upload-text">{t('storage.upload.drag', '点击或拖拽文件到此区域上传')}</p>
+        </Upload.Dragger>
+      </div>
+    </ResourceDrawer>
+    <ResourceDrawer
+      rootClassName="object-storage-detail"
+      placement="right"
+      defaultWidth={600}
+      minWidth={380}
+      open={!!detailId}
+      title={t('storage.detail', '对象详情')}
+      onClose={closeDetail}
+    >
+      <div style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
+        {detailLoading ? <Text>{t('loading.resources', '资源加载中，请稍候...')}</Text>
+          : detailError ? <Alert type="error" showIcon title={detailError}/>
+            : detail && <Descriptions column={1} bordered size="small">
+              {visible.filter(field => field in detail).map(field => <Descriptions.Item key={field}
+                label={typeof schema?.properties?.[field] === 'object' ? schema.properties[field].title || field : field}>
+                {field === 'contentLength' ? formatBytes(detail[field]) : field === 'createdAt'
+                  ? dateTime(detail[field]) : String(detail[field] ?? '—')}
+              </Descriptions.Item>)}
+              {['contentType', 'eTag', 'accessUrl'].filter(field => field in detail).map(field =>
+                <Descriptions.Item key={field} label={detailLabels[field]}>{String(detail[field] ?? '—')}</Descriptions.Item>)}
+            </Descriptions>}
+      </div>
+    </ResourceDrawer>
   </>;
 }

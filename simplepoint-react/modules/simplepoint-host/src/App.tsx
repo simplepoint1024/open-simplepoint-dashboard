@@ -359,7 +359,7 @@ const App: React.FC = () => {
                 <AntApp>
                     <GlobalLoading visible={showLoading} text={t('loading.resources', '正在加载资源...')}/>
                     <FeedbackBridgeRegistrar/>
-                    <HashRouter>
+                    <HashRouter useTransitions={false}>
                         <TitleSync leafRoutes={leafRoutes} t={t}/>
                         {bootstrapFailed ? (
                             <div style={{minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24}}>

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import {DEFAULT_TABLE_PAGE_SIZE} from '../libs/shared/types/pagination.ts';
 export async function smokeCatalog({clickMenu, clickReady, clickText, fill, poll, evaluate, send, fixture, mode = 'writes', workspace}) {
   fixture.enable(); fixture.readonly(mode === 'readonly'); if (mode === 'permissions') fixture.failPermissions();
   const root = '.nb-tab-panel-active .ai-catalog', modal = '.catalog-import .ant-modal', base = '/ai/workbench/catalog';
+  const lastPage = Math.ceil((521 + 521) / DEFAULT_TABLE_PAGE_SIZE);
   await clickMenu('扩展市场标准测试');
-  await poll(() => evaluate(`document.querySelectorAll('${root} tr[data-row-key]').length===20 && !document.querySelector('${root} .ant-spin-spinning')`), 'catalog real server page');
+  await poll(() => evaluate(`document.querySelectorAll('${root} tr[data-row-key]').length===${DEFAULT_TABLE_PAGE_SIZE} && !document.querySelector('${root} .ant-spin-spinning')`), 'catalog real server page');
   assert.equal(await evaluate(`document.querySelectorAll('${root} .ant-card').length`), 0, 'same platform layout without an extra card or duplicate heading');
   assert.equal(await evaluate(`document.querySelectorAll('${root} .sp-data-table').length`), 1);
   const search = async value => {
@@ -32,9 +34,9 @@ export async function smokeCatalog({clickMenu, clickReady, clickText, fill, poll
     assert.equal(fixture.writes.length, 0);
     fixture.disable(); console.log('PASS: catalog view-only permissions retain search and hide both import and synchronization actions'); return;
   }
-  await clickReady(`${root} .ant-pagination-item-53`);
+  await clickReady(`${root} .ant-pagination-item-${lastPage}`);
   await poll(() => evaluate(`document.querySelector('${root} tr[data-row-key="official-520"]') && !document.querySelector('${root} .ant-spin-spinning')`), 'actual last catalog page beyond 1000');
-  assert.equal(fixture.reads.findLast(read => read.path === base).params.get('page'), '52');
+  assert.equal(fixture.reads.findLast(read => read.path === base).params.get('page'), String(lastPage - 1));
   const chooseSource = async label => {
     await poll(() => evaluate(`!document.querySelector('.ant-dropdown:not(.ant-dropdown-hidden) .ant-table-filter-dropdown')`), 'previous header editor closed');
     const filter = '.ant-dropdown:not(.ant-dropdown-hidden) .ant-table-filter-dropdown';
@@ -98,6 +100,6 @@ export async function smokeCatalog({clickMenu, clickReady, clickText, fill, poll
     await clickMenu('扩展市场标准测试'); await poll(() => evaluate(`!!document.querySelector('${root} tr[data-row-key="internal:mcp:0"]')`), 'return to platform scope');
     workspace.disable();
   }
-  assert.ok(fixture.reads.filter(read => read.path === base).every(read => Number(read.params.get('size')) === 20));
+  assert.ok(fixture.reads.filter(read => read.path === base).every(read => Number(read.params.get('size')) === DEFAULT_TABLE_PAGE_SIZE));
   fixture.disable(); console.log('PASS: catalog bounded server search beyond 500, platform layout, real format/permissions, captured inactive confirmation, single flight/retry, actual receipts and workspace isolation');
 }

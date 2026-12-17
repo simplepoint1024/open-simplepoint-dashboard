@@ -254,6 +254,23 @@
               "publicAccess": false,
               "requireOrgTenant": false,
               "grantable": true,
+              "disabled": false
+            },
+            {
+              "code": "dna.dialect-sources.view",
+              "name": "外部方言源",
+              "label": "外部方言源",
+              "title": "menu.dna.dialectSources",
+              "type": "PAGE",
+              "path": "/dna/dialect-sources",
+              "component": "dna/platform/JdbcDialectSources",
+              "icon": "CloudUploadOutlined",
+              "routeKind": "item",
+              "description": "menu.dna.dialectSources",
+              "sort": 35,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
               "disabled": false,
               "children": [
                 {
@@ -534,21 +551,6 @@
               ],
               "children": [
                 {
-                  "code": "dna.runtime.models.retry",
-                  "name": "重试表结构迁移",
-                  "label": "重试表结构迁移",
-                  "alias": "i18n:dna.runtime.action.retry",
-                  "type": "ACTION",
-                  "sort": 101,
-                  "grantable": true,
-                  "publicAccess": false,
-                  "requireOrgTenant": true,
-                  "disabled": false,
-                  "scopeTypes": [
-                    "TENANT"
-                  ]
-                },
-                {
                   "code": "dna.runtime.model-bindings.manage",
                   "name": "管理模型页面绑定",
                   "label": "管理模型页面绑定",
@@ -577,6 +579,83 @@
                     "TENANT"
                   ]
                 }
+              ]
+            },
+            {
+              "code": "dna.runtime.versions.view",
+              "name": "模型版本",
+              "label": "模型版本",
+              "title": "menu.dna.runtime.versions",
+              "type": "PAGE",
+              "path": "/dna/models/runtime-versions",
+              "component": "dna/platform/RuntimeVersions",
+              "icon": "BranchesOutlined",
+              "routeKind": "item",
+              "description": "menu.dna.runtime.versions",
+              "sort": 21,
+              "publicAccess": false,
+              "requireOrgTenant": true,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "TENANT"
+              ]
+            },
+            {
+              "code": "dna.runtime.migrations.view",
+              "name": "结构迁移",
+              "label": "结构迁移",
+              "title": "menu.dna.runtime.migrations",
+              "type": "PAGE",
+              "path": "/dna/models/runtime-migrations",
+              "component": "dna/platform/RuntimeMigrations",
+              "icon": "SwapOutlined",
+              "routeKind": "item",
+              "description": "menu.dna.runtime.migrations",
+              "sort": 22,
+              "publicAccess": false,
+              "requireOrgTenant": true,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "TENANT"
+              ],
+              "children": [
+                {
+                  "code": "dna.runtime.models.retry",
+                  "name": "重试表结构迁移",
+                  "label": "重试表结构迁移",
+                  "alias": "i18n:dna.runtime.action.retry",
+                  "type": "ACTION",
+                  "sort": 101,
+                  "grantable": true,
+                  "publicAccess": false,
+                  "requireOrgTenant": true,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "TENANT"
+                  ]
+                }
+              ]
+            },
+            {
+              "code": "dna.runtime.audits.view",
+              "name": "运行审计",
+              "label": "运行审计",
+              "title": "menu.dna.runtime.audits",
+              "type": "PAGE",
+              "path": "/dna/models/runtime-audits",
+              "component": "dna/platform/RuntimeAudits",
+              "icon": "AuditOutlined",
+              "routeKind": "item",
+              "description": "menu.dna.runtime.audits",
+              "sort": 23,
+              "publicAccess": false,
+              "requireOrgTenant": true,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "TENANT"
               ]
             }
           ]

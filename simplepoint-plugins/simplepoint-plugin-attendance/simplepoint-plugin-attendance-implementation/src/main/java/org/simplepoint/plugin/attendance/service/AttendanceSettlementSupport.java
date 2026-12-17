@@ -33,6 +33,8 @@ import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.AuthorizationScopeGuards;
 import org.simplepoint.core.AuthorizationScopeType;
+import org.simplepoint.core.query.CollectionQuery;
+import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.plugin.attendance.api.AttendanceAutomationPort.AdjustmentReceipt;
 import org.simplepoint.plugin.attendance.api.AttendanceAutomationPort.AttendanceAdjustmentCommand;
 import org.simplepoint.plugin.attendance.api.AttendanceAutomationPort.AttendanceCancelAdjustmentCommand;
@@ -73,6 +75,9 @@ import org.simplepoint.plugin.rbac.tenant.api.service.ContactsDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.service.WorkCalendarDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.vo.ContactsDirectoryModels.MemberSnapshot;
 import org.simplepoint.plugin.rbac.tenant.api.vo.WorkCalendarSnapshot;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 
 /**
@@ -145,6 +150,128 @@ final class AttendanceSettlementSupport {
     int toIdx = Math.min(filtered.size(), fromIdx + safeSize);
     return new DailyLedgerPageView(
         filtered.subList(fromIdx, toIdx), filtered.size(), safePage, safeSize);
+  }
+
+  Page<DailyLedgerView> queryDailyPage(
+      final ActorScope actor,
+      final String startDate,
+      final String endDate,
+      final String month,
+      final String orgId,
+      final Map<String, String> filters,
+      final Pageable pageable) {
+    var prepared =
+        CollectionQuery.prepare(
+            DailyLedgerView.class,
+            stripParams(filters, Set.of("startDate", "endDate", "month", "orgId", "userId")),
+            defaultPageable(pageable),
+            dailyLedgerStableOrder());
+
+    ZoneId zone = ZoneId.of(DEFAULT_TIME_ZONE);
+    LocalDate today = LocalDate.ofInstant(clock.instant(), zone);
+    LocalDate from;
+    LocalDate to;
+    if (trimToNull(startDate) == null && trimToNull(endDate) == null && trimToNull(month) != null) {
+      YearMonth ym = YearMonth.parse(normalizeYearMonth(month, zone));
+      from = ym.atDay(1);
+      to = ym.atEndOfMonth();
+    } else {
+      from = trimToNull(startDate) == null ? today.withDayOfMonth(1) : parseIsoDate(startDate);
+      to = trimToNull(endDate) == null ? today : parseIsoDate(endDate);
+    }
+    if (to.isBefore(from)) {
+      throw badRequest(
+          "ATTENDANCE_INVALID_RANGE", "attendance.error.invalidRange", "结束日期不能早于开始日期");
+    }
+
+    final Map<String, MemberSnapshot> memberMap = loadMemberMap(actor.tenantId());
+    final Set<String> allowedUsers = allowedUserIdsForTeamView(actor, orgId, memberMap);
+    final Map<String, String> groupNames = groupNameMap(repository.findGroups(actor.workspace()));
+
+    List<DailyLedgerView> rows =
+        repository
+            .findDailyLedgersByDateRange(actor.workspace(), from.toString(), to.toString())
+            .stream()
+            .filter(d -> allowedUsers == null || allowedUsers.contains(d.getUserId()))
+            .map(d -> toDailyLedgerView(d, memberMap.get(d.getUserId()), groupNames))
+            .toList();
+    return prepared.page(rows);
+  }
+
+  Page<DailyLedgerView> queryMyMonthlyPage(
+      final ActorScope actor,
+      final String yearMonth,
+      final Map<String, String> filters,
+      final Pageable pageable) {
+    var prepared =
+        CollectionQuery.prepare(
+            DailyLedgerView.class,
+            stripParams(filters, Set.of("month")),
+            defaultPageable(pageable),
+            dailyLedgerStableOrder());
+
+    AttendanceGroupView group =
+        configSupport.resolveActiveGroupForUser(
+            actor.workspace(), actor.tenantId(), actor.userId(), actor.orgId());
+    String normalizedMonth = normalizeYearMonth(yearMonth, safeZone(group.timeZone()));
+    Map<String, String> groupNames = groupNameMap(repository.findGroups(actor.workspace()));
+    List<DailyLedgerView> rows =
+        repository.findDailyLedgersByUserMonth(actor.workspace(), actor.userId(), normalizedMonth)
+            .stream()
+            .map(d -> toDailyLedgerView(d, null, groupNames))
+            .toList();
+    return prepared.page(rows);
+  }
+
+  Page<TeamMonthlySummaryRow> queryTeamMonthlyPage(
+      final ActorScope actor,
+      final String yearMonth,
+      final String orgId,
+      final Map<String, String> filters,
+      final Pageable pageable) {
+    var prepared =
+        CollectionQuery.prepare(
+            TeamMonthlySummaryRow.class,
+            stripParams(filters, Set.of("month", "orgId")),
+            defaultPageable(pageable),
+            Comparator.comparing(
+                    TeamMonthlySummaryRow::userName,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+                .thenComparing(
+                    TeamMonthlySummaryRow::userId, Comparator.nullsLast(Comparator.naturalOrder())));
+
+    String normalizedMonth = normalizeYearMonth(yearMonth, ZoneId.of(DEFAULT_TIME_ZONE));
+    List<TeamMonthlySummaryRow> rows =
+        computeTeamMonthlyRollup(
+            actor.workspace(), actor.tenantId(), normalizedMonth, orgId, null, actor);
+    return prepared.page(rows);
+  }
+
+  static Pageable defaultPageable(final Pageable pageable) {
+    return pageable == null ? PageRequest.of(0, TablePagination.DEFAULT_PAGE_SIZE) : pageable;
+  }
+
+  static Map<String, String> stripParams(
+      final Map<String, String> filters, final Set<String> excludedKeys) {
+    if (filters == null || filters.isEmpty()) {
+      return Map.of();
+    }
+    Map<String, String> sanitized = new LinkedHashMap<>();
+    filters.forEach(
+        (key, value) -> {
+          if (key != null && !excludedKeys.contains(key)) {
+            sanitized.put(key, value);
+          }
+        });
+    return sanitized;
+  }
+
+  private static Comparator<DailyLedgerView> dailyLedgerStableOrder() {
+    return Comparator.comparing(
+            DailyLedgerView::workDate, Comparator.nullsLast(Comparator.reverseOrder()))
+        .thenComparing(
+            DailyLedgerView::userName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+        .thenComparing(DailyLedgerView::id, Comparator.nullsLast(Comparator.reverseOrder()));
   }
 
   int recalculateDailyLedgers(final ActorScope actor, final RecalculateCommand command) {

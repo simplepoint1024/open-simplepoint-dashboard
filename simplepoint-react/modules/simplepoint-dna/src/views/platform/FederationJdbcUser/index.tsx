@@ -7,7 +7,11 @@ import {
   PlusOutlined,
   ReloadOutlined,
 } from '@simplepoint/shared/types/icon';
+import type {RJSFSchema} from '@rjsf/utils';
 import DataTable from '@simplepoint/components/DataTable';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
+import type {SFormHandle} from '@simplepoint/components/SForm';
+import SForm from '@simplepoint/components/SForm/Lazy';
 import SimpleTable from '@simplepoint/components/SimpleTable';
 import TableActions from '@simplepoint/components/Table/Actions';
 import type {TableButtonProps} from '@simplepoint/components/Table';
@@ -18,6 +22,8 @@ import {get, post} from '@simplepoint/shared/api/methods';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {useSchema, type TableSchema} from '@simplepoint/shared/hooks/useSchema';
+import {usePageRetention, usePageSelected} from '@simplepoint/shared/page/hooks';
+import {DEFAULT_TABLE_PAGE_SIZE, TABLE_PAGE_SIZES} from '@simplepoint/shared/types/pagination';
 import {Alert, App as AntApp, Descriptions, Drawer, Input, InputNumber, Modal, Segmented, Space, Switch, Tabs, Tag, Typography} from 'antd';
 import type {ColumnsType} from 'antd/es/table';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -71,6 +77,18 @@ type CreatedTokenResponse = AccessTokenItem & {
   plainToken: string;
 };
 
+type TokenFormValues = {
+  tokenName?: string;
+  catalogCode?: string;
+  readOnly?: boolean;
+  expiresInDays?: number;
+};
+
+const defaultTokenFormValues = (): TokenFormValues => ({
+  readOnly: true,
+  expiresInDays: 90,
+});
+
 const userLabel = (user: UserOption, unnamed: string) => userPickerOption(user, unnamed)?.label ?? unnamed;
 
 const formatBytes = (bytes: number) => {
@@ -83,7 +101,8 @@ const formatBytes = (bytes: number) => {
 function FederationJdbcUserSession() {
   const {t, ensure, locale} = useI18n();
   const {message} = AntApp.useApp();
-  const {data: tableSchema} = useSchema(endpoint);
+  const selected = usePageSelected();
+  const {data: tableSchema, error: schemaError, isPending: schemaLoading} = useSchema(endpoint);
   const [revision, setRevision] = useState(0);
   const [selectedUser, setSelectedUser] = useState<UserOption>();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -107,15 +126,21 @@ function FederationJdbcUserSession() {
   const [tokensLoading, setTokensLoading] = useState(false);
   const [tokens, setTokens] = useState<AccessTokenItem[]>([]);
   const [tokenCreateOpen, setTokenCreateOpen] = useState(false);
-  const [tokenName, setTokenName] = useState('');
-  const [tokenCatalog, setTokenCatalog] = useState('');
-  const [tokenReadOnly, setTokenReadOnly] = useState(true);
-  const [tokenExpireDays, setTokenExpireDays] = useState<number | null>(90);
+  const [tokenFormValues, setTokenFormValues] = useState<TokenFormValues>(defaultTokenFormValues);
+  const tokenFormRef = useRef<SFormHandle>(null);
   const [tokenCreating, setTokenCreating] = useState(false);
   const [createdToken, setCreatedToken] = useState<CreatedTokenResponse | null>(null);
+  const [revokingToken, setRevokingToken] = useState<AccessTokenItem | null>(null);
+  const [revoking, setRevoking] = useState(false);
+
+  usePageRetention(
+    !drawerOpen && !guideOpen && !tokensOpen && !revokingToken && !assignmentBusy && !revoking,
+    drawerOpen || Boolean(revokingToken) || assignmentBusy || revoking,
+  );
 
   useEffect(() => { void ensure(baseConfig.i18nNamespaces); }, [ensure, locale]);
 
+  const canView = Boolean(tableSchema) && !schemaError;
   const actions = tableSchema?.buttons ?? [];
   const canCreate = actions.some(action => action.key === 'add');
   const canEdit = actions.some(action => action.key === 'edit');
@@ -177,23 +202,24 @@ function FederationJdbcUserSession() {
     void loadTokens();
   }, [loadTokens]);
 
-  const handleCreateToken = useCallback(async () => {
-    if (!tokenName.trim()) {
+  const handleCreateToken = useCallback(async (values: TokenFormValues) => {
+    if (!canCreate && !canEdit) return;
+    const trimmedName = values.tokenName?.trim() ?? '';
+    if (!trimmedName) {
       message.warning(t('dna.federation.jdbcUsers.page.token.nameRequired', '请输入令牌名称'));
       return;
     }
     setTokenCreating(true);
     try {
       const created = await post<CreatedTokenResponse>(`${endpoint}/tokens`, {
-        tokenName: tokenName.trim(),
-        catalogCode: tokenCatalog.trim() || undefined,
-        readOnly: tokenReadOnly,
-        expiresInDays: tokenExpireDays || undefined,
+        tokenName: trimmedName,
+        catalogCode: values.catalogCode?.trim() || undefined,
+        readOnly: values.readOnly !== false,
+        expiresInDays: values.expiresInDays || undefined,
       });
       setCreatedToken(created);
       setTokenCreateOpen(false);
-      setTokenName('');
-      setTokenCatalog('');
+      setTokenFormValues(defaultTokenFormValues());
       message.success(t('dna.federation.jdbcUsers.page.token.created', '访问令牌已签发，请立即妥善保存明文'));
       void loadTokens();
     } catch (error) {
@@ -201,17 +227,22 @@ function FederationJdbcUserSession() {
     } finally {
       setTokenCreating(false);
     }
-  }, [loadTokens, message, t, tokenCatalog, tokenExpireDays, tokenName, tokenReadOnly]);
+  }, [canCreate, canEdit, loadTokens, message, t]);
 
   const handleRevokeToken = useCallback(async (id: string) => {
+    if (!canDelete && !canEdit) return;
+    setRevoking(true);
     try {
       await request(`${endpoint}/tokens/${encodeURIComponent(id)}`, {method: 'DELETE'});
       message.success(t('dna.federation.jdbcUsers.page.token.revoked', '令牌已吊销'));
+      setRevokingToken(null);
       void loadTokens();
     } catch (error) {
       message.error(resolveErrorMessage(error, t('dna.federation.jdbcUsers.page.error.revokeToken', '吊销令牌失败')));
+    } finally {
+      setRevoking(false);
     }
-  }, [loadTokens, message, t]);
+  }, [canDelete, canEdit, loadTokens, message, t]);
 
   const schemaTransform = useCallback((schema: TableSchema) => {
     const next = structuredClone(schema ?? {});
@@ -248,20 +279,59 @@ function FederationJdbcUserSession() {
         : t('dna.federation.jdbcUsers.page.state.enabled', '已启用')}</Tag>},
   }), [permissionLabel, t]);
 
-  const customButtons = useMemo<TableButtonProps[]>(() => [
-    {
-      key: 'driverGuide',
-      sort: 10,
-      icon: <CloudDownloadOutlined />,
-      text: t('dna.federation.jdbcUsers.page.button.driverGuide', '驱动下载与连接向导'),
+  const customButtons = useMemo<TableButtonProps[]>(() => (
+    canView
+      ? [
+          {
+            key: 'driverGuide',
+            sort: 10,
+            icon: <CloudDownloadOutlined />,
+            text: t('dna.federation.jdbcUsers.page.button.driverGuide', '驱动下载与连接向导'),
+          },
+          {
+            key: 'accessTokens',
+            sort: 11,
+            icon: <KeyOutlined />,
+            text: t('dna.federation.jdbcUsers.page.button.tokens', '访问令牌 (Token)'),
+          },
+        ]
+      : []
+  ), [canView, t]);
+
+  const tokenFormSchema = useMemo<RJSFSchema>(() => ({
+    type: 'object',
+    required: ['tokenName'],
+    properties: {
+      tokenName: {
+        type: 'string',
+        title: t('dna.federation.jdbcUsers.page.token.name', '令牌名称'),
+        minLength: 1,
+        maxLength: 128,
+        pattern: '\\S',
+      },
+      catalogCode: {
+        type: 'string',
+        title: t('dna.federation.jdbcUsers.page.token.catalogOptional', '限定数据源/目录编码（留空不限）'),
+        maxLength: 128,
+      },
+      readOnly: {
+        type: 'boolean',
+        title: t('dna.federation.jdbcUsers.page.token.readOnlyLabel', '只读令牌（禁止一切 DML/DDL 写入）'),
+        default: true,
+      },
+      expiresInDays: {
+        type: 'integer',
+        title: t('dna.federation.jdbcUsers.page.token.expireDays', '有效期（天，留空为永不过期）'),
+        minimum: 1,
+        maximum: 3650,
+      },
     },
-    {
-      key: 'accessTokens',
-      sort: 11,
-      icon: <KeyOutlined />,
-      text: t('dna.federation.jdbcUsers.page.button.tokens', '访问令牌 (Token)'),
-    },
-  ], [t]);
+  }), [t]);
+
+  const tokenFormUiSchema = useMemo(() => ({
+    tokenName: {'ui:placeholder': 'e.g. FineBI Analytics ReadOnly'},
+    catalogCode: {'ui:placeholder': 'e.g. erp_pg'},
+  }), []);
 
   const builtJdbcUrl = useMemo(() => {
     const host = driverInfo?.host || window.location.hostname || '127.0.0.1';
@@ -290,25 +360,24 @@ function FederationJdbcUserSession() {
     },
     {title: t('dna.federation.jdbcUsers.page.token.expiresAt', '过期时间'), dataIndex: 'expiresAt', key: 'expiresAt', width: 155, render: v => v ? formatDateTime(v) : t('dna.federation.jdbcUsers.page.token.neverExpires', '永不过期')},
     {title: t('dna.federation.jdbcUsers.page.token.lastUsedAt', '最近使用'), dataIndex: 'lastUsedAt', key: 'lastUsedAt', width: 155, render: v => v ? formatDateTime(v) : t('dna.federation.jdbcUsers.page.token.unused', '未使用')},
-    {
+    ...(canDelete || canEdit ? [{
       title: t('dna.federation.jdbcUsers.page.token.actions', '操作'),
       key: 'actions',
       width: 90,
-      render: (_v, row) => (
-        <TableActions selectedKeys={[]} selectedRows={[]} buttons={[
+      render: (_v: unknown, row: AccessTokenItem) => (
+        <TableActions appearance="row" selectedKeys={[]} selectedRows={[]} buttons={[
           {
             key: 'revoke',
             sort: 0,
-            size: 'small',
             danger: true,
             icon: <DeleteOutlined />,
-            disabled: !canDelete && !canEdit,
+            disabled: revoking,
             text: t('dna.federation.jdbcUsers.page.token.revoke', '吊销'),
-            onClick: () => void handleRevokeToken(row.id),
+            onClick: () => setRevokingToken(row),
           },
         ]} />
       ),
-    },
+    }] : []),
   ];
 
   const springCodeSnippet = `spring.datasource.driver-class-name=org.simplepoint.plugin.dna.jdbc.driver.DnaJdbcDriver
@@ -318,34 +387,64 @@ spring.datasource.url=${builtJdbcUrl}${wizAuthMode === 'password' ? '\nspring.da
     <SimpleTable<Grant> {...baseConfig} queryContext={String(revision)} virtual={false}
       schemaTransform={schemaTransform} columnOverrides={columns}
       customButtons={customButtons}
-      isButtonDisabled={(button, _keys, rows) => button.key === 'edit' && !rows[0]?.userId}
+      isButtonDisabled={(button, _keys, rows) => (
+        (button.key === 'edit' && !rows[0]?.userId)
+        || ((button.key === 'driverGuide' || button.key === 'accessTokens') && (schemaLoading || !selected || assignmentBusy))
+      )}
       customButtonEvents={{
         add: () => {if (canCreate) {setPickedUser(undefined); setPickerOpen(true);}},
         edit: (_keys, rows) => {if (rows[0]) openConfiguration({id: rows[0].userId,
           name: rows[0].userDisplayName, email: rows[0].userEmail,
           phoneNumber: rows[0].userPhoneNumber});},
-        driverGuide: () => {void openDriverGuide();},
-        accessTokens: () => {openTokensDrawer();},
+        driverGuide: () => {if (canView) void openDriverGuide();},
+        accessTokens: () => {if (canView) openTokensDrawer();},
       }}/>
 
-    <Modal title={t('dna.federation.jdbcUsers.page.button.addUser', '添加连接用户')}
-      open={pickerOpen} destroyOnHidden okText={t('dna.federation.jdbcUsers.page.button.assignDataSources', '分配数据源')}
-      okButtonProps={{disabled: !pickedUser || !canCreate}}
-      onCancel={() => setPickerOpen(false)}
-      onOk={() => {
-        if (!pickedUser || !canCreate) return;
-        setPickerOpen(false);
-        openConfiguration(pickedUser);
-      }}>
-      <UserSelect directory="accounts" accountOptions={{endpoint: `${endpoint}/user-options`}} resolveAccounts={false} disabled={!canCreate}
-        placeholder={t('dna.federation.jdbcUsers.page.search.userPlaceholder', '输入邮箱或手机号前缀（至少 3 位）')}
-        value={pickedUser?.id} onChange={(value, option) => setPickedUser(value && option ? {id: value, name: option.label} : undefined)}/>
-    </Modal>
+    <ResourceDrawer
+      rootClassName="dna-jdbc-user-picker-drawer"
+      placement="right"
+      defaultWidth={480}
+      title={t('dna.federation.jdbcUsers.page.button.addUser', '添加连接用户')}
+      open={pickerOpen}
+      onClose={() => setPickerOpen(false)}
+      footer={
+        <TableActions
+          selectedKeys={[]}
+          selectedRows={[]}
+          buttons={[
+            {
+              key: 'cancel',
+              sort: 1,
+              text: t('cancel', '取消'),
+              onClick: () => setPickerOpen(false),
+            },
+            {
+              key: 'assign',
+              sort: 2,
+              type: 'primary',
+              text: t('dna.federation.jdbcUsers.page.button.assignDataSources', '分配数据源'),
+              disabled: !pickedUser || !canCreate,
+              onClick: () => {
+                if (!pickedUser || !canCreate) return;
+                setPickerOpen(false);
+                openConfiguration(pickedUser);
+              },
+            },
+          ]}
+        />
+      }
+    >
+      {pickerOpen ? (
+        <UserSelect directory="accounts" accountOptions={{endpoint: `${endpoint}/user-options`}} resolveAccounts={false} disabled={!canCreate}
+          placeholder={t('dna.federation.jdbcUsers.page.search.userPlaceholder', '输入邮箱或手机号前缀（至少 3 位）')}
+          value={pickedUser?.id} onChange={(value, option) => setPickedUser(value && option ? {id: value, name: option.label} : undefined)}/>
+      ) : null}
+    </ResourceDrawer>
 
     <Drawer rootClassName="sp-simple-table-drawer"
       title={selectedUser ? t('dna.federation.jdbcUsers.page.drawer.title',
         '分配数据源 - {user}', {user: userLabel(selectedUser, t('form.userPicker.unnamed', '未设置姓名或邮箱'))}) : undefined}
-      open={drawerOpen} onClose={() => {
+      open={drawerOpen && selected} onClose={() => {
         if (!assignmentBusyRef.current) {setDrawerOpen(false); setSelectedUser(undefined);}
       }} closable={!assignmentBusy} maskClosable={!assignmentBusy} keyboard={!assignmentBusy}
       width={900} destroyOnHidden>
@@ -358,7 +457,7 @@ spring.datasource.url=${builtJdbcUrl}${wizAuthMode === 'password' ? '\nspring.da
 
     <Drawer
       title={t('dna.federation.jdbcUsers.page.guide.title', 'DNA JDBC 驱动下载与连接向导')}
-      open={guideOpen}
+      open={guideOpen && selected}
       onClose={() => setGuideOpen(false)}
       width={780}
       destroyOnHidden
@@ -513,7 +612,7 @@ spring.datasource.url=${builtJdbcUrl}${wizAuthMode === 'password' ? '\nspring.da
 
     <Drawer
       title={<span><KeyOutlined /> {t('dna.federation.jdbcUsers.page.token.drawerTitle', 'DNA JDBC 个人访问令牌 (PAT)')}</span>}
-      open={tokensOpen}
+      open={tokensOpen && selected}
       onClose={() => setTokensOpen(false)}
       width={880}
       destroyOnHidden
@@ -535,7 +634,10 @@ spring.datasource.url=${builtJdbcUrl}${wizAuthMode === 'password' ? '\nspring.da
             type: 'primary' as const,
             icon: <PlusOutlined />,
             text: t('dna.federation.jdbcUsers.page.token.create', '签发新令牌'),
-            onClick: () => setTokenCreateOpen(true),
+            onClick: () => {
+              setTokenFormValues(defaultTokenFormValues());
+              setTokenCreateOpen(true);
+            },
           }] : []),
         ]} />
       }
@@ -574,37 +676,88 @@ spring.datasource.url=${builtJdbcUrl}${wizAuthMode === 'password' ? '\nspring.da
           }}}
           size="small"
           scroll={{x: 820}}
-          pagination={{defaultPageSize: 50, showSizeChanger: true, pageSizeOptions: [50, 100]}}
+          pagination={{
+            defaultPageSize: DEFAULT_TABLE_PAGE_SIZE,
+            showSizeChanger: true,
+            pageSizeOptions: [...TABLE_PAGE_SIZES],
+          }}
         />
       </Space>
     </Drawer>
 
-    <Modal
+    <ResourceDrawer
+      rootClassName="dna-jdbc-token-create-drawer"
+      placement="right"
+      defaultWidth={520}
       title={t('dna.federation.jdbcUsers.page.token.createTitle', '签发 DNA JDBC 访问令牌')}
       open={tokenCreateOpen}
-      confirmLoading={tokenCreating}
-      onCancel={() => !tokenCreating && setTokenCreateOpen(false)}
-      onOk={() => void handleCreateToken()}
+      locked={tokenCreating}
+      onClose={() => !tokenCreating && setTokenCreateOpen(false)}
+      footer={
+        <TableActions
+          selectedKeys={[]}
+          selectedRows={[]}
+          buttons={[
+            {
+              key: 'cancel',
+              sort: 1,
+              text: t('cancel', '取消'),
+              disabled: tokenCreating,
+              onClick: () => !tokenCreating && setTokenCreateOpen(false),
+            },
+            {
+              key: 'issue',
+              sort: 2,
+              type: 'primary',
+              text: t('ok', '确定'),
+              loading: tokenCreating,
+              disabled: !canCreate && !canEdit,
+              onClick: () => tokenFormRef.current?.submit(),
+            },
+          ]}
+        />
+      }
+    >
+      {tokenCreateOpen ? (
+        <SForm
+          ref={tokenFormRef}
+          hideSubmit
+          schema={tokenFormSchema}
+          uiSchema={tokenFormUiSchema}
+          formData={tokenFormValues}
+          disabled={tokenCreating}
+          onChange={(event) => {
+            setTokenFormValues((event.formData ?? defaultTokenFormValues()) as TokenFormValues);
+          }}
+          onSubmit={(event) => {
+            void handleCreateToken((event.formData ?? {}) as TokenFormValues);
+          }}
+        />
+      ) : null}
+    </ResourceDrawer>
+
+    <Modal
+      open={Boolean(revokingToken) && selected}
+      title={t('dna.federation.jdbcUsers.page.token.revoke', '吊销')}
+      confirmLoading={revoking}
+      closable={!revoking}
+      maskClosable={!revoking}
+      keyboard={!revoking}
+      okText={t('action.confirm', '确认')}
+      cancelText={t('cancel', '取消')}
+      okButtonProps={{danger: true, disabled: !canDelete && !canEdit}}
+      onCancel={() => !revoking && setRevokingToken(null)}
+      onOk={() => {
+        if (revokingToken) void handleRevokeToken(revokingToken.id);
+      }}
       destroyOnHidden
     >
-      <Space orientation="vertical" size={12} style={{display: 'flex'}}>
-        <div>
-          <Typography.Text strong>{t('dna.federation.jdbcUsers.page.token.name', '令牌名称')} *</Typography.Text>
-          <Input value={tokenName} onChange={e => setTokenName(e.target.value)} placeholder="e.g. FineBI Analytics ReadOnly" style={{marginTop: 4}} />
-        </div>
-        <div>
-          <Typography.Text strong>{t('dna.federation.jdbcUsers.page.token.catalogOptional', '限定数据源/目录编码（留空不限）')}</Typography.Text>
-          <Input value={tokenCatalog} onChange={e => setTokenCatalog(e.target.value)} placeholder="e.g. erp_pg" style={{marginTop: 4}} />
-        </div>
-        <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
-          <Typography.Text strong>{t('dna.federation.jdbcUsers.page.token.readOnlyLabel', '只读令牌（禁止一切 DML/DDL 写入）')}</Typography.Text>
-          <Switch checked={tokenReadOnly} onChange={setTokenReadOnly} />
-        </div>
-        <div>
-          <Typography.Text strong>{t('dna.federation.jdbcUsers.page.token.expireDays', '有效期（天，留空为永不过期）')}</Typography.Text>
-          <InputNumber min={1} max={3650} value={tokenExpireDays} onChange={setTokenExpireDays} style={{width: '100%', marginTop: 4}} />
-        </div>
-      </Space>
+      {revokingToken ? (
+        <Space orientation="vertical" size={6} style={{display: 'flex'}}>
+          <Typography.Text strong>{revokingToken.tokenName}</Typography.Text>
+          <Typography.Text code>{revokingToken.tokenPrefix}</Typography.Text>
+        </Space>
+      ) : null}
     </Modal>
   </>;
 }

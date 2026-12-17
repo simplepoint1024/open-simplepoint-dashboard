@@ -1,3 +1,5 @@
+import {DEFAULT_TABLE_PAGE_SIZE} from '@simplepoint/shared/types/pagination';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import TableActions from "@simplepoint/components/Table/Actions";
 import api from "@/api";
 import type { TableButtonProps } from "@simplepoint/components/Table";
@@ -7,21 +9,17 @@ import { resolveApiErrorMessage } from "@simplepoint/shared/api/client";
 import { get, post, useData } from "@simplepoint/shared/api/methods";
 import { useI18n } from "@simplepoint/shared/hooks/useI18n";
 import type { Page } from "@simplepoint/shared/types/request";
-import { Alert, App, Modal, Space, Spin, Tabs, Tag, Typography } from "antd";
+import { Alert, App, Spin, Tag, Typography } from "antd";
 import type { Key } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {useNavigate} from "react-router";
 import {useQueryScope} from "@simplepoint/shared/hooks/useQueryScope";
 import {usePageLocation, usePageRetention} from "@simplepoint/shared/page/hooks";
-import PageSection from "@simplepoint/shared/page/Section";
 import {useOperationScope} from "./Runtime/useOperationScope";
 import { resourceScopeLabel } from "../modelLabels";
 import { localizeWorkbenchOperationError } from "../workbenchErrorCodes";
-import McpCapabilities from "./Capabilities";
 import McpDeploymentStatusDialog from "./McpDeploymentStatusDialog";
 import McpGatewayStatusCard from "./McpGatewayStatusCard";
-import McpPublications from "./Publications";
-import Runtime from "./Runtime/McpRuntime";
 import RuntimePoolEditorDialog from "./Runtime/RuntimePoolEditorDialog";
 import type { RuntimePool, RuntimeServer } from "./Runtime/types";
 import {
@@ -100,8 +98,7 @@ const McpServers = () => {
   const [deployingServer, setDeployingServer] = useState<McpServerRow>();
   const [deployingPool, setDeployingPool] = useState<RuntimePool>();
   const [deploymentView, setDeploymentView] = useState<DeploymentView>();
-  const [activeSection, setActiveSection] = useState("servers");
-  const [capabilityServerId, setCapabilityServerId] = useState<string>();
+  const [gatewayOpen, setGatewayOpen] = useState(false);
   const [discovery, setDiscovery] = useState<DiscoveryResult>();
   const [operationError, setOperationError] = useState<string>();
   const oauthCompleted = useRef<string | undefined>(undefined);
@@ -112,16 +109,9 @@ const McpServers = () => {
   const permissionsLoading = permissionsQuery.isFetching;
   const permissionsError = permissionsQuery.error ? resolveApiErrorMessage(permissionsQuery.error,
     t("ai.mcp.center.error.permissions", "MCP 中心权限加载失败")) : undefined;
-  const locked = operation.busy || !!deployingServer || !!deploymentView || !!discovery;
+  const locked = operation.busy || !!deployingServer || !!deploymentView || !!discovery || gatewayOpen;
   usePageRetention(false, locked);
   const loadPermissions = () => {if (operation.selected && !permissionsQuery.isFetching) void permissionsQuery.refetch();};
-  useEffect(() => {
-    if (!permissions) return;
-    const allowed = {servers: permissions.viewServers, capabilities: permissions.viewCapabilities,
-      publications: permissions.viewPublications, runtime: permissions.viewRuntime};
-    setActiveSection(current => allowed[current as keyof typeof allowed] ? current
-      : Object.keys(allowed).find(key => allowed[key as keyof typeof allowed]) ?? "");
-  }, [permissions]);
 
   const tableErrorMessageResolver = useCallback(
     (error: unknown) =>
@@ -403,6 +393,27 @@ const McpServers = () => {
     [t],
   );
 
+  const openCapabilitiesPage = useCallback(
+    (serverId: string) => {
+      void navigate(`/ai/workbench/mcp-capabilities?serverId=${encodeURIComponent(serverId)}`);
+    },
+    [navigate],
+  );
+
+  const customButtons = useMemo<TableButtonProps[]>(() => {
+    if (!permissions?.viewGateway) return [];
+    return [
+      {
+        key: "gatewayStatus",
+        sort: 99,
+        text: t("ai.mcp.gateway.title", "MCP Gateway"),
+        icon: "CloudServerOutlined",
+        argumentMinSize: 0,
+        argumentMaxSize: 0,
+      },
+    ];
+  }, [permissions?.viewGateway, t]);
+
   const customButtonEvents: Record<
     string,
     (
@@ -429,12 +440,14 @@ const McpServers = () => {
         );
         return;
       }
-      setCapabilityServerId(server.id);
-      setActiveSection("capabilities");
+      openCapabilitiesPage(server.id);
     },
     discover: (_keys, rows) => void discover(rows),
     authorize: (_keys, rows) => void authorize(rows),
     deploy: (_keys, rows) => void deploy(rows),
+    gatewayStatus: () => {
+      if (!locked && operation.selected && permissions?.viewGateway) setGatewayOpen(true);
+    },
   };
 
   return (
@@ -445,28 +458,10 @@ const McpServers = () => {
         minHeight: 0,
         display: "flex",
         flexDirection: "column",
+        overflow: "hidden",
       }}
     >
-      <Space
-        direction="vertical"
-        size={12}
-        style={{ display: "flex", marginBottom: 12 }}
-      >
-        <Alert
-          showIcon
-          type="info"
-          closable
-          message={t("ai.mcp.center.title", "MCP 中心")}
-          description={t(
-            "ai.mcp.center.description",
-            "统一管理 MCP Server 的连接、认证、能力发现、托管部署和运行状态。",
-          )}
-        />
-        {permissions?.viewGateway && (
-          <McpGatewayStatusCard statusUrl={config.gatewayStatusUrl} />
-        )}
-      </Space>
-      {operationError && <Alert type="error" showIcon title={operationError} style={{marginBottom: 12}}/>}
+      {operationError && <Alert type="error" showIcon title={operationError} style={{marginBottom: 12, flexShrink: 0}}/>}
       {permissionsError ? (
         <Alert
           showIcon
@@ -489,92 +484,84 @@ const McpServers = () => {
             />
           }
         />
-      ) : (
-        <Spin spinning={permissionsLoading} style={{ flex: 1, minHeight: 0 }}>
-          <Tabs
-            activeKey={activeSection}
-            onChange={key => {if (!locked) setActiveSection(key);}}
-            style={{ flex: 1, minHeight: 0 }}
-            styles={{
-              body: { minHeight: 0, overflow: "hidden" },
-              content: { height: "100%" },
-            }}
-            items={[
-              permissions?.viewServers
-                ? {
-                    key: "servers", disabled: locked,
-                    label: t("ai.mcp.center.tab.servers", "Servers"),
-                    children: (
-                      <div style={{ height: "100%", minHeight: 0 }}>
-                        <PageSection selected={activeSection === "servers"}><SimpleTable
-                          key={tableKey}
-                          {...config}
-                          customButtonEvents={customButtonEvents}
-                          errorMessageResolver={tableErrorMessageResolver}
-                          formSchemaTransform={formSchemaTransform}
-                          columnOverrides={columnOverrides}
-                          isButtonDisabled={button => locked || !operation.selected
-                            || button.key === 'discover' && permissions.discoverServer !== true
-                            || button.key === 'deploy' && permissions.managePools !== true
-                            || button.key === 'capabilities' && permissions.viewCapabilities !== true}
-                        /></PageSection>
-                      </div>
-                    ),
-                  }
-                : null,
-              permissions?.viewCapabilities
-                ? {
-                    key: "capabilities", disabled: locked,
-                    label: t("ai.mcp.center.tab.capabilities", "能力与调试"),
-                    children: (
-                      <div style={{ height: "100%", overflow: "auto" }}>
-                        <PageSection selected={activeSection === "capabilities"}><McpCapabilities initialServerId={capabilityServerId}/></PageSection>
-                      </div>
-                    ),
-                  }
-                : null,
-              permissions?.viewPublications
-                ? {
-                    key: "publications", disabled: locked,
-                    label: t("ai.mcp.center.tab.publications", "对外发布"),
-                    children: (
-                      <div style={{ height: "100%", minHeight: 0 }}>
-                        <PageSection selected={activeSection === "publications"}><McpPublications/></PageSection>
-                      </div>
-                    ),
-                  }
-                : null,
-              permissions?.viewRuntime
-                ? {
-                    key: "runtime", disabled: locked,
-                    label: t("ai.mcp.center.tab.runtime", "运行与安全"),
-                    children: (
-                      <div style={{ height: "100%", minHeight: 0 }}>
-                        <PageSection selected={activeSection === "runtime"}><Runtime permissions={permissions}/></PageSection>
-                      </div>
-                    ),
-                  }
-                : null,
-            ].filter((item): item is NonNullable<typeof item> => item !== null)}
+      ) : !permissions && permissionsLoading ? (
+        <div style={{flex: 1, minHeight: 0, display: "flex", alignItems: "center", justifyContent: "center"}}>
+          <Spin spinning />
+        </div>
+      ) : permissions?.viewServers ? (
+        <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+          <SimpleTable
+            key={tableKey}
+            {...config}
+            customButtons={customButtons}
+            customButtonEvents={customButtonEvents}
+            errorMessageResolver={tableErrorMessageResolver}
+            formSchemaTransform={formSchemaTransform}
+            columnOverrides={columnOverrides}
+            isButtonDisabled={button => locked || !operation.selected
+              || button.key === 'discover' && permissions.discoverServer !== true
+              || button.key === 'deploy' && permissions.managePools !== true
+              || button.key === 'capabilities' && permissions.viewCapabilities !== true
+              || button.key === 'gatewayStatus' && permissions.viewGateway !== true}
           />
-        </Spin>
-      )}
-      <Modal wrapClassName="mcp-discovery" open={!!discovery && operation.selected} destroyOnHidden={!discovery}
-        title={t("ai.mcp.servers.discover.title", "MCP 能力发现完成")} width={780}
-        onCancel={() => setDiscovery(undefined)} footer={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[
-          {key: "close", sort: 1, text: t("ai.runtime.action.close", "关闭")},
-        ]} onButtonEvents={{close: () => setDiscovery(undefined)}}/>}>
-        <Text type="secondary">{[discovery?.serverName || "—", discovery?.serverVersion, discovery?.protocolVersion || "—"].filter(Boolean).join(" · ")}</Text>
-        <DataTable<McpTool> storageKey="ai.mcp.discovery-tools" size="small" rowKey="name" pagination={{pageSize: 8, hideOnSinglePage: true}}
-          query={{mode: 'local', scope: 'result', contextKey: JSON.stringify(discovery), fields: {
-            name: {type: 'string'}, title: {type: 'string'}, description: {type: 'string'},
-          }}}
-          dataSource={discovery?.tools ?? []} columns={[
-            {title: t("ai.mcp.tools.name", "工具名称"), dataIndex: "name", width: 220},
-            {title: t("ai.mcp.tools.title", "标题"), dataIndex: "title", width: 180},
-            {title: t("ai.mcp.tools.description", "说明"), dataIndex: "description"},
-          ]}/>
-      </Modal>
+        </div>
+      ) : null}
+      <ResourceDrawer
+        rootClassName="mcp-gateway-status"
+        placement="right"
+        open={gatewayOpen && Boolean(permissions?.viewGateway)}
+        title={t("ai.mcp.gateway.title", "MCP Gateway")}
+        defaultWidth={560}
+        minWidth={360}
+        onClose={() => setGatewayOpen(false)}
+      >
+        <div style={{flex: 1, minHeight: 0, overflow: "auto"}}>
+          {gatewayOpen && permissions?.viewGateway && (
+            <McpGatewayStatusCard statusUrl={config.gatewayStatusUrl} />
+          )}
+        </div>
+      </ResourceDrawer>
+      <ResourceDrawer
+        rootClassName="mcp-discovery"
+        placement="right"
+        open={!!discovery}
+        title={t("ai.mcp.servers.discover.title", "MCP 能力发现完成")}
+        defaultWidth={780}
+        minWidth={420}
+        onClose={() => setDiscovery(undefined)}
+        footer={
+          <TableActions
+            selectedKeys={[]}
+            selectedRows={[]}
+            buttons={[
+              {key: "close", sort: 1, text: t("ai.runtime.action.close", "关闭")},
+            ]}
+            onButtonEvents={{close: () => setDiscovery(undefined)}}
+          />
+        }
+      >
+        <div style={{flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: 12, overflow: "hidden"}}>
+          <Text type="secondary" style={{flexShrink: 0}}>
+            {[discovery?.serverName || "—", discovery?.serverVersion, discovery?.protocolVersion || "—"].filter(Boolean).join(" · ")}
+          </Text>
+          <DataTable<McpTool>
+            fitContainer
+            storageKey="ai.mcp.discovery-tools"
+            size="small"
+            rowKey="name"
+            pagination={{defaultPageSize: DEFAULT_TABLE_PAGE_SIZE, hideOnSinglePage: true}}
+            query={{mode: 'local', scope: 'result', contextKey: JSON.stringify(discovery), fields: {
+              name: {type: 'string'}, title: {type: 'string'}, description: {type: 'string'},
+            }}}
+            dataSource={discovery?.tools ?? []}
+            columns={[
+              {title: t("ai.mcp.tools.name", "工具名称"), dataIndex: "name", width: 220},
+              {title: t("ai.mcp.tools.title", "标题"), dataIndex: "title", width: 180},
+              {title: t("ai.mcp.tools.description", "说明"), dataIndex: "description"},
+            ]}
+          />
+        </div>
+      </ResourceDrawer>
       <RuntimePoolEditorDialog
         open={Boolean(deployingServer)}
         pool={deployingPool}
@@ -618,8 +605,7 @@ const McpServers = () => {
             permissions?.viewCapabilities
               ? (serverId) => {
                   setDeploymentView(undefined);
-                  setCapabilityServerId(serverId);
-                  setActiveSection("capabilities");
+                  openCapabilitiesPage(serverId);
                 }
               : undefined
           }

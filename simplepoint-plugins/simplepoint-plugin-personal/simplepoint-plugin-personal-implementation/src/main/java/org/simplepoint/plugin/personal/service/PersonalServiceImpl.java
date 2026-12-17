@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.simplepoint.core.AuthorizationContextHolder;
+import org.simplepoint.core.AuthorizationScopeGuards;
 import org.simplepoint.core.AuthorizationScopeType;
 import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.plugin.personal.api.PersonalInboxGateway;
@@ -538,11 +539,8 @@ public class PersonalServiceImpl implements PersonalService, PersonalInboxGatewa
   }
 
   private static void requireMessageAuthority(String action) {
-    var context = AuthorizationContextHolder.getContext();
-    if (context == null
-        || !Boolean.TRUE.equals(context.getIsAdministrator())
-            && (context.getResources() == null
-                || !context.getResources().contains("personal.messages." + action))) {
+    if (!AuthorizationScopeGuards.hasEffectiveAuthority(
+        AuthorizationContextHolder.getContext(), "personal.messages." + action)) {
       throw new AccessDeniedException("没有此消息操作权限");
     }
   }
@@ -695,7 +693,8 @@ public class PersonalServiceImpl implements PersonalService, PersonalInboxGatewa
     require(target != null && delivery != null, "缺少投递内容或收件人");
     required(target.userId(), 64, "收件人");
     required(target.workspace(), 160, "工作空间");
-    require(target.workspace().matches("(PLATFORM|TENANT|PERSONAL):[^\\s]+"), "工作空间格式错误");
+    require(
+        target.workspace().matches("(SYSTEM|PLATFORM|TENANT|PERSONAL):[^\\s]+"), "工作空间格式错误");
     require(required(delivery.source(), 64, "来源").equals(delivery.source()), "来源不能包含首尾空格");
     require(
         required(delivery.sourceKey(), 160, "来源业务标识").equals(delivery.sourceKey()),

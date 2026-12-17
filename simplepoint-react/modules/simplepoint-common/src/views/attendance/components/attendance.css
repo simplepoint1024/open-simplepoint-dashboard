@@ -3,21 +3,24 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  gap: 12px;
+  gap: 10px;
+  overflow: hidden;
 }
 
-.sp-attendance-header {
+.sp-attendance-period-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
-.sp-attendance-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 12px;
+.sp-attendance-summary-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .sp-attendance-card {
@@ -32,24 +35,12 @@
   gap: 10px;
 }
 
-.sp-attendance-filters {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .sp-attendance-table-wrap {
   flex: 1;
-  min-height: 360px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-}
-
-.sp-attendance-split {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  overflow: hidden;
 }
 
 .sp-attendance-roster-cell {

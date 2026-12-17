@@ -2,6 +2,7 @@ package org.simplepoint.plugin.mail.service;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -9,6 +10,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.simplepoint.core.query.CollectionQuery;
+import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.plugin.mail.api.MailException;
 import org.simplepoint.plugin.mail.api.entity.MailAccountEntity;
 import org.simplepoint.plugin.mail.api.entity.MailMessageEntity;
@@ -33,6 +36,9 @@ import org.simplepoint.plugin.mail.service.MailActorAccess.ActorScope;
 import org.simplepoint.plugin.mail.service.MailTemplateRenderer.RenderedMailContent;
 import org.simplepoint.plugin.mail.service.SmtpMailTransport.MailTransportPayload;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -118,8 +124,36 @@ public class MailAccountServiceImpl implements MailAccountService {
   @Override
   @Transactional(readOnly = true)
   public List<MailAccountView> listAccounts() {
-    actorAccess.requireSystemAdmin();
+    actorAccess.requireAccountViewAccess();
     return accountRepository.findActiveAll().stream().map(this::toView).toList();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Page<MailAccountView> queryPage(
+      final Map<String, String> filters, final Pageable pageable) {
+    actorAccess.requireAccountViewAccess();
+    Pageable effective =
+        pageable == null ? PageRequest.of(0, TablePagination.DEFAULT_PAGE_SIZE) : pageable;
+    CollectionQuery.Prepared<MailAccountView> prepared =
+        CollectionQuery.prepare(
+            MailAccountView.class,
+            filters == null ? Map.of() : filters,
+            effective,
+            Comparator.comparing(
+                MailAccountView::id, Comparator.nullsLast(Comparator.reverseOrder())));
+    List<MailAccountView> rows = accountRepository.findActiveAll().stream().map(this::toView).toList();
+    return prepared.page(rows);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Map<String, Boolean> capabilities() {
+    ActorScope actor = actorAccess.requireAccountViewAccess();
+    return Map.of(
+        "view", true,
+        "manage", actorAccess.canManageAccounts(actor),
+        "test", actorAccess.canTestAccounts(actor));
   }
 
   @Override
@@ -132,14 +166,14 @@ public class MailAccountServiceImpl implements MailAccountService {
   @Override
   @Transactional(readOnly = true)
   public MailAccountView getAccount(final String id) {
-    actorAccess.requireSystemAdmin();
+    actorAccess.requireAccountViewAccess();
     return toView(requireActiveAccount(id));
   }
 
   @Override
   @Transactional
   public MailAccountView createAccount(final MailAccountUpsertRequest request) {
-    final ActorScope actor = actorAccess.requireSystemAdmin();
+    final ActorScope actor = actorAccess.requireAccountManageAccess();
     if (request == null) {
       throw badRequest("MAIL_ACCOUNT_REQUEST_REQUIRED", "mail.error.accountRequestRequired", "请求体不能为空");
     }
@@ -186,7 +220,7 @@ public class MailAccountServiceImpl implements MailAccountService {
   @Override
   @Transactional
   public MailAccountView updateAccount(final String id, final MailAccountUpsertRequest request) {
-    final ActorScope actor = actorAccess.requireSystemAdmin();
+    final ActorScope actor = actorAccess.requireAccountManageAccess();
     if (request == null) {
       throw badRequest("MAIL_ACCOUNT_REQUEST_REQUIRED", "mail.error.accountRequestRequired", "请求体不能为空");
     }
@@ -242,7 +276,7 @@ public class MailAccountServiceImpl implements MailAccountService {
   @Override
   @Transactional
   public void deleteAccount(final String id) {
-    final ActorScope actor = actorAccess.requireSystemAdmin();
+    final ActorScope actor = actorAccess.requireAccountManageAccess();
     MailAccountEntity entity = requireActiveAccount(id);
     final Instant now = clock.instant();
     final boolean wasDefault = entity.isDefaultAccount();
@@ -269,7 +303,7 @@ public class MailAccountServiceImpl implements MailAccountService {
   @Override
   @Transactional
   public MailAccountView setDefault(final String id) {
-    ActorScope actor = actorAccess.requireSystemAdmin();
+    ActorScope actor = actorAccess.requireAccountManageAccess();
     MailAccountEntity entity = requireActiveAccount(id);
     if (!entity.isEnabled()) {
       throw badRequest(
@@ -289,7 +323,7 @@ public class MailAccountServiceImpl implements MailAccountService {
 
   @Override
   public MailAccountTestResult testAccount(final String id, final MailAccountTestRequest request) {
-    ActorScope actor = actorAccess.requireSystemAdmin();
+    ActorScope actor = actorAccess.requireAccountTestAccess();
     MailAccountEntity account = requireActiveAccount(id);
     Instant testedAt = clock.instant();
     boolean sendTestMail = request != null && Boolean.TRUE.equals(request.sendTestMail());

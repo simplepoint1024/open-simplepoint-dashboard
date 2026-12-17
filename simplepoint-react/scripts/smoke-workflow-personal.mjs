@@ -119,11 +119,11 @@ export async function smokeWorkflowPersonal({clickText, clickReady, fill, poll, 
     assert.deepEqual(original, {reason, idempotencyKey: `${id === 'instancewithdraw' ? 'withdraw' : 'cancel'}:${id}`});
   }
   await clickText(`${row('instancereject')} button`, '修改后重新发起');
-  const start = '.workflow-process-start .ant-modal';
+  const start = '.workflow-process-start.ant-drawer-open';
   await poll(() => evaluate(`document.querySelector('${start}')?.textContent.includes('原审批结果和处理历史保持不变')`), 'linked restart explains immutable original');
   await poll(() => visible(`${start} input#root_title`), 'original start values loaded');
   await fill(`${start} input#root_title`, '补齐材料重新申请');
-  await clickText(`${start} button`, '修改后重新发起');
+  await clickText(`${start} .ant-drawer-footer button`, '修改后重新发起');
   await poll(() => fixture.writes.at(-1)?.path.endsWith('/resubmit') && visible(start).then(v => !v), 'linked resubmission committed');
   assert.equal(fixture.writes.at(-1).data.version, 1, 'resubmission pins the original published version');
   assert.equal(fixture.personal.matters.find(row => row.id === 'instancereject').status, 'REJECTED');

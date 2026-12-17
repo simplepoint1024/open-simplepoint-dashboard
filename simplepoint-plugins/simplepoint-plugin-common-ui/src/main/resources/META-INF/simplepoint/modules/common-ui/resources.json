@@ -103,15 +103,13 @@
       ]
     },
     {
-      "code": "contacts.view",
+      "code": "contacts.module",
       "name": "通讯录",
       "label": "通讯录",
       "title": "menu.contacts",
-      "type": "PAGE",
-      "path": "/contacts",
-      "component": "common/contacts/Contacts",
+      "type": "MODULE",
       "icon": "ContactsOutlined",
-      "routeKind": "item",
+      "routeKind": "submenu",
       "description": "企业组织通讯录与外部联系人",
       "sort": 15,
       "publicAccess": true,
@@ -124,33 +122,116 @@
       ],
       "children": [
         {
-          "code": "contacts.manage",
-          "name": "维护成员名片与共享联系人",
-          "label": "维护成员名片与共享联系人",
-          "title": "contacts.manageProfiles",
-          "type": "ACTION",
-          "icon": "EditOutlined",
-          "sort": 0,
-          "publicAccess": false,
+          "code": "contacts.directory.view",
+          "name": "企业通讯录",
+          "label": "企业通讯录",
+          "title": "menu.contacts.directory",
+          "type": "PAGE",
+          "path": "/contacts/directory",
+          "component": "common/contacts/OrganizationDirectory",
+          "icon": "TeamOutlined",
+          "routeKind": "item",
+          "description": "企业组织架构与成员名片通讯录",
+          "sort": 1,
+          "publicAccess": true,
           "requireOrgTenant": true,
-          "grantable": true,
+          "grantable": false,
           "disabled": false,
           "scopeTypes": [
             "TENANT"
+          ],
+          "children": [
+            {
+              "code": "contacts.manage",
+              "name": "维护成员名片与共享联系人",
+              "label": "维护成员名片与共享联系人",
+              "title": "contacts.manageProfiles",
+              "type": "ACTION",
+              "icon": "EditOutlined",
+              "sort": 0,
+              "publicAccess": false,
+              "requireOrgTenant": true,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "TENANT"
+              ]
+            }
+          ]
+        },
+        {
+          "code": "contacts.external.view",
+          "name": "外部联系人",
+          "label": "外部联系人",
+          "title": "menu.contacts.external",
+          "type": "PAGE",
+          "path": "/contacts/external",
+          "component": "common/contacts/ExternalContacts",
+          "icon": "UserAddOutlined",
+          "routeKind": "item",
+          "description": "个人私有与企业共享外部联系人管理",
+          "sort": 2,
+          "publicAccess": true,
+          "requireOrgTenant": false,
+          "grantable": false,
+          "disabled": false,
+          "scopeTypes": [
+            "TENANT",
+            "PERSONAL"
+          ]
+        },
+        {
+          "code": "contacts.favorites.view",
+          "name": "常用联系人",
+          "label": "常用联系人",
+          "title": "menu.contacts.favorites",
+          "type": "PAGE",
+          "path": "/contacts/favorites",
+          "component": "common/contacts/FavoriteContacts",
+          "icon": "StarOutlined",
+          "routeKind": "item",
+          "description": "收藏的常用企业成员与外部联系人",
+          "sort": 3,
+          "publicAccess": true,
+          "requireOrgTenant": false,
+          "grantable": false,
+          "disabled": false,
+          "scopeTypes": [
+            "TENANT",
+            "PERSONAL"
+          ]
+        },
+        {
+          "code": "contacts.view",
+          "name": "通讯录兼容入口",
+          "label": "通讯录兼容入口",
+          "title": "menu.contacts",
+          "type": "PAGE",
+          "path": "/contacts",
+          "component": "common/contacts/Contacts",
+          "icon": "ContactsOutlined",
+          "routeKind": "hidden",
+          "description": "历史通讯录入口兼容重定向",
+          "sort": 99,
+          "publicAccess": true,
+          "requireOrgTenant": false,
+          "grantable": false,
+          "disabled": false,
+          "scopeTypes": [
+            "TENANT",
+            "PERSONAL"
           ]
         }
       ]
     },
     {
-      "code": "attendance.view",
+      "code": "attendance.module",
       "name": "考勤管理",
       "label": "考勤管理",
       "title": "menu.attendance",
-      "type": "PAGE",
-      "path": "/attendance",
-      "component": "common/attendance/Attendance",
+      "type": "MODULE",
       "icon": "ClockCircleOutlined",
-      "routeKind": "item",
+      "routeKind": "submenu",
       "description": "个人打卡、每日考勤明细、多班按天排班表与月度锁账",
       "sort": 16,
       "publicAccess": true,
@@ -162,48 +243,214 @@
       ],
       "children": [
         {
-          "code": "attendance.groups.manage",
-          "name": "维护考勤组、班次与排班",
-          "label": "维护考勤组、班次与排班",
-          "title": "attendance.perm.manageGroups",
-          "type": "ACTION",
-          "icon": "SettingOutlined",
-          "sort": 0,
-          "publicAccess": false,
-          "requireOrgTenant": true,
-          "grantable": true,
-          "disabled": false,
-          "scopeTypes": [
-            "TENANT"
-          ]
-        },
-        {
-          "code": "attendance.team.view",
-          "name": "查看团队考勤台账与月报",
-          "label": "查看团队考勤台账与月报",
-          "title": "attendance.perm.viewTeam",
-          "type": "ACTION",
-          "icon": "TeamOutlined",
+          "code": "attendance.my.view",
+          "name": "我的考勤",
+          "label": "我的考勤",
+          "title": "menu.attendance.my",
+          "type": "PAGE",
+          "path": "/attendance/my",
+          "component": "common/attendance/MyAttendance",
+          "icon": "ClockCircleOutlined",
+          "routeKind": "item",
+          "description": "个人自助打卡与月度考勤记录",
           "sort": 1,
-          "publicAccess": false,
+          "publicAccess": true,
           "requireOrgTenant": true,
-          "grantable": true,
+          "grantable": false,
           "disabled": false,
           "scopeTypes": [
             "TENANT"
           ]
         },
         {
-          "code": "attendance.period.lock",
-          "name": "月度考勤锁账与解锁",
-          "label": "月度考勤锁账与解锁",
-          "title": "attendance.perm.lockPeriod",
-          "type": "ACTION",
-          "icon": "LockOutlined",
+          "code": "attendance.daily.view",
+          "name": "每日考勤台账",
+          "label": "每日考勤台账",
+          "title": "menu.attendance.daily",
+          "type": "PAGE",
+          "path": "/attendance/daily",
+          "component": "common/attendance/DailyLedger",
+          "icon": "CalendarOutlined",
+          "routeKind": "item",
+          "description": "团队每日考勤结算明细、假勤调整与缺卡提醒",
           "sort": 2,
           "publicAccess": false,
           "requireOrgTenant": true,
           "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "TENANT"
+          ],
+          "children": [
+            {
+              "code": "attendance.team.view",
+              "name": "查看团队考勤台账与月报",
+              "label": "查看团队考勤台账与月报",
+              "title": "attendance.perm.viewTeam",
+              "type": "ACTION",
+              "icon": "TeamOutlined",
+              "sort": 0,
+              "publicAccess": false,
+              "requireOrgTenant": true,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "TENANT"
+              ]
+            }
+          ]
+        },
+        {
+          "code": "attendance.punches.view",
+          "name": "打卡流水审计",
+          "label": "打卡流水审计",
+          "title": "menu.attendance.punches",
+          "type": "PAGE",
+          "path": "/attendance/punches",
+          "component": "common/attendance/PunchAudit",
+          "icon": "AuditOutlined",
+          "routeKind": "item",
+          "description": "团队原始打卡位置、Wi-Fi 与防作弊审计流水",
+          "sort": 3,
+          "publicAccess": false,
+          "requireOrgTenant": true,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "TENANT"
+          ]
+        },
+        {
+          "code": "attendance.team-monthly.view",
+          "name": "团队月度考勤",
+          "label": "团队月度考勤",
+          "title": "menu.attendance.teamMonthly",
+          "type": "PAGE",
+          "path": "/attendance/team-monthly",
+          "component": "common/attendance/TeamMonthly",
+          "icon": "BarChartOutlined",
+          "routeKind": "item",
+          "description": "团队月度考勤统计、CSV 导出与月结锁账",
+          "sort": 4,
+          "publicAccess": false,
+          "requireOrgTenant": true,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "TENANT"
+          ],
+          "children": [
+            {
+              "code": "attendance.period.lock",
+              "name": "月度考勤锁账与解锁",
+              "label": "月度考勤锁账与解锁",
+              "title": "attendance.perm.lockPeriod",
+              "type": "ACTION",
+              "icon": "LockOutlined",
+              "sort": 0,
+              "publicAccess": false,
+              "requireOrgTenant": true,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "TENANT"
+              ]
+            }
+          ]
+        },
+        {
+          "code": "attendance.shifts.view",
+          "name": "班次模板",
+          "label": "班次模板",
+          "title": "menu.attendance.shifts",
+          "type": "PAGE",
+          "path": "/attendance/shifts",
+          "component": "common/attendance/Shifts",
+          "icon": "FieldTimeOutlined",
+          "routeKind": "item",
+          "description": "企业标准班次、弹性班次与跨天班次模板配置",
+          "sort": 5,
+          "publicAccess": false,
+          "requireOrgTenant": true,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "TENANT"
+          ]
+        },
+        {
+          "code": "attendance.rosters.view",
+          "name": "排班表",
+          "label": "排班表",
+          "title": "menu.attendance.rosters",
+          "type": "PAGE",
+          "path": "/attendance/rosters",
+          "component": "common/attendance/Rosters",
+          "icon": "ScheduleOutlined",
+          "routeKind": "item",
+          "description": "月度按天多班次排班矩阵与批量排班管理",
+          "sort": 6,
+          "publicAccess": false,
+          "requireOrgTenant": true,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "TENANT"
+          ]
+        },
+        {
+          "code": "attendance.groups.view",
+          "name": "考勤组",
+          "label": "考勤组",
+          "title": "menu.attendance.groups",
+          "type": "PAGE",
+          "path": "/attendance/groups",
+          "component": "common/attendance/AttendanceGroups",
+          "icon": "TeamOutlined",
+          "routeKind": "item",
+          "description": "考勤组默认班次、打卡围栏、Wi-Fi 白名单与人员范围配置",
+          "sort": 7,
+          "publicAccess": false,
+          "requireOrgTenant": true,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "TENANT"
+          ],
+          "children": [
+            {
+              "code": "attendance.groups.manage",
+              "name": "维护考勤组、班次与排班",
+              "label": "维护考勤组、班次与排班",
+              "title": "attendance.perm.manageGroups",
+              "type": "ACTION",
+              "icon": "SettingOutlined",
+              "sort": 0,
+              "publicAccess": false,
+              "requireOrgTenant": true,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "TENANT"
+              ]
+            }
+          ]
+        },
+        {
+          "code": "attendance.view",
+          "name": "考勤管理兼容入口",
+          "label": "考勤管理兼容入口",
+          "title": "menu.attendance",
+          "type": "PAGE",
+          "path": "/attendance",
+          "component": "common/attendance/Attendance",
+          "icon": "ClockCircleOutlined",
+          "routeKind": "hidden",
+          "description": "历史考勤管理入口兼容重定向",
+          "sort": 99,
+          "publicAccess": true,
+          "requireOrgTenant": true,
+          "grantable": false,
           "disabled": false,
           "scopeTypes": [
             "TENANT"
@@ -1143,6 +1390,76 @@
               "type": "ACTION",
               "description": "允许删除系统通知草稿",
               "sort": 106,
+              "grantable": false,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "disabled": false
+            }
+          ]
+        },
+        {
+          "code": "notifications.push-outbox.view",
+          "name": "移动推送队列",
+          "label": "移动推送队列",
+          "title": "menu.system.mobilePushOutbox",
+          "type": "PAGE",
+          "path": "/system/mobile-push-outbox",
+          "component": "common/system/MobilePushOutbox",
+          "icon": "SendOutlined",
+          "routeKind": "item",
+          "description": "移动推送出箱投递状态查询与死信重试",
+          "sort": 51,
+          "publicAccess": false,
+          "requireOrgTenant": false,
+          "grantable": false,
+          "disabled": false,
+          "scopeTypes": [
+            "SYSTEM"
+          ],
+          "children": [
+            {
+              "code": "notifications.push-outbox.retry",
+              "name": "Mobile Push Outbox Retry",
+              "label": "Mobile Push Outbox Retry",
+              "alias": "i18n:notifications.mobile.action.retry",
+              "type": "ACTION",
+              "description": "允许重试失败或死信移动推送记录",
+              "sort": 101,
+              "grantable": false,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "disabled": false
+            }
+          ]
+        },
+        {
+          "code": "notifications.push-devices.view",
+          "name": "移动推送设备",
+          "label": "移动推送设备",
+          "title": "menu.system.mobilePushDevices",
+          "type": "PAGE",
+          "path": "/system/mobile-push-devices",
+          "component": "common/system/MobilePushDevices",
+          "icon": "MobileOutlined",
+          "routeKind": "item",
+          "description": "已注册移动推送设备查询与停用管理",
+          "sort": 52,
+          "publicAccess": false,
+          "requireOrgTenant": false,
+          "grantable": false,
+          "disabled": false,
+          "scopeTypes": [
+            "SYSTEM"
+          ],
+          "children": [
+            {
+              "code": "notifications.push-devices.manage",
+              "name": "Mobile Push Device Manage",
+              "label": "Mobile Push Device Manage",
+              "alias": "i18n:notifications.mobile.action.deactivate",
+              "type": "ACTION",
+              "description": "允许强制停用已注册移动推送设备",
+              "sort": 101,
               "grantable": false,
               "publicAccess": false,
               "requireOrgTenant": false,
@@ -3141,7 +3458,7 @@
               "path": "/system/mail/management",
               "component": "common/system/MailManagement",
               "icon": "SendOutlined",
-              "routeKind": "item",
+              "routeKind": "hidden",
               "description": "menu.system.mailManagement",
               "sort": 56,
               "publicAccess": false,
@@ -3172,26 +3489,31 @@
                     "PLATFORM",
                     "TENANT"
                   ]
-                },
-                {
-                  "code": "mail.messages.view",
-                  "name": "查看发送记录",
-                  "label": "查看发送记录",
-                  "title": "mail.perm.messagesView",
-                  "type": "ACTION",
-                  "icon": "EyeOutlined",
-                  "description": "允许查看当前作用域邮件发送记录和内容预览",
-                  "sort": 102,
-                  "grantable": true,
-                  "publicAccess": false,
-                  "requireOrgTenant": false,
-                  "disabled": false,
-                  "scopeTypes": [
-                    "SYSTEM",
-                    "PLATFORM",
-                    "TENANT"
-                  ]
-                },
+                }
+              ]
+            },
+            {
+              "code": "mail.messages.view",
+              "name": "邮件发送记录",
+              "label": "邮件发送记录",
+              "title": "menu.system.mailMessages",
+              "type": "PAGE",
+              "path": "/system/mail/messages",
+              "component": "common/system/MailMessages",
+              "icon": "SendOutlined",
+              "routeKind": "item",
+              "description": "允许查看当前作用域邮件发送记录和内容预览",
+              "sort": 57,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM",
+                "PLATFORM",
+                "TENANT"
+              ],
+              "children": [
                 {
                   "code": "mail.messages.send",
                   "name": "发送与重发邮件",
@@ -3200,7 +3522,7 @@
                   "type": "ACTION",
                   "icon": "SendOutlined",
                   "description": "允许手动撰稿发送、预览及重发邮件",
-                  "sort": 103,
+                  "sort": 101,
                   "grantable": true,
                   "publicAccess": false,
                   "requireOrgTenant": false,
@@ -3210,26 +3532,31 @@
                     "PLATFORM",
                     "TENANT"
                   ]
-                },
-                {
-                  "code": "mail.templates.view",
-                  "name": "查看邮件模板",
-                  "label": "查看邮件模板",
-                  "title": "mail.perm.templatesView",
-                  "type": "ACTION",
-                  "icon": "FileTextOutlined",
-                  "description": "允许查看和预览当前作用域可见的邮件模板",
-                  "sort": 104,
-                  "grantable": true,
-                  "publicAccess": false,
-                  "requireOrgTenant": false,
-                  "disabled": false,
-                  "scopeTypes": [
-                    "SYSTEM",
-                    "PLATFORM",
-                    "TENANT"
-                  ]
-                },
+                }
+              ]
+            },
+            {
+              "code": "mail.templates.view",
+              "name": "邮件模板",
+              "label": "邮件模板",
+              "title": "menu.system.mailTemplates",
+              "type": "PAGE",
+              "path": "/system/mail/templates",
+              "component": "common/system/MailTemplates",
+              "icon": "FileTextOutlined",
+              "routeKind": "item",
+              "description": "允许查看和预览当前作用域可见的邮件模板",
+              "sort": 58,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM",
+                "PLATFORM",
+                "TENANT"
+              ],
+              "children": [
                 {
                   "code": "mail.templates.manage",
                   "name": "维护邮件模板",
@@ -3238,7 +3565,7 @@
                   "type": "ACTION",
                   "icon": "EditOutlined",
                   "description": "允许创建、编辑和删除当前作用域的邮件模板",
-                  "sort": 105,
+                  "sort": 101,
                   "grantable": true,
                   "publicAccess": false,
                   "requireOrgTenant": false,

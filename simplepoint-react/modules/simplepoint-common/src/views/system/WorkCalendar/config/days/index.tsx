@@ -1,4 +1,7 @@
 import api from '@/api';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
+import SForm from '@simplepoint/components/SForm/Lazy';
+import type {SFormHandle} from '@simplepoint/components/SForm';
 import SimpleTable from '@simplepoint/components/SimpleTable';
 import type {SimpleTablePageRequest} from '@simplepoint/components/SimpleTable/types';
 import TableActions from '@simplepoint/components/Table/Actions';
@@ -10,8 +13,8 @@ import type {TableSchema} from '@simplepoint/shared/hooks/useSchema';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 import {normalizePage, type RawPage} from '@simplepoint/shared/types/request';
 import {useQueryClient} from '@tanstack/react-query';
-import {Alert, App, Input, Modal, Space, Switch, Tag, Typography} from 'antd';
-import {useCallback, useMemo, useState} from 'react';
+import {Alert, App, Tag} from 'antd';
+import {useCallback, useEffect, useMemo, useRef, useState, type ComponentProps} from 'react';
 import {
   WORK_CALENDAR_IMPORT_CSV_TEMPLATE,
   WORK_CALENDAR_IMPORT_JSON_TEMPLATE,
@@ -38,6 +41,16 @@ type DayRow = {
   remark?: string;
 };
 
+type ImportFormValues = {
+  replaceYear?: boolean;
+  importText?: string;
+};
+
+const defaultImportFormValues = (): ImportFormValues => ({
+  replaceYear: false,
+  importText: '',
+});
+
 const WorkCalendarDaysConfig = ({
   calendarId,
   readOnly = false,
@@ -47,10 +60,60 @@ const WorkCalendarDaysConfig = ({
   const {message} = App.useApp();
   const queryClient = useQueryClient();
   const scope = useQueryScope();
+  const [tableLocked, setTableLocked] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [importText, setImportText] = useState('');
-  const [replaceYear, setReplaceYear] = useState(false);
+  const [importFormData, setImportFormData] = useState<ImportFormValues>(defaultImportFormValues);
   const [importing, setImporting] = useState(false);
+  const importingRef = useRef(false);
+  const importFormRef = useRef<SFormHandle>(null);
+
+  const combinedLocked = tableLocked || importOpen || importing;
+  useEffect(() => {
+    onInteractionLockChange?.(combinedLocked);
+    return () => {
+      onInteractionLockChange?.(false);
+    };
+  }, [combinedLocked, onInteractionLockChange]);
+
+  const closeImportDrawer = useCallback(() => {
+    if (importingRef.current) return;
+    setImportOpen(false);
+    setImportFormData(defaultImportFormValues());
+  }, []);
+
+  const importFormSchema = useMemo<ComponentProps<typeof SForm>['schema']>(
+    () => ({
+      type: 'object',
+      required: ['importText'],
+      properties: {
+        replaceYear: {
+          type: 'boolean',
+          title: t('workCalendars.import.replaceYear', '覆盖所含年份的原有日期配置'),
+          default: false,
+        },
+        importText: {
+          type: 'string',
+          title: t('workCalendars.button.importDays', '批量导入'),
+          pattern: '\\S',
+        },
+      },
+    }),
+    [t],
+  );
+
+  const importFormUiSchema = useMemo(
+    () => ({
+      importText: {
+        'ui:widget': 'textarea',
+        'ui:options': {rows: 10},
+        'ui:placeholder': t(
+          'workCalendars.import.placeholder',
+          '支持 CSV（calendarDate,dayType,name,remark）或 JSON 数组；可点击上方按钮填入示例模板',
+        ),
+      },
+    }),
+    [t],
+  );
 
   const loadPage = useCallback(
     async ({page, size, filters, sort, signal}: SimpleTablePageRequest) =>
@@ -116,17 +179,19 @@ const WorkCalendarDaysConfig = ({
   const customButtonEvents = useMemo(
     () => ({
       'import.days': () => {
-        if (readOnly) return;
+        if (readOnly || tableLocked || importingRef.current) return;
+        setImportFormData(defaultImportFormValues());
         setImportOpen(true);
       },
     }),
-    [readOnly],
+    [readOnly, tableLocked],
   );
 
-  const handleImportOk = useCallback(async () => {
+  const handleImportSubmit = useCallback(async (values: ImportFormValues) => {
+    if (importingRef.current) return;
     let parsed: ReturnType<typeof parseWorkCalendarImportText>;
     try {
-      parsed = parseWorkCalendarImportText(importText);
+      parsed = parseWorkCalendarImportText(values.importText ?? '');
     } catch {
       message.error(
         t(
@@ -136,15 +201,16 @@ const WorkCalendarDaysConfig = ({
       );
       return;
     }
+    importingRef.current = true;
     setImporting(true);
     try {
       await post(`${calendarConfig.baseUrl}/${encodeURIComponent(calendarId)}/days/import`, {
         items: parsed,
-        replaceYear,
+        replaceYear: Boolean(values.replaceYear),
       });
       message.success(t('workCalendars.import.success', '批量导入成功'));
       setImportOpen(false);
-      setImportText('');
+      setImportFormData(defaultImportFormValues());
       await queryClient.invalidateQueries({
         queryKey: scopedQueryKey(scope, [baseConfig.baseUrl, baseConfig.name]),
       });
@@ -156,9 +222,10 @@ const WorkCalendarDaysConfig = ({
         ),
       );
     } finally {
+      importingRef.current = false;
       setImporting(false);
     }
-  }, [calendarId, importText, message, queryClient, replaceYear, scope, t]);
+  }, [calendarId, message, queryClient, scope, t]);
 
   if (!calendarId) {
     return <div style={{flex: 1, minHeight: 0}} />;
@@ -170,6 +237,7 @@ const WorkCalendarDaysConfig = ({
         <Alert
           type="info"
           showIcon
+          style={{flexShrink: 0}}
           title={t(
             'workCalendars.notice.readonlyTemplate',
             '当前查看的是平台共享工作日历模板，组织内只读；如需追加企业自定义假期，请点击「复制到本组织」。',
@@ -182,73 +250,98 @@ const WorkCalendarDaysConfig = ({
           key={calendarId}
           queryContext={calendarId}
           confirmDiscard
-          onInteractionLockChange={onInteractionLockChange}
+          allowTabEviction={!importOpen && !importing}
+          onInteractionLockChange={setTableLocked}
           loadPage={loadPage}
           initialValues={{calendarId, dayType: 'HOLIDAY'}}
           formUiSchema={formUiSchema}
           formSchemaTransform={formSchemaTransform}
           columnOverrides={columnOverrides}
           customButtonEvents={customButtonEvents}
+          rowSelection={{isRowSelectable: () => !importOpen && !importing}}
           isButtonDisabled={(button) =>
-            readOnly && ['add', 'edit', 'delete', 'import.days'].includes(button.key ?? '')
+            importOpen
+            || importing
+            || (readOnly && ['add', 'edit', 'delete', 'import.days'].includes(button.key ?? ''))
           }
           beforeSubmit={({action, formData, currentEditing}) =>
             workCalendarDaySubmission(calendarId, action, formData, currentEditing)
           }
         />
       </div>
-      <Modal
+      <ResourceDrawer
+        rootClassName="work-calendar-import-drawer"
+        placement="right"
+        defaultWidth={640}
+        minWidth={380}
         open={importOpen}
+        locked={importing}
         title={t('workCalendars.import.title', '批量导入节假日与调休安排')}
-        confirmLoading={importing}
-        onOk={() => void handleImportOk()}
-        onCancel={() => {
-          if (!importing) setImportOpen(false);
-        }}
-        destroyOnHidden
-        width={640}
-      >
-        <Space orientation="vertical" size={12} style={{width: '100%'}}>
-          <Space align="center" style={{width: '100%', justifyContent: 'space-between'}} wrap>
-            <Space align="center">
-              <Switch checked={replaceYear} onChange={setReplaceYear} />
-              <Typography.Text>
-                {t('workCalendars.import.replaceYear', '覆盖所含年份的原有日期配置')}
-              </Typography.Text>
-            </Space>
-            <TableActions
-              selectedKeys={[]}
-              selectedRows={[]}
-              isButtonDisabled={() => importing}
-              buttons={[
-                {
-                  key: 'fillCsv',
-                  sort: 1,
-                  text: t('workCalendars.import.fillCsvTemplate', '填入 CSV 示例'),
-                },
-                {
-                  key: 'fillJson',
-                  sort: 2,
-                  text: t('workCalendars.import.fillJsonTemplate', '填入 JSON 示例'),
-                },
-              ]}
-              onButtonEvents={{
-                fillCsv: () => setImportText(WORK_CALENDAR_IMPORT_CSV_TEMPLATE),
-                fillJson: () => setImportText(WORK_CALENDAR_IMPORT_JSON_TEMPLATE),
-              }}
-            />
-          </Space>
-          <Input.TextArea
-            rows={10}
-            value={importText}
-            onChange={(event) => setImportText(event.target.value)}
-            placeholder={t(
-              'workCalendars.import.placeholder',
-              '支持 CSV（calendarDate,dayType,name,remark）或 JSON 数组；可点击上方按钮填入示例模板',
-            )}
+        onClose={closeImportDrawer}
+        footer={(
+          <TableActions
+            selectedKeys={[]}
+            selectedRows={[]}
+            buttons={[
+              {
+                key: 'cancel',
+                sort: 0,
+                text: t('cancel', '取消'),
+                disabled: importing,
+                onClick: closeImportDrawer,
+              },
+              {
+                key: 'import',
+                sort: 1,
+                type: 'primary',
+                text: t('ok', '确定'),
+                loading: importing,
+                disabled: importing,
+                onClick: () => importFormRef.current?.submit(),
+              },
+            ]}
           />
-        </Space>
-      </Modal>
+        )}
+      >
+        {importOpen && (
+          <div style={{display: 'flex', flexDirection: 'column', gap: 12}}>
+            <div style={{display: 'flex', justifyContent: 'flex-end'}}>
+              <TableActions
+                selectedKeys={[]}
+                selectedRows={[]}
+                isButtonDisabled={() => importing}
+                buttons={[
+                  {
+                    key: 'fillCsv',
+                    sort: 1,
+                    text: t('workCalendars.import.fillCsvTemplate', '填入 CSV 示例'),
+                  },
+                  {
+                    key: 'fillJson',
+                    sort: 2,
+                    text: t('workCalendars.import.fillJsonTemplate', '填入 JSON 示例'),
+                  },
+                ]}
+                onButtonEvents={{
+                  fillCsv: () => setImportFormData((current) => ({...current, importText: WORK_CALENDAR_IMPORT_CSV_TEMPLATE})),
+                  fillJson: () => setImportFormData((current) => ({...current, importText: WORK_CALENDAR_IMPORT_JSON_TEMPLATE})),
+                }}
+              />
+            </div>
+            <SForm
+              key={calendarId}
+              ref={importFormRef}
+              hideSubmit
+              schema={importFormSchema}
+              uiSchema={importFormUiSchema}
+              formData={importFormData}
+              disabled={importing}
+              onChange={(event) => setImportFormData((event.formData ?? defaultImportFormValues()) as ImportFormValues)}
+              onSubmit={(event) => void handleImportSubmit((event.formData ?? {}) as ImportFormValues)}
+            />
+          </div>
+        )}
+      </ResourceDrawer>
     </div>
   );
 };

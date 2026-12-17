@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import java.util.Map;
 import org.simplepoint.core.http.Response;
+import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.CreateDefinitionCommand;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.DefinitionDetail;
 import org.simplepoint.plugin.workflow.api.model.WorkflowModels.DefinitionPermissions;
@@ -48,7 +49,8 @@ public class WorkflowDefinitionController {
   @GetMapping
   @Operation(summary = "分页查询流程定义")
   public Response<PageResult<DefinitionSummary>> definitions(
-      @RequestParam Map<String, String> filters, @PageableDefault(size = 20) Pageable page) {
+      @RequestParam Map<String, String> filters,
+      @PageableDefault(size = TablePagination.DEFAULT_PAGE_SIZE) Pageable page) {
     return Response.okay(service.queryDefinitions(filters, page));
   }
 

@@ -6,7 +6,10 @@ import TableActions from '@simplepoint/components/Table/Actions';
 import type {TableButtonProps} from '@simplepoint/components/Table';
 import {get, post} from '@simplepoint/shared/api/methods';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 import type {TableSchema} from '@simplepoint/shared/hooks/useSchema';
+import {usePageSelected} from '@simplepoint/shared/page/hooks';
+import {DEFAULT_TABLE_PAGE_SIZE, TABLE_PAGE_SIZES} from '@simplepoint/shared/types/pagination';
 import type {Page} from '@simplepoint/shared/types/request';
 import {Alert, App as AntApp, Drawer, Input, InputNumber, Segmented, Space, Tag, Typography} from 'antd';
 import type {ColumnsType} from 'antd/es/table';
@@ -59,6 +62,7 @@ const App = () => {
   const {t, ensure, locale} = useI18n();
   const {message} = AntApp.useApp();
   const navigate = useNavigate();
+  const selected = usePageSelected();
   const [dataSources, setDataSources] = useState<JdbcDataSourceOption[]>([]);
   const [dataSourcesLoaded, setDataSourcesLoaded] = useState(false);
 
@@ -259,32 +263,34 @@ const App = () => {
   })() : '';
 
   return (
-    <div>
+    <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden'}}>
       {dataSourcesLoaded && dataSources.length === 0 ? (
         <Alert
           type="info"
           closable
           showIcon
-          style={{marginBottom: 16}}
+          style={{marginBottom: 12, flexShrink: 0}}
           title={t(
             'dna.federation.queryTemplates.message.noDataSources',
             '暂无可用数据源，查询模板可不绑定数据源。'
           )}
         />
       ) : null}
-      <SimpleTable<QueryTemplateRow>
-        {...baseConfig}
-        formSchemaTransform={formSchemaTransform}
-        columnOverrides={columnOverrides}
-        customButtons={customButtons}
-        customButtonEvents={customButtonEvents}
-      />
+      <div style={{flex: 1, minHeight: 0}}>
+        <SimpleTable<QueryTemplateRow>
+          {...baseConfig}
+          formSchemaTransform={formSchemaTransform}
+          columnOverrides={columnOverrides}
+          customButtons={customButtons}
+          customButtonEvents={customButtonEvents}
+        />
+      </div>
 
       <Drawer
         title={apiTarget
           ? `${t('dna.federation.queryTemplates.page.api.title', '模板 Data API 试运行')} · ${apiTarget.name || apiTarget.code}`
           : ''}
-        open={Boolean(apiTarget)}
+        open={Boolean(apiTarget) && selected}
         onClose={() => setApiTarget(null)}
         width={780}
         destroyOnHidden
@@ -380,7 +386,11 @@ const App = () => {
                   data-query-exception="query-template-api-preview"
                   size="small"
                   scroll={{x: 'max-content', y: 320}}
-                  pagination={{defaultPageSize: 50, showSizeChanger: true, pageSizeOptions: [50, 100, 200]}}
+                  pagination={{
+                    defaultPageSize: DEFAULT_TABLE_PAGE_SIZE,
+                    showSizeChanger: true,
+                    pageSizeOptions: [...TABLE_PAGE_SIZES],
+                  }}
                 />
               </Space>
             ) : null}
@@ -391,4 +401,7 @@ const App = () => {
   );
 };
 
-export default App;
+export default function ScopedQueryTemplate() {
+  const scope = useQueryScope();
+  return <App key={JSON.stringify(scope)} />;
+}

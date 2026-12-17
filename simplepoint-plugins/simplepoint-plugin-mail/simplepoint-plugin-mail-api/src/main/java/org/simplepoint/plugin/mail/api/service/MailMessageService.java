@@ -1,5 +1,6 @@
 package org.simplepoint.plugin.mail.api.service;
 
+import java.util.Map;
 import org.simplepoint.plugin.mail.api.model.MailMessageStatus;
 import org.simplepoint.plugin.mail.api.model.MailModels.MailMessagePageView;
 import org.simplepoint.plugin.mail.api.model.MailModels.MailMessageView;
@@ -11,6 +12,8 @@ import org.simplepoint.plugin.mail.api.model.MailModels.MailStatisticsView;
 import org.simplepoint.plugin.mail.api.model.MailModels.SystemMailDispatchRequest;
 import org.simplepoint.plugin.mail.api.model.MailScopeType;
 import org.simplepoint.plugin.mail.api.model.MailSendSource;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 /** Domain service for manual/system mail dispatch, delivery history queries, previews, and retries. */
 public interface MailMessageService {
@@ -24,6 +27,14 @@ public interface MailMessageService {
       MailMessageStatus status,
       String accountCode,
       String keyword);
+
+  /** Queries paginated mail messages using the platform table-query contract. */
+  Page<MailMessageView> queryPage(Map<String, String> filters, Pageable pageable);
+
+  /** Returns the caller's effective mail-message capabilities after enforcing view access. */
+  default Map<String, Boolean> capabilities() {
+    return Map.of();
+  }
 
   /** Returns delivery counts and outbound mail configuration readiness for the active scope. */
   MailStatisticsView statistics();

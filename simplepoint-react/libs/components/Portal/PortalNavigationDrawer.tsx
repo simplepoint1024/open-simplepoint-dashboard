@@ -1,7 +1,8 @@
 import {createIcon} from '@simplepoint/shared/types/icon';
-import {Alert, App, Drawer, Empty, Input, InputNumber, Select, Space, Spin, Tag, Typography} from 'antd';
+import {Alert, App, Empty, Input, InputNumber, Select, Space, Spin, Tag, Typography} from 'antd';
 import {useCallback, useEffect, useState} from 'react';
 import LocalizedText, {type LanguageOption} from '../LocalizedText';
+import ResourceDrawer from '../ResourceDrawer';
 import TableActions from '../Table/Actions';
 import {
   fetchPortalNavigation,
@@ -48,32 +49,48 @@ export default function PortalNavigationDrawer({
   const [placements, setPlacements] = useState<PortalNavPlacementView[]>([]);
   const [parentOptions, setParentOptions] = useState<PortalParentDirectoryOption[]>([]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [navRes, parentsRes] = await Promise.all([
-        fetchPortalNavigation(),
-        searchPortalParentDirectories({limit: 100}).catch(() => ({content: [], totalElements: 0})),
-      ]);
-      setNav(navRes);
-      setRootName(navRes.rootName || '企业门户');
-      setRootNameLoc(navRes.rootNameLocalization ?? createLocalizedValue(navRes.rootName || '企业门户'));
-      setRootIcon(navRes.rootIcon || 'LayoutOutlined');
-      setTenantParentCode(navRes.tenantParentCode ?? undefined);
-      setDirectories(navRes.directories ?? []);
-      setPlacements(navRes.placements ?? []);
-      setParentOptions(parentsRes.content ?? []);
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : t('portal.nav.loadFailed', '加载门户目录配置失败'));
-    } finally {
-      setLoading(false);
-    }
-  }, [message, t]);
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      try {
+        const [navRes, parentsRes] = await Promise.all([
+          fetchPortalNavigation(signal),
+          searchPortalParentDirectories({limit: 100}, signal).catch(() => ({
+            content: [],
+            totalElements: 0,
+          })),
+        ]);
+        if (signal?.aborted) return;
+        setNav(navRes);
+        setRootName(navRes.rootName || '企业门户');
+        setRootNameLoc(
+          navRes.rootNameLocalization ?? createLocalizedValue(navRes.rootName || '企业门户'),
+        );
+        setRootIcon(navRes.rootIcon || 'LayoutOutlined');
+        setTenantParentCode(navRes.tenantParentCode ?? undefined);
+        setDirectories(navRes.directories ?? []);
+        setPlacements(navRes.placements ?? []);
+        setParentOptions(parentsRes.content ?? []);
+      } catch (err) {
+        if (!signal?.aborted) {
+          message.error(
+            err instanceof Error ? err.message : t('portal.nav.loadFailed', '加载门户目录配置失败'),
+          );
+        }
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
+      }
+    },
+    [message, t],
+  );
 
   useEffect(() => {
-    if (open) {
-      void load();
-    }
+    if (!open) return;
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
   }, [open, load]);
 
   const handleAddDirectory = () => {
@@ -146,7 +163,12 @@ export default function PortalNavigationDrawer({
   ];
 
   return (
-    <Drawer
+    <ResourceDrawer
+      rootClassName="sp-portal-navigation-drawer"
+      placement="right"
+      defaultWidth={720}
+      minWidth={480}
+      locked={saving}
       title={
         <Space size={8}>
           {createIcon('MenuOutlined')}
@@ -155,19 +177,24 @@ export default function PortalNavigationDrawer({
         </Space>
       }
       open={open}
-      width={680}
-      destroyOnHidden
       onClose={() => {
         if (!saving) onClose();
       }}
-      extra={
+      footer={
         <TableActions
           selectedKeys={[]}
           selectedRows={[]}
           buttons={[
             {
-              key: 'saveNav',
+              key: 'cancelNav',
               sort: 0,
+              text: t('cancel', '取消'),
+              disabled: saving,
+              onClick: onClose,
+            },
+            {
+              key: 'saveNav',
+              sort: 1,
               type: 'primary',
               icon: 'CheckOutlined',
               text: t('portal.nav.save', '保存并同步菜单'),
@@ -179,12 +206,13 @@ export default function PortalNavigationDrawer({
         />
       }
     >
+      <div style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
       {loading ? (
         <div style={{padding: 48, textAlign: 'center'}}>
           <Spin />
         </div>
       ) : (
-        <Space direction="vertical" size={16} style={{width: '100%'}}>
+        <Space orientation="vertical" size={16} style={{width: '100%'}}>
           <Alert
             type="info"
             showIcon
@@ -264,7 +292,7 @@ export default function PortalNavigationDrawer({
                 description={t('portal.nav.noDirectories', '暂无子目录，门户将直接展示在根目录下')}
               />
             ) : (
-              <Space direction="vertical" size={10} style={{width: '100%'}}>
+              <Space orientation="vertical" size={10} style={{width: '100%'}}>
                 {directories.map(dir => (
                   <div
                     key={dir.id}
@@ -369,7 +397,7 @@ export default function PortalNavigationDrawer({
                 description={t('portal.nav.noPublishedPortals', '暂无可编排的门户')}
               />
             ) : (
-              <Space direction="vertical" size={8} style={{width: '100%'}}>
+              <Space orientation="vertical" size={8} style={{width: '100%'}}>
                 {placements.map(item => (
                   <div
                     key={item.portalId}
@@ -437,6 +465,7 @@ export default function PortalNavigationDrawer({
           </div>
         </Space>
       )}
-    </Drawer>
+      </div>
+    </ResourceDrawer>
   );
 }

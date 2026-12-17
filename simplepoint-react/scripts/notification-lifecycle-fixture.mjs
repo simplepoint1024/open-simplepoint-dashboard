@@ -1,11 +1,12 @@
 import {readFileSync} from 'node:fs';
 import {compileLocalQuery} from '../libs/components/DataTable/localQuery.ts';
+import {DEFAULT_TABLE_PAGE_SIZE} from '../libs/shared/types/pagination.ts';
 
 // Generated/compared by CommonMainTableQueryHttpTest: never a parallel schema or form provider.
 const schema = JSON.parse(readFileSync(new URL('./common-main-schemas/SystemNotification.json', import.meta.url), 'utf8'));
 const base = '/common/system/notifications';
-const page = (rows, url, maximum = 100) => {
-  const number = Number(url.searchParams.get('page') ?? 0), size = Number(url.searchParams.get('size') ?? 20);
+const page = (rows, url, maximum = 500) => {
+  const number = Number(url.searchParams.get('page') ?? 0), size = Number(url.searchParams.get('size') ?? DEFAULT_TABLE_PAGE_SIZE);
   if (!Number.isSafeInteger(number) || number < 0 || !Number.isSafeInteger(size) || size < 1 || size > maximum) throw Error('Unbounded notification or audience page');
   return {content: rows.slice(number * size, (number + 1) * size), page: {number, size, totalElements: rows.length, totalPages: Math.ceil(rows.length / size)}};
 };

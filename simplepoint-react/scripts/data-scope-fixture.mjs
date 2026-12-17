@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compileLocalQuery} from '../libs/components/DataTable/localQuery.ts';
+import {DEFAULT_TABLE_PAGE_SIZE} from '../libs/shared/types/pagination.ts';
 const contract = name => JSON.parse(readFileSync(new URL('./data-scope-contracts/' + name + '.json', import.meta.url), 'utf8'));
 const base = '/common/data-scopes', schema = contract('schema');
 const fields = Object.fromEntries(Object.entries(schema.schema['x-query'].fields).map(([key]) => [key, {type: 'string'}]));
@@ -20,8 +21,10 @@ export function createDataScopeFixture() {
         const kind = path === base ? 'list' : path.slice(base.length + 1), params = new URLSearchParams(url.searchParams);
         const read = {kind, mode: snapshot, params, completed: false}; reads.push(read);
         if (['masked-presentation', 'hidden-presentation'].includes(snapshot) && ['schema', 'list', 'presentation', 'effective'].includes(kind)) {
-          if (kind === 'list') {assert.equal(Number(params.get('page') ?? 0), 0); assert.equal(Number(params.get('size') ?? 20), 20);}
-          respond(contract(snapshot.split('-')[0] + '-' + kind)); read.completed = true; return true;
+          if (kind === 'list') {assert.equal(Number(params.get('page') ?? 0), 0); assert.equal(Number(params.get('size') ?? DEFAULT_TABLE_PAGE_SIZE), DEFAULT_TABLE_PAGE_SIZE);}
+          const payload = contract(snapshot.split('-')[0] + '-' + kind);
+          if (kind === 'schema') payload.buttons = schema.buttons.filter(button => button.key === 'effective');
+          respond(payload); read.completed = true; return true;
         }
         const target = kind === 'expression/catalog' ? params.get('resourceCode') : null;
         const failureKey = target != null ? kind + ':' + target : kind + ':all';
@@ -34,8 +37,8 @@ export function createDataScopeFixture() {
           output = Object.prototype.hasOwnProperty.call(result, target) ? {[target]: result[target]} : {};
         }
         if (kind === 'list') {
-          const number = Number(params.get('page') ?? 0), size = Number(params.get('size') ?? 20);
-          assert.ok(Number.isSafeInteger(number) && number >= 0 && Number.isSafeInteger(size) && size > 0 && size <= 200);
+          const number = Number(params.get('page') ?? 0), size = Number(params.get('size') ?? DEFAULT_TABLE_PAGE_SIZE);
+          assert.ok(Number.isSafeInteger(number) && number >= 0 && Number.isSafeInteger(size) && size > 0 && size <= 500);
           const query = compileLocalQuery(fields, {filters: Object.fromEntries([...params].filter(([key]) => !['page', 'size', 'sort'].includes(key))), sort: params.getAll('sort')});
           const actual = snapshot === 'protected' ? {...row, type: contract('protected-row').type} : {...row};
           const all = [actual].filter(query.matches).sort(query.compare);

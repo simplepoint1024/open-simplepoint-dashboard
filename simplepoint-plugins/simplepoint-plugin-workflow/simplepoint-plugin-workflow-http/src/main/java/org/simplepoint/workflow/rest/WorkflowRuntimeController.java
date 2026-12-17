@@ -105,7 +105,7 @@ public class WorkflowRuntimeController {
   public Response<PageResult<TaskSummary>> pending(
       @RequestParam(name = "keyword", required = false) final String keyword,
       @RequestParam(name = "page", defaultValue = "0") final int page,
-      @RequestParam(name = "size", defaultValue = "20") final int size) {
+      @RequestParam(name = "size", defaultValue = "50") final int size) {
     return Response.okay(service.pendingTasks(keyword, page, size));
   }
 
@@ -116,7 +116,7 @@ public class WorkflowRuntimeController {
   public Response<PageResult<TaskSummary>> completed(
       @RequestParam(name = "keyword", required = false) final String keyword,
       @RequestParam(name = "page", defaultValue = "0") final int page,
-      @RequestParam(name = "size", defaultValue = "20") final int size) {
+      @RequestParam(name = "size", defaultValue = "50") final int size) {
     return Response.okay(service.completedTasks(keyword, page, size));
   }
 
@@ -214,7 +214,7 @@ public class WorkflowRuntimeController {
   public Response<PageResult<ProcessInstanceSummary>> started(
       @RequestParam(name = "keyword", required = false) final String keyword,
       @RequestParam(name = "page", defaultValue = "0") final int page,
-      @RequestParam(name = "size", defaultValue = "20") final int size) {
+      @RequestParam(name = "size", defaultValue = "50") final int size) {
     return Response.okay(service.startedInstances(keyword, page, size));
   }
 
@@ -225,7 +225,7 @@ public class WorkflowRuntimeController {
   public Response<PageResult<ProcessInstanceSummary>> copied(
       @RequestParam(name = "keyword", required = false) final String keyword,
       @RequestParam(name = "page", defaultValue = "0") final int page,
-      @RequestParam(name = "size", defaultValue = "20") final int size) {
+      @RequestParam(name = "size", defaultValue = "50") final int size) {
     return Response.okay(service.copiedInstances(keyword, page, size));
   }
 
@@ -237,7 +237,7 @@ public class WorkflowRuntimeController {
       @RequestParam(name = "keyword", required = false) final String keyword,
       @RequestParam(name = "status", required = false) final String status,
       @RequestParam(name = "page", defaultValue = "0") final int page,
-      @RequestParam(name = "size", defaultValue = "20") final int size) {
+      @RequestParam(name = "size", defaultValue = "50") final int size) {
     return Response.okay(service.instances(keyword, status, page, size));
   }
 

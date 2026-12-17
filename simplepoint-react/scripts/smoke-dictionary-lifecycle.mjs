@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
+import {DEFAULT_TABLE_PAGE_SIZE} from '../libs/shared/types/pagination.ts';
 
 export async function smokeDictionaryLifecycle({clickMenu, clickReady, clickText, fill, poll, evaluate, send, fixture}) {
   fixture.enable();
+  const alphaItems = fixture.rows.filter(row => row.dictionaryCode === 'alpha');
+  const lastPage = Math.ceil(alphaItems.length / DEFAULT_TABLE_PAGE_SIZE), clampedPage = lastPage - 1;
+  const lastItem = alphaItems.at(-1).id, previousItem = alphaItems.at(-2).id;
   const root = '.nb-tab-panel-active [data-resource="/common/platform/dictionaries"]';
   const panel = '.dictionary-item-config.ant-drawer-open', child = panel + ' [data-resource="/common/platform/dictionary-items"]';
   const form = '.sp-simple-table-drawer.ant-drawer-open';
@@ -25,17 +29,17 @@ export async function smokeDictionaryLifecycle({clickMenu, clickReady, clickText
   await clickMenu('契约测试 Dictionary'); await open('alpha');
   assert.equal(await evaluate(`!!document.querySelector('${panel} .ant-drawer-close')`), true, 'real parent close action exists before a child interaction');
   assert.equal(fixture.reads.filter(read=>read.path.endsWith('/dictionaries/schema')).length, 1, 'permission and table subscribers share a single schema read');
-  await clickReady(child + ' .ant-pagination-item-27');
-  await poll(()=>evaluate(`!!document.querySelector('${child} [data-row-key="alpha-item-520"]')`), 'child item beyond first 500');
-  await select(child, 'alpha-item-520'); await clickText(child + ' button', '删除'); await poll(()=>evaluate(`!!document.querySelector('${deletion}')`), 'owned captured child deletion');
+  await clickReady(`${child} .ant-pagination-item-${lastPage}`);
+  await poll(()=>evaluate(`!!document.querySelector('${child} [data-row-key="${lastItem}"]')`), 'child item beyond first 500');
+  await select(child, lastItem); await clickText(child + ' button', '删除'); await poll(()=>evaluate(`!!document.querySelector('${deletion}')`), 'owned captured child deletion');
   assert.equal(await evaluate(`!!document.querySelector('${panel} .ant-drawer-close')`), false, 'parent cannot close a child confirmation');
   fixture.failWrite('DELETE'); await twice(deletion + ' .ant-modal-footer .ant-btn-primary');
   await poll(()=>evaluate(`document.querySelector('${deletion} .ant-alert-error')?.textContent.includes('字典项保存失败')`), 'failed child delete retained');
   await evaluate(`location.hash='#/profile'`); await poll(()=>evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && !document.querySelector('${panel}') && !document.querySelector('${deletion}')`), 'both owner overlays hidden on another tab');
   await clickMenu('契约测试 Dictionary'); await poll(()=>evaluate(`!!document.querySelector('${deletion} .ant-alert-error')`), 'child confirmation retained');
   await twice(deletion + ' .ant-modal-footer .ant-btn-primary');
-  await poll(()=>evaluate(`!document.querySelector('${deletion}') && document.querySelector('${child} .ant-pagination-item-active')?.textContent==='26' && !!document.querySelector('${child} [data-row-key="alpha-item-519"]')`), 'last-row deletion clamps and refetches the actual remaining server page');
-  assert.equal(fixture.writes.at(-1).params.get('ids'), 'alpha-item-520');
+  await poll(()=>evaluate(`!document.querySelector('${deletion}') && document.querySelector('${child} .ant-pagination-item-active')?.textContent===${JSON.stringify(String(clampedPage))} && !!document.querySelector('${child} [data-row-key="${previousItem}"]')`), 'last-row deletion clamps and refetches the actual remaining server page');
+  assert.equal(fixture.writes.at(-1).params.get('ids'), lastItem);
   await clickReady(child + ' .ant-pagination-item-1');
   await poll(()=>evaluate(`(()=>{const button=[...document.querySelectorAll('${child} button')].find(element=>element.textContent.replaceAll(' ','')==='新增');return !!button && !button.disabled;})()`), 'actual enabled nested add action');
   await evaluate(`(()=>{const add=[...document.querySelectorAll('${child} button')].find(element=>element.textContent.replaceAll(' ','')==='新增');const close=document.querySelector('${panel} .ant-drawer-close');add.click();close.click();})()`);

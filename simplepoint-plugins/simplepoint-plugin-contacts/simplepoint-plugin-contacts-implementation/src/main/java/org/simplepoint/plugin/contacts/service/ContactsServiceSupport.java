@@ -8,7 +8,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
+import org.simplepoint.core.AuthorizationScopeGuards;
 import org.simplepoint.core.AuthorizationScopeType;
 import org.simplepoint.plugin.contacts.api.ContactsException;
 import org.simplepoint.plugin.contacts.api.ContactsModels.ExternalContactScope;
@@ -104,6 +106,16 @@ final class ContactsServiceSupport {
     if (tenant != null && actor.userId().equals(tenant.ownerId())) {
       return true;
     }
+    AuthorizationContext ctx = AuthorizationContextHolder.getContext();
+    if (ctx != null) {
+      if (AuthorizationScopeGuards.isTenantManager(
+          ctx, tenant == null ? null : tenant.ownerId())) {
+        return true;
+      }
+      if (ctx.hasResource("contacts.manage") || ctx.hasResource("users.member.edit")) {
+        return true;
+      }
+    }
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
     if (authentication == null || authentication.getAuthorities() == null) {
       return false;
@@ -112,6 +124,7 @@ final class ContactsServiceSupport {
       String value = authority.getAuthority();
       if ("ROLE_Administrator".equals(value)
           || "contacts.manage".equals(value)
+          || "users.member.edit".equals(value)
           || "users.edit".equals(value)) {
         return true;
       }

@@ -1,45 +1,38 @@
-import DataTable, {type ColumnsType} from '@simplepoint/components/DataTable';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import type {SFormHandle} from '@simplepoint/components/SForm';
 import SForm from '@simplepoint/components/SForm/Lazy';
+import SimpleTable from '@simplepoint/components/SimpleTable';
+import {hasRecordIdentity} from '@simplepoint/components/SimpleTable/recordIdentity';
 import StatusTag from '@simplepoint/components/StatusTag';
+import type {TableButtonProps} from '@simplepoint/components/Table';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {request, resolveApiErrorMessage} from '@simplepoint/shared/api/client';
-import {get, post, put, useData} from '@simplepoint/shared/api/methods';
+import {post, put} from '@simplepoint/shared/api/methods';
+import {scopedQueryKey} from '@simplepoint/shared/api/queryScope';
 import {formatDateTime} from '@simplepoint/shared/format/temporal';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
-import {CloudUploadOutlined, InboxOutlined, MobileOutlined} from '@simplepoint/shared/types/icon';
-import {DEFAULT_TABLE_PAGE_SIZE} from '@simplepoint/shared/types/pagination';
-import {
-  Alert,
-  App,
-  Card,
-  Col,
-  Descriptions,
-  Input,
-  Modal,
-  Row,
-  Segmented,
-  Space,
-  Tag,
-  Tooltip,
-  Typography,
-  Upload,
-} from 'antd';
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useSchema, type TableSchema} from '@simplepoint/shared/hooks/useSchema';
+import {usePageRetention, usePageSelected} from '@simplepoint/shared/page/hooks';
+import {CloudUploadOutlined, InboxOutlined} from '@simplepoint/shared/types/icon';
+import {useQueryClient} from '@tanstack/react-query';
+import {App, Card, Descriptions, Modal, Space, Tag, Tooltip, Typography, Upload} from 'antd';
+import {useCallback, useEffect, useMemo, useRef, useState, type Key} from 'react';
 import api from '../../../api';
 import {
   buildMobileReleaseSchema,
+  canDeprecateMobileRelease,
+  canPublishMobileRelease,
   defaultMobileReleaseFormValues,
+  enrichMobileReleaseTableSchema,
   formatFileSize,
   mobileReleaseStatusTone,
   shortSha256,
   toMobileReleaseFormValues,
   toMobileReleaseUpsertPayload,
   toUploadedPackageMeta,
-  type MobileLatestReleasesView,
   type MobileReleaseFormValues,
-  type MobileReleasePageView,
   type MobileReleasePlatform,
   type MobileReleaseStatus,
   type MobileReleaseUploadResult,
@@ -48,9 +41,14 @@ import {
 } from './model';
 
 const baseConfig = api['system.mobile-releases'];
+const mutationBaseUrl = baseConfig.baseUrl;
+const tableBaseUrl = `${baseConfig.baseUrl}/page`;
+
+type LifecycleAction = 'publish' | 'deprecate' | 'delete';
+type ActiveAction = 'upload' | 'save' | 'confirm' | null;
 
 type LifecycleConfirmation = {
-  action: 'publish' | 'deprecate' | 'delete';
+  action: LifecycleAction;
   row: MobileReleaseView;
 };
 
@@ -63,124 +61,56 @@ const FORM_UI_SCHEMA = {
   downloadUrl: {'ui:placeholder': 'https://apps.apple.com/...'},
 };
 
-type LatestReleaseCardProps = {
-  title: string;
-  release: MobileReleaseView | null;
-  locale: string;
-  labels: {
-    nonePublished: string;
-    latest: string;
-    forceUpdate: string;
-    buildNumber: string;
-    publishedAt: string;
-    packageFile: string;
-    releaseNotes: string;
-  };
-};
-
-function LatestReleaseCard({title, release, locale, labels}: LatestReleaseCardProps) {
-  return (
-    <Card
-      size="small"
-      title={title}
-      extra={
-        release ? (
-          <Space size={4}>
-            <Tag color="green">{labels.latest}</Tag>
-            {release.forceUpdate ? <Tag color="red">{labels.forceUpdate}</Tag> : null}
-          </Space>
-        ) : null
-      }
-      style={{height: '100%'}}
-    >
-      {release ? (
-        <Space orientation="vertical" size={6} style={{width: '100%'}}>
-          <Space wrap size={8}>
-            <Typography.Title level={5} style={{margin: 0}}>
-              {`v${release.versionName}`}
-            </Typography.Title>
-            <Tag color="blue">{`${labels.buildNumber} ${release.buildNumber}`}</Tag>
-          </Space>
-          <Descriptions size="small" column={2}>
-            <Descriptions.Item label={labels.publishedAt}>
-              {release.publishedAt ? formatDateTime(release.publishedAt, locale) : '—'}
-            </Descriptions.Item>
-            <Descriptions.Item label={labels.packageFile}>
-              {release.fileName
-                ? `${release.fileName} (${formatFileSize(release.fileSize)})`
-                : release.downloadUrl || '—'}
-            </Descriptions.Item>
-          </Descriptions>
-          {release.releaseNotes ? (
-            <Typography.Paragraph
-              type="secondary"
-              ellipsis={{rows: 2, tooltip: release.releaseNotes}}
-              style={{marginBottom: 0}}
-            >
-              {release.releaseNotes}
-            </Typography.Paragraph>
-          ) : null}
-        </Space>
-      ) : (
-        <Typography.Text type="secondary">{labels.nonePublished}</Typography.Text>
-      )}
-    </Card>
-  );
-}
-
-function MobileReleasesView() {
+function MobileReleasesSession() {
+  const queryScope = useQueryScope();
+  const queryClient = useQueryClient();
+  const selected = usePageSelected();
+  const operation = useOperationScope(mutationBaseUrl);
   const {t, ensure, locale} = useI18n();
   const {message} = App.useApp();
+  const permissions = useSchema(tableBaseUrl, {staleTime: 30_000, retry: false});
 
   useEffect(() => {
     void ensure([...baseConfig.i18nNamespaces]);
   }, [ensure, locale]);
 
-  const [platformFilter, setPlatformFilter] = useState<'ALL' | MobileReleasePlatform>('ALL');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | MobileReleaseStatus>('ALL');
-  const [searchInput, setSearchInput] = useState('');
-  const [keyword, setKeyword] = useState('');
-  const [page, setPage] = useState(0);
-  const [size, setSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
-
-  const latestQuery = useData(
-    [baseConfig.baseUrl, 'latest'],
-    ({signal}) => get<MobileLatestReleasesView>(`${baseConfig.baseUrl}/latest`, undefined, {signal}),
-    {retry: false},
-  );
-
-  const listQuery = useData(
-    [baseConfig.baseUrl, 'list', platformFilter, statusFilter, keyword, page, size],
-    ({signal}) =>
-      get<MobileReleasePageView>(
-        baseConfig.baseUrl,
-        {
-          ...(platformFilter === 'ALL' ? {} : {platform: platformFilter}),
-          ...(statusFilter === 'ALL' ? {} : {status: statusFilter}),
-          ...(keyword ? {keyword} : {}),
-          page,
-          size,
-        },
-        {signal},
-      ),
-    {retry: false},
-  );
-
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<MobileReleaseView | null>(null);
   const [formData, setFormData] = useState<MobileReleaseFormValues>(() => defaultMobileReleaseFormValues());
   const [uploadedPkg, setUploadedPkg] = useState<UploadedPackageMeta | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const formRef = useRef<SFormHandle>(null);
-
+  const [activeAction, setActiveAction] = useState<ActiveAction>(null);
   const [confirming, setConfirming] = useState<LifecycleConfirmation | null>(null);
-  const [confirmBusy, setConfirmBusy] = useState(false);
+  const formRef = useRef<SFormHandle>(null);
+  const editorOpenRef = useRef(false);
+  editorOpenRef.current = editorOpen;
+  const confirmingRef = useRef<LifecycleConfirmation | null>(null);
+  confirmingRef.current = confirming;
 
-  const refreshAll = useCallback(() => {
-    void listQuery.refetch();
-    void latestQuery.refetch();
-  }, [latestQuery, listQuery]);
+  const uploading = activeAction === 'upload' && operation.busy;
+  const saving = activeAction === 'save' && operation.busy;
+  const confirmBusy = activeAction === 'confirm' && operation.busy;
+  const blocked = editorOpen || Boolean(confirming) || operation.busy;
+  usePageRetention(!blocked, blocked);
+
+  const hasButtonPermission = useCallback(
+    (key: string) =>
+      !permissions.error && Boolean(permissions.data?.buttons?.some((button) => button.key === key)),
+    [permissions.data, permissions.error],
+  );
+
+  const invalidateReleases = useCallback(async () => {
+    await queryClient.invalidateQueries({
+      queryKey: scopedQueryKey(queryScope, [tableBaseUrl, baseConfig.name]),
+    });
+  }, [queryClient, queryScope]);
+
+  const handleReadAccessDenied = useCallback(() => {
+    setEditorOpen(false);
+    setEditing(null);
+    setUploadedPkg(null);
+    setConfirming(null);
+    setActiveAction(null);
+  }, []);
 
   const platformLabel = useCallback(
     (platform: MobileReleasePlatform) =>
@@ -205,36 +135,93 @@ function MobileReleasesView() {
   );
 
   const openCreate = useCallback(() => {
+    if (
+      !operation.current() ||
+      !operation.isSelected() ||
+      operation.isBusy() ||
+      editorOpenRef.current ||
+      confirmingRef.current ||
+      !hasButtonPermission('add')
+    ) {
+      return;
+    }
     setEditing(null);
     setFormData(defaultMobileReleaseFormValues(new Date()));
     setUploadedPkg(null);
     setEditorOpen(true);
-  }, []);
+  }, [hasButtonPermission, operation.current, operation.isBusy, operation.isSelected]);
 
-  const openEdit = useCallback((row: MobileReleaseView) => {
-    setEditing(row);
-    setFormData(toMobileReleaseFormValues(row));
-    setUploadedPkg(toUploadedPackageMeta(row));
-    setEditorOpen(true);
-  }, []);
+  const openEdit = useCallback(
+    (row: MobileReleaseView) => {
+      if (
+        !operation.current() ||
+        !operation.isSelected() ||
+        operation.isBusy() ||
+        editorOpenRef.current ||
+        confirmingRef.current ||
+        !hasButtonPermission('edit') ||
+        !hasRecordIdentity(row)
+      ) {
+        return;
+      }
+      const snapshot = structuredClone(row);
+      setEditing(snapshot);
+      setFormData(toMobileReleaseFormValues(snapshot));
+      setUploadedPkg(toUploadedPackageMeta(snapshot));
+      setEditorOpen(true);
+    },
+    [hasButtonPermission, operation.current, operation.isBusy, operation.isSelected],
+  );
 
   const closeEditor = useCallback(() => {
-    if (saving || uploading) return;
+    if (!operation.current() || !operation.isSelected() || operation.isBusy()) return;
     setEditorOpen(false);
     setEditing(null);
     setUploadedPkg(null);
-  }, [saving, uploading]);
+  }, [operation.current, operation.isBusy, operation.isSelected]);
+
+  const openConfirm = useCallback(
+    (action: LifecycleAction, row: MobileReleaseView) => {
+      if (
+        !operation.current() ||
+        !operation.isSelected() ||
+        operation.isBusy() ||
+        editorOpenRef.current ||
+        confirmingRef.current ||
+        !hasButtonPermission(action) ||
+        !hasRecordIdentity(row)
+      ) {
+        return;
+      }
+      if (action === 'publish' && !canPublishMobileRelease(row)) return;
+      if (action === 'deprecate' && !canDeprecateMobileRelease(row)) return;
+      setConfirming({action, row: structuredClone(row)});
+    },
+    [hasButtonPermission, operation.current, operation.isBusy, operation.isSelected],
+  );
+
+  const closeConfirm = useCallback(() => {
+    if (!operation.current() || !operation.isSelected() || operation.isBusy()) return;
+    setConfirming(null);
+  }, [operation.current, operation.isBusy, operation.isSelected]);
 
   const handleUploadPackage = useCallback(
     async (file: File) => {
-      setUploading(true);
+      const requiredAction = editing ? 'edit' : 'add';
+      if (!editorOpenRef.current || !hasButtonPermission(requiredAction)) return;
+      const req = operation.begin();
+      if (!req) return;
+      setActiveAction('upload');
       try {
         const body = new FormData();
         body.append('file', file);
-        const result = await request<MobileReleaseUploadResult>(`${baseConfig.baseUrl}/upload-package`, {
+        const result = await request<MobileReleaseUploadResult>(`${mutationBaseUrl}/upload-package`, {
           method: 'POST',
           body,
+          signal: req.signal,
+          notifyOnError: false,
         });
+        if (!operation.current(req.signal) || !editorOpenRef.current) return;
         if (!result?.storageObjectId) {
           throw new Error(t('mobileReleases.uploadFailed', '安装包上传失败'));
         }
@@ -250,62 +237,126 @@ function MobileReleasesView() {
           }),
         );
       } catch (reason) {
-        message.error(resolveApiErrorMessage(reason, t('mobileReleases.uploadFailed', '安装包上传失败')));
+        if (operation.current(req.signal)) {
+          message.error(
+            resolveApiErrorMessage(reason, t('mobileReleases.uploadFailed', '安装包上传失败')),
+          );
+        }
       } finally {
-        setUploading(false);
+        if (operation.current()) setActiveAction(null);
+        operation.finish(req);
       }
     },
-    [message, t],
+    [editing, hasButtonPermission, message, operation.begin, operation.current, operation.finish, t],
   );
 
   const handleSave = useCallback(
     async (values: MobileReleaseFormValues) => {
-      if (saving || uploading) return;
-      setSaving(true);
+      const requiredAction = editing ? 'edit' : 'add';
+      if (!editorOpenRef.current || !hasButtonPermission(requiredAction)) return;
+      const req = operation.begin();
+      if (!req) return;
+      setActiveAction('save');
       try {
         const payload = toMobileReleaseUpsertPayload(values, uploadedPkg);
         if (editing) {
-          await put<MobileReleaseView>(`${baseConfig.baseUrl}/${encodeURIComponent(editing.id)}`, payload);
+          await put<MobileReleaseView>(
+            `${mutationBaseUrl}/${encodeURIComponent(editing.id)}`,
+            payload,
+            {signal: req.signal, notifyOnError: false},
+          );
         } else {
-          await post<MobileReleaseView>(baseConfig.baseUrl, payload);
+          await post<MobileReleaseView>(mutationBaseUrl, payload, {
+            signal: req.signal,
+            notifyOnError: false,
+          });
         }
+        if (!operation.current(req.signal)) return;
         message.success(t('mobileReleases.saved', '移动端版本已保存'));
         setEditorOpen(false);
         setEditing(null);
         setUploadedPkg(null);
-        refreshAll();
+        void invalidateReleases();
       } catch (reason) {
-        message.error(resolveApiErrorMessage(reason, t('error.operationFailed', '操作失败，请重试')));
+        if (operation.current(req.signal)) {
+          message.error(
+            resolveApiErrorMessage(reason, t('error.operationFailed', '操作失败，请重试')),
+          );
+        }
       } finally {
-        setSaving(false);
+        if (operation.current()) setActiveAction(null);
+        operation.finish(req);
       }
     },
-    [editing, message, refreshAll, saving, t, uploadedPkg, uploading],
+    [
+      editing,
+      hasButtonPermission,
+      invalidateReleases,
+      message,
+      operation.begin,
+      operation.current,
+      operation.finish,
+      t,
+      uploadedPkg,
+    ],
   );
 
   const handleConfirmAction = useCallback(async () => {
-    if (!confirming || confirmBusy) return;
-    setConfirmBusy(true);
+    const target = confirmingRef.current;
+    if (!target || !hasButtonPermission(target.action)) return;
+    if (target.action === 'publish' && !canPublishMobileRelease(target.row)) return;
+    if (target.action === 'deprecate' && !canDeprecateMobileRelease(target.row)) return;
+    const req = operation.begin();
+    if (!req) return;
+    setActiveAction('confirm');
     try {
-      const encodedId = encodeURIComponent(confirming.row.id);
-      if (confirming.action === 'publish') {
-        await post<MobileReleaseView>(`${baseConfig.baseUrl}/${encodedId}/publish`, {});
+      const encodedId = encodeURIComponent(target.row.id);
+      if (target.action === 'publish') {
+        await post<MobileReleaseView>(
+          `${mutationBaseUrl}/${encodedId}/publish`,
+          {},
+          {signal: req.signal, notifyOnError: false},
+        );
+        if (!operation.current(req.signal)) return;
         message.success(t('mobileReleases.published', '移动端版本已发布上线'));
-      } else if (confirming.action === 'deprecate') {
-        await post<MobileReleaseView>(`${baseConfig.baseUrl}/${encodedId}/deprecate`, {});
+      } else if (target.action === 'deprecate') {
+        await post<MobileReleaseView>(
+          `${mutationBaseUrl}/${encodedId}/deprecate`,
+          {},
+          {signal: req.signal, notifyOnError: false},
+        );
+        if (!operation.current(req.signal)) return;
         message.success(t('mobileReleases.deprecated', '移动端版本已下线'));
       } else {
-        await request<void>(`${baseConfig.baseUrl}/${encodedId}`, {method: 'DELETE'});
+        await request<void>(`${mutationBaseUrl}/${encodedId}`, {
+          method: 'DELETE',
+          signal: req.signal,
+          notifyOnError: false,
+        });
+        if (!operation.current(req.signal)) return;
         message.success(t('mobileReleases.deleted', '移动端版本已删除'));
       }
       setConfirming(null);
-      refreshAll();
+      void invalidateReleases();
     } catch (reason) {
-      message.error(resolveApiErrorMessage(reason, t('error.operationFailed', '操作失败，请重试')));
+      if (operation.current(req.signal)) {
+        message.error(
+          resolveApiErrorMessage(reason, t('error.operationFailed', '操作失败，请重试')),
+        );
+      }
     } finally {
-      setConfirmBusy(false);
+      if (operation.current()) setActiveAction(null);
+      operation.finish(req);
     }
-  }, [confirmBusy, confirming, message, refreshAll, t]);
+  }, [
+    hasButtonPermission,
+    invalidateReleases,
+    message,
+    operation.begin,
+    operation.current,
+    operation.finish,
+    t,
+  ]);
 
   const formSchema = useMemo(
     () =>
@@ -327,53 +378,54 @@ function MobileReleasesView() {
     [editing?.status, t],
   );
 
-  const columns = useMemo<ColumnsType<MobileReleaseView>>(
-    () => [
-      {
-        title: t('mobileReleases.field.platform', '目标平台'),
-        dataIndex: 'platform',
-        key: 'platform',
+  const schemaTransform = useCallback(
+    (schema: TableSchema) =>
+      enrichMobileReleaseTableSchema(schema, {
+        android: t('mobileReleases.platform.ANDROID', 'Android'),
+        ios: t('mobileReleases.platform.IOS', 'iOS'),
+        draft: t('mobileReleases.status.DRAFT', '草稿'),
+        published: t('mobileReleases.status.PUBLISHED', '已发布'),
+        deprecated: t('mobileReleases.status.DEPRECATED', '已下线'),
+      }),
+    [t],
+  );
+
+  const columnOverrides = useMemo(
+    () => ({
+      platform: {
         width: 110,
         render: (platform: MobileReleasePlatform) => (
           <Tag color={platform === 'ANDROID' ? 'green' : 'blue'}>{platformLabel(platform)}</Tag>
         ),
       },
-      {
-        title: t('mobileReleases.field.versionName', '版本号'),
-        dataIndex: 'versionName',
-        key: 'versionName',
+      versionName: {
         width: 190,
         render: (versionName: string, row: MobileReleaseView) => (
           <Space size={6} wrap>
             <Typography.Text strong>{`v${versionName}`}</Typography.Text>
-            {row.latest ? <Tag color="green">{t('mobileReleases.badge.latest', '当前最新')}</Tag> : null}
+            {row.latest ? (
+              <Tag color="green">{t('mobileReleases.badge.latest', '当前最新')}</Tag>
+            ) : null}
           </Space>
         ),
       },
-      {
-        title: t('mobileReleases.field.buildNumber', '构建号'),
-        dataIndex: 'buildNumber',
-        key: 'buildNumber',
-        width: 140,
+      buildNumber: {
+        width: 150,
         render: (buildNumber: number) => <Typography.Text code>{buildNumber}</Typography.Text>,
       },
-      {
-        title: t('mobileReleases.field.status', '发布状态'),
-        dataIndex: 'status',
-        key: 'status',
+      status: {
         width: 110,
         render: (status: MobileReleaseStatus) => (
           <StatusTag label={statusLabel(status)} tone={mobileReleaseStatusTone(status)} />
         ),
       },
-      {
-        title: t('mobileReleases.field.forceUpdate', '强制更新'),
-        dataIndex: 'forceUpdate',
-        key: 'forceUpdate',
+      forceUpdate: {
         width: 170,
         render: (forceUpdate: boolean, row: MobileReleaseView) => (
           <Space size={4} wrap>
-            {forceUpdate ? <Tag color="red">{t('mobileReleases.badge.forceUpdate', '强制更新')}</Tag> : null}
+            {forceUpdate ? (
+              <Tag color="red">{t('mobileReleases.badge.forceUpdate', '强制更新')}</Tag>
+            ) : null}
             {row.minSupportedBuildNumber != null ? (
               <Tag>{`≥ ${row.minSupportedBuildNumber}`}</Tag>
             ) : null}
@@ -383,10 +435,7 @@ function MobileReleasesView() {
           </Space>
         ),
       },
-      {
-        title: t('mobileReleases.field.packageFile', '托管安装包'),
-        dataIndex: 'fileName',
-        key: 'packageFile',
+      fileName: {
         width: 260,
         render: (_value: string | null | undefined, row: MobileReleaseView) => {
           if (row.fileName) {
@@ -422,233 +471,100 @@ function MobileReleasesView() {
           return <Typography.Text type="secondary">—</Typography.Text>;
         },
       },
-      {
-        title: t('mobileReleases.field.publishedAt', '发布时间'),
-        dataIndex: 'publishedAt',
-        key: 'publishedAt',
+      publishedAt: {
         width: 175,
         render: (value?: string | null) => (value ? formatDateTime(value, locale) : '—'),
       },
-      {
-        title: t('table.actions', '操作'),
-        key: 'actions',
-        width: 270,
-        fixed: 'right',
-        render: (_value: unknown, row: MobileReleaseView) => (
-          <TableActions<MobileReleaseView>
-            appearance="row"
-            selectedKeys={[row.id]}
-            selectedRows={[row]}
-            isButtonVisible={button => {
-              if (button.key === 'publish') return row.status !== 'PUBLISHED';
-              if (button.key === 'deprecate') return row.status === 'PUBLISHED';
-              return true;
-            }}
-            buttons={[
-              {
-                key: 'edit',
-                sort: 1,
-                icon: 'EditOutlined',
-                text: t('mobileReleases.action.edit', '编辑'),
-              },
-              {
-                key: 'publish',
-                sort: 2,
-                icon: 'CloudUploadOutlined',
-                text: t('mobileReleases.action.publish', '发布上线'),
-              },
-              {
-                key: 'deprecate',
-                sort: 3,
-                icon: 'StopOutlined',
-                text: t('mobileReleases.action.deprecate', '下线废弃'),
-              },
-              {
-                key: 'delete',
-                sort: 4,
-                icon: 'DeleteOutlined',
-                text: t('mobileReleases.action.delete', '删除'),
-                danger: true,
-              },
-            ]}
-            onButtonEvents={{
-              edit: () => openEdit(row),
-              publish: () => setConfirming({action: 'publish', row}),
-              deprecate: () => setConfirming({action: 'deprecate', row}),
-              delete: () => setConfirming({action: 'delete', row}),
-            }}
-          />
-        ),
-      },
-    ],
-    [locale, openEdit, platformLabel, statusLabel, t],
+    }),
+    [locale, platformLabel, statusLabel, t],
   );
 
-  const summaryLabels = useMemo(
+  const customButtonEvents = useMemo(
     () => ({
-      nonePublished: t('mobileReleases.summary.nonePublished', '暂未发布版本'),
-      latest: t('mobileReleases.badge.latest', '当前最新'),
-      forceUpdate: t('mobileReleases.badge.forceUpdate', '强制更新'),
-      buildNumber: t('mobileReleases.field.buildNumber', '构建号'),
-      publishedAt: t('mobileReleases.field.publishedAt', '发布时间'),
-      packageFile: t('mobileReleases.field.packageFile', '托管安装包'),
-      releaseNotes: t('mobileReleases.field.releaseNotes', '更新说明'),
+      add: () => openCreate(),
+      edit: (_keys: Key[], rows: MobileReleaseView[]) => {
+        if (rows.length === 1) openEdit(rows[0]);
+      },
+      publish: (_keys: Key[], rows: MobileReleaseView[]) => {
+        if (rows.length === 1) openConfirm('publish', rows[0]);
+      },
+      deprecate: (_keys: Key[], rows: MobileReleaseView[]) => {
+        if (rows.length === 1) openConfirm('deprecate', rows[0]);
+      },
+      delete: (_keys: Key[], rows: MobileReleaseView[]) => {
+        if (rows.length === 1) openConfirm('delete', rows[0]);
+      },
     }),
-    [t],
+    [openConfirm, openCreate, openEdit],
+  );
+
+  const isButtonDisabled = useCallback(
+    (button: TableButtonProps, _keys: Key[], rows: MobileReleaseView[]) => {
+      if (
+        !operation.selected ||
+        editorOpen ||
+        confirming ||
+        operation.busy ||
+        permissions.error ||
+        !permissions.data
+      ) {
+        return true;
+      }
+      if (button.key === 'add') {
+        return false;
+      }
+      if (rows.length !== 1 || !hasRecordIdentity(rows[0])) {
+        return true;
+      }
+      if (button.key === 'publish') {
+        return !canPublishMobileRelease(rows[0]);
+      }
+      if (button.key === 'deprecate') {
+        return !canDeprecateMobileRelease(rows[0]);
+      }
+      return false;
+    },
+    [
+      confirming,
+      editorOpen,
+      operation.busy,
+      operation.selected,
+      permissions.data,
+      permissions.error,
+    ],
   );
 
   return (
-    <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12}}>
-      <div>
-        <Typography.Title level={4} style={{margin: 0}}>
-          <Space size={8}>
-            <MobileOutlined />
-            <span>{t('mobileReleases.title', '移动端发版')}</span>
-          </Space>
-        </Typography.Title>
-        <Typography.Text type="secondary">
-          {t(
-            'mobileReleases.subtitle',
-            '维护 Android 与 iOS 移动客户端安装包与发布生命周期，系统默认按最高构建号（Build Number）判定各平台最新版本。',
-          )}
-        </Typography.Text>
-      </div>
+    <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column'}}>
+      <SimpleTable<MobileReleaseView>
+        baseUrl={tableBaseUrl}
+        name={baseConfig.name}
+        storageKey="system.mobile-releases"
+        i18nNamespaces={baseConfig.i18nNamespaces}
+        schemaStaleTime={30_000}
+        allowTabEviction={!blocked}
+        rowActions
+        schemaTransform={schemaTransform}
+        columnOverrides={columnOverrides}
+        customButtonEvents={customButtonEvents}
+        isButtonDisabled={isButtonDisabled}
+        rowSelection={{isRowSelectable: () => !blocked}}
+        onReadAccessDenied={handleReadAccessDenied}
+      />
 
-      <Row gutter={[16, 12]}>
-        <Col xs={24} md={12}>
-          <LatestReleaseCard
-            title={t('mobileReleases.summary.androidLatest', 'Android 当前最新版本')}
-            release={latestQuery.data?.android ?? null}
-            locale={locale}
-            labels={summaryLabels}
-          />
-        </Col>
-        <Col xs={24} md={12}>
-          <LatestReleaseCard
-            title={t('mobileReleases.summary.iosLatest', 'iOS 当前最新版本')}
-            release={latestQuery.data?.ios ?? null}
-            locale={locale}
-            labels={summaryLabels}
-          />
-        </Col>
-      </Row>
-
-      <Space wrap style={{justifyContent: 'space-between', width: '100%'}}>
-        <Space wrap>
-          <Segmented
-            value={platformFilter}
-            onChange={value => {
-              setPlatformFilter(value as 'ALL' | MobileReleasePlatform);
-              setPage(0);
-            }}
-            options={[
-              {value: 'ALL', label: t('mobileReleases.platform.all', '全部平台')},
-              {value: 'ANDROID', label: t('mobileReleases.platform.ANDROID', 'Android')},
-              {value: 'IOS', label: t('mobileReleases.platform.IOS', 'iOS')},
-            ]}
-          />
-          <Segmented
-            value={statusFilter}
-            onChange={value => {
-              setStatusFilter(value as 'ALL' | MobileReleaseStatus);
-              setPage(0);
-            }}
-            options={[
-              {value: 'ALL', label: t('mobileReleases.status.all', '全部状态')},
-              {value: 'DRAFT', label: t('mobileReleases.status.DRAFT', '草稿')},
-              {value: 'PUBLISHED', label: t('mobileReleases.status.PUBLISHED', '已发布')},
-              {value: 'DEPRECATED', label: t('mobileReleases.status.DEPRECATED', '已下线')},
-            ]}
-          />
-          <Input.Search
-            allowClear
-            value={searchInput}
-            placeholder={t('mobileReleases.searchPlaceholder', '搜索版本号、构建号或更新说明')}
-            style={{width: 260}}
-            onChange={event => {
-              const next = event.target.value;
-              setSearchInput(next);
-              if (!next) {
-                setKeyword('');
-                setPage(0);
-              }
-            }}
-            onSearch={value => {
-              setKeyword(value.trim());
-              setPage(0);
-            }}
-          />
-        </Space>
-        <TableActions
-          appearance="toolbar"
-          selectedKeys={[]}
-          selectedRows={[]}
-          buttons={[
-            {
-              key: 'create',
-              sort: 1,
-              type: 'primary',
-              icon: 'RocketOutlined',
-              text: t('mobileReleases.action.create', '发布新版本'),
-              onClick: openCreate,
-            },
-            {
-              key: 'refresh',
-              sort: 2,
-              icon: 'ReloadOutlined',
-              text: t('common.refresh', '刷新'),
-              loading: listQuery.isFetching || latestQuery.isFetching,
-              onClick: refreshAll,
-            },
-          ]}
-        />
-      </Space>
-
-      {listQuery.error ? (
-        <Alert
-          type="error"
-          showIcon
-          title={resolveApiErrorMessage(listQuery.error, t('table.loadFail', '加载失败'))}
-        />
-      ) : null}
-
-      <div style={{flex: 1, minHeight: 0}}>
-        <DataTable<MobileReleaseView>
-          rowKey="id"
-          fitContainer
-          defaultOrder="provided"
-          selectable={false}
-          storageKey="system.mobile-releases"
-          columns={columns}
-          dataSource={listQuery.data?.content ?? []}
-          loading={listQuery.isFetching}
-          pagination={{
-            current: page + 1,
-            pageSize: size,
-            total: listQuery.data?.totalElements ?? 0,
-            showSizeChanger: true,
-            onChange: (nextPage, nextSize) => {
-              setPage(nextPage - 1);
-              setSize(nextSize);
-            },
-          }}
-          scroll={{x: 1420}}
-        />
-      </div>
-
-      <Modal
+      <ResourceDrawer
+        rootClassName="mobile-release-editor-drawer"
+        placement="right"
+        defaultWidth={680}
+        minWidth={440}
         open={editorOpen}
+        locked={operation.busy}
         title={
           editing
             ? t('mobileReleases.modal.editTitle', '编辑移动端版本')
             : t('mobileReleases.modal.createTitle', '新建移动端版本')
         }
-        width={720}
-        destroyOnHidden
-        mask={{closable: false}}
-        closable={!saving && !uploading}
-        keyboard={!saving && !uploading}
-        onCancel={closeEditor}
+        onClose={closeEditor}
         footer={
           <TableActions
             selectedKeys={[]}
@@ -658,7 +574,7 @@ function MobileReleasesView() {
                 key: 'cancel',
                 sort: 1,
                 text: t('cancel', '取消'),
-                disabled: saving || uploading,
+                disabled: operation.busy,
                 onClick: closeEditor,
               },
               {
@@ -668,7 +584,7 @@ function MobileReleasesView() {
                 icon: 'SaveOutlined',
                 text: t('ok', '确定'),
                 loading: saving,
-                disabled: uploading,
+                disabled: uploading || !hasButtonPermission(editing ? 'edit' : 'add'),
                 onClick: () => {
                   formRef.current?.submit();
                 },
@@ -682,8 +598,8 @@ function MobileReleasesView() {
             <Upload.Dragger
               accept=".apk,.aab,.ipa"
               showUploadList={false}
-              disabled={saving || uploading}
-              beforeUpload={file => {
+              disabled={operation.busy}
+              beforeUpload={(file) => {
                 void handleUploadPackage(file as File);
                 return Upload.LIST_IGNORE;
               }}
@@ -717,7 +633,7 @@ function MobileReleasesView() {
                         danger: true,
                         icon: 'DeleteOutlined',
                         text: t('action.remove', '移除'),
-                        disabled: saving || uploading,
+                        disabled: operation.busy,
                         onClick: () => setUploadedPkg(null),
                       },
                     ]}
@@ -732,7 +648,10 @@ function MobileReleasesView() {
                     {formatFileSize(uploadedPkg.fileSize)}
                   </Descriptions.Item>
                   {uploadedPkg.sha256 ? (
-                    <Descriptions.Item label={t('mobileReleases.field.sha256', 'SHA-256 校验值')} span={2}>
+                    <Descriptions.Item
+                      label={t('mobileReleases.field.sha256', 'SHA-256 校验值')}
+                      span={2}
+                    >
                       <Typography.Text code copyable>
                         {uploadedPkg.sha256}
                       </Typography.Text>
@@ -750,20 +669,22 @@ function MobileReleasesView() {
               schema={formSchema}
               uiSchema={FORM_UI_SCHEMA}
               formData={formData}
-              disabled={saving || uploading}
-              onChange={event => {
-                setFormData((event.formData ?? defaultMobileReleaseFormValues()) as MobileReleaseFormValues);
+              disabled={operation.busy}
+              onChange={(event) => {
+                setFormData(
+                  (event.formData ?? defaultMobileReleaseFormValues()) as MobileReleaseFormValues,
+                );
               }}
-              onSubmit={event => {
+              onSubmit={(event) => {
                 void handleSave(event.formData as MobileReleaseFormValues);
               }}
             />
           </Space>
         ) : null}
-      </Modal>
+      </ResourceDrawer>
 
       <Modal
-        open={Boolean(confirming)}
+        open={Boolean(confirming) && selected}
         title={
           confirming?.action === 'publish'
             ? t('mobileReleases.action.publish', '发布上线')
@@ -775,9 +696,7 @@ function MobileReleasesView() {
         mask={{closable: false}}
         closable={!confirmBusy}
         keyboard={!confirmBusy}
-        onCancel={() => {
-          if (!confirmBusy) setConfirming(null);
-        }}
+        onCancel={closeConfirm}
         footer={
           <TableActions
             selectedKeys={[]}
@@ -788,7 +707,7 @@ function MobileReleasesView() {
                 sort: 1,
                 text: t('cancel', '取消'),
                 disabled: confirmBusy,
-                onClick: () => setConfirming(null),
+                onClick: closeConfirm,
               },
               {
                 key: 'confirm',
@@ -800,8 +719,9 @@ function MobileReleasesView() {
                     ? t('mobileReleases.action.publish', '发布上线')
                     : confirming?.action === 'deprecate'
                       ? t('mobileReleases.action.deprecate', '下线废弃')
-                      : t('mobileReleases.action.delete', '删除'),
+                      : t('action.delete', '删除'),
                 loading: confirmBusy,
+                disabled: !confirming || !hasButtonPermission(confirming.action),
                 onClick: () => {
                   void handleConfirmAction();
                 },
@@ -841,5 +761,5 @@ function MobileReleasesView() {
 }
 
 export default function MobileReleasesPage() {
-  return <MobileReleasesView key={JSON.stringify(useQueryScope())} />;
+  return <MobileReleasesSession key={JSON.stringify(useQueryScope())} />;
 }

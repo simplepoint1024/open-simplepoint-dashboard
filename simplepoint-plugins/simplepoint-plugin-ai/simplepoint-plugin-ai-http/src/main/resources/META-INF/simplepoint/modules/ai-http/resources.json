@@ -441,84 +441,131 @@
                   "publicAccess": false,
                   "grantable": true,
                   "disabled": false
+                }
+              ]
+            },
+            {
+              "code": "ai.workbench.tools.view",
+              "name": "MCP 能力",
+              "label": "MCP 能力",
+              "title": "menu.ai.mcpCapabilities",
+              "type": "PAGE",
+              "path": "/ai/workbench/mcp-capabilities",
+              "component": "ai/workbench/McpCapabilities",
+              "icon": "ToolOutlined",
+              "routeKind": "item",
+              "sort": 51,
+              "publicAccess": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM",
+                "TENANT"
+              ],
+              "children": [
+                {
+                  "code": "ai.workbench.tools.call",
+                  "name": "调用工具",
+                  "label": "调用工具",
+                  "alias": "i18n:ai.tools.button.call",
+                  "type": "ACTION",
+                  "sort": 101,
+                  "publicAccess": false,
+                  "grantable": true,
+                  "disabled": false
+                }
+              ]
+            },
+            {
+              "code": "ai.workbench.mcp-publications.view",
+              "name": "MCP 发布",
+              "label": "MCP 发布",
+              "title": "menu.ai.mcpPublications",
+              "type": "PAGE",
+              "path": "/ai/workbench/mcp-publications",
+              "component": "ai/workbench/McpPublications",
+              "icon": "ShareAltOutlined",
+              "routeKind": "item",
+              "sort": 52,
+              "publicAccess": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM",
+                "TENANT"
+              ],
+              "children": [
+                {
+                  "code": "ai.workbench.mcp-publications.create",
+                  "name": "新增 MCP Publication",
+                  "label": "新增 MCP Publication",
+                  "alias": "i18n:table.button.create",
+                  "type": "ACTION",
+                  "sort": 101,
+                  "publicAccess": false,
+                  "grantable": true,
+                  "disabled": false
                 },
                 {
-                  "code": "ai.workbench.tools.view",
-                  "name": "查看 MCP 能力",
-                  "label": "MCP 能力",
-                  "type": "FEATURE",
-                  "sort": 108,
+                  "code": "ai.workbench.mcp-publications.edit",
+                  "name": "修改 MCP Publication",
+                  "label": "修改 MCP Publication",
+                  "alias": "i18n:table.button.edit",
+                  "type": "ACTION",
+                  "sort": 102,
+                  "publicAccess": false,
+                  "grantable": true,
+                  "disabled": false
+                },
+                {
+                  "code": "ai.workbench.mcp-publications.delete",
+                  "name": "删除 MCP Publication",
+                  "label": "删除 MCP Publication",
+                  "alias": "i18n:table.button.delete",
+                  "type": "ACTION",
+                  "sort": 103,
+                  "publicAccess": false,
+                  "grantable": true,
+                  "disabled": false
+                }
+              ]
+            },
+            {
+              "code": "ai.workbench.runtime.view",
+              "name": "MCP 运行时",
+              "label": "MCP 运行时",
+              "title": "menu.ai.mcpRuntime",
+              "type": "GROUP",
+              "icon": "ContainerOutlined",
+              "routeKind": "submenu",
+              "sort": 53,
+              "publicAccess": false,
+              "grantable": false,
+              "disabled": false,
+              "requireOrgTenant": false,
+              "scopeTypes": [
+                "SYSTEM",
+                "TENANT"
+              ],
+              "children": [
+                {
+                  "code": "ai.workbench.runtime.pools.view",
+                  "name": "副本池",
+                  "label": "副本池",
+                  "title": "menu.ai.mcpRuntimePools",
+                  "type": "PAGE",
+                  "path": "/ai/workbench/mcp-runtime-pools",
+                  "component": "ai/workbench/McpRuntimePools",
+                  "icon": "DeploymentUnitOutlined",
+                  "routeKind": "item",
+                  "sort": 10,
                   "publicAccess": false,
                   "grantable": true,
                   "disabled": false,
-                  "children": [
-                    {
-                      "code": "ai.workbench.tools.call",
-                      "name": "调用工具",
-                      "label": "调用工具",
-                      "alias": "i18n:ai.tools.button.call",
-                      "type": "ACTION",
-                      "sort": 101,
-                      "publicAccess": false,
-                      "grantable": true,
-                      "disabled": false
-                    }
-                  ]
-                },
-                {
-                  "code": "ai.workbench.mcp-publications.view",
-                  "name": "查看 MCP 发布",
-                  "label": "MCP 发布",
-                  "type": "FEATURE",
-                  "sort": 110,
-                  "publicAccess": false,
-                  "grantable": true,
-                  "disabled": false,
-                  "children": [
-                    {
-                      "code": "ai.workbench.mcp-publications.create",
-                      "name": "新增 MCP Publication",
-                      "label": "新增 MCP Publication",
-                      "alias": "i18n:table.button.create",
-                      "type": "ACTION",
-                      "sort": 101,
-                      "publicAccess": false,
-                      "grantable": true,
-                      "disabled": false
-                    },
-                    {
-                      "code": "ai.workbench.mcp-publications.edit",
-                      "name": "修改 MCP Publication",
-                      "label": "修改 MCP Publication",
-                      "alias": "i18n:table.button.edit",
-                      "type": "ACTION",
-                      "sort": 102,
-                      "publicAccess": false,
-                      "grantable": true,
-                      "disabled": false
-                    },
-                    {
-                      "code": "ai.workbench.mcp-publications.delete",
-                      "name": "删除 MCP Publication",
-                      "label": "删除 MCP Publication",
-                      "alias": "i18n:table.button.delete",
-                      "type": "ACTION",
-                      "sort": 103,
-                      "publicAccess": false,
-                      "grantable": true,
-                      "disabled": false
-                    }
-                  ]
-                },
-                {
-                  "code": "ai.workbench.runtime.view",
-                  "name": "查看 MCP 运行时",
-                  "label": "MCP 运行时",
-                  "type": "FEATURE",
-                  "sort": 114,
-                  "publicAccess": false,
-                  "grantable": true,
-                  "disabled": false,
+                  "scopeTypes": [
+                    "SYSTEM",
+                    "TENANT"
+                  ],
                   "children": [
                     {
                       "code": "ai.workbench.runtime.pools.manage",
@@ -530,7 +577,28 @@
                       "publicAccess": false,
                       "grantable": true,
                       "disabled": false
-                    },
+                    }
+                  ]
+                },
+                {
+                  "code": "ai.workbench.runtime.workloads.view",
+                  "name": "工作负载",
+                  "label": "工作负载",
+                  "title": "menu.ai.mcpRuntimeWorkloads",
+                  "type": "PAGE",
+                  "path": "/ai/workbench/mcp-runtime-workloads",
+                  "component": "ai/workbench/McpRuntimeWorkloads",
+                  "icon": "ThunderboltOutlined",
+                  "routeKind": "item",
+                  "sort": 20,
+                  "publicAccess": false,
+                  "grantable": true,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "SYSTEM",
+                    "TENANT"
+                  ],
+                  "children": [
                     {
                       "code": "ai.workbench.runtime.workloads.manage",
                       "name": "管理 Runtime Workload",
@@ -541,7 +609,46 @@
                       "publicAccess": false,
                       "grantable": true,
                       "disabled": false
-                    },
+                    }
+                  ]
+                },
+                {
+                  "code": "ai.workbench.runtime.nodes.view",
+                  "name": "运行节点",
+                  "label": "运行节点",
+                  "title": "menu.ai.mcpRuntimeNodes",
+                  "type": "PAGE",
+                  "path": "/ai/workbench/mcp-runtime-nodes",
+                  "component": "ai/workbench/McpRuntimeNodes",
+                  "icon": "ClusterOutlined",
+                  "routeKind": "item",
+                  "sort": 30,
+                  "publicAccess": false,
+                  "grantable": true,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "SYSTEM"
+                  ]
+                },
+                {
+                  "code": "ai.workbench.runtime.secrets.view",
+                  "name": "运行密钥",
+                  "label": "运行密钥",
+                  "title": "menu.ai.mcpRuntimeSecrets",
+                  "type": "PAGE",
+                  "path": "/ai/workbench/mcp-runtime-secrets",
+                  "component": "ai/workbench/McpRuntimeSecrets",
+                  "icon": "LockOutlined",
+                  "routeKind": "item",
+                  "sort": 40,
+                  "publicAccess": false,
+                  "grantable": true,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "SYSTEM",
+                    "TENANT"
+                  ],
+                  "children": [
                     {
                       "code": "ai.workbench.runtime.secrets.manage",
                       "name": "管理 Runtime Secret",
@@ -653,6 +760,44 @@
               "icon": "DollarOutlined",
               "routeKind": "item",
               "sort": 60,
+              "publicAccess": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM",
+                "TENANT"
+              ]
+            },
+            {
+              "code": "ai.workbench.invocations.view",
+              "name": "调用明细",
+              "label": "调用明细",
+              "title": "menu.ai.invocations",
+              "type": "PAGE",
+              "path": "/ai/workbench/invocations",
+              "component": "ai/workbench/Invocations",
+              "icon": "UnorderedListOutlined",
+              "routeKind": "item",
+              "sort": 61,
+              "publicAccess": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM",
+                "TENANT"
+              ]
+            },
+            {
+              "code": "ai.workbench.quotas.view",
+              "name": "预算配额",
+              "label": "预算配额",
+              "title": "menu.ai.quotas",
+              "type": "PAGE",
+              "path": "/ai/workbench/quotas",
+              "component": "ai/workbench/Quotas",
+              "icon": "SafetyCertificateOutlined",
+              "routeKind": "item",
+              "sort": 62,
               "publicAccess": false,
               "grantable": true,
               "disabled": false,

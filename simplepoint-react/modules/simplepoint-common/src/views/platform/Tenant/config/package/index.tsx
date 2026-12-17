@@ -5,6 +5,7 @@ import SimpleTable from '@simplepoint/components/SimpleTable';
 import SForm from '@simplepoint/components/SForm/Lazy';
 import type {SFormHandle} from '@simplepoint/components/SForm';
 import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
+import TableActions from '@simplepoint/components/Table/Actions';
 import PackageResources from '@simplepoint/components/TenantPackageResources';
 import {usePackageColumns} from '@simplepoint/components/TenantPackageResources/usePackageColumns';
 import {post} from '@simplepoint/shared/api/methods';
@@ -95,21 +96,62 @@ function PackageSession({tenantId, onInteractionLockChange}: TenantPackageConfig
       columnOverrides={columns}/>    <ResourceDrawer title={t('tenant.packages.actions.resources')} open={selection?.action === 'resources'} onClose={close}>
       {selection?.action === 'resources' && <PackageResources key={selection.row.id} baseUrl={baseUrl} instanceId={selection.row.id}/>}
     </ResourceDrawer>
-    {/* Native controls only confirm the domain command; list actions use the platform renderer. */}
-    <Modal rootClassName="tenant-package-administration" title={selection?.action === 'allocate' ? t('tenant.packages.actions.allocate') : t('tenant.packages.actions.revoke')}
-      open={!!selection && selection.action !== 'resources' && operation.selected} destroyOnHidden
-      onCancel={close} onOk={() => {if (selection?.action === 'allocate' && !uncertain) form.current?.submit(); else void submit();}}
-      confirmLoading={operation.busy} closable={!operation.busy && !uncertain} maskClosable={false} keyboard={!operation.busy && !uncertain}
-      cancelButtonProps={{disabled: operation.busy || uncertain}} okButtonProps={{danger: selection?.action === 'revoke'}}
-      okText={uncertain ? t('table.retry') : selection?.action === 'allocate' ? t('tenant.packages.actions.allocate') : t('tenant.packages.actions.revoke')}>
-      {selection?.action === 'allocate' ? <>
-        <Alert type="info" showIcon title={t('tenant.packages.allocationNotice')} style={{marginBottom: 12}}/>
+    <ResourceDrawer
+      rootClassName="tenant-package-allocate"
+      placement="right"
+      defaultWidth={520}
+      minWidth={380}
+      title={t('tenant.packages.actions.allocate')}
+      open={selection?.action === 'allocate'}
+      locked={operation.busy || uncertain}
+      onClose={close}
+      footer={
+        <TableActions
+          selectedKeys={[]}
+          selectedRows={[]}
+          buttons={[
+            {
+              key: 'cancel',
+              sort: 1,
+              text: t('cancel', '取消'),
+              disabled: operation.busy || uncertain,
+              onClick: close,
+            },
+            {
+              key: 'allocate',
+              sort: 2,
+              type: 'primary',
+              text: uncertain ? t('table.retry') : t('tenant.packages.actions.allocate'),
+              loading: operation.busy,
+              disabled: operation.busy,
+              onClick: () => {
+                if (!uncertain) form.current?.submit();
+                else void submit();
+              },
+            },
+          ]}
+        />
+      }
+    >
+      <div style={{flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 12}}>
+        <Alert type="info" showIcon title={t('tenant.packages.allocationNotice')}/>
         <SForm ref={form} schema={{type: 'object', required: ['packageCode'], properties: {packageCode: {type: 'string', minLength: 1, title: t('tenant.packages.packageName')}}}}
           uiSchema={{packageCode: {'ui:widget': 'PackageSelection'}}} widgets={widgets} formData={draft}
           hideSubmit disabled={operation.busy || uncertain} onChange={event => setDraft(event.formData ?? {})}
           onSubmit={event => void submit(event.formData?.packageCode)}/>
-      </> : <><p>{selection?.action === 'revoke' ? selection.row.packageName || selection.row.packageCode : ''}</p>
-        <Alert type="warning" showIcon title={t('tenant.packages.revocationNotice')}/></>}
+        {uncertain && <Alert type="warning" showIcon title={t('tenant.packages.retryNotice')}/>}
+        {error && <Alert type="error" showIcon title={error}/>}
+      </div>
+    </ResourceDrawer>
+    {/* Native controls only confirm the domain command; list actions use the platform renderer. */}
+    <Modal rootClassName="tenant-package-administration" title={t('tenant.packages.actions.revoke')}
+      open={selection?.action === 'revoke' && operation.selected} destroyOnHidden
+      onCancel={close} onOk={() => void submit()}
+      confirmLoading={operation.busy} closable={!operation.busy && !uncertain} maskClosable={false} keyboard={!operation.busy && !uncertain}
+      cancelButtonProps={{disabled: operation.busy || uncertain}} okButtonProps={{danger: true}}
+      okText={uncertain ? t('table.retry') : t('tenant.packages.actions.revoke')}>
+      <p>{selection?.action === 'revoke' ? selection.row.packageName || selection.row.packageCode : ''}</p>
+      <Alert type="warning" showIcon title={t('tenant.packages.revocationNotice')}/>
       {uncertain && <Alert type="warning" showIcon title={t('tenant.packages.retryNotice')} style={{marginTop: 12}}/>}
       {error && <Alert type="error" showIcon title={error} style={{marginTop: 12}}/>}
     </Modal>

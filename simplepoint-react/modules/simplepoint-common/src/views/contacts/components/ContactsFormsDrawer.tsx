@@ -1,6 +1,6 @@
 import {Alert, Spin} from 'antd';
 import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
-import SForm from '@simplepoint/components/SForm';
+import SForm from '@simplepoint/components/SForm/Lazy';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {useMemo} from 'react';
 import {

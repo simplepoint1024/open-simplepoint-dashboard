@@ -12,6 +12,9 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import org.simplepoint.core.base.entity.impl.BaseEntityImpl;
+import org.simplepoint.core.query.QueryField;
+import org.simplepoint.core.query.TablePagination;
+import org.simplepoint.core.query.TableQuery;
 import org.simplepoint.plugin.notification.api.model.MobilePlatform;
 import org.simplepoint.plugin.notification.api.model.MobilePushChannel;
 
@@ -33,6 +36,20 @@ import org.simplepoint.plugin.notification.api.model.MobilePushChannel;
     })
 @EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
+@TableQuery(
+    value = {
+      @QueryField("platform"),
+      @QueryField("pushChannel"),
+      @QueryField("userId"),
+      @QueryField("deviceId"),
+      @QueryField("appVersion"),
+      @QueryField("osVersion"),
+      @QueryField("locale"),
+      @QueryField("active"),
+      @QueryField("lastSeenAt"),
+      @QueryField("createdAt")
+    },
+    maxPageSize = TablePagination.MAX_PAGE_SIZE)
 public class MobilePushDevice extends BaseEntityImpl<String> {
 
   @Column(name = "user_id", length = 64, nullable = false)

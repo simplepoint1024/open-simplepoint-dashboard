@@ -1,5 +1,6 @@
 import {CopyOutlined, DeleteOutlined, DownloadOutlined, EyeOutlined, PieChartOutlined, SaveOutlined} from '@simplepoint/shared/types/icon';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import {usePageSelected} from '@simplepoint/shared/page/hooks';
 import DataTable from '@simplepoint/components/DataTable';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {Alert, App as AntApp, Descriptions, Drawer, Dropdown, Empty, Space, Tabs, Tag, Typography} from 'antd';
@@ -106,6 +107,7 @@ export const SqlConsoleResults = ({
 }: SqlConsoleResultsProps) => {
   const {t} = useI18n();
   const {message} = AntApp.useApp();
+  const pageSelected = usePageSelected();
   const analysisResult = queryResult ?? explainResult;
   const [inspectedCell, setInspectedCell] = useState<InspectedCell | null>(null);
   const [activePinnedId, setActivePinnedId] = useState<string | null>(null);
@@ -560,7 +562,7 @@ export const SqlConsoleResults = ({
         title={inspectedCell
           ? `${t('dna.federation.sqlConsole.page.inspector.title', '单元格详情')} · ${inspectedCell.columnName} (#${inspectedCell.rowIndex + 1})`
           : ''}
-        open={Boolean(inspectedCell)}
+        open={Boolean(inspectedCell) && pageSelected}
         onClose={() => setInspectedCell(null)}
         width={560}
         destroyOnHidden

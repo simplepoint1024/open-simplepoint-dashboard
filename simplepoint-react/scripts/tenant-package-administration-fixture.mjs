@@ -1,4 +1,5 @@
 import {readFileSync} from 'node:fs';
+import {DEFAULT_TABLE_PAGE_SIZE} from '../libs/shared/types/pagination.ts';
 import {fixturePage} from './query-fixture.mjs';
 const schema = JSON.parse(readFileSync(new URL('./tenant-package-administration-contracts/schema.json', import.meta.url), 'utf8'));
 const fields = Object.fromEntries(Object.entries(schema.schema['x-query'].fields).map(([name, field]) => [name,
@@ -30,10 +31,11 @@ export function createPackageAdministrationFixture(tenants, packages, packageSch
         if (!row) throw Error('Foreign package instance');
         if (suffix.endsWith('/resources')) {
           const number = Number(url.searchParams.get('page')), size = Number(url.searchParams.get('size'));
-          if (size < 1 || size > 100) throw Error('Unbounded administration detail');
-          const resources = Array.from({length: 41}, (_, i) => ({id: row.id + '-' + i, resourceName: '待激活资源' + i,
+          if (size < 1 || size > 500) throw Error('Unbounded administration detail');
+          const totalResources = DEFAULT_TABLE_PAGE_SIZE * 2 + 1;
+          const resources = Array.from({length: totalResources}, (_, i) => ({id: row.id + '-' + i, resourceName: '待激活资源' + i,
             resourceCode: 'resource.' + i, durationDays: 30, currentState: 'NOT_STARTED'}));
-          respond({content: resources.slice(number * size, (number + 1) * size), page: {number, size, totalElements: 41, totalPages: Math.ceil(41 / size)}}); return true;
+          respond({content: resources.slice(number * size, (number + 1) * size), page: {number, size, totalElements: totalResources, totalPages: Math.ceil(totalResources / size)}}); return true;
         }
         respond(row); return true;
       }
@@ -48,7 +50,7 @@ export function createPackageAdministrationFixture(tenants, packages, packageSch
         if (row && row.packageCode !== data.packageCode) throw Error('Retry changed the allocation');
         if (!row) {
           row = {id: 'instance-' + receipts.size, packageCode: data.packageCode, packageName: packages.find(pkg => pkg.code === data.packageCode).name,
-            state: 'PENDING', durationDays: 30, assignedAt: '2026-10-23T08:00:00Z', acquisition: 'ASSIGNED', resourceCount: 41,
+            state: 'PENDING', durationDays: 30, assignedAt: '2026-10-23T08:00:00Z', acquisition: 'ASSIGNED', resourceCount: DEFAULT_TABLE_PAGE_SIZE * 2 + 1,
             allowedActions: ['resources', 'revoke']};
           receipts.set(key, row); rows.unshift(row);
         }

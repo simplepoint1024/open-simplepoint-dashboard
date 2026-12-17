@@ -1,4 +1,5 @@
 import DataTable from '@simplepoint/components/DataTable';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import TableActions from '@simplepoint/components/Table/Actions';
 import SForm from '@simplepoint/components/SForm/Lazy';
 import type {SFormHandle} from '@simplepoint/components/SForm';
@@ -174,7 +175,7 @@ const RuntimeSecrets = ({active = true, secretsUrl, canManage}: RuntimeSecretsPr
       key: 'action',
       width: 180,
       render: (_: unknown, secret: RuntimeSecret) => (
-        <TableActions selectedKeys={[secret.id]} selectedRows={[secret]} buttons={[
+        <TableActions appearance="row" selectedKeys={[secret.id]} selectedRows={[secret]} buttons={[
           {key: 'rotate', sort: 1, text: t('ai.runtime.action.rotate', '轮换'), type: 'link', size: 'small'},
           {key: 'delete', sort: 2, text: t('ai.runtime.action.delete', '删除'), type: 'link', size: 'small', danger: true},
         ]} isButtonDisabled={() => locked || !operation.selected || !!loadError}
@@ -191,13 +192,13 @@ const RuntimeSecrets = ({active = true, secretsUrl, canManage}: RuntimeSecretsPr
 
   return (
     <>
-      <div className="runtime-list-secrets" style={{display: 'flex', flexDirection: 'column', minHeight: 0, gap: 12}}>
-        {writeError && !createOpen && !rotatingSecret && !deleting && <Alert type='error' showIcon title={writeError}/>}
+      <div className="runtime-list-secrets" style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12, overflow: 'hidden'}}>
+        {writeError && !createOpen && !rotatingSecret && !deleting && <Alert type='error' showIcon title={writeError} style={{flexShrink: 0}}/>}
         {loadError && (
           <Alert
             showIcon
             type="error"
-            style={{marginBottom: 16}}
+            style={{flexShrink: 0}}
             message={t('ai.runtime.error.secrets.load', 'Runtime Secret 加载失败')}
             description={loadError}
             action={(
@@ -208,16 +209,8 @@ const RuntimeSecrets = ({active = true, secretsUrl, canManage}: RuntimeSecretsPr
             )}
           />
         )}
-        <Alert
-          showIcon
-          type="warning"
-          style={{marginBottom: 16}}
-          message={t(
-            'ai.runtime.secret.notice',
-            'Secret 明文只在创建或轮换时提交，之后不会通过查询接口返回。',
-          )}
-        />
         <DataTable<RuntimeSecret>
+          fitContainer
           {...list.tableProps}
           refresh={() => {if (!locked) void load();}}
           pagination={list.tableProps.pagination && typeof list.tableProps.pagination === 'object' ? {...list.tableProps.pagination, disabled: locked} : list.tableProps.pagination}
@@ -236,60 +229,118 @@ const RuntimeSecrets = ({active = true, secretsUrl, canManage}: RuntimeSecretsPr
           columns={list.columns(columns)}
         />
       </div>
-      <Modal
-        wrapClassName='runtime-secret-create'
-        open={createOpen && operation.selected}
+      <ResourceDrawer
+        rootClassName="runtime-secret-create"
+        placement="right"
+        open={createOpen}
         title={t('ai.runtime.secret.create', '创建 Runtime Secret')}
-        okText={t('ai.runtime.action.create', '创建')}
-        confirmLoading={submitting}
-        closable={!submitting} maskClosable={!submitting} keyboard={!submitting}
-        destroyOnHidden={!createOpen}
-        onCancel={() => {
+        defaultWidth={520}
+        minWidth={380}
+        locked={submitting}
+        onClose={() => {
           if (submittingRef.current) return;
           setCreateValues({enabled: true});
           setCreateOpen(false);
         }}
-        onOk={() => createForm.current?.submit()}
+        footer={
+          <TableActions
+            selectedKeys={[]}
+            selectedRows={[]}
+            buttons={[
+              {key: 'cancel', sort: 1, text: t('ai.mcp.action.cancel', '取消'), disabled: submitting},
+              {key: 'create', sort: 2, type: 'primary', text: t('ai.runtime.action.create', '创建'), loading: submitting, disabled: submitting},
+            ]}
+            onButtonEvents={{
+              cancel: () => {
+                if (submittingRef.current) return;
+                setCreateValues({enabled: true});
+                setCreateOpen(false);
+              },
+              create: () => createForm.current?.submit(),
+            }}
+          />
+        }
       >
-        {writeError && <Alert type='error' showIcon title={writeError}/>}
-        <SForm ref={createForm} hideSubmit disabled={submitting} schema={{type: 'object', required: ['code', 'name', 'value'], properties: {
-          code: {type: 'string', pattern: '^[a-z0-9][a-z0-9_.-]{0,63}$', title: t('ai.runtime.field.code', '编码')},
-          name: {type: 'string', minLength: 1, maxLength: 128, pattern: '\\S', title: t('ai.runtime.field.name', '名称')},
-          description: {type: 'string', maxLength: 512, title: t('ai.runtime.field.description', '说明')},
-          value: {type: 'string', minLength: 1, title: t('ai.runtime.field.secretValue', 'Secret 值')},
-          enabled: {type: 'boolean', title: t('ai.runtime.field.enabled', '启用')},
-        }}} uiSchema={{description: {'ui:widget': 'textarea'}, value: {'ui:widget': 'password', 'ui:options': {autocomplete: 'new-password'}}}}
-          formData={createValues} onChange={({formData}) => {if (!submittingRef.current) setCreateValues(formData ?? {});}}
-          onSubmit={({formData}) => void createSecret(formData as CreateSecretValues)}/>
-      </Modal>
-      <Modal
-        wrapClassName='runtime-secret-rotate'
-        open={Boolean(rotatingSecret) && operation.selected}
+        <div style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
+          {writeError && <Alert type='error' showIcon title={writeError} style={{marginBottom: 12}}/>}
+          <Alert
+            showIcon
+            type="info"
+            closable
+            style={{marginBottom: 16}}
+            message={t(
+              'ai.runtime.secret.notice',
+              'Secret 明文只在创建或轮换时提交，之后不会通过查询接口返回。',
+            )}
+          />
+          <SForm
+            ref={createForm}
+            hideSubmit
+            disabled={submitting}
+            schema={{type: 'object', required: ['code', 'name', 'value'], properties: {
+              code: {type: 'string', pattern: '^[a-z0-9][a-z0-9_.-]{0,63}$', title: t('ai.runtime.field.code', '编码')},
+              name: {type: 'string', minLength: 1, maxLength: 128, pattern: '\\S', title: t('ai.runtime.field.name', '名称')},
+              description: {type: 'string', maxLength: 512, title: t('ai.runtime.field.description', '说明')},
+              value: {type: 'string', minLength: 1, title: t('ai.runtime.field.secretValue', 'Secret 值')},
+              enabled: {type: 'boolean', title: t('ai.runtime.field.enabled', '启用')},
+            }}}
+            uiSchema={{description: {'ui:widget': 'textarea'}, value: {'ui:widget': 'password', 'ui:options': {autocomplete: 'new-password'}}}}
+            formData={createValues}
+            onChange={({formData}) => {if (!submittingRef.current) setCreateValues(formData ?? {});}}
+            onSubmit={({formData}) => void createSecret(formData as CreateSecretValues)}
+          />
+        </div>
+      </ResourceDrawer>
+      <ResourceDrawer
+        rootClassName="runtime-secret-rotate"
+        placement="right"
+        open={Boolean(rotatingSecret)}
         title={`${t('ai.runtime.action.rotate', '轮换')} · ${rotatingSecret?.name ?? ''}`}
-        okText={t('ai.runtime.action.rotate', '轮换')}
-        confirmLoading={submitting}
-        closable={!submitting} maskClosable={!submitting} keyboard={!submitting}
-        destroyOnHidden={!rotatingSecret}
-        onCancel={() => {if (!submittingRef.current) {setRotatingSecret(undefined); setRotateValues({});}}}
-        onOk={() => rotateForm.current?.submit()}
+        defaultWidth={520}
+        minWidth={380}
+        locked={submitting}
+        onClose={() => {if (!submittingRef.current) {setRotatingSecret(undefined); setRotateValues({});}}}
+        footer={
+          <TableActions
+            selectedKeys={[]}
+            selectedRows={[]}
+            buttons={[
+              {key: 'cancel', sort: 1, text: t('ai.mcp.action.cancel', '取消'), disabled: submitting},
+              {key: 'rotate', sort: 2, type: 'primary', text: t('ai.runtime.action.rotate', '轮换'), loading: submitting, disabled: submitting},
+            ]}
+            onButtonEvents={{
+              cancel: () => {if (!submittingRef.current) {setRotatingSecret(undefined); setRotateValues({});}},
+              rotate: () => rotateForm.current?.submit(),
+            }}
+          />
+        }
       >
-        {writeError && <Alert type='error' showIcon title={writeError}/>}
-        <Alert
-          showIcon
-          type="info"
-          closable
-          style={{marginBottom: 16}}
-          message={t(
-            'ai.runtime.secret.rotateNotice',
-            '新值不会回显，正在运行的副本不会自动读取轮换后的内容。',
-          )}
-        />
-        <SForm ref={rotateForm} hideSubmit disabled={submitting} schema={{type: 'object', required: ['value'], properties: {
-          value: {type: 'string', minLength: 1, title: t('ai.runtime.field.secretValue', 'Secret 值')},
-        }}} uiSchema={{value: {'ui:widget': 'password', 'ui:options': {autocomplete: 'new-password'}}}}
-          formData={rotateValues} onChange={({formData}) => {if (!submittingRef.current) setRotateValues(formData ?? {});}}
-          onSubmit={({formData}) => void rotateSecret(formData as RotateSecretValues)}/>
-      </Modal>
+        <div style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
+          {writeError && <Alert type='error' showIcon title={writeError} style={{marginBottom: 12}}/>}
+          <Alert
+            showIcon
+            type="info"
+            closable
+            style={{marginBottom: 16}}
+            message={t(
+              'ai.runtime.secret.rotateNotice',
+              '新值不会回显，正在运行的副本不会自动读取轮换后的内容。',
+            )}
+          />
+          <SForm
+            ref={rotateForm}
+            hideSubmit
+            disabled={submitting}
+            schema={{type: 'object', required: ['value'], properties: {
+              value: {type: 'string', minLength: 1, title: t('ai.runtime.field.secretValue', 'Secret 值')},
+            }}}
+            uiSchema={{value: {'ui:widget': 'password', 'ui:options': {autocomplete: 'new-password'}}}}
+            formData={rotateValues}
+            onChange={({formData}) => {if (!submittingRef.current) setRotateValues(formData ?? {});}}
+            onSubmit={({formData}) => void rotateSecret(formData as RotateSecretValues)}
+          />
+        </div>
+      </ResourceDrawer>
       <Modal wrapClassName="runtime-secret-delete" open={!!deleting && operation.selected} destroyOnHidden={!deleting}
         title={t('ai.runtime.confirm.secret.delete', '确认删除该 Runtime Secret？')}
         closable={!operation.busy} maskClosable={!operation.busy} keyboard={!operation.busy}

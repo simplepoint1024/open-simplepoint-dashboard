@@ -1,10 +1,13 @@
 package org.simplepoint.plugin.mobile.release.rest;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
@@ -20,13 +23,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.simplepoint.api.security.generator.JsonSchemaGenerator;
+import org.simplepoint.api.security.service.DetailsProviderService;
+import org.simplepoint.api.security.service.JsonSchemaDetailsService;
+import org.simplepoint.core.AuthorizationContext;
+import org.simplepoint.core.AuthorizationScopeType;
+import org.simplepoint.core.RequestContextHolder;
 import org.simplepoint.platform.composition.ModuleHttp;
 import org.simplepoint.platform.composition.ModuleMigrations;
 import org.simplepoint.platform.composition.PlatformModule;
@@ -41,11 +54,17 @@ import org.simplepoint.plugin.mobile.release.api.model.MobileReleaseModels.Mobil
 import org.simplepoint.plugin.mobile.release.api.model.MobileReleaseModels.MobileReleaseView;
 import org.simplepoint.plugin.mobile.release.api.service.MobileReleaseService;
 import org.simplepoint.plugin.mobile.release.rest.configuration.MobileReleaseHttpModule;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableHandlerMethodArgumentResolver;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -65,8 +84,14 @@ class MobileReleaseControllersTest {
         MockMvcBuilders.standaloneSetup(
                 new MobileReleaseAdminController(service),
                 new MobileReleaseClientController(service))
+            .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
             .setControllerAdvice(new MobileReleaseExceptionHandler())
             .build();
+  }
+
+  @AfterEach
+  void tearDown() {
+    RequestContextHolder.clearContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY);
   }
 
   @Test
@@ -355,6 +380,122 @@ class MobileReleaseControllersTest {
       String content = new String(in.readAllBytes(), StandardCharsets.UTF_8).trim();
       assertEquals(MobileReleaseHttpModule.class.getName(), content);
     }
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void pageAndSchemaEndpointsEnforcePermissionsAndExposePlatformTableContract() throws Exception {
+    MobileReleaseView view = sampleView("rel-1", "ANDROID", "2.1.0", 612161000L, "PUBLISHED", true);
+    when(service.queryPage(anyMap(), any(Pageable.class)))
+        .thenReturn(new PageImpl<>(List.of(view), PageRequest.of(0, 50), 1L));
+
+    DetailsProviderService detailsProviderService = mock(DetailsProviderService.class);
+    JsonSchemaDetailsService detailsDialect = mock(JsonSchemaDetailsService.class);
+    JsonSchemaGenerator generator = mock(JsonSchemaGenerator.class);
+    when(detailsProviderService.getDialect(JsonSchemaDetailsService.class))
+        .thenReturn(detailsDialect);
+    when(detailsProviderService.getDialect(JsonSchemaGenerator.class)).thenReturn(generator);
+    when(generator.generateSchema(MobileReleaseView.class))
+        .thenAnswer(
+            inv -> {
+              ObjectMapper mapper = new ObjectMapper();
+              ObjectNode root = mapper.createObjectNode();
+              root.put("type", "object");
+              root.put("title", "i18n:mobileReleases.title");
+              ObjectNode props = root.putObject("properties");
+              props.putObject("platform").put("type", "string").put("x-order", 1);
+              props.putObject("versionName").put("type", "string").put("x-order", 2);
+              return root;
+            });
+    ObjectProvider<DetailsProviderService> provider = mock(ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(detailsProviderService);
+
+    MobileReleaseAdminController controller = new MobileReleaseAdminController(service, provider);
+    MockMvc schemaMvc =
+        MockMvcBuilders.standaloneSetup(controller)
+            .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
+            .setControllerAdvice(new MobileReleaseExceptionHandler())
+            .build();
+
+    // GET /system/mobile-releases/page delegates filters & Pageable
+    schemaMvc
+        .perform(
+            get("/system/mobile-releases/page")
+                .param("platform", "equals:ANDROID")
+                .param("page", "0")
+                .param("size", "50"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].id").value("rel-1"))
+        .andExpect(jsonPath("$.content[0].latest").value(true));
+
+    // Delegated SYSTEM manager receives schema, x-query contract, and all 5 buttons
+    AuthorizationContext managerCtx =
+        authContext("sys-mgr", AuthorizationScopeType.SYSTEM, false, Set.of("mobile.releases.manage"));
+    schemaMvc
+        .perform(
+            get("/system/mobile-releases/page/schema")
+                .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, managerCtx))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.schema.title").value("i18n:mobileReleases.title"))
+        .andExpect(jsonPath("$.schema['x-query'].fields.platform.sortable").value(true))
+        .andExpect(jsonPath("$.buttons", hasSize(5)));
+
+    // Delegated SYSTEM viewer with ONLY mobile.releases.view receives schema but 0 mutation buttons
+    AuthorizationContext viewerCtx =
+        authContext("sys-view", AuthorizationScopeType.SYSTEM, false, Set.of("mobile.releases.view"));
+    schemaMvc
+        .perform(
+            get("/system/mobile-releases/page/schema")
+                .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, viewerCtx))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.schema.title").value("i18n:mobileReleases.title"))
+        .andExpect(jsonPath("$.buttons", hasSize(0)));
+
+    // SYSTEM super administrator receives all 5 buttons
+    AuthorizationContext rootCtx =
+        authContext("sys-root", AuthorizationScopeType.SYSTEM, true, Set.of());
+    schemaMvc
+        .perform(
+            get("/system/mobile-releases/page/schema")
+                .requestAttr(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, rootCtx))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.buttons", hasSize(5)));
+
+    // Unauthorized contexts cannot read /page/schema
+    setContext("sys-none", AuthorizationScopeType.SYSTEM, false, Set.of("monitoring.view"));
+    assertThrows(AccessDeniedException.class, controller::pageSchema);
+
+    setContext("plat-admin", AuthorizationScopeType.PLATFORM, true, Set.of("mobile.releases.view"));
+    assertThrows(AccessDeniedException.class, controller::pageSchema);
+
+    setContext("tenant-user", AuthorizationScopeType.TENANT, false, Set.of("mobile.releases.view"));
+    assertThrows(AccessDeniedException.class, controller::pageSchema);
+
+    RequestContextHolder.clearContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY);
+    assertThrows(AccessDeniedException.class, controller::pageSchema);
+  }
+
+  private static AuthorizationContext authContext(
+      final String userId,
+      final AuthorizationScopeType scope,
+      final boolean administrator,
+      final Set<String> resources) {
+    AuthorizationContext ctx = new AuthorizationContext();
+    ctx.setUserId(userId);
+    ctx.setScopeType(scope);
+    ctx.setIsAdministrator(administrator);
+    ctx.setResources(resources);
+    return ctx;
+  }
+
+  private static void setContext(
+      final String userId,
+      final AuthorizationScopeType scope,
+      final boolean administrator,
+      final Set<String> resources) {
+    RequestContextHolder.setContext(
+        RequestContextHolder.AUTHORIZATION_CONTEXT_KEY,
+        authContext(userId, scope, administrator, resources));
   }
 
   private static MobileReleaseView sampleView(

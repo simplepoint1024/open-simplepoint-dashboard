@@ -2,6 +2,7 @@ import api from '@/api';
 import type {TableButtonProps} from '@simplepoint/components/Table';
 import SimpleTable from '@simplepoint/components/SimpleTable';
 import DataTable, {type QuerySchema, type TableQueryState} from '@simplepoint/components/DataTable';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import {transportFilters} from '@simplepoint/components/Table/query';
 import TableActions from '@simplepoint/components/Table/Actions';
 import SForm from '@simplepoint/components/SForm/Lazy';
@@ -425,16 +426,16 @@ const KnowledgeBasesSession = () => {
     {
       title: t('table.action', '操作'),
       key: 'actions',
-      width: 130,
-      // The server schema's documents action authorizes this entire management dialog.
-      render: (_, record) => <TableActions selectedKeys={[record.id]} selectedRows={[record]} buttons={[
+      width: 170,
+      // The server schema's documents action authorizes this entire management drawer.
+      render: (_, record) => <TableActions appearance="row" selectedKeys={[record.id]} selectedRows={[record]} buttons={[
         {key: 'reindex', sort: 10, type: 'link', size: 'small', icon: <ReloadOutlined/>,
           text: t('ai.knowledge-bases.button.reindex', '重建'),
           disabled: documentsLocked || !canDocuments || documentsLoading || !!documentsQuery.error || !hasRecordIdentity(record)
             || ['PENDING', 'PROCESSING', 'REINDEXING'].includes(record.status ?? ''),
           onClick: () => void handleReindex(record)},
         {key: 'delete', sort: 20, type: 'link', size: 'small', icon: <DeleteOutlined/>, danger: true,
-          text: t('table.button.delete', '删除'), iconOnly: true,
+          text: t('table.button.delete', '删除'),
           disabled: documentsLocked || !canDocuments || documentsLoading || !!documentsQuery.error || !hasRecordIdentity(record),
           onClick: () => {
             if (documentsLocked || operation.isBusy() || !canDocuments || documentsLoading || documentsQuery.error || !operation.isSelected() || !hasRecordIdentity(record)) return;
@@ -476,7 +477,7 @@ const KnowledgeBasesSession = () => {
       onClick: () => {if (!operation.isBusy() && operation.isSelected()) void limitsQuery.refetch();}}]}/>}/>;
 
   return (
-    <>
+    <div style={{height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column'}}>
       <SimpleTable
         {...baseConfig}
         customButtonEvents={customButtonEvents}
@@ -497,100 +498,151 @@ const KnowledgeBasesSession = () => {
         }}
       />
 
-      <Modal
-        wrapClassName="knowledge-documents"
-        width={1100}
-        open={documentsOpen && operation.selected}
-        destroyOnHidden={!documentsOpen}
+      <ResourceDrawer
+        rootClassName="knowledge-documents"
+        placement="right"
+        defaultWidth={1100}
+        minWidth={480}
+        open={documentsOpen}
+        locked={documentsLocked}
         title={`${selectedKnowledgeBase?.name || ''} · ${t('ai.knowledge-bases.documents.title', '文档管理')}`}
-        footer={null}
-        closable={!documentsLocked} maskClosable={!documentsLocked} keyboard={!documentsLocked}
-        onCancel={() => {if (!documentsLocked && !operation.isBusy()) {setDocumentsOpen(false); setWriteError('');}}}
+        onClose={() => {if (!documentsLocked && !operation.isBusy()) {setDocumentsOpen(false); setWriteError('');}}}
       >
-        <Text type="secondary">
+        <div style={{flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12, overflow: 'hidden'}}>
+          <Text type="secondary" style={{flexShrink: 0}}>
             {t('ai.knowledge-bases.documents.supported', '支持 PDF、Office、OpenDocument、TXT、Markdown、CSV、JSON、XML、HTML、RTF 和 EPUB')}
-        </Text>
-        {documentReadError}
-        {uploadLimitsError}
-        {writeError && !uploadOpen && !textOpen && !deleting && <Alert type="error" showIcon title={writeError}/>}
-        <DataTable
-          rowKey="id"
-          storageKey="ai.knowledge-documents"
-          query={querySchema ? {mode: 'remote', schema: querySchema, state: documentQuery, onChange: next => {
-            if (documentsLocked || operation.isBusy()) return;
-            setDocumentQuery(next); setDocumentPage(0);
-          }} : undefined}
-          size="small"
-          loading={documentsLoading}
-          columns={querySchema ? documentColumns.filter(column => !('dataIndex' in column) || !column.dataIndex || !!querySchema.properties[String(column.dataIndex)]) : []}
-          dataSource={documentsQuery.error ? [] : documents.content}
-          refresh={documentsLocked ? undefined : () => void loadDocuments()}
-          toolbarExtra={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[
-            {key: 'upload', sort: 10, type: 'primary', text: t('ai.knowledge-bases.documents.upload', '上传文档'),
-              disabled: documentsLocked || !canDocuments || documentsLoading || !!documentsQuery.error || !hasUploadLimit || !!limitsQuery.error,
-              onClick: () => {if (documentsLocked || operation.isBusy() || !canDocuments || documentsLoading || documentsQuery.error || !hasUploadLimit || limitsQuery.error || !operation.isSelected()) return;
-                setWriteError(''); setUploadFiles([]); setUploadOpen(true);}},
-            {key: 'addText', sort: 20, text: t('ai.knowledge-bases.documents.addText', '新增文本'),
-              disabled: documentsLocked || !canDocuments || documentsLoading || !!documentsQuery.error,
-              onClick: () => {if (documentsLocked || operation.isBusy() || !canDocuments || documentsLoading || documentsQuery.error || !operation.isSelected()) return;
-                setWriteError(''); setTextValues({}); setTextDirty(false); setTextOpen(true);}},
-          ]}/>}
-          pagination={{current: documentPage + 1, pageSize: documentSize,
-            total: documents.page.totalElements, showSizeChanger: true,
-            disabled: documentsLocked,
-            onChange: (page, size) => {if (!documentsLocked && !operation.isBusy()) {setDocumentPage(page - 1); setDocumentSize(size);}}}}
-        />
-      </Modal>
+          </Text>
+          {documentReadError}
+          {uploadLimitsError}
+          {writeError && !uploadOpen && !textOpen && !deleting && <Alert type="error" showIcon title={writeError} style={{flexShrink: 0}}/>}
+          <DataTable
+            fitContainer
+            rowKey="id"
+            storageKey="ai.knowledge-documents"
+            query={querySchema ? {mode: 'remote', schema: querySchema, state: documentQuery, onChange: next => {
+              if (documentsLocked || operation.isBusy()) return;
+              setDocumentQuery(next); setDocumentPage(0);
+            }} : undefined}
+            size="small"
+            loading={documentsLoading}
+            columns={querySchema ? documentColumns.filter(column => !('dataIndex' in column) || !column.dataIndex || !!querySchema.properties[String(column.dataIndex)]) : []}
+            dataSource={documentsQuery.error ? [] : documents.content}
+            refresh={documentsLocked ? undefined : () => void loadDocuments()}
+            toolbarExtra={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[
+              {key: 'upload', sort: 10, type: 'primary', text: t('ai.knowledge-bases.documents.upload', '上传文档'),
+                disabled: documentsLocked || !canDocuments || documentsLoading || !!documentsQuery.error || !hasUploadLimit || !!limitsQuery.error,
+                onClick: () => {if (documentsLocked || operation.isBusy() || !canDocuments || documentsLoading || documentsQuery.error || !hasUploadLimit || limitsQuery.error || !operation.isSelected()) return;
+                  setWriteError(''); setUploadFiles([]); setUploadOpen(true);}},
+              {key: 'addText', sort: 20, text: t('ai.knowledge-bases.documents.addText', '新增文本'),
+                disabled: documentsLocked || !canDocuments || documentsLoading || !!documentsQuery.error,
+                onClick: () => {if (documentsLocked || operation.isBusy() || !canDocuments || documentsLoading || documentsQuery.error || !operation.isSelected()) return;
+                  setWriteError(''); setTextValues({}); setTextDirty(false); setTextOpen(true);}},
+            ]}/>}
+            pagination={{current: documentPage + 1, pageSize: documentSize,
+              total: documents.page.totalElements, showSizeChanger: true,
+              disabled: documentsLocked,
+              onChange: (page, size) => {if (!documentsLocked && !operation.isBusy()) {setDocumentPage(page - 1); setDocumentSize(size);}}}}
+          />
+        </div>
+      </ResourceDrawer>
 
-      <Modal
-        wrapClassName="knowledge-upload"
-        open={uploadOpen && operation.selected}
-        destroyOnHidden={!uploadOpen}
+      <ResourceDrawer
+        rootClassName="knowledge-upload"
+        placement="right"
+        defaultWidth={560}
+        minWidth={380}
+        open={uploadOpen}
+        locked={uploading || !!discard}
         title={t('ai.knowledge-bases.documents.upload', '上传文档')}
-        confirmLoading={uploading}
-        onOk={() => void handleUpload()}
-        closable={!uploading} maskClosable={!uploading} keyboard={!uploading}
-        onCancel={() => closeDraft('upload')}
-        cancelButtonProps={{disabled: uploading}}
-        okButtonProps={{disabled: !canDocuments || !!documentsQuery.error || documentsLoading || uploadFiles.length !== 1 || !!discard || !hasUploadLimit || !!limitsQuery.error}}
+        onClose={() => closeDraft('upload')}
+        footer={
+          <TableActions
+            selectedKeys={[]}
+            selectedRows={[]}
+            buttons={[
+              {
+                key: 'cancel',
+                sort: 1,
+                text: t('cancel', '取消'),
+                disabled: uploading,
+                onClick: () => closeDraft('upload'),
+              },
+              {
+                key: 'ok',
+                sort: 2,
+                type: 'primary',
+                text: t('ok', '确定'),
+                loading: uploading,
+                disabled: !canDocuments || !!documentsQuery.error || documentsLoading || uploadFiles.length !== 1 || !!discard || !hasUploadLimit || !!limitsQuery.error,
+                onClick: () => void handleUpload(),
+              },
+            ]}
+          />
+        }
       >
-        {documentReadError}
-        {uploadLimitsError}
-        {writeError && <Alert type="error" showIcon title={writeError}/>}
-        <Upload.Dragger
-          beforeUpload={() => false}
-          maxCount={1}
-          fileList={uploadFiles}
-          disabled={uploading || !canDocuments || !!discard}
-          onChange={({fileList}) => {if (!operation.isBusy() && operation.isSelected() && !discard) {setUploadFiles(fileList.slice(-1)); setWriteError('');}}}
-        >
-          <p className="ant-upload-drag-icon"><InboxOutlined/></p>
-          <p>{t('ai.knowledge-bases.documents.drop', '点击或拖拽文档到此处')}</p>
-          <p className="ant-upload-hint">{hasUploadLimit ? uploadLimitText : '—'}</p>
-        </Upload.Dragger>
-      </Modal>
+        <div style={{flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 12}}>
+          {documentReadError}
+          {uploadLimitsError}
+          {writeError && <Alert type="error" showIcon title={writeError}/>}
+          <Upload.Dragger
+            beforeUpload={() => false}
+            maxCount={1}
+            fileList={uploadFiles}
+            disabled={uploading || !canDocuments || !!discard}
+            onChange={({fileList}) => {if (!operation.isBusy() && operation.isSelected() && !discard) {setUploadFiles(fileList.slice(-1)); setWriteError('');}}}
+          >
+            <p className="ant-upload-drag-icon"><InboxOutlined/></p>
+            <p>{t('ai.knowledge-bases.documents.drop', '点击或拖拽文档到此处')}</p>
+            <p className="ant-upload-hint">{hasUploadLimit ? uploadLimitText : '—'}</p>
+          </Upload.Dragger>
+        </div>
+      </ResourceDrawer>
 
-      <Modal
-        wrapClassName="knowledge-text"
-        open={textOpen && operation.selected}
-        destroyOnHidden={!textOpen}
+      <ResourceDrawer
+        rootClassName="knowledge-text"
+        placement="right"
+        defaultWidth={600}
+        minWidth={380}
+        open={textOpen}
+        locked={textSaving || !!discard}
         title={t('ai.knowledge-bases.documents.addText', '新增文本')}
-        confirmLoading={textSaving}
-        onOk={() => textForm.current?.submit()}
-        closable={!textSaving} maskClosable={!textSaving} keyboard={!textSaving}
-        onCancel={() => closeDraft('text')}
-        cancelButtonProps={{disabled: textSaving}}
-        okButtonProps={{disabled: !canDocuments || !!documentsQuery.error || documentsLoading || !!discard}}
+        onClose={() => closeDraft('text')}
+        footer={
+          <TableActions
+            selectedKeys={[]}
+            selectedRows={[]}
+            buttons={[
+              {
+                key: 'cancel',
+                sort: 1,
+                text: t('cancel', '取消'),
+                disabled: textSaving,
+                onClick: () => closeDraft('text'),
+              },
+              {
+                key: 'ok',
+                sort: 2,
+                type: 'primary',
+                text: t('ok', '确定'),
+                loading: textSaving,
+                disabled: !canDocuments || !!documentsQuery.error || documentsLoading || !!discard,
+                onClick: () => textForm.current?.submit(),
+              },
+            ]}
+          />
+        }
       >
-        {documentReadError}
-        {writeError && <Alert type="error" showIcon title={writeError}/>}
-        <SForm ref={textForm} hideSubmit disabled={textSaving || !canDocuments || !!discard} schema={{type: 'object', required: ['name', 'content'], properties: {
-          name: {type: 'string', pattern: '\\S', maxLength: 512, title: t('ai.knowledge-documents.title.name', '文档名称')},
-          content: {type: 'string', pattern: '\\S', title: t('ai.knowledge-bases.documents.content', '文本内容')},
-        }}} uiSchema={{content: {'ui:widget': 'textarea', 'ui:options': {autoSize: {minRows: 12, maxRows: 16}}}}}
-          formData={textValues} onChange={({formData}) => {if (!operation.isBusy() && operation.isSelected() && !discard) {setTextValues(formData ?? {}); setTextDirty(true);}}}
-          onSubmit={({formData}) => void handleAddText(formData ?? {})}/>
-      </Modal>
+        <div style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
+          {documentReadError}
+          {writeError && <Alert type="error" showIcon title={writeError} style={{marginBottom: 12}}/>}
+          <SForm ref={textForm} hideSubmit disabled={textSaving || !canDocuments || !!discard} schema={{type: 'object', required: ['name', 'content'], properties: {
+            name: {type: 'string', pattern: '\\S', maxLength: 512, title: t('ai.knowledge-documents.title.name', '文档名称')},
+            content: {type: 'string', pattern: '\\S', title: t('ai.knowledge-bases.documents.content', '文本内容')},
+          }}} uiSchema={{content: {'ui:widget': 'textarea', 'ui:options': {autoSize: {minRows: 12, maxRows: 16}}}}}
+            formData={textValues} onChange={({formData}) => {if (!operation.isBusy() && operation.isSelected() && !discard) {setTextValues(formData ?? {}); setTextDirty(true);}}}
+            onSubmit={({formData}) => void handleAddText(formData ?? {})}/>
+        </div>
+      </ResourceDrawer>
 
       <Modal
         wrapClassName="knowledge-retrieve"
@@ -654,7 +706,7 @@ const KnowledgeBasesSession = () => {
           {key: 'discard', sort: 2, danger: true, type: 'primary', text: t('personal.discardConfirm', '放弃修改'),
             onClick: () => {if (discard) closeDraft(discard, true);}},
         ]}/>}/>
-    </>
+    </div>
   );
 };
 

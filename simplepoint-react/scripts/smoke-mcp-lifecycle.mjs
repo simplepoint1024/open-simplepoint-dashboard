@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 export async function smokeMcpLifecycle({clickMenu, clickReady, clickText, poll, evaluate, fixture, workspace}) {
   fixture.enable(); fixture.failPermissions();
-  const root = '.nb-tab-panel-active .mcp-center', status = '.mcp-deployment-status .ant-modal', confirmation = '.mcp-deployment-confirmation .ant-modal';
+  const root = '.nb-tab-panel-active .mcp-center', status = '.mcp-deployment-status.ant-drawer-open', confirmation = '.mcp-deployment-confirmation .ant-modal';
   const selectServer = async id => {
     await poll(() => evaluate(`!!document.querySelector('${root} [data-row-key="${id}"] .ant-checkbox-input')`), 'real server row');
     await evaluate(`[...document.querySelectorAll('${root} [data-row-key] .ant-checkbox-input:checked')].forEach(input=>input.click())`);
@@ -17,31 +17,31 @@ export async function smokeMcpLifecycle({clickMenu, clickReady, clickText, poll,
   const beforeDiscovery = fixture.writes.length;
   await evaluate(`(() => {const button=[...document.querySelectorAll('${root} button')].find(button=>button.textContent.replaceAll(' ','')==='发现能力');button.click();button.click();})()`);
   await poll(() => fixture.writes.length === beforeDiscovery + 1, 'MCP discovery single flight');
-  await poll(() => visible('.mcp-discovery .ant-modal'), 'owned discovery result');
+  await poll(() => visible('.mcp-discovery.ant-drawer-open'), 'owned discovery result');
   await evaluate(`location.hash='#/profile'`);
-  await poll(async () => await evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-settings-nav-links')`) && !await visible('.mcp-discovery .ant-modal'), 'inactive discovery result hidden');
-  await clickMenu('托管部署标准测试'); await poll(() => visible('.mcp-discovery .ant-modal'), 'discovery result retained');
-  await clickText('.mcp-discovery .ant-modal-footer button', '关闭');
+  await poll(async () => await evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-settings-nav-links')`) && !await visible('.mcp-discovery.ant-drawer-open'), 'inactive discovery result hidden');
+  await clickMenu('托管部署标准测试'); await poll(() => visible('.mcp-discovery.ant-drawer-open'), 'discovery result retained');
+  await clickText('.mcp-discovery.ant-drawer-open .ant-drawer-footer button', '关闭');
   await selectServer('managed-server'); await clickText(`${root} button`, '部署');
   await poll(async () => await visible(status) && await evaluate(`!!document.querySelector('${status} [data-row-key="workload-0"]') && !document.querySelector('${status} .ant-spin-spinning')`), 'counted deployment history');
-  const deletion = `${status} .ant-modal-footer button`;
+  const deletion = `${status} .ant-drawer-footer button`;
   assert.equal(await evaluate(`[...document.querySelectorAll('${deletion}')].find(button=>button.textContent.replaceAll(' ','')==='删除')?.disabled`), true,
     'a nonterminal workload beyond the loaded history page still prohibits deletion');
-  await clickReady(`${status} .ant-pagination-item-27`);
+  await clickReady(`${status} .ant-pagination-item-11`);
   await poll(() => evaluate(`!!document.querySelector('${status} [data-row-key="workload-520"]') && !document.querySelector('${status} .ant-spin-spinning')`), 'history beyond first 500 is reachable');
-  assert.equal(await evaluate(`document.querySelectorAll('${status} [data-row-key]').length`), 1);
+  assert.equal(await evaluate(`document.querySelectorAll('${status} [data-row-key]').length`), 21);
   const readCount = fixture.reads.length;
   fixture.delay(700);
-  await evaluate(`(() => {const button=[...document.querySelectorAll('${status} .ant-modal-footer button')].find(button=>button.textContent.replaceAll(' ','')==='刷新');button.click();button.click();})()`);
+  await evaluate(`(() => {const button=[...document.querySelectorAll('${status} .ant-drawer-footer button')].find(button=>button.textContent.replaceAll(' ','')==='刷新');button.click();button.click();})()`);
   await poll(() => fixture.reads.length >= readCount + 4, 'one status batch with independent active count');
-  await poll(() => evaluate(`![...document.querySelectorAll('${status} .ant-modal-footer button')].find(button=>button.textContent.replaceAll(' ','')==='刷新').disabled && !document.querySelector('${status} .ant-spin-spinning')`), 'serial status batch completes');
+  await poll(() => evaluate(`![...document.querySelectorAll('${status} .ant-drawer-footer button')].find(button=>button.textContent.replaceAll(' ','')==='刷新').disabled && !document.querySelector('${status} .ant-spin-spinning')`), 'serial status batch completes');
   assert.ok(fixture.maxConcurrentReads() <= 4, 'poll/manual refresh never overlaps four bounded reads');
   fixture.endActive(); fixture.delay(180);
-  await clickText(`${status} .ant-modal-footer button`, '刷新');
+  await clickText(`${status} .ant-drawer-footer button`, '刷新');
   await poll(() => evaluate(`[...document.querySelectorAll('${deletion}')].find(button=>button.textContent.replaceAll(' ','')==='删除')?.disabled===false`), 'actual total active count is zero');
   fixture.pool.status = 'IDLE';
-  await clickText(`${status} .ant-modal-footer button`, '刷新');
-  await clickText(`${status} .ant-modal-footer button`, '重新部署');
+  await clickText(`${status} .ant-drawer-footer button`, '刷新');
+  await clickText(`${status} .ant-drawer-footer button`, '重新部署');
   await poll(() => visible(confirmation), 'owned captured redeploy');
   await evaluate(`location.hash='#/profile'`);
   await poll(async () => await evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-settings-nav-links')`) && !await visible(confirmation), 'inactive parent and confirmation hidden');
@@ -57,7 +57,7 @@ export async function smokeMcpLifecycle({clickMenu, clickReady, clickText, poll,
   await clickText(`${confirmation} .ant-modal-footer button`, '确认');
   await poll(() => visible(confirmation).then(value => !value), 'redeploy retry succeeds');
   assert.equal(fixture.writes.at(-1).path, '/ai/workbench/runtime/pools/actual-pool/redeploy');
-  await clickText(`${status} .ant-modal-footer button`, '关闭');
+  await clickText(`${status} .ant-drawer-footer button`, '关闭');
   await poll(() => visible(status).then(value => !value), 'deployment closed');
   await selectServer('oauth-server'); await clickText(`${root} button`, 'OAuth 授权');
   await poll(() => evaluate(`document.querySelector('${root} .ant-alert-error')?.textContent.includes('无法发起 MCP OAuth 授权')`), 'unsafe OAuth URL rejected without navigation');
@@ -72,6 +72,6 @@ export async function smokeMcpLifecycle({clickMenu, clickReady, clickText, poll,
     await evaluate(`localStorage.setItem('sp.tenantId','__platform__');window.dispatchEvent(new CustomEvent('sp-set-tenant',{detail:'__platform__'}));`);
     await clickMenu('托管部署标准测试'); workspace.disable();
   }
-  assert.ok(fixture.reads.filter(read => read.path === '/ai/workbench/runtime/workloads').every(read => ['1', '20'].includes(read.params.get('size'))));
+  assert.ok(fixture.reads.filter(read => read.path === '/ai/workbench/runtime/workloads').every(read => ['1', '20', '50'].includes(read.params.get('size'))));
   console.log('PASS: MCP actual permissions retry/scope isolation, owned discovery and deployment, single-flight four bounded status reads, 521-history/true active count, paused polling, captured redeploy retry and OAuth URL safety');
 }

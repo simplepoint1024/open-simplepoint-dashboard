@@ -1,8 +1,21 @@
 package org.simplepoint.plugin.attendance.api;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.extensions.Extension;
+import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import org.simplepoint.core.annotation.ButtonDeclaration;
+import org.simplepoint.core.annotation.ButtonDeclarations;
+import org.simplepoint.core.constants.Icons;
+import org.simplepoint.core.enums.ButtonType;
+import org.simplepoint.core.enums.ButtonVariantTypes;
+import org.simplepoint.core.query.QueryField;
+import org.simplepoint.core.query.TablePagination;
+import org.simplepoint.core.query.TableQuery;
+import org.springframework.core.annotation.Order;
 
 /** Public transport DTOs for the modular SimplePoint attendance domain. */
 public final class AttendanceModels {
@@ -130,23 +143,280 @@ public final class AttendanceModels {
       Boolean enabled) {}
 
   /** Reusable shift template view. */
+  @Schema(title = "班次管理", description = "i18n:attendance.title")
+  @ButtonDeclarations({
+    @ButtonDeclaration(
+        key = "add",
+        title = "i18n:attendance.action.newShift",
+        authority = "attendance.groups.manage",
+        icon = Icons.PLUS_CIRCLE,
+        sort = 0,
+        argumentMinSize = 0,
+        argumentMaxSize = -1,
+        type = ButtonType.PRIMARY,
+        variant = ButtonVariantTypes.SOLID),
+    @ButtonDeclaration(
+        key = "edit",
+        title = "i18n:attendance.action.editShift",
+        authority = "attendance.groups.manage",
+        icon = Icons.EDIT,
+        sort = 1,
+        argumentMinSize = 1,
+        argumentMaxSize = 1,
+        type = ButtonType.DEFAULT),
+    @ButtonDeclaration(
+        key = "delete",
+        title = "i18n:attendance.action.deleteShift",
+        authority = "attendance.groups.manage",
+        icon = Icons.MINUS_CIRCLE,
+        sort = 2,
+        argumentMinSize = 1,
+        argumentMaxSize = 1,
+        danger = true,
+        color = "danger",
+        type = ButtonType.DEFAULT)
+  })
+  @TableQuery(
+      value = {
+        @QueryField("code"),
+        @QueryField("name"),
+        @QueryField("shiftType"),
+        @QueryField("startTime"),
+        @QueryField("endTime"),
+        @QueryField("crossDay"),
+        @QueryField("breakMinutes"),
+        @QueryField("standardWorkMinutes"),
+        @QueryField("graceMinutes"),
+        @QueryField("earlyGraceMinutes"),
+        @QueryField("flexMinutes"),
+        @QueryField("enabled"),
+        @QueryField("createdAt"),
+        @QueryField("updatedAt")
+      },
+      maxPageSize = TablePagination.MAX_PAGE_SIZE)
   public record ShiftView(
-      String id,
-      String code,
-      String name,
-      ShiftType shiftType,
-      String startTime,
-      String endTime,
-      boolean crossDay,
-      String breakStartTime,
-      String breakEndTime,
-      int breakMinutes,
-      int standardWorkMinutes,
-      int graceMinutes,
-      int earlyGraceMinutes,
-      int flexMinutes,
-      String color,
-      boolean enabled) {}
+      @Order(0)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String id,
+      @Order(1)
+          @Schema(
+              title = "班次编码",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String code,
+      @Order(2)
+          @Schema(
+              title = "班次名称",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String name,
+      @Order(3)
+          @Schema(
+              title = "i18n:common.type",
+              allowableValues = {"FIXED", "FLEXIBLE", "OVERNIGHT"},
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          ShiftType shiftType,
+      @Order(4)
+          @Schema(
+              title = "上班时间",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String startTime,
+      @Order(5)
+          @Schema(
+              title = "下班时间",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String endTime,
+      @Order(6)
+          @Schema(
+              title = "跨天",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          boolean crossDay,
+      @Order(14)
+          @Schema(
+              title = "午休开始",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String breakStartTime,
+      @Order(15)
+          @Schema(
+              title = "午休结束",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String breakEndTime,
+      @Order(7)
+          @Schema(
+              title = "午休(分)",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          int breakMinutes,
+      @Order(8)
+          @Schema(
+              title = "标准工时",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          int standardWorkMinutes,
+      @Order(9)
+          @Schema(
+              title = "迟到宽限(分)",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          int graceMinutes,
+      @Order(10)
+          @Schema(
+              title = "早退宽限(分)",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          int earlyGraceMinutes,
+      @Order(11)
+          @Schema(
+              title = "弹性浮动(分)",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          int flexMinutes,
+      @Order(16)
+          @Schema(
+              title = "颜色",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String color,
+      @Order(12)
+          @Schema(
+              title = "i18n:tenant.resources.status",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          boolean enabled,
+      @Order(13)
+          @Schema(
+              title = "i18n:tenant.resources.createdAt",
+              format = "date-time",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          Instant createdAt,
+      @Order(17)
+          @Schema(
+              title = "i18n:tenant.resources.updatedAt",
+              format = "date-time",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          Instant updatedAt) {
+
+    /** Backward-compatible constructor without audit timestamps. */
+    public ShiftView(
+        String id,
+        String code,
+        String name,
+        ShiftType shiftType,
+        String startTime,
+        String endTime,
+        boolean crossDay,
+        String breakStartTime,
+        String breakEndTime,
+        int breakMinutes,
+        int standardWorkMinutes,
+        int graceMinutes,
+        int earlyGraceMinutes,
+        int flexMinutes,
+        String color,
+        boolean enabled) {
+      this(
+          id,
+          code,
+          name,
+          shiftType,
+          startTime,
+          endTime,
+          crossDay,
+          breakStartTime,
+          breakEndTime,
+          breakMinutes,
+          standardWorkMinutes,
+          graceMinutes,
+          earlyGraceMinutes,
+          flexMinutes,
+          color,
+          enabled,
+          null,
+          null);
+    }
+  }
 
   /** Tenant attendance group policy configuration input. */
   public record AttendanceGroupInput(
@@ -209,27 +479,345 @@ public final class AttendanceModels {
   }
 
   /** Public attendance group policy view. */
+  @Schema(title = "i18n:attendance.tab.groups", description = "i18n:attendance.title")
+  @ButtonDeclarations({
+    @ButtonDeclaration(
+        key = "add",
+        title = "i18n:attendance.action.newGroup",
+        authority = "attendance.groups.manage",
+        icon = Icons.PLUS_CIRCLE,
+        sort = 0,
+        argumentMinSize = 0,
+        argumentMaxSize = -1,
+        type = ButtonType.PRIMARY,
+        variant = ButtonVariantTypes.SOLID),
+    @ButtonDeclaration(
+        key = "edit",
+        title = "i18n:attendance.action.editGroup",
+        authority = "attendance.groups.manage",
+        icon = Icons.EDIT,
+        sort = 1,
+        argumentMinSize = 1,
+        argumentMaxSize = 1,
+        type = ButtonType.DEFAULT),
+    @ButtonDeclaration(
+        key = "delete",
+        title = "i18n:attendance.action.deleteGroup",
+        authority = "attendance.groups.manage",
+        icon = Icons.MINUS_CIRCLE,
+        sort = 2,
+        argumentMinSize = 1,
+        argumentMaxSize = 1,
+        danger = true,
+        color = "danger",
+        type = ButtonType.DEFAULT)
+  })
+  @TableQuery(
+      value = {
+        @QueryField("name"),
+        @QueryField("timeZone"),
+        @QueryField("shiftStartTime"),
+        @QueryField("shiftEndTime"),
+        @QueryField("graceMinutes"),
+        @QueryField("allowFieldWork"),
+        @QueryField("requireFieldWorkPhoto"),
+        @QueryField("rejectMockLocation"),
+        @QueryField("workCalendarCode"),
+        @QueryField("defaultShiftName"),
+        @QueryField("schedulingMode"),
+        @QueryField("defaultGroup"),
+        @QueryField("reminderBeforeMinutes"),
+        @QueryField("reminderAfterMinutes"),
+        @QueryField("createdAt"),
+        @QueryField("updatedAt")
+      },
+      maxPageSize = TablePagination.MAX_PAGE_SIZE)
   public record AttendanceGroupView(
-      String id,
-      String name,
-      String timeZone,
-      String shiftStartTime,
-      String shiftEndTime,
-      int graceMinutes,
-      boolean allowFieldWork,
-      boolean requireFieldWorkPhoto,
-      boolean rejectMockLocation,
-      List<GeofenceSite> geofences,
-      List<WifiWhitelistEntry> wifiWhitelist,
-      String workCalendarCode,
-      String defaultShiftId,
-      SchedulingMode schedulingMode,
-      List<String> departmentIds,
-      List<String> memberUserIds,
-      List<String> excludedUserIds,
-      boolean defaultGroup,
-      int reminderBeforeMinutes,
-      int reminderAfterMinutes) {
+      @Order(0)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String id,
+      @Order(1)
+          @Schema(
+              title = "考勤组名称",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String name,
+      @Order(6)
+          @Schema(
+              title = "考勤时区",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String timeZone,
+      @Order(7)
+          @Schema(
+              title = "上班时间",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String shiftStartTime,
+      @Order(8)
+          @Schema(
+              title = "下班时间",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String shiftEndTime,
+      @Order(9)
+          @Schema(
+              title = "迟到宽限(分)",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          int graceMinutes,
+      @Order(10)
+          @Schema(
+              title = "允许外勤",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          boolean allowFieldWork,
+      @Order(11)
+          @Schema(
+              title = "外勤拍照",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          boolean requireFieldWorkPhoto,
+      @Order(12)
+          @Schema(
+              title = "防模拟定位",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          boolean rejectMockLocation,
+      @Order(13)
+          @Schema(
+              title = "打卡围栏",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          List<GeofenceSite> geofences,
+      @Order(14)
+          @Schema(
+              title = "企业 Wi-Fi",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          List<WifiWhitelistEntry> wifiWhitelist,
+      @Order(5)
+          @Schema(
+              title = "工作日历",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String workCalendarCode,
+      @Order(19)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String defaultShiftId,
+      @Order(3)
+          @Schema(
+              title = "排班模式",
+              allowableValues = {"FIXED", "ROSTER"},
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          SchedulingMode schedulingMode,
+      @Order(15)
+          @Schema(
+              title = "适用部门",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          List<String> departmentIds,
+      @Order(16)
+          @Schema(
+              title = "指定成员",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          List<String> memberUserIds,
+      @Order(20)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          List<String> excludedUserIds,
+      @Order(2)
+          @Schema(
+              title = "默认组",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          boolean defaultGroup,
+      @Order(21)
+          @Schema(
+              title = "班前提醒(分)",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          int reminderBeforeMinutes,
+      @Order(22)
+          @Schema(
+              title = "缺卡催促(分)",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          int reminderAfterMinutes,
+      @Order(4)
+          @Schema(
+              title = "默认班次",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String defaultShiftName,
+      @Order(17)
+          @Schema(
+              title = "i18n:tenant.resources.createdAt",
+              format = "date-time",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          Instant createdAt,
+      @Order(18)
+          @Schema(
+              title = "i18n:tenant.resources.updatedAt",
+              format = "date-time",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          Instant updatedAt) {
+
+    /** V2 backward-compatible constructor without resolved shift name or audit timestamps. */
+    public AttendanceGroupView(
+        String id,
+        String name,
+        String timeZone,
+        String shiftStartTime,
+        String shiftEndTime,
+        int graceMinutes,
+        boolean allowFieldWork,
+        boolean requireFieldWorkPhoto,
+        boolean rejectMockLocation,
+        List<GeofenceSite> geofences,
+        List<WifiWhitelistEntry> wifiWhitelist,
+        String workCalendarCode,
+        String defaultShiftId,
+        SchedulingMode schedulingMode,
+        List<String> departmentIds,
+        List<String> memberUserIds,
+        List<String> excludedUserIds,
+        boolean defaultGroup,
+        int reminderBeforeMinutes,
+        int reminderAfterMinutes) {
+      this(
+          id,
+          name,
+          timeZone,
+          shiftStartTime,
+          shiftEndTime,
+          graceMinutes,
+          allowFieldWork,
+          requireFieldWorkPhoto,
+          rejectMockLocation,
+          geofences,
+          wifiWhitelist,
+          workCalendarCode,
+          defaultShiftId,
+          schedulingMode,
+          departmentIds,
+          memberUserIds,
+          excludedUserIds,
+          defaultGroup,
+          reminderBeforeMinutes,
+          reminderAfterMinutes,
+          null,
+          null,
+          null);
+    }
 
     /** V1 backward-compatible constructor. */
     public AttendanceGroupView(
@@ -264,7 +852,10 @@ public final class AttendanceModels {
           List.of(),
           false,
           10,
-          15);
+          15,
+          null,
+          null,
+          null);
     }
   }
 
@@ -391,14 +982,93 @@ public final class AttendanceModels {
       String remark) {}
 
   /** One employee row in a monthly roster grid. */
+  @Schema(title = "月度排班表", description = "i18n:attendance.title")
+  @ButtonDeclarations({
+    @ButtonDeclaration(
+        key = "batchRoster",
+        title = "i18n:attendance.action.batchRoster",
+        authority = "attendance.groups.manage",
+        icon = "CalendarOutlined",
+        sort = 0,
+        argumentMinSize = 0,
+        argumentMaxSize = -1,
+        type = ButtonType.PRIMARY,
+        variant = ButtonVariantTypes.SOLID)
+  })
+  @TableQuery(
+      value = {
+        @QueryField("userName"),
+        @QueryField("orgName"),
+        @QueryField("groupName")
+      },
+      maxPageSize = TablePagination.MAX_PAGE_SIZE)
   public record RosterRowView(
-      String userId,
-      String userName,
-      String orgId,
-      String orgName,
-      String groupId,
-      String groupName,
-      List<RosterCellView> days) {}
+      @Order(0)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String userId,
+      @Order(1)
+          @Schema(
+              title = "i18n:attendance.field.employee",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String userName,
+      @Order(4)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String orgId,
+      @Order(2)
+          @Schema(
+              title = "i18n:attendance.field.department",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String orgName,
+      @Order(5)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String groupId,
+      @Order(3)
+          @Schema(
+              title = "考勤组",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String groupName,
+      @Order(6)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          List<RosterCellView> days) {
+
+    /** Stable record identity for platform tables. */
+    @JsonProperty(value = "id", access = JsonProperty.Access.READ_ONLY)
+    public String id() {
+      return userId;
+    }
+  }
 
   /** Complete monthly multi-shift roster matrix. */
   public record MonthlyRosterView(
@@ -455,31 +1125,316 @@ public final class AttendanceModels {
       Instant createdAt) {}
 
   /** Settled daily attendance ledger row. */
+  @Schema(title = "i18n:attendance.tab.daily", description = "i18n:attendance.title")
+  @ButtonDeclarations({
+    @ButtonDeclaration(
+        key = "recalculate",
+        title = "i18n:attendance.action.recalculate",
+        authority = "attendance.groups.manage",
+        icon = "SyncOutlined",
+        sort = 0,
+        argumentMinSize = 0,
+        argumentMaxSize = -1,
+        type = ButtonType.PRIMARY,
+        variant = ButtonVariantTypes.SOLID),
+    @ButtonDeclaration(
+        key = "adjustment",
+        title = "登记调整",
+        authority = "attendance.groups.manage",
+        icon = Icons.PLUS_CIRCLE,
+        sort = 1,
+        argumentMinSize = 0,
+        argumentMaxSize = -1,
+        type = ButtonType.DEFAULT),
+    @ButtonDeclaration(
+        key = "dispatchReminders",
+        title = "i18n:attendance.action.dispatchReminders",
+        authority = "attendance.groups.manage",
+        icon = "BellOutlined",
+        sort = 2,
+        argumentMinSize = 0,
+        argumentMaxSize = -1,
+        type = ButtonType.DEFAULT)
+  })
+  @TableQuery(
+      value = {
+        @QueryField("workDate"),
+        @QueryField("userName"),
+        @QueryField("orgName"),
+        @QueryField("groupName"),
+        @QueryField("shiftName"),
+        @QueryField("dayType"),
+        @QueryField("status"),
+        @QueryField("checkInAt"),
+        @QueryField("checkOutAt"),
+        @QueryField("lateMinutes"),
+        @QueryField("earlyLeaveMinutes"),
+        @QueryField("workMinutes"),
+        @QueryField("overtimeMinutes"),
+        @QueryField("leaveDays"),
+        @QueryField("tripDays"),
+        @QueryField("fieldWorkCount"),
+        @QueryField("missingPunchCount"),
+        @QueryField("abnormal"),
+        @QueryField("summaryNote"),
+        @QueryField("recalculatedAt")
+      },
+      maxPageSize = TablePagination.MAX_PAGE_SIZE)
   public record DailyLedgerView(
-      String id,
-      String userId,
-      String userName,
-      String orgName,
-      String groupId,
-      String groupName,
-      String shiftId,
-      String shiftName,
-      String workDate,
-      DayType dayType,
-      DailyStatus status,
-      Instant checkInAt,
-      Instant checkOutAt,
-      int lateMinutes,
-      int earlyLeaveMinutes,
-      int workMinutes,
-      int overtimeMinutes,
-      BigDecimal leaveDays,
-      BigDecimal tripDays,
-      int fieldWorkCount,
-      int missingPunchCount,
-      boolean abnormal,
-      String summaryNote,
-      Instant recalculatedAt) {}
+      @Order(0)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String id,
+      @Order(21)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String userId,
+      @Order(2)
+          @Schema(
+              title = "i18n:attendance.field.employee",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String userName,
+      @Order(3)
+          @Schema(
+              title = "i18n:attendance.field.department",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String orgName,
+      @Order(22)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String groupId,
+      @Order(4)
+          @Schema(
+              title = "考勤组",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String groupName,
+      @Order(23)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String shiftId,
+      @Order(5)
+          @Schema(
+              title = "班次",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String shiftName,
+      @Order(1)
+          @Schema(
+              title = "i18n:attendance.field.workDate",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String workDate,
+      @Order(6)
+          @Schema(
+              title = "日类型",
+              allowableValues = {"WORKDAY", "WEEKEND", "HOLIDAY", "MAKEUP_WORKDAY", "REST_DAY"},
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          DayType dayType,
+      @Order(7)
+          @Schema(
+              title = "i18n:tenant.resources.status",
+              allowableValues = {
+                "NORMAL",
+                "LATE",
+                "EARLY_LEAVE",
+                "LATE_AND_EARLY",
+                "MISSING_IN",
+                "MISSING_OUT",
+                "ABSENT",
+                "LEAVE",
+                "BUSINESS_TRIP",
+                "FIELD_WORK",
+                "REST",
+                "OVERTIME"
+              },
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          DailyStatus status,
+      @Order(9)
+          @Schema(
+              title = "i18n:attendance.action.checkIn",
+              format = "date-time",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          Instant checkInAt,
+      @Order(10)
+          @Schema(
+              title = "i18n:attendance.action.checkOut",
+              format = "date-time",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          Instant checkOutAt,
+      @Order(11)
+          @Schema(
+              title = "迟到(分)",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          int lateMinutes,
+      @Order(12)
+          @Schema(
+              title = "早退(分)",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          int earlyLeaveMinutes,
+      @Order(13)
+          @Schema(
+              title = "工时",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          int workMinutes,
+      @Order(14)
+          @Schema(
+              title = "加班",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          int overtimeMinutes,
+      @Order(15)
+          @Schema(
+              title = "请假(天)",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          BigDecimal leaveDays,
+      @Order(16)
+          @Schema(
+              title = "出差(天)",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          BigDecimal tripDays,
+      @Order(17)
+          @Schema(
+              title = "外勤次数",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          int fieldWorkCount,
+      @Order(18)
+          @Schema(
+              title = "缺卡次数",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          int missingPunchCount,
+      @Order(8)
+          @Schema(
+              title = "异常",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          boolean abnormal,
+      @Order(19)
+          @Schema(
+              title = "备注",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String summaryNote,
+      @Order(20)
+          @Schema(
+              title = "重算时间",
+              format = "date-time",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          Instant recalculatedAt) {}
 
   /** Paginated daily ledger response. */
   public record DailyLedgerPageView(
@@ -495,27 +1450,259 @@ public final class AttendanceModels {
       List<String> userIds) {}
 
   /** Per-employee monthly attendance rollup used by team reports and payroll calculation. */
+  @Schema(title = "i18n:attendance.tab.monthly", description = "i18n:attendance.title")
+  @ButtonDeclarations({
+    @ButtonDeclaration(
+        key = "lock",
+        title = "i18n:attendance.action.lockPeriod",
+        authority = "attendance.period.lock",
+        icon = "LockOutlined",
+        sort = 0,
+        argumentMinSize = 0,
+        argumentMaxSize = -1,
+        type = ButtonType.PRIMARY,
+        variant = ButtonVariantTypes.SOLID),
+    @ButtonDeclaration(
+        key = "unlock",
+        title = "i18n:attendance.action.unlockPeriod",
+        authority = "attendance.period.lock",
+        icon = "UnlockOutlined",
+        sort = 1,
+        argumentMinSize = 0,
+        argumentMaxSize = -1,
+        danger = true,
+        color = "danger",
+        type = ButtonType.DEFAULT),
+    @ButtonDeclaration(
+        key = "export",
+        title = "i18n:attendance.action.exportCsv",
+        authority = "attendance.team.view",
+        icon = "DownloadOutlined",
+        sort = 2,
+        argumentMinSize = 0,
+        argumentMaxSize = -1,
+        type = ButtonType.DEFAULT)
+  })
+  @TableQuery(
+      value = {
+        @QueryField("userName"),
+        @QueryField("orgName"),
+        @QueryField("groupName"),
+        @QueryField("scheduledWorkDays"),
+        @QueryField("actualWorkDays"),
+        @QueryField("normalDays"),
+        @QueryField("lateCount"),
+        @QueryField("lateMinutes"),
+        @QueryField("earlyLeaveCount"),
+        @QueryField("earlyLeaveMinutes"),
+        @QueryField("missingPunchCount"),
+        @QueryField("absentDays"),
+        @QueryField("leaveDays"),
+        @QueryField("tripDays"),
+        @QueryField("fieldWorkCount"),
+        @QueryField("workHours"),
+        @QueryField("overtimeHours"),
+        @QueryField("abnormalDays")
+      },
+      maxPageSize = TablePagination.MAX_PAGE_SIZE)
   public record TeamMonthlySummaryRow(
-      String userId,
-      String userName,
-      String orgId,
-      String orgName,
-      String groupName,
-      int scheduledWorkDays,
-      int actualWorkDays,
-      int normalDays,
-      int lateCount,
-      int lateMinutes,
-      int earlyLeaveCount,
-      int earlyLeaveMinutes,
-      int missingPunchCount,
-      int absentDays,
-      BigDecimal leaveDays,
-      BigDecimal tripDays,
-      int fieldWorkCount,
-      BigDecimal workHours,
-      BigDecimal overtimeHours,
-      int abnormalDays) {}
+      @Order(0)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String userId,
+      @Order(1)
+          @Schema(
+              title = "i18n:attendance.field.employee",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String userName,
+      @Order(19)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String orgId,
+      @Order(2)
+          @Schema(
+              title = "i18n:attendance.field.department",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String orgName,
+      @Order(3)
+          @Schema(
+              title = "考勤组",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String groupName,
+      @Order(4)
+          @Schema(
+              title = "应出勤",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          int scheduledWorkDays,
+      @Order(5)
+          @Schema(
+              title = "实出勤",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          int actualWorkDays,
+      @Order(6)
+          @Schema(
+              title = "正常天数",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          int normalDays,
+      @Order(7)
+          @Schema(
+              title = "迟到(次)",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          int lateCount,
+      @Order(8)
+          @Schema(
+              title = "迟到(分)",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          int lateMinutes,
+      @Order(9)
+          @Schema(
+              title = "早退(次)",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          int earlyLeaveCount,
+      @Order(10)
+          @Schema(
+              title = "早退(分)",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          int earlyLeaveMinutes,
+      @Order(11)
+          @Schema(
+              title = "缺卡",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          int missingPunchCount,
+      @Order(12)
+          @Schema(
+              title = "旷工",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          int absentDays,
+      @Order(13)
+          @Schema(
+              title = "请假(天)",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          BigDecimal leaveDays,
+      @Order(14)
+          @Schema(
+              title = "出差(天)",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          BigDecimal tripDays,
+      @Order(15)
+          @Schema(
+              title = "外勤(次)",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          int fieldWorkCount,
+      @Order(16)
+          @Schema(
+              title = "总工时(h)",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          BigDecimal workHours,
+      @Order(17)
+          @Schema(
+              title = "加班(h)",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          BigDecimal overtimeHours,
+      @Order(18)
+          @Schema(
+              title = "异常天数",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          int abnormalDays) {
+
+    /** Stable record identity for platform tables. */
+    @JsonProperty(value = "id", access = JsonProperty.Access.READ_ONLY)
+    public String id() {
+      return userId;
+    }
+  }
 
   /** Monthly team attendance report and lock status. */
   public record TeamMonthlySummaryView(
@@ -539,30 +1726,336 @@ public final class AttendanceModels {
       int remindersSent) {}
 
   /** Raw punch audit trail item including GPS, Wi-Fi, device, and anti-mock metadata. */
+  @Schema(title = "i18n:attendance.tab.punches", description = "i18n:attendance.title")
+  @TableQuery(
+      value = {
+        @QueryField("workDate"),
+        @QueryField("userName"),
+        @QueryField("orgName"),
+        @QueryField("groupName"),
+        @QueryField("punchType"),
+        @QueryField("status"),
+        @QueryField("punchedAt"),
+        @QueryField("distanceMeters"),
+        @QueryField("matchedSiteName"),
+        @QueryField("matchedWifiSsid"),
+        @QueryField("address"),
+        @QueryField("fieldWork"),
+        @QueryField("mockDetected"),
+        @QueryField("outOfRange"),
+        @QueryField("deviceId")
+      },
+      maxPageSize = TablePagination.MAX_PAGE_SIZE)
   public record PunchAuditView(
-      String id,
-      String userId,
-      String userName,
-      String orgName,
-      String groupId,
-      String groupName,
-      String workDate,
-      PunchType punchType,
-      PunchResultStatus status,
-      Instant punchedAt,
-      Double latitude,
-      Double longitude,
-      Double accuracyMeters,
-      CoordinateSystem coordinateSystem,
-      Double distanceMeters,
-      String matchedSiteName,
-      String matchedWifiSsid,
-      String address,
-      boolean fieldWork,
-      String fieldWorkReason,
-      String photoAttachmentId,
-      boolean mockDetected,
-      String deviceId) {}
+      @Order(0)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String id,
+      @Order(18)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String userId,
+      @Order(2)
+          @Schema(
+              title = "i18n:attendance.field.employee",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String userName,
+      @Order(3)
+          @Schema(
+              title = "i18n:attendance.field.department",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String orgName,
+      @Order(19)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String groupId,
+      @Order(12)
+          @Schema(
+              title = "考勤组",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          String groupName,
+      @Order(1)
+          @Schema(
+              title = "i18n:attendance.field.workDate",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String workDate,
+      @Order(4)
+          @Schema(
+              title = "i18n:attendance.field.punchType",
+              allowableValues = {"CHECK_IN", "CHECK_OUT"},
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          PunchType punchType,
+      @Order(5)
+          @Schema(
+              title = "i18n:attendance.field.punchStatus",
+              allowableValues = {
+                "NORMAL",
+                "LATE",
+                "EARLY_LEAVE",
+                "OUTSIDE_FIELD",
+                "SUSPECTED_MOCK"
+              },
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          PunchResultStatus status,
+      @Order(6)
+          @Schema(
+              title = "i18n:attendance.field.punchedAt",
+              format = "date-time",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          Instant punchedAt,
+      @Order(20)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          Double latitude,
+      @Order(21)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          Double longitude,
+      @Order(22)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          Double accuracyMeters,
+      @Order(23)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          CoordinateSystem coordinateSystem,
+      @Order(8)
+          @Schema(
+              title = "i18n:attendance.field.distance",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          Double distanceMeters,
+      @Order(13)
+          @Schema(
+              title = "匹配围栏",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          String matchedSiteName,
+      @Order(14)
+          @Schema(
+              title = "匹配 Wi-Fi",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          String matchedWifiSsid,
+      @Order(7)
+          @Schema(
+              title = "i18n:attendance.field.location",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String address,
+      @Order(15)
+          @Schema(
+              title = "i18n:attendance.flag.fieldWork",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          boolean fieldWork,
+      @Order(17)
+          @Schema(
+              title = "外勤事由",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          String fieldWorkReason,
+      @Order(24)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          String photoAttachmentId,
+      @Order(16)
+          @Schema(
+              title = "i18n:attendance.flag.mock",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = {
+                        @ExtensionProperty(name = "x-list-visible", value = "true"),
+                        @ExtensionProperty(
+                            name = "x-list-default-visible",
+                            value = "false",
+                            parseValue = true)
+                      }))
+          boolean mockDetected,
+      @Order(10)
+          @Schema(
+              title = "i18n:attendance.field.deviceId",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          String deviceId,
+      @Order(9)
+          @Schema(
+              title = "i18n:attendance.field.riskFlags",
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
+          boolean outOfRange) {
+
+    /** Backward-compatible constructor deriving {@code outOfRange} from field/mock/status flags. */
+    public PunchAuditView(
+        String id,
+        String userId,
+        String userName,
+        String orgName,
+        String groupId,
+        String groupName,
+        String workDate,
+        PunchType punchType,
+        PunchResultStatus status,
+        Instant punchedAt,
+        Double latitude,
+        Double longitude,
+        Double accuracyMeters,
+        CoordinateSystem coordinateSystem,
+        Double distanceMeters,
+        String matchedSiteName,
+        String matchedWifiSsid,
+        String address,
+        boolean fieldWork,
+        String fieldWorkReason,
+        String photoAttachmentId,
+        boolean mockDetected,
+        String deviceId) {
+      this(
+          id,
+          userId,
+          userName,
+          orgName,
+          groupId,
+          groupName,
+          workDate,
+          punchType,
+          status,
+          punchedAt,
+          latitude,
+          longitude,
+          accuracyMeters,
+          coordinateSystem,
+          distanceMeters,
+          matchedSiteName,
+          matchedWifiSsid,
+          address,
+          fieldWork,
+          fieldWorkReason,
+          photoAttachmentId,
+          mockDetected,
+          deviceId,
+          fieldWork
+              || mockDetected
+              || status == PunchResultStatus.OUTSIDE_FIELD
+              || status == PunchResultStatus.SUSPECTED_MOCK);
+    }
+  }
 
   /** Paginated raw punch audit trail response. */
   public record PunchAuditPageView(

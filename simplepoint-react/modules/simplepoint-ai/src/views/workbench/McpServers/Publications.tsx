@@ -2,6 +2,7 @@ import api from '@/api';
 import type {TableButtonProps} from '@simplepoint/components/Table';
 import SimpleTable from '@simplepoint/components/SimpleTable';
 import DataTable from '@simplepoint/components/DataTable';
+import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
 import {get, useData} from '@simplepoint/shared/api/methods';
@@ -16,7 +17,6 @@ import {
   Alert,
   App,
   Descriptions,
-  Modal,
   Tabs,
   Tag,
   Typography,
@@ -271,17 +271,6 @@ const McpPublications = () => {
       flexDirection: 'column',
       overflow: 'hidden',
     }}>
-      <Alert
-        showIcon
-        type="info"
-        closable
-        style={{marginBottom: 16, flexShrink: 0}}
-        message={t('ai.mcp.publications.notice.title', '对外开放标准 MCP Server')}
-        description={t(
-          'ai.mcp.publications.notice.description',
-          '每个发布项拥有稳定的 canonical resource URI；外部令牌仅在 Gateway 校验，不会透传给上游 MCP Server。',
-        )}
-      />
       {serverLoadError && (
         <Alert
           showIcon
@@ -325,90 +314,93 @@ const McpPublications = () => {
           )}
         />
       </div>
-      <Modal
-        open={Boolean(manifest) && selected}
-        destroyOnHidden={!manifest}
+      <ResourceDrawer
+        rootClassName="mcp-publication-manifest"
+        placement="right"
+        open={Boolean(manifest)}
         title={`${t('ai.mcp.publications.manifest.title', '最终发布清单')} · ${manifest?.name ?? ''}`}
-        width={980}
-        footer={null}
-        onCancel={() => {manifestRequest.current?.abort(); setManifest(undefined);}}
+        defaultWidth={980}
+        minWidth={480}
+        onClose={() => {manifestRequest.current?.abort(); setManifest(undefined);}}
       >
-        {manifest && (
-          <>
-            <Descriptions bordered size="small" column={2}>
-              <Descriptions.Item label={t('ai.mcp-publications.title.canonicalResourceUri', 'Canonical Resource URI')} span={2}>
-                <Link copyable={{text: manifest.canonicalResourceUri}} href={manifest.canonicalResourceUri}>
-                  {manifest.canonicalResourceUri}
-                </Link>
-              </Descriptions.Item>
-              <Descriptions.Item label={t('ai.mcp.gateway.protocol', '协议版本')}>
-                {manifest.protocolVersion}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('ai.mcp-publications.title.rateLimitPerMinute', '每分钟限流')}>
-                {manifest.rateLimitPerMinute}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('ai.mcp-publications.title.authorizationServerUri', '授权服务器')}>
-                {manifest.authorizationServerUri}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('ai.mcp-publications.title.requiredScopes', '所需 Scopes')}>
-                {manifest.requiredScopes.join(' ')}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('ai.mcp.snapshots.id', '快照 ID')} span={2}>
-                <Text copyable>{manifest.snapshotId}</Text>
-              </Descriptions.Item>
-            </Descriptions>
-            <Tabs
-              style={{marginTop: 16}}
-              items={[
-                {
-                  key: 'tools',
-                  label: t('ai.mcp.capabilities.toolsCount', 'Tools（{count}）', {
-                    count: manifest.tools.length,
-                  }),
-                  children: capabilityTable(
-                    manifest.tools,
-                    'name',
-                    t('ai.mcp.tools.name', 'Tool 名称'),
-                  ),
-                },
-                {
-                  key: 'resources',
-                  label: t('ai.mcp.capabilities.resourcesCount', 'Resources（{count}）', {
-                    count: manifest.resources.length,
-                  }),
-                  children: capabilityTable(
-                    manifest.resources,
-                    'uri',
-                    t('ai.mcp.resources.uri', 'Resource URI'),
-                  ),
-                },
-                {
-                  key: 'templates',
-                  label: t('ai.mcp.capabilities.templatesCount', '资源模板（{count}）', {
-                    count: manifest.resourceTemplates.length,
-                  }),
-                  children: capabilityTable(
-                    manifest.resourceTemplates,
-                    'uriTemplate',
-                    t('ai.mcp.resources.template', 'URI 模板'),
-                  ),
-                },
-                {
-                  key: 'prompts',
-                  label: t('ai.mcp.capabilities.promptsCount', 'Prompts（{count}）', {
-                    count: manifest.prompts.length,
-                  }),
-                  children: capabilityTable(
-                    manifest.prompts,
-                    'name',
-                    t('ai.mcp.prompts.name', 'Prompt 名称'),
-                  ),
-                },
-              ]}
-            />
-          </>
-        )}
-      </Modal>
+        <div style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
+          {manifest && (
+            <>
+              <Descriptions bordered size="small" column={2}>
+                <Descriptions.Item label={t('ai.mcp-publications.title.canonicalResourceUri', 'Canonical Resource URI')} span={2}>
+                  <Link copyable={{text: manifest.canonicalResourceUri}} href={manifest.canonicalResourceUri}>
+                    {manifest.canonicalResourceUri}
+                  </Link>
+                </Descriptions.Item>
+                <Descriptions.Item label={t('ai.mcp.gateway.protocol', '协议版本')}>
+                  {manifest.protocolVersion}
+                </Descriptions.Item>
+                <Descriptions.Item label={t('ai.mcp-publications.title.rateLimitPerMinute', '每分钟限流')}>
+                  {manifest.rateLimitPerMinute}
+                </Descriptions.Item>
+                <Descriptions.Item label={t('ai.mcp-publications.title.authorizationServerUri', '授权服务器')}>
+                  {manifest.authorizationServerUri}
+                </Descriptions.Item>
+                <Descriptions.Item label={t('ai.mcp-publications.title.requiredScopes', '所需 Scopes')}>
+                  {manifest.requiredScopes.join(' ')}
+                </Descriptions.Item>
+                <Descriptions.Item label={t('ai.mcp.snapshots.id', '快照 ID')} span={2}>
+                  <Text copyable>{manifest.snapshotId}</Text>
+                </Descriptions.Item>
+              </Descriptions>
+              <Tabs
+                style={{marginTop: 16}}
+                items={[
+                  {
+                    key: 'tools',
+                    label: t('ai.mcp.capabilities.toolsCount', 'Tools（{count}）', {
+                      count: manifest.tools.length,
+                    }),
+                    children: capabilityTable(
+                      manifest.tools,
+                      'name',
+                      t('ai.mcp.tools.name', 'Tool 名称'),
+                    ),
+                  },
+                  {
+                    key: 'resources',
+                    label: t('ai.mcp.capabilities.resourcesCount', 'Resources（{count}）', {
+                      count: manifest.resources.length,
+                    }),
+                    children: capabilityTable(
+                      manifest.resources,
+                      'uri',
+                      t('ai.mcp.resources.uri', 'Resource URI'),
+                    ),
+                  },
+                  {
+                    key: 'templates',
+                    label: t('ai.mcp.capabilities.templatesCount', '资源模板（{count}）', {
+                      count: manifest.resourceTemplates.length,
+                    }),
+                    children: capabilityTable(
+                      manifest.resourceTemplates,
+                      'uriTemplate',
+                      t('ai.mcp.resources.template', 'URI 模板'),
+                    ),
+                  },
+                  {
+                    key: 'prompts',
+                    label: t('ai.mcp.capabilities.promptsCount', 'Prompts（{count}）', {
+                      count: manifest.prompts.length,
+                    }),
+                    children: capabilityTable(
+                      manifest.prompts,
+                      'name',
+                      t('ai.mcp.prompts.name', 'Prompt 名称'),
+                    ),
+                  },
+                ]}
+              />
+            </>
+          )}
+        </div>
+      </ResourceDrawer>
     </div>
   );
 };

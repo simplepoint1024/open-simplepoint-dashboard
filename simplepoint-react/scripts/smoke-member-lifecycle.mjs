@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 
 export async function smokeMemberLifecycle({clickMenu, clickReady, clickText, fill, poll, evaluate, reload, fixture, roles, requests}) {
-  const root = '.nb-tab-panel-active', editor = '.tenant-member-editor .ant-modal', removal = '.tenant-member-removal .ant-modal';
+  const root = '.nb-tab-panel-active', editor = '.tenant-member-editor.ant-drawer-open', removal = '.tenant-member-removal .ant-modal';
   const drawer = '.tenant-member-role-drawer.ant-drawer-open', available = drawer + ' .sp-assignment-panel[data-selected="false"]';
   const rootButton = text => clickText(root + ' .sp-member-table-scroll .sp-table-button-group button', text);
-  const save = () => clickReady(editor + ' .ant-modal-footer .ant-btn-primary');
+  const save = () => clickReady(editor + ' .ant-drawer-footer .ant-btn-primary');
   const ready = () => poll(() => evaluate(`!!document.querySelector('${root} tr[data-row-key="member-0"]') && !document.querySelector('${root} .ant-spin-spinning')`), 'real member table settles');
   const hide = async () => {await evaluate(`location.hash='#/profile'`); await poll(() => evaluate(`!!document.querySelector('.nb-tab-panel-active .sp-settings-nav-links') && !document.querySelector('${editor}') && !document.querySelector('${removal}') && !document.querySelector('${drawer}')`), 'member overlays leave with their owner');};
   const show = async () => {await clickMenu('成员查询测试');};
@@ -13,7 +13,7 @@ export async function smokeMemberLifecycle({clickMenu, clickReady, clickText, fi
     await clickText('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option', label);
   };
   const choose = async id => {await clickReady(`${root} tr[data-row-key="${id}"] input[type="radio"]`);};
-  const advance = async () => {await clickReady(root + ' .ant-pagination-item-8'); await poll(() => evaluate(`!!document.querySelector('${root} tr[data-row-key="member-144"]') && !document.querySelector('${root} .ant-spin-spinning')`), 'real off-page member');};
+  const advance = async () => {await clickReady(root + ' .ant-pagination-item-3'); await poll(() => evaluate(`!!document.querySelector('${root} tr[data-row-key="member-144"]') && !document.querySelector('${root} .ant-spin-spinning')`), 'real off-page member');};
   fixture.failCapabilities(); await show(); await ready();
   await poll(() => evaluate(`!!document.querySelector('${root} .tenant-member-capability-error')`), 'failed capability is owned and retryable');
   assert.equal(await evaluate(`document.querySelector('${root} .sp-member-table-scroll .sp-table-button-group button')?.disabled`), true);
@@ -29,13 +29,13 @@ export async function smokeMemberLifecycle({clickMenu, clickReady, clickText, fi
   const inactiveReads = requests.slice(quietBefore).filter(request => /\/tenant-members|\/users\/role-candidates/.test(request.url));
   assert.deepEqual(inactiveReads, [], 'inactive owner does not re-fetch members or role candidates');
   await show(); await poll(() => evaluate(`document.querySelector('${editor} #root_email')?.value==='new-member@example.test'`), 'addition draft survives route change');
-  await clickText(editor + ' .ant-modal-footer button', '取消');
+  await clickText(editor + ' .ant-drawer-footer button', '取消');
   await poll(() => evaluate(`!!document.querySelector('.tenant-member-discard .ant-modal')`), 'dirty close requires owned discard');
   await hide(); await show(); await poll(() => evaluate(`!!document.querySelector('.tenant-member-discard .ant-modal')`), 'discard confirmation belongs to retained member editor');
   await clickText('.tenant-member-discard button', '继续编辑');
-  await poll(() => evaluate(`!document.querySelector('.tenant-member-discard .ant-modal') && !document.querySelector('${editor} .ant-modal-footer .ant-btn-primary')?.disabled`), 'discard closes before the next real save');
+  await poll(() => evaluate(`!document.querySelector('.tenant-member-discard .ant-modal') && !document.querySelector('${editor} .ant-drawer-footer .ant-btn-primary')?.disabled`), 'discard closes before the next real save');
   fixture.failWrite(); const addBefore = fixture.writes.length;
-  await evaluate(`(()=>{const button=document.querySelector('${editor} .ant-modal-footer .ant-btn-primary'),close=document.querySelector('${editor} .ant-modal-close');button.click();button.click();close?.click();})()`);
+  await evaluate(`(()=>{const button=document.querySelector('${editor} .ant-drawer-footer .ant-btn-primary'),close=document.querySelector('${editor} .ant-drawer-close');button.click();button.click();close?.click();})()`);
   await poll(() => fixture.writes.length === addBefore + 1, 'one captured addition starts');
   assert.equal(await evaluate(`!!document.querySelector('.tenant-member-discard .ant-modal')`), false, 'same-frame close cannot discard a started write');
   await poll(() => evaluate(`document.querySelector('${editor} .tenant-member-write-error')?.textContent.includes('成员事务保存失败')`), 'addition failure is inline');
@@ -48,8 +48,8 @@ export async function smokeMemberLifecycle({clickMenu, clickReady, clickText, fi
   await poll(() => evaluate(`!![...document.querySelectorAll('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-tree-title')].find(e=>e.textContent==='Organization 144')`), 'organization options beyond one hundred are searchable');
   await clickText('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-tree-title', 'Organization 144');
   await chooseType('引用'); fixture.failWrite(409); const editBefore = fixture.writes.length;
-  await poll(() => evaluate(`!document.querySelector('${editor} .ant-modal-footer .ant-btn-primary')?.disabled`), 'captured edit becomes available');
-  await evaluate(`(()=>{const b=document.querySelector('${editor} .ant-modal-footer .ant-btn-primary');b.click();b.click();})()`);
+  await poll(() => evaluate(`!document.querySelector('${editor} .ant-drawer-footer .ant-btn-primary')?.disabled`), 'captured edit becomes available');
+  await evaluate(`(()=>{const b=document.querySelector('${editor} .ant-drawer-footer .ant-btn-primary');b.click();b.click();})()`);
   await poll(() => evaluate(`document.querySelector('${editor} .tenant-member-write-error')?.textContent.includes('成员版本冲突')`), 'version conflict retains original member draft');
   assert.equal(fixture.writes.length, editBefore + 1);
   assert.equal(fixture.writes.at(-1).id, 'member-144');
@@ -68,7 +68,7 @@ export async function smokeMemberLifecycle({clickMenu, clickReady, clickText, fi
   await clickText(available + ' button', '分配'); await poll(() => roles.grants.get('member-144').has('role-120'), 'role retry is retained and succeeds');
   await clickReady(drawer + ' .ant-drawer-close'); await poll(() => evaluate(`!document.querySelector('.sp-assignment-panel')`), 'ordinary role close releases candidate DOM');
   await choose('member-144'); await rootButton('编辑成员'); await poll(() => evaluate(`!!document.querySelector('${editor} form.rjsf')`), 'new edit retains only its captured member');
-  await chooseType('内部'); await clickText(editor + ' .ant-modal-footer button', '取消');
+  await chooseType('内部'); await clickText(editor + ' .ant-drawer-footer button', '取消');
   await poll(() => evaluate(`!!document.querySelector('.tenant-member-discard .ant-modal')`), 'changed member type has a real discard guard');
   await clickText('.tenant-member-discard button', '放弃修改'); await poll(() => evaluate(`!document.querySelector('${editor}') && !document.querySelector('.tenant-member-discard .ant-modal')`), 'explicit discard releases the editor and its guarded page');
   await choose('member-144'); await rootButton('移除租户成员'); await poll(() => evaluate(`!!document.querySelector('${removal}')`), 'removal is an owned captured confirmation');
@@ -80,8 +80,8 @@ export async function smokeMemberLifecycle({clickMenu, clickReady, clickText, fi
   assert.equal(fixture.writes.length, removeBefore + 1);
   await clickText(removal + ' .ant-modal-footer button', '移除租户成员');
   await poll(() => evaluate(`!document.querySelector('${removal}') && !document.querySelector('${root} tr[data-row-key="member-144"]')`), 'removal retry keeps the original identity');
-  fixture.rows.splice(140); await clickReady(root + ' button[aria-label="刷新"]');
-  await poll(() => evaluate(`document.querySelector('${root} .ant-pagination-item-active')?.textContent==='7' && !!document.querySelector('${root} tr[data-row-key="member-120"]')`), 'settled member count clamps unreachable last page');
+  fixture.rows.splice(100); await clickReady(root + ' button[aria-label="刷新"]');
+  await poll(() => evaluate(`document.querySelector('${root} .ant-pagination-item-active')?.textContent==='2' && !!document.querySelector('${root} tr[data-row-key="member-50"]')`), 'settled member count clamps unreachable last page');
   fixture.readOnlyType(true); fixture.readOnlyOrg(true); await reload(); await show(); await ready(); await choose('member-0'); await rootButton('编辑成员');
   await poll(() => evaluate(`!!document.querySelector('${editor} form.rjsf')`), 'readonly schema editor'); await save();
   await poll(() => evaluate(`!document.querySelector('${editor}')`), 'readonly-field update succeeds');
@@ -106,7 +106,7 @@ export async function smokeMemberLifecycle({clickMenu, clickReady, clickText, fi
   assert.equal(await evaluate(`document.body.textContent.includes('成员事务保存失败')`), false, 'old write failure has no global toast or new-scope error');
   assert.equal(await evaluate(`document.querySelector('${root} .sp-member-table-scroll .sp-table-button-group button')?.disabled`), true);
   fixture.manage(true); fixture.maskIdentity(true); await reload(); await show();
-  await poll(() => evaluate(`document.querySelectorAll('${root} tr[data-row-key]').length===20 && !document.querySelector('${root} .ant-spin-spinning')`), 'masked projected members still render');
+  await poll(() => evaluate(`document.querySelectorAll('${root} tr[data-row-key]').length===50 && !document.querySelector('${root} .ant-spin-spinning')`), 'masked projected members still render');
   assert.equal(await evaluate(`document.querySelectorAll('${root} tr[data-row-key="***"]').length`), 0, 'masked IDs are never DOM identities');
   assert.equal(await evaluate(`document.querySelectorAll('${root} input[type="radio"]').length`), 0, 'unreadable member identities cannot be assigned');
   assert.ok(requests.filter(request => request.url.startsWith('/common/tenant-members?')).every(request => Number(new URL(request.url, 'http://fixture').searchParams.get('size')) <= 100));

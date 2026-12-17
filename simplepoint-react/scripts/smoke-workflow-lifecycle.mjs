@@ -122,8 +122,8 @@ export async function smokeWorkflowLifecycle({clickMenu, clickReady, clickText, 
   await evaluate(`(() => {const button=[...document.querySelectorAll('${task} button')].find(button=>button.textContent.replaceAll(' ','')==='通过');button.click();button.click();})()`);
   await poll(() => fixture.writes.length === taskBefore + 1, 'task same-frame single flight');
   await poll(() => evaluate(`document.querySelector('${task} .ant-alert-error')?.textContent.includes('任务提交失败')`), 'task failure retains draft');
-  await clickText(`${task} button`, '通过'); await poll(() => evaluate(`!document.querySelector('${task}')`), 'task retry success');
-  assert.deepEqual(fixture.writes.at(-1).data, {variables: {approved: true}, comment: '实际处理意见'});
+  await clickText(`${task} button`, '重试'); await poll(() => evaluate(`!document.querySelector('${task}')`), 'task retry success');
+  assert.deepEqual(fixture.writes.at(-1).data, {variables: {approved: true}, comment: '实际处理意见', idempotencyKey: 'complete:task1'});
   await clickMenu('流程事项测试'); await poll(() => evaluate(`!!document.querySelector('${page} tr[data-row-key="instance1"]')`), 'actual instance list');
   await clickText(`${page} tr[data-row-key="instancecancel"] button`, '取消');
   const cancel = '.workflow-matter-operation .ant-modal';
@@ -137,10 +137,10 @@ export async function smokeWorkflowLifecycle({clickMenu, clickReady, clickText, 
   await clickMenu('流程事项测试'); await poll(async () => await visible(cancel)
     && await evaluate(`document.querySelector('${cancel} textarea#root_reason')?.value==='实际终止原因'`), 'owner restores visible cancellation target and reason');
   fixture.failCancel();
-  await evaluate(`(() => {const button=document.querySelector('${cancel} form.rjsf button[type="submit"]');button.click();button.click();})()`);
+  await evaluate(`(() => {const button=[...document.querySelectorAll('${cancel} button')].find(button=>button.textContent.replaceAll(' ','')==='确认操作');button.click();button.click();})()`);
   await poll(() => fixture.writes.length === cancelBefore + 1, 'cancellation same-frame single flight');
   await poll(() => evaluate(`document.querySelector('${cancel} .ant-alert-error')?.textContent.includes('流程终止失败')`), 'cancellation failure retained');
-  await clickText(`${cancel} button`, '确认操作'); await poll(() => visible(cancel).then(value => !value), 'cancellation retry success');
-  assert.deepEqual(fixture.writes.at(-1).data, {reason: '实际终止原因'});
+  await clickText(`${cancel} button`, '重试'); await poll(() => visible(cancel).then(value => !value), 'cancellation retry success');
+  assert.deepEqual(fixture.writes.at(-1).data, {reason: '实际终止原因', idempotencyKey: 'cancel:instancecancel'});
   console.log('PASS: workflow captured history copy/revision, immutable publications/runtime, inactive incomplete expressions/JSON, guarded drafts, form read stability, typed cancellation and write single flight/retry');
 }

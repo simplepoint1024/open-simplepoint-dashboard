@@ -1,5 +1,8 @@
 {
   "menu.dna.runtime.models": "Form Data Runtime",
+  "menu.dna.runtime.versions": "Model Versions",
+  "menu.dna.runtime.migrations": "Schema Migrations",
+  "menu.dna.runtime.audits": "Runtime Audits",
   "dna.runtime.models.title": "Physical Models",
   "dna.runtime.versions.title": "Model Versions",
   "dna.runtime.migrations.title": "Schema Migrations",

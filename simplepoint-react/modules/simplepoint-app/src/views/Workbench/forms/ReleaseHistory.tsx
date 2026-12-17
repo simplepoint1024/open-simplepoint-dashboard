@@ -82,23 +82,30 @@ export default function ReleaseHistory({applicationId, formId, onClose, onViewDa
   }, [pending, operation.busy, operation.selected]);
   return <Drawer rootClassName="app-form-release-history" open={operation.selected} width="80%"
     title={t('app.release.title', '发布记录')} onClose={() => {if (!operation.isBusy()) onClose();}}
-    closable={!operation.busy} maskClosable={!operation.busy} keyboard={!operation.busy}>
-    {error && <Alert type="error" showIcon title={error}/>}
-    {pending && <Alert type="info" showIcon title={pending.action === 'cancel' ? t('app.release.cancelling', '正在确认取消结果，请稍候。关闭窗口不会撤销本次操作。')
+    closable={!operation.busy} maskClosable={!operation.busy} keyboard={!operation.busy}
+    styles={{body: {display: 'flex', flexDirection: 'column', gap: 12, minHeight: 0}}}>
+    {error && <Alert type="error" showIcon style={{flexShrink: 0}} title={error}/>}
+    {pending && <Alert type="info" showIcon style={{flexShrink: 0}} title={pending.action === 'cancel' ? t('app.release.cancelling', '正在确认取消结果，请稍候。关闭窗口不会撤销本次操作。')
       : t('app.release.recovering', '正在继续原发布。完成后会更新记录，关闭窗口不会丢失发布信息。')}/>}
-    {cancelled && <Alert type="info" showIcon title={t('app.publication.cancelled', '本次发布已取消，现有页面保持不变。')}/>}
-    {complete && <Alert type="success" showIcon title={t('app.publication.success', '表单已发布，可以开始使用。')}/>}
+    {cancelled && <Alert type="info" showIcon style={{flexShrink: 0}} title={t('app.publication.cancelled', '本次发布已取消，现有页面保持不变。')}/>}
+    {complete && <Alert type="success" showIcon style={{flexShrink: 0}} title={t('app.publication.success', '表单已发布，可以开始使用。')}/>}
     <PublicationProgress progress={progressRelease?.value.progress}/>
-    <PublicationInspection inspection={inspection} onViewData={pageId => {if (!operation.isBusy()) {onClose(); onViewData(pageId);}}}/>
-    {inspection === null && <Alert type="info" showIcon title={t('app.publication.inspectionClear', '此发布当前没有待处理的检查结果。')}/>}
+    {inspection?.issues.length ? (
+      <div style={{flexShrink: 0, maxHeight: '45%', overflow: 'auto'}}>
+        <PublicationInspection inspection={inspection} onViewData={pageId => {if (!operation.isBusy()) {onClose(); onViewData(pageId);}}}/>
+      </div>
+    ) : null}
+    {inspection === null && <Alert type="info" showIcon style={{flexShrink: 0}} title={t('app.publication.inspectionClear', '此发布当前没有待处理的检查结果。')}/>}
     {lifecyclePage && <ResourceLifecycle applicationId={applicationId} pageId={lifecyclePage}
       onClose={() => setLifecyclePage(undefined)} onChanged={() => {void queries.invalidateQueries({queryKey: scopedQueryKey(scope, [baseUrl])});}}/>}
-    <SimpleTable<ReleaseRow> name={`app.form.releases.${formId}`} baseUrl={baseUrl}
-      storageKey="app.form.releaseHistory" i18nNamespaces={['app-workbench']}
-      isButtonDisabled={(button, _, rows) => operation.busy || Boolean(pending) || !operation.selected || rows.length !== 1
-        || (button.key === 'lifecycle' ? !['ACTIVE', 'RETIRED'].includes(rows[0].status) : button.key === 'inspection' ? rows[0].errorCode !== 'PUBLICATION_DATA_CONFLICT' : button.key === 'cancel' ? !rows[0].canCancel : button.key === 'resume' ? ['ACTIVE', 'RETIRED', 'CANCELLED'].includes(rows[0].status) : rows[0].status !== 'ACTIVE')}
-      customButtonEvents={{lifecycle: (_, rows) => {if (rows[0]) setLifecyclePage(rows[0].pageId);}, inspection: (_, rows) => void inspect(rows[0]), resume: (_, rows) => void run(rows[0]), cancel: (_, rows) => void run(rows[0], 'cancel'), data: (_, rows) => {
-        if (!operation.isBusy() && rows[0]?.status === 'ACTIVE') {onClose(); onViewData(rows[0].pageId);}
-      }}}/>
+    <div style={{flex: 1, minHeight: 0}}>
+      <SimpleTable<ReleaseRow> name={`app.form.releases.${formId}`} baseUrl={baseUrl}
+        storageKey="app.form.releaseHistory" i18nNamespaces={['app-workbench']}
+        isButtonDisabled={(button, _, rows) => operation.busy || Boolean(pending) || !operation.selected || rows.length !== 1
+          || (button.key === 'lifecycle' ? !['ACTIVE', 'RETIRED'].includes(rows[0].status) : button.key === 'inspection' ? rows[0].errorCode !== 'PUBLICATION_DATA_CONFLICT' : button.key === 'cancel' ? !rows[0].canCancel : button.key === 'resume' ? ['ACTIVE', 'RETIRED', 'CANCELLED'].includes(rows[0].status) : rows[0].status !== 'ACTIVE')}
+        customButtonEvents={{lifecycle: (_, rows) => {if (rows[0]) setLifecyclePage(rows[0].pageId);}, inspection: (_, rows) => void inspect(rows[0]), resume: (_, rows) => void run(rows[0]), cancel: (_, rows) => void run(rows[0], 'cancel'), data: (_, rows) => {
+          if (!operation.isBusy() && rows[0]?.status === 'ACTIVE') {onClose(); onViewData(rows[0].pageId);}
+        }}}/>
+    </div>
   </Drawer>;
 }

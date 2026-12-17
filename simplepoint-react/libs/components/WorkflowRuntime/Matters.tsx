@@ -167,36 +167,42 @@ function MattersSession({management}: {management: boolean}) {
           resubmit: () => setResubmitting(item.id),
         }}/>},
   ];
-  return <section className="workflow-personal-page">
+  const noManagementAccess = management && permissions.data?.canViewAllInstances === false;
+  const scopeOptions = management ? [] : [
+    {value: 'started', label: t('workflow.instances.started', '我发起的')},
+    {value: 'copied', label: t('workflow.instances.copied', '抄送我的')},
+  ];
+  return <section className="workflow-personal-page" data-workflow-view={view}>
     {removal.batch && <Alert showIcon type={removal.complete ? 'success' : 'info'}
       title={t('workflow.historyRemoval.progress', '流程历史已清理 {completed}/{total} 条', removal.batch)}/>}
     {table.error && <Alert showIcon type="error" title={resolveApiErrorMessage(table.error, t('workflow.loadFailed', '数据加载失败'))}
       action={<TableActions selectedKeys={[]} selectedRows={[]} buttons={[{key: 'retry', sort: 1, text: t('workflow.retry', '重试')}]}
         onButtonEvents={{retry: table.retry}}/>}/>}
-    <DataTable {...table.tableProps} fitContainer storageKey={`personal.workflow.matters.${view}`} columns={table.columns(columns)} scroll={{x: 1380}}
+    {noManagementAccess ? <Alert showIcon type="warning"
+      title={t('workflow.personal.permissionRequired', '尚未开通此工作流功能，请联系管理员授权')}
+      description={t('workflow.instances.noAccess', '加载失败，当前账号可能无全部事项权限')}/>
+    : <DataTable {...table.tableProps} fitContainer storageKey={`personal.workflow.matters.${view}`} columns={table.columns(columns)} scroll={{x: 1380}}
       selectable={!management || !!removal.actions.length}
       rowSelection={management ? removal.rowSelection : archive.rowSelection}
-      toolbarExtra={<Space wrap><Segmented value={view} disabled={locked} onChange={value => setView(value as View)} options={management ? [
-        {value: 'all', label: t('workflow.instances.all', '全部事项')},
-      ] : [
-        {value: 'started', label: t('workflow.instances.started', '我发起的')},
-        {value: 'copied', label: t('workflow.instances.copied', '抄送我的')},
-      ]}/>{!management && <Segmented value={archived ? 'archived' : 'active'} disabled={locked} options={[
-        {label: t('workflow.personalArchive.active', '当前列表'), value: 'active'},
-        {label: t('workflow.personalArchive.archived', '已归档'), value: 'archived'},
-      ]} onChange={value => {
-        if (value !== (archived ? 'archived' : 'active')) {
-          table.reset(); setArchived(value === 'archived');
-        }
-      }}/>}
-      {!management && <TableActions buttons={archive.actions} selectedKeys={archive.selectedKeys} selectedRows={archive.selectedRows}
-        isButtonDisabled={() => locked} onButtonEvents={{personalArchive: (_keys, rows) => void archive.change(rows)}}/>}
-      {management && <TableActions buttons={removal.actions} selectedKeys={removal.rows.map(row => row.id)}
-        selectedRows={removal.rows} isButtonDisabled={() => locked || removal.disabled(removal.rows)}
-        onButtonEvents={{historyRemoval: (_keys, rows) => removal.choose(rows)}}/>}
-      {!management && permissions.data?.canStartInstances && <TableActions selectedKeys={[]} selectedRows={[]} isButtonDisabled={() => locked}
-        buttons={[{key: 'start', sort: 1, text: t('workflow.action.start', '发起流程'), type: 'primary'}]}
-        onButtonEvents={{start: () => setStarting(true)}}/>}</Space>}/>
+      toolbarExtra={(!management || removal.actions.length > 0) ? <Space wrap>
+        {scopeOptions.length >= 2 && <Segmented value={view} disabled={locked} onChange={value => setView(value as View)} options={scopeOptions}/>}
+        {!management && <Segmented value={archived ? 'archived' : 'active'} disabled={locked} options={[
+          {label: t('workflow.personalArchive.active', '当前列表'), value: 'active'},
+          {label: t('workflow.personalArchive.archived', '已归档'), value: 'archived'},
+        ]} onChange={value => {
+          if (value !== (archived ? 'archived' : 'active')) {
+            table.reset(); setArchived(value === 'archived');
+          }
+        }}/>}
+        {!management && <TableActions buttons={archive.actions} selectedKeys={archive.selectedKeys} selectedRows={archive.selectedRows}
+          isButtonDisabled={() => locked} onButtonEvents={{personalArchive: (_keys, rows) => void archive.change(rows)}}/>}
+        {management && <TableActions buttons={removal.actions} selectedKeys={removal.rows.map(row => row.id)}
+          selectedRows={removal.rows} isButtonDisabled={() => locked || removal.disabled(removal.rows)}
+          onButtonEvents={{historyRemoval: (_keys, rows) => removal.choose(rows)}}/>}
+        {!management && permissions.data?.canStartInstances && <TableActions selectedKeys={[]} selectedRows={[]} isButtonDisabled={() => locked}
+          buttons={[{key: 'start', sort: 1, text: t('workflow.action.start', '发起流程'), type: 'primary'}]}
+          onButtonEvents={{start: () => setStarting(true)}}/>}
+      </Space> : undefined}/>}
     {starting && <Suspense fallback={<Spin/>}><StartProcess onClose={() => setStarting(false)}/></Suspense>}
     {resubmitting && <Suspense fallback={<Spin/>}><ResubmitProcess id={resubmitting} onClose={() => setResubmitting(undefined)}/></Suspense>}
     <DeleteConfirmation open={!!removal.target} pending={removal.busy} error={removal.error}
