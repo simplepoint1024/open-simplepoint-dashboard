@@ -31,6 +31,7 @@ import org.simplepoint.plugin.rbac.tenant.api.service.ResourceAuthorizationVersi
 import org.simplepoint.plugin.rbac.tenant.api.service.TenantResourceCatalog;
 import org.simplepoint.security.entity.DataScope;
 import org.simplepoint.security.entity.FieldScope;
+import org.simplepoint.security.entity.PermissionPolicyMode;
 import org.simplepoint.security.entity.ResourceType;
 import org.simplepoint.security.entity.Role;
 import org.simplepoint.security.entity.RoleResourceGrant;
@@ -462,7 +463,8 @@ public class RoleResourceConfigurationServiceImpl implements RoleResourceConfigu
     for (TenantResource resource : resources) {
       if (resource.isGrantable()
           && resource.getType() == ResourceType.PAGE
-          && resource.getTargetResourceId() == null) {
+          && resource.getTargetResourceId() == null
+          && resource.getPermissionPolicyMode() != PermissionPolicyMode.ACCESS_ONLY) {
         var descriptor = PermissionPageDescriptor.fromJson(resource.getPermissionMetadata());
         if (descriptor != null) {
           models.put(resource.getCode(), descriptor);
@@ -531,7 +533,11 @@ public class RoleResourceConfigurationServiceImpl implements RoleResourceConfigu
                               .sorted()
                               .collect(Collectors.joining("|"))),
                   policySlot(models.get(resource.getCode()), assigned, true),
-                  policySlot(models.get(resource.getCode()), assigned, false));
+                  policySlot(models.get(resource.getCode()), assigned, false),
+                  (resource.getPermissionPolicyMode() == null
+                          ? PermissionPolicyMode.STANDARD
+                          : resource.getPermissionPolicyMode())
+                      .name());
             })
         .toList();
   }
@@ -877,7 +883,8 @@ public class RoleResourceConfigurationServiceImpl implements RoleResourceConfigu
     for (int offset = 0; offset < values.size(); offset += QUERY_BATCH) {
       em.createQuery(
               "select r.code,r.permissionMetadata from TenantResource r where r.tenantId=:tenant"
-                  + " and r.type='PAGE' and r.permissionMetadata is not null and r.targetResourceId"
+                  + " and r.type='PAGE' and r.permissionPolicyMode='STANDARD'"
+                  + " and r.permissionMetadata is not null and r.targetResourceId"
                   + " is null and r.code in :codes",
               Object[].class)
           .setParameter("tenant", tenant)

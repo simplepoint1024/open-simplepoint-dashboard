@@ -29,12 +29,15 @@ import org.simplepoint.plugin.invoice.api.model.InvoiceModels.AllocationLineRequ
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.AllocationPreviewRequest;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.AllocationPreviewResponse;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.AllocationStatus;
+import org.simplepoint.plugin.invoice.api.model.InvoiceModels.AllocationView;
+import org.simplepoint.plugin.invoice.api.model.InvoiceModels.BindSourceRecordCommand;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.BudgetBasis;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.CreateManualInvoiceRequest;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.CreateShareGrantRequest;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceCategory;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceComplianceAnalyticsView;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceComplianceReport;
+import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceFilePayload;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoicePageView;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoicePatrolExecutionCommand;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoicePatrolExecutionResult;
@@ -49,6 +52,7 @@ import org.simplepoint.plugin.invoice.api.model.InvoiceModels.ProviderCategory;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.ProviderConfigView;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.ProviderScope;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.ProviderTestResult;
+import org.simplepoint.plugin.invoice.api.model.InvoiceModels.ReconcileAllocationsCommand;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.ReserveAllocationsCommand;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.ReserveAllocationsReceipt;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.ResolveRiskAlertRequest;
@@ -911,6 +915,227 @@ class InvoiceDomainIntegrationTest {
     assertEquals(1, allocs.size());
     assertEquals(AllocationStatus.CONSUMED, allocs.get(0).allocationStatus());
     assertEquals("WF-12345", allocs.get(0).workflowInstanceId());
+  }
+
+  @Test
+  void bindSourceRecordReconcileAllocationsAndOriginalFileArchiveEndToEnd() {
+    String tenant = "tenant-reconcile-file";
+    setTenantActor(tenant, "zhangsan", false, Set.of());
+
+    byte[] xmlA = buildHotelXml("24442000000091000001").getBytes(StandardCharsets.UTF_8);
+    InvoiceView invA =
+        walletService
+            .uploadAndParse(xmlA, "hotel-a.xml", "application/xml", null, OwnershipScope.PRIVATE, true)
+            .savedInvoices()
+            .get(0);
+    byte[] xmlB = buildHotelXml("24442000000091000002").getBytes(StandardCharsets.UTF_8);
+    final InvoiceView invB =
+        walletService
+            .uploadAndParse(xmlB, "hotel-b.xml", "application/xml", null, OwnershipScope.PRIVATE, true)
+            .savedInvoices()
+            .get(0);
+
+    // 1. Original file archive is readable by owner, blocked for unauthorized colleague, 404 for manual.
+    InvoiceFilePayload fileA = walletService.loadInvoiceFile(invA.id());
+    assertEquals("hotel-a.xml", fileA.fileName());
+    assertEquals("application/xml", fileA.contentType());
+    assertEquals(xmlA.length, fileA.fileSize());
+    assertFalse(fileA.inlinePreviewable());
+
+    setTenantActor(tenant, "lisi", false, Set.of());
+    InvoiceException denied =
+        assertThrows(InvoiceException.class, () -> walletService.loadInvoiceFile(invA.id()));
+    assertEquals(InvoiceErrorCode.INVOICE_ACCESS_DENIED.code(), denied.code());
+
+    setTenantActor(tenant, "zhangsan", false, Set.of());
+    InvoiceView manual =
+        walletService.createManual(
+            new CreateManualInvoiceRequest(
+                InvoiceCategory.QUOTA,
+                "MANUAL-NO-FILE",
+                null,
+                null,
+                LocalDate.of(2026, 12, 18),
+                null,
+                null,
+                "无原件商户",
+                null,
+                new BigDecimal("50.00"),
+                new BigDecimal("50.00"),
+                BigDecimal.ZERO,
+                OwnershipScope.PRIVATE,
+                null,
+                null,
+                null,
+                null,
+                false,
+                List.of()));
+    InvoiceException noFile =
+        assertThrows(InvoiceException.class, () -> walletService.loadInvoiceFile(manual.id()));
+    assertEquals(InvoiceErrorCode.INVOICE_NOT_FOUND.code(), noFile.code());
+
+    // 2. Reserve with provisional op:key, then bindSourceRecord -> real recordId + billNo + title + claimant.
+    String stayLineA = invA.lines().get(0).id();
+    ReserveAllocationsReceipt reserved =
+        allocationPort.reserveAllocations(
+            new ReserveAllocationsCommand(
+                tenant,
+                "zhangsan",
+                "idem-bind-1",
+                "app-fin",
+                "form-exp",
+                "op:sub-bind-1",
+                null,
+                null,
+                BudgetBasis.EXCL_DEDUCTIBLE_TAX,
+                null,
+                List.of(
+                    new AllocationLineRequest(
+                        invA.id(), stayLineA, SplitMode.BY_LINE, new BigDecimal("636.00"),
+                        null, "6601", "BDG-1"))));
+    assertEquals(1, reserved.allocations().size());
+    String allocId = reserved.allocations().get(0).id();
+
+    int bound =
+        allocationPort.bindSourceRecord(
+            new BindSourceRecordCommand(
+                tenant,
+                "zhangsan",
+                List.of(allocId),
+                "op:sub-bind-1",
+                "rec-real-001",
+                "page-exp-001",
+                "EXP-2026-0888",
+                "上海出差住宿费",
+                "张三"));
+    assertEquals(1, bound);
+
+    // Traceable by both real recordId AND sourceBillNo!
+    List<AllocationView> byRec = allocationService.traceBySourceRecord("rec-real-001");
+    assertEquals(1, byRec.size());
+    assertEquals("page-exp-001", byRec.get(0).sourcePageId());
+    assertEquals("EXP-2026-0888", byRec.get(0).sourceBillNo());
+    assertEquals("上海出差住宿费", byRec.get(0).sourceTitle());
+    assertEquals("张三", byRec.get(0).claimantDisplayName());
+    List<AllocationView> byBillNo = allocationService.traceBySourceRecord("EXP-2026-0888");
+    assertEquals(1, byBillNo.size());
+    assertEquals("rec-real-001", byBillNo.get(0).sourceRecordId());
+
+    // 3. Reconcile no-op with identical desired item -> replays existing allocation without churn.
+    ReserveAllocationsReceipt noop =
+        allocationPort.reconcileAllocations(
+            new ReconcileAllocationsCommand(
+                tenant,
+                "zhangsan",
+                "idem-reconcile-noop",
+                "app-fin",
+                "form-exp",
+                "page-exp-001",
+                "rec-real-001",
+                List.of("op:sub-bind-1"),
+                "EXP-2026-0888",
+                "上海出差住宿费",
+                "张三",
+                null,
+                null,
+                BudgetBasis.EXCL_DEDUCTIBLE_TAX,
+                null,
+                List.of(
+                    new AllocationLineRequest(
+                        invA.id(), stayLineA, SplitMode.BY_LINE, new BigDecimal("636.00"),
+                        null, "6601", "BDG-1"))));
+    assertTrue(noop.idempotentReplay());
+    assertEquals(allocId, noop.allocations().get(0).id());
+
+    // 4. Reconcile over-quota replacement -> fails atomically and preserves original reservation on invA!
+    InvoiceException overQuota =
+        assertThrows(
+            InvoiceException.class,
+            () ->
+                allocationPort.reconcileAllocations(
+                    new ReconcileAllocationsCommand(
+                        tenant,
+                        "zhangsan",
+                        "idem-reconcile-over",
+                        "app-fin",
+                        "form-exp",
+                        "page-exp-001",
+                        "rec-real-001",
+                        List.of(),
+                        "EXP-2026-0888",
+                        "上海出差住宿费",
+                        "张三",
+                        null,
+                        null,
+                        BudgetBasis.EXCL_DEDUCTIBLE_TAX,
+                        null,
+                        List.of(
+                            new AllocationLineRequest(
+                                invB.id(), null, SplitMode.BY_AMOUNT, new BigDecimal("9999.00"),
+                                null, "6601", "BDG-1")))));
+    assertEquals(InvoiceErrorCode.INVOICE_QUOTA_EXCEEDED.code(), overQuota.code());
+    assertEquals(new BigDecimal("424.00"), walletService.getInvoice(invA.id()).availableGross());
+    assertEquals(new BigDecimal("1060.00"), walletService.getInvoice(invB.id()).availableGross());
+
+    // 5. Reconcile swap from invA -> invB full amount -> invA fully released, invB fully reserved!
+    ReserveAllocationsReceipt swapped =
+        allocationPort.reconcileAllocations(
+            new ReconcileAllocationsCommand(
+                tenant,
+                "zhangsan",
+                "idem-reconcile-swap",
+                "app-fin",
+                "form-exp",
+                "page-exp-001",
+                "rec-real-001",
+                List.of(),
+                "EXP-2026-0888",
+                "上海出差住宿费",
+                "张三",
+                null,
+                null,
+                BudgetBasis.EXCL_DEDUCTIBLE_TAX,
+                null,
+                List.of(
+                    new AllocationLineRequest(
+                        invB.id(), null, SplitMode.FULL, null, null, "6601", "BDG-1"))));
+    assertFalse(swapped.idempotentReplay());
+    assertEquals(new BigDecimal("1060.00"), swapped.grossTotal());
+    assertEquals(new BigDecimal("1060.00"), walletService.getInvoice(invA.id()).availableGross());
+    assertEquals(InvoiceUsageStatus.UNUSED, walletService.getInvoice(invA.id()).usageStatus());
+    assertEquals(new BigDecimal("0.00"), walletService.getInvoice(invB.id()).availableGross());
+    assertEquals(InvoiceUsageStatus.FULLY_USED, walletService.getInvoice(invB.id()).usageStatus());
+    assertEquals("EXP-2026-0888", swapped.allocations().get(0).sourceBillNo());
+
+    // 6. Consume invB allocation -> subsequent reconcile attempt MUST fail with 409 INVOICE_IN_USE!
+    int consumed =
+        allocationPort.consumeAllocations(
+            new SettleAllocationsCommand(
+                tenant, "zhangsan", "idem-con-reconcile", "rec-real-001", "WF-REC-1", "核销"));
+    assertEquals(1, consumed);
+    InvoiceException consumedErr =
+        assertThrows(
+            InvoiceException.class,
+            () ->
+                allocationPort.reconcileAllocations(
+                    new ReconcileAllocationsCommand(
+                        tenant,
+                        "zhangsan",
+                        "idem-reconcile-after-consume",
+                        "app-fin",
+                        "form-exp",
+                        "page-exp-001",
+                        "rec-real-001",
+                        List.of(),
+                        "EXP-2026-0888",
+                        "上海出差住宿费",
+                        "张三",
+                        null,
+                        null,
+                        BudgetBasis.EXCL_DEDUCTIBLE_TAX,
+                        null,
+                        List.of())));
+    assertEquals(InvoiceErrorCode.INVOICE_IN_USE.code(), consumedErr.code());
   }
 
   private static String buildHotelXml(final String invoiceNo) {

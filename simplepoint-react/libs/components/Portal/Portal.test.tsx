@@ -92,6 +92,23 @@ function makeBundle(overrides: Partial<ActivePortalBundleView> = {}): ActivePort
     canManage: false,
     fallback: false,
     widgetCatalog: [],
+    capabilities: {
+      scopeType: 'TENANT',
+      runtimeView: true,
+      runtimeSwitch: true,
+      runtimeCustomize: true,
+      runtimeReset: true,
+      manageView: Boolean(overrides.canManage),
+      manageCreate: false,
+      manageEdit: false,
+      managePublish: false,
+      manageArchive: false,
+      manageDelete: false,
+      manageDuplicate: false,
+      managePreview: false,
+      manageRevisions: false,
+      manageNavigation: false,
+    },
     ...overrides,
   };
 }
@@ -557,5 +574,30 @@ describe('PortalRenderer & TabContainerPortalWidget', () => {
     );
 
     expect(screen.getByText('当前门户暂无可展示区块')).toBeInTheDocument();
+  });
+
+  it('enforces Fail-Closed dock capabilities when server capabilities are absent or denied', () => {
+    const portals: PortalSwitchOptionView[] = [
+      makePortalOption({id: 'p-1', code: 'A', name: '门户 A'}),
+      makePortalOption({id: 'p-2', code: 'B', name: '门户 B'}),
+    ];
+    renderWithPlatform(
+      <PortalRenderer
+        bundle={makeBundle({
+          activePortal: portals[0],
+          availablePortals: portals,
+          canCustomize: true,
+          canManage: false,
+          capabilities: undefined,
+        })}
+        context={makeContext()}
+        onSwitchPortal={vi.fn(async () => {})}
+        onSavePersonalOverlay={vi.fn(async () => {})}
+        onResetPersonalOverlay={vi.fn(async () => {})}
+      />,
+    );
+
+    // Without explicit server capabilities, dock actions must be hidden Fail-Closed.
+    expect(screen.queryByRole('button', {name: '展开门户操作'})).not.toBeInTheDocument();
   });
 });

@@ -242,30 +242,6 @@ class AppFormModuleMigrationPostgresTest {
   }
 
   @Test
-  void newBaselineAndRepeatableLegacySchemaHaveTheSamePhysicalContract() {
-    migrations.migrate(
-        plan(modules.plan(List.of("app-form"))), Map.of("default", database.source()));
-    try (var legacy = new MigrationPostgresDatabase()) {
-      var initializer =
-          new ResourceDatabasePopulator(
-              new ClassPathResource("META-INF/simplepoint/modules/app-form/db/legacy.sql"));
-      initializer.execute(legacy.source());
-      initializer.execute(legacy.source());
-      assertEquals(
-          legacy.physicalContract("simpoint_app_%"), database.physicalContract("simpoint_app_%"));
-      assertEquals(
-          "LEGACY_SCHEMA_ADOPTION_REQUIRED",
-          assertThrows(
-                  ModuleMigrationException.class,
-                  () ->
-                      migrations.migrate(
-                          plan(modules.plan(List.of("app-form"))),
-                          Map.of("default", legacy.source())))
-              .code());
-    }
-  }
-
-  @Test
   void baselineEnforcesTenantOwnershipReleaseUniquenessAndPolicyProgress() {
     migrations.migrate(
         plan(modules.plan(List.of("app-form"))), Map.of("default", database.source()));

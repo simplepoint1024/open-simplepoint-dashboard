@@ -41,7 +41,6 @@ class PlatformMenuInitializationTest extends ResourceCatalogTestSupport {
     assertParent("dna.health.view", "navigation.operations.health.view", "dna");
     assertParent("workspace.resources.view", "navigation.resources.view", "common");
     assertParent("workspace.packages.view", "personal.view", "common");
-    assertThat(resource("workspace.security.view").getRouteKind()).isEqualTo("hidden");
     registerAll();
     assertThat(snapshot()).isEqualTo(first);
   }

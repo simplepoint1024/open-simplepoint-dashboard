@@ -10,7 +10,15 @@ export type PortalStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 export type AudienceScope = 'ALL' | 'TARGETED';
 export type ClientType = 'WEB' | 'MOBILE';
 export type MobileDisplayMode = 'FULL' | 'COMPACT';
-export type WidgetCategory = 'COLLABORATION' | 'ANALYTICS' | 'LOWCODE' | 'CONTENT' | 'EXTENSION';
+export type WidgetCategory =
+  | 'COLLABORATION'
+  | 'ANALYTICS'
+  | 'LOWCODE'
+  | 'CONTENT'
+  | 'GOVERNANCE'
+  | 'INFRASTRUCTURE'
+  | 'EXTENSION';
+export type AuthorityMatch = 'ALL' | 'ANY';
 
 export interface PortalAudience {
   scope: AudienceScope;
@@ -101,6 +109,10 @@ export interface PortalWidgetDefinition {
   configSchema?: Record<string, unknown>;
   defaultConfig?: Record<string, unknown>;
   requiredAuthorities: string[];
+  authorityMatch?: AuthorityMatch;
+  pluginId?: string | null;
+  dataEndpoint?: string | null;
+  defaultRefreshIntervalSeconds?: number | null;
   remoteComponent?: string | null;
   supportedClients: ClientType[];
   supportedScopes?: PortalScopeType[];

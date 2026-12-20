@@ -72,7 +72,21 @@ function DataScopeSession() {
         initialValues={{type: 'SELF', customDeptIds: []}}
         submitRefreshTargets={{page: true, schema: false}} deleteRefreshTargets={{page: true, schema: false}}
         schemaTransform={schemaTransform}
-        columnOverrides={{type: {render: value => labels.scope(value)}, expression: {render: displayExpression}}}
+        columnOverrides={{
+          type: {render: value => labels.scope(value)},
+          expression: {render: displayExpression},
+          customDeptIds: {
+            render: (value: unknown) => {
+              if (!Array.isArray(value) || value.length === 0) return '—';
+              return value
+                .map(id => {
+                  const key = String(id);
+                  return presentation?.organizations?.[key] || t('permissions.unavailable', '名称暂不可用');
+                })
+                .join('、');
+            },
+          },
+        }}
         formSchemaTransform={formSchemaTransform} beforeSubmit={beforeSubmit}
         formDataTransform={(next, previous) => next?.resourceCode !== previous?.resourceCode ? {...next, expression: ''} : next}
         formUiSchema={scopeFormUiSchema} />

@@ -86,6 +86,7 @@ public class FieldScopeCatalog {
       var query =
           entityManager.createQuery(
               "select r.code,r.permissionMetadata from Resource r where r.deletedAt is null"
+                  + " and r.permissionPolicyMode='STANDARD'"
                   + " and r.permissionMetadata is not null"
                   + (after == null ? "" : " and r.code>:after")
                   + " order by r.code",

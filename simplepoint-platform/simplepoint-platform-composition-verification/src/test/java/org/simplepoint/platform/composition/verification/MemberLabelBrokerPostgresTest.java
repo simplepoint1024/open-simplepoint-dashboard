@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.simplepoint.events.jdbc.EventCodec;
 import org.simplepoint.events.jdbc.EventDispatcher;
-import org.simplepoint.events.rabbit.EventInfrastructureConfiguration;
+import org.simplepoint.events.rabbit.RabbitEventListeners;
 import org.simplepoint.events.rabbit.RabbitEventTransport;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
@@ -38,7 +38,7 @@ class MemberLabelBrokerPostgresTest {
       var consumer = connection("workflow", "SP_LABEL_EVENT_WORKFLOW_PASSWORD");
       var codec = new EventCodec();
       var listeners =
-          EventInfrastructureConfiguration.listeners(
+          RabbitEventListeners.listeners(
               consumer, fixture.receiver, codec, List.of(fixture.handler), "workflow", false);
       try {
         fixture.labels.store.track("tenant");

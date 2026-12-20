@@ -35,7 +35,7 @@ export function useRegisterPluginRemotes(routesEnabled: boolean, tenantId?: stri
 
   // Re-sync active plugin remotes when workspace/tenant changes or `sp:plugins-changed` fires.
   useEffect(() => {
-    if (!routesEnabled) {
+    if (!routesEnabled || tenantId === '__system__' || tenantId === '__platform__') {
       setPluginRemotes([]);
       return;
     }

@@ -2,7 +2,7 @@ import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
 import {post} from '@simplepoint/shared/api/methods';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {SafetyCertificateOutlined} from '@simplepoint/shared/types/icon';
-import {Alert, App, Card, Checkbox, Divider, InputNumber, Radio, Space, Spin, Tag, theme, Typography} from 'antd';
+import {Alert, App, Card, Checkbox, Divider, InputNumber, Radio, Space, Spin, Tag, Typography, theme} from 'antd';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import TableActions from '../../Table/Actions';
 import {
@@ -25,15 +25,24 @@ interface LineSelectionDraft {
 interface InvoiceSplitEditorProps {
   invoice: InvoiceRecordView;
   config: InvoiceComponentOptions;
+  initialAllocations?: readonly InvoiceAllocationSnapshotItem[];
+  onPreviewFile?: (invoice: InvoiceRecordView) => void;
   onCancel: () => void;
-  onConfirm: (items: InvoiceAllocationSnapshotItem[]) => void;
+  onConfirm: (items: InvoiceAllocationSnapshotItem[], options?: {keepOpen?: boolean}) => void;
 }
 
 /**
  * 3-mode invoice split configurator (FULL / BY_LINE / BY_AMOUNT) with live debounced
  * backend dry-run calculation and compliance preview.
  */
-export default function InvoiceSplitEditor({invoice, config, onCancel, onConfirm}: InvoiceSplitEditorProps) {
+export default function InvoiceSplitEditor({
+  invoice,
+  config,
+  initialAllocations,
+  onPreviewFile,
+  onCancel,
+  onConfirm,
+}: InvoiceSplitEditorProps) {
   const {t} = useI18n();
   const {message} = App.useApp();
   const {token} = theme.useToken();
@@ -50,21 +59,46 @@ export default function InvoiceSplitEditor({invoice, config, onCancel, onConfirm
   useEffect(() => {
     setPreviewData(null);
     setPreviewError(null);
+    const matchedInitial = (initialAllocations ?? []).filter((item) => item.invoiceId === invoice.id);
     const availableLines = (invoice.lines ?? []).filter((line) => toCents(line.availableGross) > 0);
-    const defaultMode: SplitMode = config.allowPartialSplit && availableLines.length >= 2 ? 'BY_LINE' : 'FULL';
+    const defaultMode: SplitMode =
+      matchedInitial.length > 0 && (config.allowPartialSplit || matchedInitial[0].splitMode === 'FULL')
+        ? matchedInitial[0].splitMode
+        : config.allowPartialSplit && availableLines.length >= 2
+          ? 'BY_LINE'
+          : 'FULL';
     setSplitMode(defaultMode);
 
+    const initialByLine = new Map<string, InvoiceAllocationSnapshotItem>();
+    for (const item of matchedInitial) {
+      if (item.invoiceLineId) initialByLine.set(item.invoiceLineId, item);
+    }
     const drafts: Record<string, LineSelectionDraft> = {};
     for (const line of invoice.lines ?? []) {
       const avail = Number(toMoneyString(line.availableGross));
-      drafts[line.id] = {
-        checked: avail > 0 && (availableLines.length === 1 || line.lineNo === availableLines[0]?.lineNo),
-        amount: avail,
-      };
+      const existingLine = initialByLine.get(line.id);
+      if (matchedInitial.length > 0 && defaultMode === 'BY_LINE') {
+        drafts[line.id] = {
+          checked: Boolean(existingLine) && avail > 0,
+          amount: existingLine ? Math.min(avail, Number(toMoneyString(existingLine.allocatedGross))) : avail,
+        };
+      } else {
+        drafts[line.id] = {
+          checked: avail > 0 && (availableLines.length === 1 || line.lineNo === availableLines[0]?.lineNo),
+          amount: avail,
+        };
+      }
     }
     setLineDrafts(drafts);
-    setPartialAmount(Number(toMoneyString(invoice.availableGross)));
-  }, [invoice, config.allowPartialSplit]);
+    const initialAmount =
+      matchedInitial.length > 0 && defaultMode === 'BY_AMOUNT'
+        ? Math.min(
+            Number(toMoneyString(invoice.availableGross)),
+            Number(toMoneyString(matchedInitial[0].allocatedGross)),
+          )
+        : Number(toMoneyString(invoice.availableGross));
+    setPartialAmount(initialAmount > 0 ? initialAmount : Number(toMoneyString(invoice.availableGross)));
+  }, [invoice, config.allowPartialSplit, initialAllocations]);
 
   const draftPreviewItems = useMemo(() => {
     const availCents = toCents(invoice.availableGross);
@@ -156,13 +190,15 @@ export default function InvoiceSplitEditor({invoice, config, onCancel, onConfirm
       toCents(previewData?.grossTotal ?? (splitMode === 'BY_AMOUNT' ? partialAmount : 0)),
   );
 
-  const handleConfirm = () => {
+  const handleConfirm = (keepOpen = false) => {
     if (!previewData || previewData.items.length === 0) return;
     if (previewData.blocked) {
       message.error(t('invoice.widget.blockedByCompliance', '存在拦截级合规规则未通过，请查看下方提示'));
       return;
     }
-    const buyerCheck = invoice.complianceReport?.items?.find((it) => it.ruleCode === 'BUYER_MATCH');
+    const buyerCheck = invoice.complianceReport?.items?.find(
+      (it) => it.ruleCode === 'BUYER_NAME_TAX_MATCH' || it.ruleCode === 'BUYER_MATCH',
+    );
     const lineById = new Map((invoice.lines ?? []).map((line) => [line.id, line]));
     const isMultiClaim =
       invoice.activeAllocationCount > 0 || toCents(previewData.grossTotal) < toCents(invoice.totalAmount);
@@ -199,7 +235,7 @@ export default function InvoiceSplitEditor({invoice, config, onCancel, onConfirm
       };
     });
 
-    onConfirm(newItems);
+    onConfirm(newItems, {keepOpen});
   };
 
   return (
@@ -212,11 +248,29 @@ export default function InvoiceSplitEditor({invoice, config, onCancel, onConfirm
         </Space>
       }
       extra={
-        <Typography.Text type="secondary" style={{fontSize: 12}}>
-          {t('invoice.widget.remainingAvailable', '剩余可用 {amount}', {
-            amount: formatInvoiceMoney(invoice.availableGross),
-          })}
-        </Typography.Text>
+        <Space size={8}>
+          <Typography.Text type="secondary" style={{fontSize: 12}}>
+            {t('invoice.widget.remainingAvailable', '剩余可用 {amount}', {
+              amount: formatInvoiceMoney(invoice.availableGross),
+            })}
+          </Typography.Text>
+          {onPreviewFile && (invoice.fileSha256 || invoice.storageObjectId) ? (
+            <TableActions
+              appearance="row"
+              selectedKeys={[invoice.id]}
+              selectedRows={[invoice]}
+              buttons={[
+                {
+                  key: 'previewOriginal',
+                  sort: 0,
+                  icon: 'EyeOutlined',
+                  text: t('invoice.widget.viewOriginal', '查看原票'),
+                  onClick: () => onPreviewFile(invoice),
+                },
+              ]}
+            />
+          ) : null}
+        </Space>
       }
     >
       <Space orientation="vertical" size={12} style={{width: '100%'}}>
@@ -426,14 +480,26 @@ export default function InvoiceSplitEditor({invoice, config, onCancel, onConfirm
                 text: t('cancel', '取消'),
                 onClick: onCancel,
               },
+              ...(config.allowMultiple
+                ? [
+                    {
+                      key: 'confirmAndContinue',
+                      sort: 1,
+                      icon: 'PlusOutlined',
+                      text: t('invoice.widget.confirmAndContinue', '确认并继续选票'),
+                      disabled: previewLoading || !previewData || previewData.items.length === 0 || previewData.blocked,
+                      onClick: () => handleConfirm(true),
+                    },
+                  ]
+                : []),
               {
                 key: 'confirmSplit',
-                sort: 1,
+                sort: 2,
                 type: 'primary',
                 icon: 'CheckOutlined',
                 text: t('invoice.widget.confirmAllocation', '确认关联该金额'),
                 disabled: previewLoading || !previewData || previewData.items.length === 0 || previewData.blocked,
-                onClick: handleConfirm,
+                onClick: () => handleConfirm(false),
               },
             ]}
           />

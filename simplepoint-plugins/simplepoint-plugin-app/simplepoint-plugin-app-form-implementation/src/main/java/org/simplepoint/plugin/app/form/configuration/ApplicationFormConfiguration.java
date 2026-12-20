@@ -6,6 +6,7 @@ import java.util.List;
 import org.simplepoint.events.api.ModuleEvents;
 import org.simplepoint.platform.composition.ModuleMigrations;
 import org.simplepoint.platform.composition.PlatformModule;
+import org.simplepoint.plugin.app.form.api.service.AppAiToolPort;
 import org.simplepoint.plugin.app.form.api.service.AppFormScheduleCallbackPort;
 import org.simplepoint.plugin.app.form.api.service.ApplicationFormWorkflowPort;
 import org.simplepoint.plugin.app.form.api.service.FormComponentContributor;
@@ -50,7 +51,11 @@ import org.springframework.context.annotation.Configuration;
       "org.simplepoint.app.form.service",
       "org.simplepoint.app.form.entity"
     },
-    provides = {ApplicationFormWorkflowPort.class, AppFormScheduleCallbackPort.class},
+    provides = {
+      ApplicationFormWorkflowPort.class,
+      AppFormScheduleCallbackPort.class,
+      AppAiToolPort.class
+    },
     consumes = {
       org.simplepoint.security.context.AuthorizationContextService.class,
       DnaFormRuntimeService.class,

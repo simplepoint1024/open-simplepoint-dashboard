@@ -44,6 +44,8 @@
   "roles.resourceConfig.chooseFieldRule": "Choose field rule",
   "roles.resourceConfig.dataUnsupported": "This page is not connected to ORM data filtering yet.",
   "roles.resourceConfig.fieldUnsupported": "This page is not connected to field enforcement yet.",
+  "roles.resourceConfig.accessOnlyTitle": "Access Policy",
+  "roles.resourceConfig.accessOnlyHint": "This resource uses access-only policy (plugin, portal, or cockpit) and controls entry/use only without data scope, field scope, or action child permissions.",
   "roles.resourceConfig.policyLoadFailed": "Failed to load policies",
   "roles.resourceConfig.pendingCount": "Pending resource changes: {count}",
   "roles.resourceConfig.discardResources": "Discard resource changes and reload?",

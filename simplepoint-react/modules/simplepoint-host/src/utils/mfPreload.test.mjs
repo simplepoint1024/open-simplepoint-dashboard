@@ -22,7 +22,7 @@ test('ignores local, external, iframe and malformed component specs', () => {
 });
 
 test('host-owned workspace pages do not preload a nonexistent host remote', () => {
-  for (const component of ['host/Home','host/TenantResources','host/TenantPackages','host/TenantSettings','host/TenantHome']) {
+  for (const component of ['host/Home','host/TenantResources','host/TenantPackages','host/TenantSettings']) {
     assert.equal(parseRemotePreloadTarget(component),undefined);
   }
 });

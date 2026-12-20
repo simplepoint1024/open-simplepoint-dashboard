@@ -36,7 +36,7 @@ public class WorkflowInboxQueries {
 
   /** A notification/bookmark may target an item outside the currently visible table page. */
   public WorkflowInboxItem task(String id) {
-    WorkflowAccess.requireAuthority(WorkflowResourceCodes.TASKS_VIEW);
+    WorkflowAccess.requireAuthority(WorkflowResourceCodes.TASKS_HANDLE);
     String tenant = WorkflowAccess.tenantId();
     String user = WorkflowAccess.userId();
     if (id == null || id.isBlank() || id.length() > 64) {
@@ -73,7 +73,7 @@ public class WorkflowInboxQueries {
   /** Applies the participant archive before pagination and counts. */
   public PageResult<WorkflowInboxItem> query(
       String tab, boolean archived, Map<String, String> filters, Pageable requested) {
-    WorkflowAccess.requireAuthority(WorkflowResourceCodes.TASKS_VIEW);
+    WorkflowAccess.requireAuthority(WorkflowResourceCodes.TASKS_HANDLE);
     String tenant = WorkflowAccess.tenantId();
     String user = WorkflowAccess.userId();
     List<String> roles = WorkflowAccess.roles();
@@ -97,7 +97,7 @@ public class WorkflowInboxQueries {
   /** Archives/restores the caller's entries using the same visibility as the list. */
   @Transactional
   public void archive(String tab, List<String> ids, boolean archived) {
-    WorkflowAccess.requireAuthority(WorkflowResourceCodes.TASKS_VIEW);
+    WorkflowAccess.requireAuthority(WorkflowResourceCodes.TASKS_HANDLE);
     String tenant = WorkflowAccess.tenantId();
     String user = WorkflowAccess.userId();
     List<String> roles = WorkflowAccess.roles();
@@ -184,7 +184,7 @@ public class WorkflowInboxQueries {
    * The same explicit fields drive schema controls and the SQL compiler. No internal IDs exposed.
    */
   public Map<String, Object> schema() {
-    WorkflowAccess.requireAuthority(WorkflowResourceCodes.TASKS_VIEW);
+    WorkflowAccess.requireAuthority(WorkflowResourceCodes.TASKS_HANDLE);
     WorkflowAccess.tenantId();
     WorkflowAccess.userId();
     return WorkflowReadPages.schema(

@@ -662,7 +662,7 @@ class PortalValidationAndWidgetSecurityTest {
         "docs_source",
         widget("w1", "storage.featured-docs", false, Map.of("items", List.of(Map.of("title", "NoSrc")))),
         "PORTAL_DOCS_SOURCE_REQUIRED");
-    assertPublishError(
+    assertDraftError(
         "docs_unsafe",
         widget(
             "w1",

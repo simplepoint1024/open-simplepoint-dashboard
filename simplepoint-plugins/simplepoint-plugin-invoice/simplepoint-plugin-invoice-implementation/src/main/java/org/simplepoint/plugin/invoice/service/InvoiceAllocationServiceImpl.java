@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -29,12 +30,14 @@ import org.simplepoint.plugin.invoice.api.model.InvoiceModels.AllocationPreviewR
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.AllocationPreviewResponse;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.AllocationStatus;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.AllocationView;
+import org.simplepoint.plugin.invoice.api.model.InvoiceModels.BindSourceRecordCommand;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.BudgetBasis;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceCategory;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceComplianceReport;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceTraceabilityView;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceVerifyStatus;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceView;
+import org.simplepoint.plugin.invoice.api.model.InvoiceModels.ReconcileAllocationsCommand;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.ReserveAllocationsCommand;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.ReserveAllocationsReceipt;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.SettleAllocationsCommand;
@@ -429,6 +432,7 @@ public class InvoiceAllocationServiceImpl
       alloc.setSourceDetailRowId(trimToNull(command.sourceDetailRowId()));
       alloc.setWorkflowInstanceId(trimToNull(command.workflowInstanceId()));
       alloc.setClaimantUserId(actor.userId());
+      alloc.setClaimantDisplayName(resolveClaimantDisplayName(actor, null));
       alloc.setExpenseSubjectCode(trimToNull(item.expenseSubjectCode()));
       alloc.setBudgetLedgerId(trimToNull(item.budgetLedgerId()));
       alloc.setAllocatedGross(calc.allocatedGross());
@@ -474,6 +478,382 @@ public class InvoiceAllocationServiceImpl
           null,
           AllocationStatus.RESERVED.name(),
           "业务单据提交预占",
+          now);
+      idx++;
+    }
+
+    return buildReceipt(tenantId, cmdKey, false, savedAllocations, invoicesById, linesById);
+  }
+
+  @Override
+  @Transactional
+  public int bindSourceRecord(final BindSourceRecordCommand command) {
+    if (command == null
+        || trimToNull(command.tenantId()) == null
+        || trimToNull(command.sourceRecordId()) == null) {
+      throw new InvoiceException(
+          InvoiceErrorCode.INVOICE_INVALID_REQUEST, "绑定单据溯源必须提供 tenantId 与 sourceRecordId");
+    }
+    final String tenantId = command.tenantId().trim();
+    final String targetRecordId = command.sourceRecordId().trim();
+    final String prevRecordId = trimToNull(command.previousSourceRecordId());
+    final String pageId = trimToNull(command.sourcePageId());
+    final String billNo = trimToNull(command.sourceBillNo());
+    final String title = trimToNull(command.sourceTitle());
+    final String claimantName = trimToNull(command.claimantDisplayName());
+    final String actorId = trimToNull(command.actorId());
+
+    Map<String, InvoiceAllocationEntity> matched = new LinkedHashMap<>();
+    if (command.allocationIds() != null && !command.allocationIds().isEmpty()) {
+      for (InvoiceAllocationEntity row :
+          allocationRepository.findByTenantIdAndIdInOrderByCreatedAtAsc(
+              tenantId, command.allocationIds())) {
+        matched.put(row.getId(), row);
+      }
+    }
+    if (prevRecordId != null) {
+      for (InvoiceAllocationEntity row :
+          allocationRepository.findByTenantIdAndSourceRecordIdOrderByCreatedAtAsc(
+              tenantId, prevRecordId)) {
+        matched.putIfAbsent(row.getId(), row);
+      }
+    }
+    if (matched.isEmpty()) {
+      for (InvoiceAllocationEntity row :
+          allocationRepository.findByTenantIdAndSourceRecordIdOrderByCreatedAtAsc(
+              tenantId, targetRecordId)) {
+        matched.putIfAbsent(row.getId(), row);
+      }
+    }
+    if (matched.isEmpty()) {
+      return 0;
+    }
+
+    Instant now = clock.instant();
+    int updatedCount = 0;
+    List<String> reboundIds = new ArrayList<>();
+    for (InvoiceAllocationEntity alloc : matched.values()) {
+      boolean changed = false;
+      if (!targetRecordId.equals(alloc.getSourceRecordId())) {
+        alloc.setSourceRecordId(targetRecordId);
+        reboundIds.add(alloc.getId());
+        changed = true;
+      }
+      if (pageId != null && !pageId.equals(alloc.getSourcePageId())) {
+        alloc.setSourcePageId(pageId);
+        changed = true;
+      }
+      if (billNo != null && !billNo.equals(alloc.getSourceBillNo())) {
+        alloc.setSourceBillNo(billNo);
+        changed = true;
+      }
+      if (title != null && !title.equals(alloc.getSourceTitle())) {
+        alloc.setSourceTitle(title);
+        changed = true;
+      }
+      if (claimantName != null && !claimantName.equals(alloc.getClaimantDisplayName())) {
+        alloc.setClaimantDisplayName(claimantName);
+        changed = true;
+      }
+      if (changed) {
+        alloc.setUpdatedAt(now);
+        if (actorId != null) {
+          alloc.setUpdatedBy(actorId);
+        }
+        allocationRepository.save(alloc);
+        updatedCount++;
+      }
+    }
+
+    if (!reboundIds.isEmpty()) {
+      List<InvoiceAllocationEventEntity> events =
+          eventRepository.findByTenantIdAndAllocationIdIn(tenantId, reboundIds);
+      for (InvoiceAllocationEventEntity event : events) {
+        if (!targetRecordId.equals(event.getSourceRecordId())) {
+          event.setSourceRecordId(targetRecordId);
+          eventRepository.save(event);
+        }
+      }
+    }
+    return updatedCount;
+  }
+
+  @Override
+  @Transactional
+  public ReserveAllocationsReceipt reconcileAllocations(
+      final ReconcileAllocationsCommand command) {
+    if (command == null
+        || trimToNull(command.tenantId()) == null
+        || trimToNull(command.actorId()) == null
+        || trimToNull(command.idempotencyKey()) == null
+        || trimToNull(command.sourceRecordId()) == null) {
+      throw new InvoiceException(
+          InvoiceErrorCode.INVOICE_INVALID_REQUEST,
+          "重算单据发票分摊必须提供 tenantId、actorId、idempotencyKey 与 sourceRecordId");
+    }
+    final ActorScope actor = actorAccess.forRemoteCall(command.tenantId(), command.actorId());
+    final String tenantId = actor.tenantId();
+    final String cmdKey = command.idempotencyKey().trim();
+    final String targetRecordId = command.sourceRecordId().trim();
+    final String detailRowId = trimToNull(command.sourceDetailRowId());
+    final List<AllocationLineRequest> requestedItems =
+        command.items() == null ? List.of() : command.items();
+
+    Set<String> candidateRecordIds = new LinkedHashSet<>();
+    candidateRecordIds.add(targetRecordId);
+    for (String prev : command.previousSourceRecordIds()) {
+      String trimmed = trimToNull(prev);
+      if (trimmed != null) {
+        candidateRecordIds.add(trimmed);
+      }
+    }
+
+    // 1. Discover existing invoice IDs + requested invoice IDs and lock union in ascending ID order.
+    List<InvoiceAllocationEntity> discovered =
+        allocationRepository.findByTenantIdAndSourceRecordIdInOrderByCreatedAtAsc(
+            tenantId, candidateRecordIds);
+    Set<String> sortedInvoiceIds = new TreeSet<>();
+    for (InvoiceAllocationEntity existing : discovered) {
+      if (matchesDetailScope(existing, detailRowId)
+          && ACTIVE_ALLOCATION_STATUSES.contains(existing.getAllocationStatus())) {
+        sortedInvoiceIds.add(existing.getInvoiceId());
+      }
+    }
+    if (!requestedItems.isEmpty()) {
+      sortedInvoiceIds.addAll(collectSortedInvoiceIds(requestedItems));
+    }
+    if (sortedInvoiceIds.isEmpty()) {
+      return emptyReceipt(cmdKey, false);
+    }
+
+    Map<String, InvoiceEntity> invoicesById = lockInvoicesMap(tenantId, sortedInvoiceIds);
+    for (AllocationLineRequest item : requestedItems) {
+      requireFound(invoicesById, item.invoiceId());
+    }
+
+    // 2. Check idempotent command replay inside the lock before mutating state.
+    List<InvoiceAllocationEntity> existingReplay =
+        allocationRepository.findByTenantIdAndCommandIdempotencyKeyOrderByCreatedAtAsc(
+            tenantId, cmdKey);
+    if (!existingReplay.isEmpty()) {
+      boolean sameClaimant =
+          actor.userId() != null
+              && existingReplay.stream()
+                  .allMatch(a -> actor.userId().equals(a.getClaimantUserId()));
+      if (!sameClaimant) {
+        throw new InvoiceException(
+            InvoiceErrorCode.INVOICE_IDEMPOTENCY_KEY_CONFLICT,
+            "该幂等键已被其他申领请求占用，请更换幂等键后重试");
+      }
+      boolean allLocked =
+          existingReplay.stream().allMatch(a -> invoicesById.containsKey(a.getInvoiceId()));
+      return buildReceipt(
+          tenantId, cmdKey, true, existingReplay, allLocked ? invoicesById : null, null);
+    }
+
+    Map<String, InvoiceLineEntity> linesById = lockLinesMap(sortedInvoiceIds);
+    Map<String, List<InvoiceLineEntity>> linesByInvoice = new LinkedHashMap<>();
+    for (InvoiceLineEntity line : linesById.values()) {
+      linesByInvoice.computeIfAbsent(line.getInvoiceId(), k -> new ArrayList<>()).add(line);
+    }
+
+    // 3. Re-read existing active allocations under FOR UPDATE locks.
+    List<InvoiceAllocationEntity> freshExisting =
+        allocationRepository.findByTenantIdAndSourceRecordIdInOrderByCreatedAtAsc(
+            tenantId, candidateRecordIds).stream()
+            .filter(a -> matchesDetailScope(a, detailRowId))
+            .filter(a -> ACTIVE_ALLOCATION_STATUSES.contains(a.getAllocationStatus()))
+            .toList();
+
+    List<InvoiceAllocationEntity> consumed =
+        freshExisting.stream()
+            .filter(a -> AllocationStatus.CONSUMED.name().equals(a.getAllocationStatus()))
+            .toList();
+    List<InvoiceAllocationEntity> releasable =
+        freshExisting.stream()
+            .filter(
+                a ->
+                    AllocationStatus.RESERVED.name().equals(a.getAllocationStatus())
+                        || AllocationStatus.RISK_FLAGGED.name().equals(a.getAllocationStatus()))
+            .toList();
+
+    if (!consumed.isEmpty()) {
+      if (releasable.isEmpty() && matchesDesiredItems(consumed, requestedItems)) {
+        return buildReceipt(tenantId, cmdKey, true, consumed, invoicesById, linesById);
+      }
+      throw new InvoiceException(
+          InvoiceErrorCode.INVOICE_IN_USE, "该单据关联的发票已审批核销，禁止变更或移除发票分摊");
+    }
+
+    // 4. Short-circuit with zero quota churn when existing RESERVED entries match desired items.
+    if (!releasable.isEmpty()
+        && releasable.stream()
+            .allMatch(a -> AllocationStatus.RESERVED.name().equals(a.getAllocationStatus()))
+        && matchesDesiredItems(releasable, requestedItems)) {
+      applyMetadataIfPresent(releasable, command, actor);
+      return buildReceipt(tenantId, cmdKey, true, releasable, invoicesById, linesById);
+    }
+
+    // 5. Release stale RESERVED/RISK_FLAGGED entries inside the SAME transaction before re-reserving.
+    Instant now = clock.instant();
+    if (!releasable.isEmpty()) {
+      releaseLockedAllocations(
+          releasable,
+          invoicesById,
+          linesById,
+          actor.userId(),
+          trimToNull(command.workflowInstanceId()),
+          requestedItems.isEmpty()
+              ? "业务单据移除关联发票自动释放原预占"
+              : "业务单据变更发票分摊自动释放原预占",
+          now);
+    }
+
+    if (requestedItems.isEmpty()) {
+      return emptyReceipt(cmdKey, false);
+    }
+
+    // 6. Reserve replacement allocations against the already-locked invoices and lines.
+    Map<String, List<InvoiceShareGrantEntity>> grantsByInvoice =
+        shareGrantRepository
+            .findByTenantIdAndInvoiceIdInAndGrantStatus(
+                tenantId, sortedInvoiceIds, InvoiceAccessPolicy.GRANT_ACTIVE)
+            .stream()
+            .collect(Collectors.groupingBy(InvoiceShareGrantEntity::getInvoiceId));
+    Map<String, List<InvoiceAllocationEntity>> activeByInvoice =
+        allocationRepository
+            .findByInvoiceIdInAndAllocationStatusIn(sortedInvoiceIds, ACTIVE_ALLOCATION_STATUSES)
+            .stream()
+            .collect(Collectors.groupingBy(InvoiceAllocationEntity::getInvoiceId));
+
+    InvoiceComplianceRuleEntity rule =
+        tenantDefaults.ensureComplianceRule(tenantId, actor.userId());
+    List<InvoiceAccountingEntity> entities =
+        tenantDefaults.ensureDefaultEntity(tenantId, actor.userId());
+    InvoiceAccountingEntity defaultEntity =
+        tenantDefaults.resolveDefaultEntity(tenantId, actor.userId());
+    BudgetBasis effectiveBasis = resolveBudgetBasis(command.budgetBasisOverride(), rule);
+    TaxpayerType taxpayerType =
+        InvoiceViewMapper.parseEnum(
+            TaxpayerType.class, defaultEntity.getTaxpayerType(), TaxpayerType.GENERAL);
+
+    Map<String, RunningBucket> invoiceBuckets = new HashMap<>();
+    Map<String, RunningBucket> lineBuckets = new HashMap<>();
+    Map<String, SplitMode> activeModes = new HashMap<>();
+    Map<String, BigDecimal> actorClaimRunning = new HashMap<>();
+    Set<String> complianceChecked = new LinkedHashSet<>();
+
+    List<InvoiceAllocationEntity> savedAllocations = new ArrayList<>();
+    int idx = 0;
+    for (AllocationLineRequest item : requestedItems) {
+      InvoiceEntity invoice = requireFound(invoicesById, item.invoiceId());
+      List<InvoiceShareGrantEntity> grants =
+          grantsByInvoice.getOrDefault(invoice.getId(), List.of());
+      if (!accessPolicy.canAllocate(actor, invoice, grants)) {
+        throw new InvoiceException(
+            InvoiceErrorCode.INVOICE_ACCESS_DENIED, "当前用户无权使用发票 " + invoice.getId());
+      }
+      assertInvoiceNotInvalidated(invoice);
+
+      if (complianceChecked.add(invoice.getId())) {
+        InvoiceComplianceReport report =
+            complianceEngine.evaluate(
+                invoice,
+                linesByInvoice.getOrDefault(invoice.getId(), List.of()),
+                entities,
+                rule,
+                command.requireVerifiedOverride());
+        if ("BLOCKED".equals(report.overallLevel())) {
+          throw new InvoiceException(
+              InvoiceErrorCode.INVOICE_COMPLIANCE_BLOCKED,
+              "发票未通过税务合规拦截校验，无法提交预占",
+              Map.of("invoiceId", invoice.getId(), "complianceReport", report));
+        }
+      }
+
+      List<InvoiceAllocationEntity> existingActive =
+          activeByInvoice.getOrDefault(invoice.getId(), List.of());
+      SplitMode resolvedMode =
+          resolveAndCheckSplitMode(invoice, item, existingActive, activeModes);
+
+      AllocationCalculationResult calc =
+          computeItemAllocation(
+              actor,
+              invoice,
+              item,
+              resolvedMode,
+              linesById,
+              grants,
+              existingActive,
+              taxpayerType,
+              effectiveBasis,
+              invoiceBuckets,
+              lineBuckets,
+              actorClaimRunning);
+
+      InvoiceAllocationEntity alloc = new InvoiceAllocationEntity();
+      alloc.setId(UUID.randomUUID().toString());
+      alloc.setTenantId(tenantId);
+      alloc.setInvoiceId(invoice.getId());
+      alloc.setInvoiceLineId(calc.invoiceLineId());
+      alloc.setIdempotencyKey(cmdKey + "#" + idx);
+      alloc.setCommandIdempotencyKey(cmdKey);
+      alloc.setSplitMode(calc.splitMode().name());
+      alloc.setSourceAppId(trimToNull(command.sourceAppId()));
+      alloc.setSourceFormId(trimToNull(command.sourceFormId()));
+      alloc.setSourcePageId(trimToNull(command.sourcePageId()));
+      alloc.setSourceRecordId(targetRecordId);
+      alloc.setSourceBillNo(trimToNull(command.sourceBillNo()));
+      alloc.setSourceTitle(trimToNull(command.sourceTitle()));
+      alloc.setSourceDetailRowId(detailRowId);
+      alloc.setWorkflowInstanceId(trimToNull(command.workflowInstanceId()));
+      alloc.setClaimantUserId(actor.userId());
+      alloc.setClaimantDisplayName(resolveClaimantDisplayName(actor, command.claimantDisplayName()));
+      alloc.setExpenseSubjectCode(trimToNull(item.expenseSubjectCode()));
+      alloc.setBudgetLedgerId(trimToNull(item.budgetLedgerId()));
+      alloc.setAllocatedGross(calc.allocatedGross());
+      alloc.setAllocatedNet(calc.allocatedNet());
+      alloc.setAllocatedTax(calc.allocatedTax());
+      alloc.setTaxDeductible(calc.taxDeductible());
+      alloc.setDeductibleTaxAmount(calc.deductibleTaxAmount());
+      alloc.setBudgetBasis(calc.budgetBasis().name());
+      alloc.setExpenseBookAmount(calc.expenseBookAmount());
+      alloc.setAllocationStatus(AllocationStatus.RESERVED.name());
+      alloc.setPriorStatus(null);
+      alloc.setReason("业务单据更新同步预占");
+      alloc.setCreatedAt(now);
+      alloc.setUpdatedAt(now);
+      alloc.setCreatedBy(actor.userId());
+      alloc.setUpdatedBy(actor.userId());
+      savedAllocations.add(allocationRepository.save(alloc));
+
+      if (calc.invoiceLineId() != null) {
+        InvoiceLineEntity line = linesById.get(calc.invoiceLineId());
+        line.setReservedGross(line.getReservedGross().add(calc.allocatedGross()));
+        line.setReservedNet(line.getReservedNet().add(calc.allocatedNet()));
+        line.setReservedTax(line.getReservedTax().add(calc.allocatedTax()));
+        line.setUpdatedAt(now);
+        lineRepository.save(line);
+      }
+
+      invoice.setReservedGross(invoice.getReservedGross().add(calc.allocatedGross()));
+      invoice.setReservedNet(invoice.getReservedNet().add(calc.allocatedNet()));
+      invoice.setReservedTax(invoice.getReservedTax().add(calc.allocatedTax()));
+      invoice.setUsageStatus(InvoiceViewMapper.deriveUsageStatus(invoice).name());
+      invoice.setUpdatedAt(now);
+      invoice.setUpdatedBy(actor.userId());
+      invoiceRepository.save(invoice);
+
+      recordEvent(
+          alloc,
+          "RESERVE",
+          actor.userId(),
+          calc.allocatedGross(),
+          calc.allocatedNet(),
+          calc.allocatedTax(),
+          null,
+          AllocationStatus.RESERVED.name(),
+          "业务单据更新预占",
           now);
       idx++;
     }
@@ -818,6 +1198,11 @@ public class InvoiceAllocationServiceImpl
     List<InvoiceAllocationEntity> rows =
         allocationRepository.findByTenantIdAndSourceRecordIdOrderByCreatedAtAsc(
             actor.tenantId(), sourceRecordId.trim());
+    if (rows.isEmpty()) {
+      rows =
+          allocationRepository.findByTenantIdAndSourceBillNoOrderByCreatedAtAsc(
+              actor.tenantId(), sourceRecordId.trim());
+    }
     if (rows.isEmpty()) {
       return List.of();
     }
@@ -1254,6 +1639,204 @@ public class InvoiceAllocationServiceImpl
         InvoiceAllocationCalculator.scaleMoney(current)
             .subtract(InvoiceAllocationCalculator.scaleMoney(delta));
     return result.signum() < 0 ? InvoiceAllocationCalculator.ZERO_MONEY : result;
+  }
+
+  private void releaseLockedAllocations(
+      final List<InvoiceAllocationEntity> toRelease,
+      final Map<String, InvoiceEntity> invoicesById,
+      final Map<String, InvoiceLineEntity> linesById,
+      final String actorId,
+      final String workflowInstanceId,
+      final String reason,
+      final Instant now) {
+    for (InvoiceAllocationEntity alloc : toRelease) {
+      boolean wasConsumedPrior =
+          AllocationStatus.RISK_FLAGGED.name().equals(alloc.getAllocationStatus())
+              && AllocationStatus.CONSUMED.name().equals(alloc.getPriorStatus());
+      InvoiceEntity invoice = invoicesById.get(alloc.getInvoiceId());
+      if (invoice != null) {
+        if (wasConsumedPrior) {
+          invoice.setConsumedGross(
+              nonNegativeSubtract(invoice.getConsumedGross(), alloc.getAllocatedGross()));
+          invoice.setConsumedNet(
+              nonNegativeSubtract(invoice.getConsumedNet(), alloc.getAllocatedNet()));
+          invoice.setConsumedTax(
+              nonNegativeSubtract(invoice.getConsumedTax(), alloc.getAllocatedTax()));
+        } else {
+          invoice.setReservedGross(
+              nonNegativeSubtract(invoice.getReservedGross(), alloc.getAllocatedGross()));
+          invoice.setReservedNet(
+              nonNegativeSubtract(invoice.getReservedNet(), alloc.getAllocatedNet()));
+          invoice.setReservedTax(
+              nonNegativeSubtract(invoice.getReservedTax(), alloc.getAllocatedTax()));
+        }
+        invoice.setUsageStatus(InvoiceViewMapper.deriveUsageStatus(invoice).name());
+        invoice.setUpdatedAt(now);
+        invoice.setUpdatedBy(actorId);
+        invoiceRepository.save(invoice);
+      }
+      if (alloc.getInvoiceLineId() != null) {
+        InvoiceLineEntity line = linesById.get(alloc.getInvoiceLineId());
+        if (line != null) {
+          if (wasConsumedPrior) {
+            line.setConsumedGross(
+                nonNegativeSubtract(line.getConsumedGross(), alloc.getAllocatedGross()));
+            line.setConsumedNet(
+                nonNegativeSubtract(line.getConsumedNet(), alloc.getAllocatedNet()));
+            line.setConsumedTax(
+                nonNegativeSubtract(line.getConsumedTax(), alloc.getAllocatedTax()));
+          } else {
+            line.setReservedGross(
+                nonNegativeSubtract(line.getReservedGross(), alloc.getAllocatedGross()));
+            line.setReservedNet(
+                nonNegativeSubtract(line.getReservedNet(), alloc.getAllocatedNet()));
+            line.setReservedTax(
+                nonNegativeSubtract(line.getReservedTax(), alloc.getAllocatedTax()));
+          }
+          line.setUpdatedAt(now);
+          lineRepository.save(line);
+        }
+      }
+      String before = alloc.getAllocationStatus();
+      if (workflowInstanceId != null && trimToNull(alloc.getWorkflowInstanceId()) == null) {
+        alloc.setWorkflowInstanceId(workflowInstanceId);
+      }
+      alloc.setPriorStatus(before);
+      alloc.setAllocationStatus(AllocationStatus.RELEASED.name());
+      alloc.setReason(reason);
+      alloc.setUpdatedAt(now);
+      alloc.setUpdatedBy(actorId);
+      allocationRepository.save(alloc);
+      recordEvent(
+          alloc,
+          "RELEASE",
+          actorId,
+          alloc.getAllocatedGross().negate(),
+          alloc.getAllocatedNet().negate(),
+          alloc.getAllocatedTax().negate(),
+          before,
+          AllocationStatus.RELEASED.name(),
+          reason,
+          now);
+    }
+  }
+
+  private void applyMetadataIfPresent(
+      final List<InvoiceAllocationEntity> allocations,
+      final ReconcileAllocationsCommand command,
+      final ActorScope actor) {
+    String targetRecordId = command.sourceRecordId().trim();
+    String pageId = trimToNull(command.sourcePageId());
+    String billNo = trimToNull(command.sourceBillNo());
+    String title = trimToNull(command.sourceTitle());
+    String claimantName = resolveClaimantDisplayName(actor, command.claimantDisplayName());
+    Instant now = clock.instant();
+    for (InvoiceAllocationEntity alloc : allocations) {
+      boolean changed = false;
+      if (!targetRecordId.equals(alloc.getSourceRecordId())) {
+        alloc.setSourceRecordId(targetRecordId);
+        changed = true;
+      }
+      if (pageId != null && !pageId.equals(alloc.getSourcePageId())) {
+        alloc.setSourcePageId(pageId);
+        changed = true;
+      }
+      if (billNo != null && !billNo.equals(alloc.getSourceBillNo())) {
+        alloc.setSourceBillNo(billNo);
+        changed = true;
+      }
+      if (title != null && !title.equals(alloc.getSourceTitle())) {
+        alloc.setSourceTitle(title);
+        changed = true;
+      }
+      if (claimantName != null && !claimantName.equals(alloc.getClaimantDisplayName())) {
+        alloc.setClaimantDisplayName(claimantName);
+        changed = true;
+      }
+      if (changed) {
+        alloc.setUpdatedAt(now);
+        alloc.setUpdatedBy(actor.userId());
+        allocationRepository.save(alloc);
+      }
+    }
+  }
+
+  private static boolean matchesDetailScope(
+      final InvoiceAllocationEntity alloc, final String detailRowId) {
+    return Objects.equals(trimToNull(alloc.getSourceDetailRowId()), detailRowId);
+  }
+
+  private static boolean matchesDesiredItems(
+      final List<InvoiceAllocationEntity> existing, final List<AllocationLineRequest> desired) {
+    if (existing.size() != desired.size()) {
+      return false;
+    }
+    List<String> existingKeys = new ArrayList<>(existing.size());
+    for (InvoiceAllocationEntity a : existing) {
+      existingKeys.add(
+          allocationSignature(
+              a.getInvoiceId(),
+              a.getInvoiceLineId(),
+              a.getSplitMode(),
+              InvoiceAllocationCalculator.scaleMoney(a.getAllocatedGross())));
+    }
+    List<String> desiredKeys = new ArrayList<>(desired.size());
+    for (AllocationLineRequest item : desired) {
+      if (item.requestedGross() == null) {
+        return false;
+      }
+      String mode = item.splitMode() == null ? SplitMode.FULL.name() : item.splitMode().name();
+      desiredKeys.add(
+          allocationSignature(
+              item.invoiceId(),
+              item.invoiceLineId(),
+              mode,
+              InvoiceAllocationCalculator.scaleMoney(item.requestedGross())));
+    }
+    existingKeys.sort(String::compareTo);
+    desiredKeys.sort(String::compareTo);
+    return existingKeys.equals(desiredKeys);
+  }
+
+  private static String allocationSignature(
+      final String invoiceId,
+      final String invoiceLineId,
+      final String splitMode,
+      final BigDecimal gross) {
+    return (trimToNull(invoiceId) == null ? "" : trimToNull(invoiceId))
+        + "|"
+        + (trimToNull(invoiceLineId) == null ? "" : trimToNull(invoiceLineId))
+        + "|"
+        + (trimToNull(splitMode) == null ? "" : trimToNull(splitMode))
+        + "|"
+        + gross.toPlainString();
+  }
+
+  private static ReserveAllocationsReceipt emptyReceipt(
+      final String cmdKey, final boolean replayed) {
+    return new ReserveAllocationsReceipt(
+        cmdKey,
+        replayed,
+        List.of(),
+        InvoiceAllocationCalculator.ZERO_MONEY,
+        InvoiceAllocationCalculator.ZERO_MONEY,
+        InvoiceAllocationCalculator.ZERO_MONEY,
+        InvoiceAllocationCalculator.ZERO_MONEY,
+        InvoiceAllocationCalculator.ZERO_MONEY,
+        Map.of());
+  }
+
+  private static String resolveClaimantDisplayName(
+      final ActorScope actor, final String explicitName) {
+    String explicit = trimToNull(explicitName);
+    if (explicit != null) {
+      return explicit;
+    }
+    String operator = actor == null ? null : trimToNull(actor.operatorName());
+    if (operator != null && !operator.equals(actor.userId())) {
+      return operator;
+    }
+    return operator;
   }
 
   private static String trimToNull(final String raw) {

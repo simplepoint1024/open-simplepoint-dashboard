@@ -42,5 +42,13 @@
   "tenant-members.permissionLedger.badge.orgUpdated": "组织同步",
   "tenant-members.permissionLedger.afterRoles": "变更后角色",
   "tenant-members.permissionLedger.noRoles": "无普通角色",
-  "tenant-members.permissionLedger.openSourcePage": "打开来源表单"
+  "tenant-members.permissionLedger.openSourcePage": "打开来源表单",
+  "tenant-members.permissionLedger.status.APPLIED": "已生效",
+  "tenant-members.permissionLedger.status.NOOP": "无变更",
+  "tenant-members.permissionLedger.status.REJECTED": "已拒绝",
+  "tenant-members.permissionLedger.status.FAILED": "执行失败",
+  "tenant-members.permissionLedger.source.APP_FORM": "应用表单",
+  "tenant-members.permissionLedger.source.WORKFLOW": "流程引擎",
+  "tenant-members.permissionLedger.source.MANUAL": "手工触发",
+  "tenant-members.permissionLedger.source.SYSTEM": "系统同步"
 }

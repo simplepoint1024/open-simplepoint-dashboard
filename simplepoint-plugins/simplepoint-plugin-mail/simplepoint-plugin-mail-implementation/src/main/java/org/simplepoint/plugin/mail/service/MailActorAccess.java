@@ -32,10 +32,6 @@ class MailActorAccess {
 
   private static final Set<String> ACCOUNT_OPTION_AUTHORITIES =
       Set.of(
-          "mail.management.view",
-          "mail.manage",
-          "mail.send",
-          "mail.accounts.options",
           "mail.accounts.view",
           "mail.accounts.manage",
           "mail.messages.send",
@@ -44,27 +40,14 @@ class MailActorAccess {
           "mail.templates.view");
 
   private static final Set<String> TEMPLATE_VIEW_AUTHORITIES =
-      Set.of(
-          "mail.management.view",
-          "mail.manage",
-          "mail.send",
-          "mail.templates.manage",
-          "mail.templates.view",
-          "mail.messages.send");
+      Set.of("mail.templates.manage", "mail.templates.view", "mail.messages.send");
 
-  private static final Set<String> TEMPLATE_MANAGE_AUTHORITIES =
-      Set.of("mail.manage", "mail.templates.manage");
+  private static final Set<String> TEMPLATE_MANAGE_AUTHORITIES = Set.of("mail.templates.manage");
 
   private static final Set<String> MESSAGE_VIEW_AUTHORITIES =
-      Set.of(
-          "mail.management.view",
-          "mail.manage",
-          "mail.send",
-          "mail.messages.view",
-          "mail.messages.send");
+      Set.of("mail.messages.view", "mail.messages.send");
 
-  private static final Set<String> MESSAGE_SEND_AUTHORITIES =
-      Set.of("mail.manage", "mail.send", "mail.messages.send");
+  private static final Set<String> MESSAGE_SEND_AUTHORITIES = Set.of("mail.messages.send");
 
   ActorScope requireSystemAdmin() {
     AuthorizationContext context = AuthorizationContextHolder.getContext();

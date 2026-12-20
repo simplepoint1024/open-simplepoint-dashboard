@@ -26,6 +26,7 @@ import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.Message;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.MessageRole;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.ResponseFormat;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.ResponseFormatType;
+import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.ThinkingEffort;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.TokenUsage;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.ToolDefinition;
 import org.springframework.stereotype.Component;
@@ -117,6 +118,10 @@ final class OpenAiCompatibleGenerationAdapter implements AiGenerationAdapter {
     }
     if (invocation.request().topP() != null) {
       body.put("top_p", invocation.request().topP());
+    }
+    ThinkingEffort effort = invocation.request().thinkingEffort();
+    if (effort != null && effort != ThinkingEffort.NONE) {
+      body.put("reasoning_effort", effort.name().toLowerCase(Locale.ROOT));
     }
     ArrayNode messages = body.putArray("messages");
     if (notBlank(invocation.request().instructions())) {
@@ -217,6 +222,17 @@ final class OpenAiCompatibleGenerationAdapter implements AiGenerationAdapter {
     JsonNode choice = root.path("choices").path(0);
     JsonNode message = choice.path("message");
     List<ContentBlock> output = new ArrayList<>();
+    if (message.hasNonNull("reasoning_content") && !message.path("reasoning_content").asText().isEmpty()) {
+      output.add(new ContentBlock(
+          ContentType.REASONING, message.path("reasoning_content").asText(), null, null,
+          null, null, null
+      ));
+    } else if (message.hasNonNull("reasoning") && !message.path("reasoning").asText().isEmpty()) {
+      output.add(new ContentBlock(
+          ContentType.REASONING, message.path("reasoning").asText(), null, null,
+          null, null, null
+      ));
+    }
     if (message.hasNonNull("content")) {
       output.add(textBlock(message.path("content").asText()));
     }
@@ -256,6 +272,7 @@ final class OpenAiCompatibleGenerationAdapter implements AiGenerationAdapter {
     private final AtomicLong sequence = new AtomicLong();
     private final long started = System.nanoTime();
     private final StringBuilder text = new StringBuilder();
+    private final StringBuilder reasoning = new StringBuilder();
     private final StringBuilder refusal = new StringBuilder();
     private final Map<Integer, ToolState> tools = new LinkedHashMap<>();
     private TokenUsage usage;
@@ -297,6 +314,14 @@ final class OpenAiCompatibleGenerationAdapter implements AiGenerationAdapter {
           finished = true;
         }
         JsonNode delta = choice.path("delta");
+        String reasoningChunk =
+            delta.hasNonNull("reasoning_content")
+                ? delta.path("reasoning_content").asText()
+                : (delta.hasNonNull("reasoning") ? delta.path("reasoning").asText() : null);
+        if (reasoningChunk != null && !reasoningChunk.isEmpty()) {
+          reasoning.append(reasoningChunk);
+          emit(EventType.REASONING_DELTA, reasoningChunk, null, null, null, null);
+        }
         if (delta.hasNonNull("content")) {
           String value = delta.path("content").asText();
           text.append(value);
@@ -338,6 +363,11 @@ final class OpenAiCompatibleGenerationAdapter implements AiGenerationAdapter {
       }
       completed = true;
       List<ContentBlock> output = new ArrayList<>();
+      if (!reasoning.isEmpty()) {
+        output.add(new ContentBlock(
+            ContentType.REASONING, reasoning.toString(), null, null, null, null, null
+        ));
+      }
       if (!text.isEmpty()) {
         output.add(textBlock(text.toString()));
       }

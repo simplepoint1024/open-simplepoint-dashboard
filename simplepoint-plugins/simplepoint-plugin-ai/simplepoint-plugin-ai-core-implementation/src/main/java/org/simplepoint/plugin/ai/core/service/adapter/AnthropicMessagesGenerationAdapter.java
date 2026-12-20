@@ -25,6 +25,7 @@ import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.Message;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.MessageRole;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.ResponseFormat;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.ResponseFormatType;
+import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.ThinkingEffort;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.TokenUsage;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.ToolDefinition;
 import org.springframework.stereotype.Component;
@@ -102,9 +103,20 @@ final class AnthropicMessagesGenerationAdapter implements AiGenerationAdapter {
   private ObjectNode requestBody(final AiRuntimeInvocation invocation) {
     ObjectNode body = objectMapper.createObjectNode();
     body.put("model", invocation.model().getModelId());
-    body.put("max_tokens", invocation.request().maxOutputTokens() == null
-        ? DEFAULT_MAX_TOKENS : invocation.request().maxOutputTokens());
-    if (invocation.request().temperature() != null) {
+    ThinkingEffort effort = invocation.request().thinkingEffort();
+    boolean thinkingEnabled = effort != null && effort != ThinkingEffort.NONE;
+    int budget = switch (effort == null ? ThinkingEffort.NONE : effort) {
+      case LOW -> 1024;
+      case MEDIUM -> 4096;
+      case HIGH -> 10240;
+      case NONE -> 0;
+    };
+    int baseMaxTokens = invocation.request().maxOutputTokens() == null
+        ? DEFAULT_MAX_TOKENS : invocation.request().maxOutputTokens();
+    body.put("max_tokens", thinkingEnabled ? Math.max(baseMaxTokens, budget + 1024) : baseMaxTokens);
+    if (thinkingEnabled) {
+      body.putObject("thinking").put("type", "enabled").put("budget_tokens", budget);
+    } else if (invocation.request().temperature() != null) {
       body.put("temperature", invocation.request().temperature());
     }
     if (invocation.request().topP() != null) {
@@ -230,7 +242,12 @@ final class AnthropicMessagesGenerationAdapter implements AiGenerationAdapter {
   ) {
     List<ContentBlock> output = new ArrayList<>();
     for (JsonNode content : root.path("content")) {
-      if ("text".equals(content.path("type").asText())) {
+      if ("thinking".equals(content.path("type").asText())) {
+        output.add(new ContentBlock(
+            ContentType.REASONING, content.path("thinking").asText(), null, null,
+            null, null, null
+        ));
+      } else if ("text".equals(content.path("type").asText())) {
         output.add(textBlock(content.path("text").asText()));
       } else if ("tool_use".equals(content.path("type").asText())) {
         output.add(new ContentBlock(
@@ -267,6 +284,7 @@ final class AnthropicMessagesGenerationAdapter implements AiGenerationAdapter {
     private final AtomicLong sequence = new AtomicLong();
     private final long started = System.nanoTime();
     private final StringBuilder text = new StringBuilder();
+    private final StringBuilder reasoning = new StringBuilder();
     private final Map<Integer, ToolState> tools = new LinkedHashMap<>();
     private Integer inputTokens;
     private Integer outputTokens;
@@ -331,7 +349,11 @@ final class AnthropicMessagesGenerationAdapter implements AiGenerationAdapter {
 
     private void delta(final JsonNode root) {
       JsonNode delta = root.path("delta");
-      if ("text_delta".equals(delta.path("type").asText())) {
+      if ("thinking_delta".equals(delta.path("type").asText())) {
+        String value = delta.path("thinking").asText();
+        reasoning.append(value);
+        emit(EventType.REASONING_DELTA, value, null, null, null, null);
+      } else if ("text_delta".equals(delta.path("type").asText())) {
         String value = delta.path("text").asText();
         text.append(value);
         emit(EventType.TEXT_DELTA, value, null, null, null, null);
@@ -352,6 +374,11 @@ final class AnthropicMessagesGenerationAdapter implements AiGenerationAdapter {
       }
       completed = true;
       List<ContentBlock> output = new ArrayList<>();
+      if (!reasoning.isEmpty()) {
+        output.add(new ContentBlock(
+            ContentType.REASONING, reasoning.toString(), null, null, null, null, null
+        ));
+      }
       if (!text.isEmpty()) {
         output.add(textBlock(text.toString()));
       }

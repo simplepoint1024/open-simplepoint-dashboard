@@ -173,6 +173,7 @@ class PackagedPersistenceTest {
         org.simplepoint.data.migration.ModuleMigrationPlan.discover(selected, storage.bindings());
     assertEquals(
         List.of(
+            "ai-agent",
             "ai-catalog",
             "ai-core",
             "ai-knowledge",
@@ -184,12 +185,14 @@ class PackagedPersistenceTest {
             "audit-rate-limit",
             "bootstrap-registry",
             "contacts",
+            "content",
             "dna-core",
             "dna-federation",
             "dna-runtime",
             "flowable-process",
             "i18n",
             "identity",
+            "infra",
             "invoice",
             "mail",
             "mobile-release",

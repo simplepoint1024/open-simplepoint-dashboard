@@ -1,4 +1,6 @@
 import type {ColumnsType, LocalFields} from '@simplepoint/components/DataTable';
+import ReferenceLabel from '@simplepoint/components/ReferenceLabel';
+import {referenceLabelFor} from '@simplepoint/components/ReferenceLabel/model';
 import type {TableButtonProps} from '@simplepoint/components/Table';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {formatDateTime} from '@simplepoint/shared/format/temporal';
@@ -8,12 +10,15 @@ import type {GlobalToken} from 'antd/es/theme/interface';
 import {
   formatAuditAction,
   getExtensionTypeMeta,
+  getPlatformStatusPresentation,
   getPluginTierMeta,
+  getTenantStatusPresentation,
   type ExtensionType,
   type PluginExtensionView,
   type PluginLifecycleAuditView,
   type PluginPreflightItem,
   type PluginTier,
+  type TenantActivationStatus,
 } from '@/api/plugins';
 
 export type TranslateFn = (key: string, fallback?: string, params?: Record<string, string | number>) => string;
@@ -109,7 +114,6 @@ export function buildPluginAuditColumns({
   locale,
   t,
   includePluginColumn = true,
-  includeOperatorIdColumn = false,
   onInspect,
 }: {
   locale: string;
@@ -141,15 +145,13 @@ export function buildPluginAuditColumns({
     },
     {
       key: 'tenantId',
-      title: t('plugins.audits.tenantId', '租户标识'),
+      title: t('plugins.audits.tenantId', '所属租户'),
       dataIndex: 'tenantId',
       width: 150,
       ellipsis: true,
-      render: (value: string | null | undefined) =>
+      render: (value: string | null | undefined, row) =>
         value ? (
-          <Typography.Text code style={{fontSize: 12}}>
-            {value}
-          </Typography.Text>
+          <ReferenceLabel value={value} projection={referenceLabelFor(row, '$displayLabels', 'tenantId')} />
         ) : (
           '—'
         ),
@@ -191,34 +193,30 @@ export function buildPluginAuditColumns({
       title: t('plugins.audits.previousStatus', '原状态'),
       dataIndex: 'previousStatus',
       width: 120,
-      render: (value: string | null | undefined) => value || '—',
+      render: (value: string | null | undefined, row) =>
+        value
+          ? row.scopeType === 'TENANT'
+            ? getTenantStatusPresentation(value as TenantActivationStatus).label
+            : getPlatformStatusPresentation(value).label
+          : '—',
     },
     {
       key: 'targetStatus',
       title: t('plugins.audits.targetStatus', '目标状态'),
       dataIndex: 'targetStatus',
       width: 120,
-      render: (value: string | null | undefined) => (value ? <Typography.Text strong>{value}</Typography.Text> : '—'),
-    },
-  );
-
-  if (includeOperatorIdColumn) {
-    columns.push({
-      key: 'operatorId',
-      title: t('plugins.audits.operatorId', '操作人 ID'),
-      dataIndex: 'operatorId',
-      width: 150,
-      ellipsis: true,
-      render: (value: string | null | undefined) =>
+      render: (value: string | null | undefined, row) =>
         value ? (
-          <Typography.Text code style={{fontSize: 12}}>
-            {value}
+          <Typography.Text strong>
+            {row.scopeType === 'TENANT'
+              ? getTenantStatusPresentation(value as TenantActivationStatus).label
+              : getPlatformStatusPresentation(value).label}
           </Typography.Text>
         ) : (
           '—'
         ),
-    });
-  }
+    },
+  );
 
   columns.push(
     {
@@ -227,7 +225,20 @@ export function buildPluginAuditColumns({
       dataIndex: 'operatorName',
       width: 130,
       ellipsis: true,
-      render: (value: string | null | undefined, row) => value || row.operatorId || '—',
+      render: (value: string | null | undefined, row) =>
+        row.operatorId ? (
+          <ReferenceLabel
+            value={row.operatorId}
+            projection={
+              referenceLabelFor(row, '$displayLabels', 'operatorId') ?? {
+                id: row.operatorId,
+                label: value || null,
+              }
+            }
+          />
+        ) : (
+          value || '—'
+        ),
     },
     {
       key: 'reason',

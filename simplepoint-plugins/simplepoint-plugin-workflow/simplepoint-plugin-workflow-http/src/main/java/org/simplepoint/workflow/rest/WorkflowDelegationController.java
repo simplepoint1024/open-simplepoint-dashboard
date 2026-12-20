@@ -35,8 +35,8 @@ public class WorkflowDelegationController {
   /** Pages approval delegation rules visible to the current user. */
   @GetMapping
   @PreAuthorize(
-      "hasRole('Administrator') or hasAnyAuthority('workflow.tasks.view',"
-          + " 'workflow.instances.started.view', 'workflow.instances.view')")
+      "hasRole('Administrator') or hasAnyAuthority('workflow.tasks.handle',"
+          + " 'workflow.instances.participate', 'workflow.instances.view')")
   @Operation(summary = "查询审批代理规则列表")
   public Response<PageResult<DelegationView>> list(
       @RequestParam(name = "includeAll", defaultValue = "false") final boolean includeAll,
@@ -48,8 +48,8 @@ public class WorkflowDelegationController {
   /** Creates a new approval delegation rule. */
   @PostMapping
   @PreAuthorize(
-      "hasRole('Administrator') or hasAnyAuthority('workflow.tasks.view',"
-          + " 'workflow.instances.started.view', 'workflow.instances.view')")
+      "hasRole('Administrator') or hasAnyAuthority('workflow.tasks.handle',"
+          + " 'workflow.instances.participate', 'workflow.instances.view')")
   @Operation(summary = "新增审批代理规则")
   public Response<DelegationView> create(@RequestBody final SaveDelegationCommand command) {
     return Response.okay(service.createDelegation(command));
@@ -58,8 +58,8 @@ public class WorkflowDelegationController {
   /** Updates an existing approval delegation rule. */
   @PutMapping("/{id}")
   @PreAuthorize(
-      "hasRole('Administrator') or hasAnyAuthority('workflow.tasks.view',"
-          + " 'workflow.instances.started.view', 'workflow.instances.view')")
+      "hasRole('Administrator') or hasAnyAuthority('workflow.tasks.handle',"
+          + " 'workflow.instances.participate', 'workflow.instances.view')")
   @Operation(summary = "更新审批代理规则")
   public Response<DelegationView> update(
       @PathVariable("id") final String id, @RequestBody final SaveDelegationCommand command) {
@@ -69,8 +69,8 @@ public class WorkflowDelegationController {
   /** Deletes an approval delegation rule. */
   @DeleteMapping("/{id}")
   @PreAuthorize(
-      "hasRole('Administrator') or hasAnyAuthority('workflow.tasks.view',"
-          + " 'workflow.instances.started.view', 'workflow.instances.view')")
+      "hasRole('Administrator') or hasAnyAuthority('workflow.tasks.handle',"
+          + " 'workflow.instances.participate', 'workflow.instances.view')")
   @Operation(summary = "删除审批代理规则")
   public Response<Void> delete(@PathVariable("id") final String id) {
     service.deleteDelegation(id);

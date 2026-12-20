@@ -1,12 +1,19 @@
 package org.simplepoint.plugin.scheduler.api.model;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.extensions.Extension;
 import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.Map;
+import org.simplepoint.api.schema.DictionaryField;
+import org.simplepoint.api.schema.ReferenceLabel;
+import org.simplepoint.api.schema.ReferenceLabelField;
 import org.simplepoint.core.query.QueryField;
 import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.core.query.TableQuery;
+import org.simplepoint.plugin.scheduler.api.constants.SchedulerDictionaryCodes;
 import org.springframework.core.annotation.Order;
 
 /** Durable execution log entry returned for a scheduled job's run history. */
@@ -51,6 +58,7 @@ public record ScheduledJobExecutionView(
                     properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
         String jobId,
     @Order(14)
+        @DictionaryField(SchedulerDictionaryCodes.SCOPE)
         @Schema(
             title = "i18n:scheduler.field.scope",
             allowableValues = {"PLATFORM", "TENANT"},
@@ -79,6 +87,7 @@ public record ScheduledJobExecutionView(
                     properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
         String jobName,
     @Order(13)
+        @DictionaryField(SchedulerDictionaryCodes.HANDLER_TYPE)
         @Schema(
             title = "i18n:scheduler.field.handlerType",
             allowableValues = {
@@ -94,6 +103,7 @@ public record ScheduledJobExecutionView(
                     properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
         ScheduledJobHandlerType handlerType,
     @Order(2)
+        @DictionaryField(SchedulerDictionaryCodes.TRIGGER_TYPE)
         @Schema(
             title = "i18n:scheduler.exec.triggerType",
             allowableValues = {"SCHEDULED", "MANUAL"},
@@ -153,6 +163,7 @@ public record ScheduledJobExecutionView(
                     properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
         int attempt,
     @Order(1)
+        @DictionaryField(SchedulerDictionaryCodes.EXECUTION_STATUS)
         @Schema(
             title = "i18n:scheduler.field.status",
             allowableValues = {"RUNNING", "SUCCEEDED", "FAILED", "SKIPPED", "RETRYING"},
@@ -190,6 +201,7 @@ public record ScheduledJobExecutionView(
                     properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
         String executorNode,
     @Order(11)
+        @ReferenceLabelField
         @Schema(
             title = "触发人",
             accessMode = Schema.AccessMode.READ_ONLY,
@@ -197,4 +209,55 @@ public record ScheduledJobExecutionView(
                 @Extension(
                     name = "x-ui",
                     properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
-        String triggeredBy) {}
+        String triggeredBy,
+    @Schema(hidden = true, accessMode = Schema.AccessMode.READ_ONLY)
+        @JsonProperty("$displayLabels")
+        @JsonInclude(JsonInclude.Include.NON_EMPTY)
+        Map<String, ReferenceLabel> displayLabels) {
+
+  /** Defensively copies display labels. */
+  public ScheduledJobExecutionView {
+    displayLabels =
+        displayLabels == null || displayLabels.isEmpty() ? null : Map.copyOf(displayLabels);
+  }
+
+  /** Backward-compatible constructor omitting {@code displayLabels}. */
+  public ScheduledJobExecutionView(
+      final String id,
+      final String jobId,
+      final SchedulerScope scope,
+      final String tenantId,
+      final String jobName,
+      final ScheduledJobHandlerType handlerType,
+      final String triggerType,
+      final Instant scheduledAt,
+      final Instant startedAt,
+      final Instant finishedAt,
+      final Long durationMs,
+      final int attempt,
+      final ExecutionStatus status,
+      final String resultSummary,
+      final String errorMessage,
+      final String executorNode,
+      final String triggeredBy) {
+    this(
+        id,
+        jobId,
+        scope,
+        tenantId,
+        jobName,
+        handlerType,
+        triggerType,
+        scheduledAt,
+        startedAt,
+        finishedAt,
+        durationMs,
+        attempt,
+        status,
+        resultSummary,
+        errorMessage,
+        executorNode,
+        triggeredBy,
+        null);
+  }
+}

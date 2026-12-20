@@ -23,6 +23,7 @@ import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.GenerationResult
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.Message;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.ResponseFormat;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.ResponseFormatType;
+import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.ThinkingEffort;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.TokenUsage;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.ToolDefinition;
 import org.springframework.stereotype.Component;
@@ -103,6 +104,10 @@ final class OpenAiResponsesGenerationAdapter implements AiGenerationAdapter {
       JsonNode root = objectMapper.readTree(data);
       String type = root.path("type").asText();
       switch (type) {
+        case "response.reasoning_summary_text.delta" -> consumer.accept(event(
+            invocation, sequence, EventType.REASONING_DELTA, root.path("delta").asText(),
+            null, null, null, null
+        ));
         case "response.output_text.delta" -> consumer.accept(event(
             invocation, sequence, EventType.TEXT_DELTA, root.path("delta").asText(),
             null, null, null, null
@@ -180,6 +185,10 @@ final class OpenAiResponsesGenerationAdapter implements AiGenerationAdapter {
     putNumber(body, "max_output_tokens", invocation.request().maxOutputTokens());
     putNumber(body, "temperature", invocation.request().temperature());
     putNumber(body, "top_p", invocation.request().topP());
+    ThinkingEffort effort = invocation.request().thinkingEffort();
+    if (effort != null && effort != ThinkingEffort.NONE) {
+      body.putObject("reasoning").put("effort", effort.name().toLowerCase(java.util.Locale.ROOT));
+    }
     ArrayNode input = body.putArray("input");
     if (invocation.request().messages() != null) {
       invocation.request().messages().forEach(message -> addMessage(input, message));

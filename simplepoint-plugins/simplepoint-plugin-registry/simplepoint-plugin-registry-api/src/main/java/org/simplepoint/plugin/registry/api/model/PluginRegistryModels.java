@@ -1,6 +1,8 @@
 package org.simplepoint.plugin.registry.api.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.extensions.Extension;
 import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -12,6 +14,9 @@ import java.util.Locale;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.simplepoint.api.locale.LocalizedText;
+import org.simplepoint.api.schema.DictionaryField;
+import org.simplepoint.api.schema.ReferenceLabel;
+import org.simplepoint.api.schema.ReferenceLabelField;
 import org.simplepoint.core.annotation.ButtonDeclaration;
 import org.simplepoint.core.annotation.ButtonDeclarations;
 import org.simplepoint.core.constants.Icons;
@@ -20,6 +25,7 @@ import org.simplepoint.core.enums.ButtonVariantTypes;
 import org.simplepoint.core.query.QueryField;
 import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.core.query.TableQuery;
+import org.simplepoint.plugin.registry.api.constants.PluginDictionaryCodes;
 import org.springframework.core.annotation.Order;
 
 /**
@@ -508,6 +514,7 @@ public final class PluginRegistryModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
           String pluginId,
       @Order(2)
+          @DictionaryField(PluginDictionaryCodes.TIER)
           @Schema(
               title = "i18n:plugins.catalog.tier",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -577,6 +584,7 @@ public final class PluginRegistryModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
           String currentVersion,
       @Order(10)
+          @DictionaryField(PluginDictionaryCodes.PLATFORM_STATUS)
           @Schema(
               title = "i18n:plugins.catalog.platformStatus",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -828,6 +836,7 @@ public final class PluginRegistryModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
           String pluginId,
       @Order(1)
+          @DictionaryField(PluginDictionaryCodes.TIER)
           @Schema(
               title = "i18n:plugins.tenant.tier",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -906,6 +915,7 @@ public final class PluginRegistryModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
           String installedVersion,
       @Order(10)
+          @DictionaryField(PluginDictionaryCodes.PLATFORM_STATUS)
           @Schema(
               title = "i18n:plugins.tenant.platformStatus",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -915,6 +925,7 @@ public final class PluginRegistryModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
           PlatformPluginStatus platformStatus,
       @Order(11)
+          @DictionaryField(PluginDictionaryCodes.TENANT_STATUS)
           @Schema(
               title = "i18n:plugins.tenant.activationStatus",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -1044,11 +1055,79 @@ public final class PluginRegistryModels {
                   @Extension(
                       name = "x-ui",
                       properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
-          String updatedBy) {
+          String updatedBy,
+      @Order(27)
+          @Schema(
+              accessMode = Schema.AccessMode.READ_ONLY,
+              extensions =
+                  @Extension(
+                      name = "x-ui",
+                      properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
+          @Nullable String resourceCode) {
 
     /** Defensively copies declared extensions. */
     public TenantPluginView {
       extensions = immutableList(extensions);
+    }
+
+    /** Backward-compatible constructor without tenant RBAC resource code. */
+    public TenantPluginView(
+        String pluginId,
+        PluginTier tier,
+        String name,
+        LocalizedText nameLocalization,
+        String summary,
+        LocalizedText summaryLocalization,
+        String vendor,
+        String icon,
+        String availableVersion,
+        String installedVersion,
+        PlatformPluginStatus platformStatus,
+        TenantActivationStatus activationStatus,
+        boolean availableForInstall,
+        boolean tenantOwned,
+        String moduleId,
+        String httpNamespace,
+        String frontendRemoteName,
+        String frontendRemoteEntry,
+        String frontendRemoteVersion,
+        UninstallPolicyMode uninstallPolicyMode,
+        boolean activeReferenceGuard,
+        String configJson,
+        List<PluginExtensionView> extensions,
+        Instant activatedAt,
+        Instant suspendedAt,
+        Instant uninstalledAt,
+        String updatedBy) {
+      this(
+          pluginId,
+          tier,
+          name,
+          nameLocalization,
+          summary,
+          summaryLocalization,
+          vendor,
+          icon,
+          availableVersion,
+          installedVersion,
+          platformStatus,
+          activationStatus,
+          availableForInstall,
+          tenantOwned,
+          moduleId,
+          httpNamespace,
+          frontendRemoteName,
+          frontendRemoteEntry,
+          frontendRemoteVersion,
+          uninstallPolicyMode,
+          activeReferenceGuard,
+          configJson,
+          extensions,
+          activatedAt,
+          suspendedAt,
+          uninstalledAt,
+          updatedBy,
+          null);
     }
   }
 
@@ -1187,6 +1266,7 @@ public final class PluginRegistryModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
           String pluginId,
       @Order(2)
+          @DictionaryField(PluginDictionaryCodes.AUDIT_SCOPE_TYPE)
           @Schema(
               title = "i18n:plugins.audits.scopeType",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -1196,6 +1276,7 @@ public final class PluginRegistryModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
           String scopeType,
       @Order(3)
+          @ReferenceLabelField
           @Schema(
               title = "i18n:plugins.audits.tenantId",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -1205,6 +1286,7 @@ public final class PluginRegistryModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
           String tenantId,
       @Order(4)
+          @DictionaryField(PluginDictionaryCodes.AUDIT_ACTION)
           @Schema(
               title = "i18n:plugins.audits.action",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -1258,6 +1340,7 @@ public final class PluginRegistryModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
           String preflightSnapshotJson,
       @Order(10)
+          @ReferenceLabelField
           @Schema(
               title = "i18n:plugins.audits.operatorId",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -1283,7 +1366,50 @@ public final class PluginRegistryModels {
                   @Extension(
                       name = "x-ui",
                       properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
-          Instant createdAt) {}
+          Instant createdAt,
+      @Schema(hidden = true, accessMode = Schema.AccessMode.READ_ONLY)
+          @JsonProperty("$displayLabels")
+          @JsonInclude(JsonInclude.Include.NON_EMPTY)
+          Map<String, ReferenceLabel> displayLabels) {
+
+    /** Defensively copies display labels. */
+    public PluginLifecycleAuditView {
+      displayLabels =
+          displayLabels == null || displayLabels.isEmpty() ? null : Map.copyOf(displayLabels);
+    }
+
+    /** Backward-compatible constructor omitting {@code displayLabels}. */
+    public PluginLifecycleAuditView(
+        final String id,
+        final String pluginId,
+        final String scopeType,
+        final String tenantId,
+        final String action,
+        final String version,
+        final String previousStatus,
+        final String targetStatus,
+        final String reason,
+        final String preflightSnapshotJson,
+        final String operatorId,
+        final String operatorName,
+        final Instant createdAt) {
+      this(
+          id,
+          pluginId,
+          scopeType,
+          tenantId,
+          action,
+          version,
+          previousStatus,
+          targetStatus,
+          reason,
+          preflightSnapshotJson,
+          operatorId,
+          operatorName,
+          createdAt,
+          null);
+    }
+  }
 
   /**
    * Request payload for hot-registering a Tier 2 out-of-process remote extension service.

@@ -65,19 +65,19 @@ class AuthorizationScopeGuardsTest {
     AuthorizationContext tenantAdminWithGrant = new AuthorizationContext();
     tenantAdminWithGrant.setIsAdministrator(true);
     tenantAdminWithGrant.setScopeType(AuthorizationScopeType.TENANT);
-    tenantAdminWithGrant.setResources(java.util.List.of("workflow.tasks.view"));
+    tenantAdminWithGrant.setResources(java.util.List.of("workflow.tasks.handle"));
 
-    assertThat(AuthorizationScopeGuards.hasEffectiveAuthority(platformAdmin, "workflow.tasks.view"))
+    assertThat(AuthorizationScopeGuards.hasEffectiveAuthority(platformAdmin, "workflow.tasks.handle"))
         .isTrue();
     assertThat(
             AuthorizationScopeGuards.hasEffectiveAuthority(
-                tenantAdminWithoutPackage, "workflow.tasks.view"))
+                tenantAdminWithoutPackage, "workflow.tasks.handle"))
         .isFalse();
     assertThat(
             AuthorizationScopeGuards.hasEffectiveAuthority(
-                tenantAdminWithGrant, "workflow.tasks.view"))
+                tenantAdminWithGrant, "workflow.tasks.handle"))
         .isTrue();
-    assertThat(AuthorizationScopeGuards.hasEffectiveAuthority(null, "workflow.tasks.view"))
+    assertThat(AuthorizationScopeGuards.hasEffectiveAuthority(null, "workflow.tasks.handle"))
         .isFalse();
   }
 }

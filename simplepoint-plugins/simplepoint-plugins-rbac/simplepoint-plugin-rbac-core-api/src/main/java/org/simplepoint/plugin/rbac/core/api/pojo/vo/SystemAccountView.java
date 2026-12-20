@@ -6,12 +6,14 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import org.simplepoint.api.schema.DictionaryField;
 import org.simplepoint.core.annotation.ButtonDeclaration;
 import org.simplepoint.core.annotation.ButtonDeclarations;
 import org.simplepoint.core.annotation.PermissionFields;
 import org.simplepoint.core.constants.Icons;
 import org.simplepoint.core.jackson.FieldPermissionPolicy;
 import org.simplepoint.core.query.TablePagination;
+import org.simplepoint.security.SecurityDictionaryCodes;
 import org.simplepoint.security.entity.SystemIdentity;
 import org.simplepoint.security.entity.SystemRole;
 import org.simplepoint.security.entity.User;
@@ -94,6 +96,7 @@ public record SystemAccountView(
         boolean superAdmin,
     @PermissionFields(resource = SystemIdentity.class, value = "roles")
         @Order(5)
+        @DictionaryField(SecurityDictionaryCodes.SYSTEM_ROLE)
         @Schema(
             title = "i18n:system-accounts.identity",
             accessMode = Schema.AccessMode.READ_ONLY,

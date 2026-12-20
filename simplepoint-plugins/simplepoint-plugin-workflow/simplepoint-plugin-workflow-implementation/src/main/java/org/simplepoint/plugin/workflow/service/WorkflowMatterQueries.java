@@ -91,7 +91,7 @@ public class WorkflowMatterQueries {
     switch (view) {
       case "started", "copied" -> {
         if (!WorkflowAccess.canViewPersonalMatters()) {
-          WorkflowAccess.requireAuthority(WorkflowResourceCodes.INSTANCES_STARTED_VIEW);
+          WorkflowAccess.requireAuthority(WorkflowResourceCodes.INSTANCES_PARTICIPATE);
         }
       }
       case "all" -> WorkflowAccess.requireAuthority(WorkflowResourceCodes.INSTANCES_VIEW);

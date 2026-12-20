@@ -462,7 +462,7 @@ class MobileReleaseControllersTest {
         .andExpect(jsonPath("$.buttons", hasSize(5)));
 
     // Unauthorized contexts cannot read /page/schema
-    setContext("sys-none", AuthorizationScopeType.SYSTEM, false, Set.of("monitoring.view"));
+    setContext("sys-none", AuthorizationScopeType.SYSTEM, false, Set.of("error.logs.view"));
     assertThrows(AccessDeniedException.class, controller::pageSchema);
 
     setContext("plat-admin", AuthorizationScopeType.PLATFORM, true, Set.of("mobile.releases.view"));

@@ -12,6 +12,7 @@ import com.simplepoint.service.router.invocation.ServiceInvocationDispatcher;
 import com.simplepoint.service.router.invocation.ServiceRouterAccessTokenProvider;
 import com.simplepoint.service.router.loadbalance.LoadBalancer;
 import com.simplepoint.service.router.loadbalance.RoundRobinLoadBalancer;
+import com.simplepoint.service.router.metrics.ServiceRouterMetricsRegistry;
 import com.simplepoint.service.router.registry.ApplicationContextLocalServiceRegistry;
 import com.simplepoint.service.router.registry.CapabilityRegistry;
 import com.simplepoint.service.router.registry.LocalServiceRegistry;
@@ -71,6 +72,17 @@ public class ServiceRouterRuntimeConfiguration {
   public CapabilityRegistry capabilityRegistry(
       final LocalServiceRegistry localServiceRegistry, final ServiceRouterProperties properties) {
     return new CapabilityRegistry(localServiceRegistry, properties.getProvider().isEnabled());
+  }
+
+  /**
+   * Creates a lightweight in-JVM RPC metrics registry for routed invocations.
+   *
+   * @return service router metrics registry
+   */
+  @Bean
+  @ConditionalOnMissingBean
+  public ServiceRouterMetricsRegistry serviceRouterMetricsRegistry() {
+    return new ServiceRouterMetricsRegistry();
   }
 
   /**

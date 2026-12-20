@@ -8,33 +8,35 @@
 
 package org.simplepoint.dna.server;
 
-import com.simplepoint.service.router.annotation.EnableServiceRouter;
-import org.simplepoint.boot.starter.Boot;
-import org.simplepoint.data.jpa.base.repository.EnableRepository;
+import org.simplepoint.core.ApplicationContextProvider;
+import org.simplepoint.core.security.SpringBeanDetailsProviderService;
+import org.simplepoint.data.jpa.composition.EnableModulePersistence;
+import org.simplepoint.platform.composition.spring.EnablePlatformModules;
+import org.simplepoint.security.core.configuration.SecurityAutoConfiguration;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.web.config.EnableSpringDataWebSupport;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 
-/**
- * The main entry point for the Simplepoint application.
- * This class is annotated with @Boot and @EnableRepository to configure
- * the application and enable repository-related features, including JPA repositories.
- */
-@Boot
-@EnableCaching
-@EnableRepository
+/** Modular DNA data platform service selecting the DNA HTTP and domain closure. */
+@SpringBootApplication(scanBasePackageClasses = DnaApplication.class)
+@EnablePlatformModules({"dna-http"})
+@EnableModulePersistence
 @EnableMethodSecurity
-@EnableServiceRouter(basePackages = "org.simplepoint")
-@EnableSpringDataWebSupport(pageSerializationMode = EnableSpringDataWebSupport.PageSerializationMode.VIA_DTO)
+@EnableCaching
+@Import({
+  SecurityAutoConfiguration.class,
+  ApplicationContextProvider.class,
+  SpringBeanDetailsProviderService.class
+})
+@EnableSpringDataWebSupport(
+    pageSerializationMode = EnableSpringDataWebSupport.PageSerializationMode.VIA_DTO)
 public class DnaApplication {
 
-  /**
-   * The main method that starts the Simplepoint application.
-   * This method delegates to the Application.run() method to bootstrap the application.
-   *
-   * @param args the command-line arguments passed during application startup
-   */
-  public static void main(String[] args) {
-    org.simplepoint.boot.starter.Application.run(DnaApplication.class, args);
+  /** Starts the modular DNA service. */
+  public static void main(final String[] args) {
+    SpringApplication.run(DnaApplication.class, args);
   }
 }

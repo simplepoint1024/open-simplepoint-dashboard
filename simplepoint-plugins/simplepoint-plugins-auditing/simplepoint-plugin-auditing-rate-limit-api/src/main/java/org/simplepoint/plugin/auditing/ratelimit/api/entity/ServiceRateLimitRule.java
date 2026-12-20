@@ -21,6 +21,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import org.simplepoint.api.schema.DictionaryField;
 import org.simplepoint.core.annotation.ButtonDeclaration;
 import org.simplepoint.core.annotation.ButtonDeclarations;
 import org.simplepoint.core.base.entity.impl.BaseEntityImpl;
@@ -124,6 +125,7 @@ public class ServiceRateLimitRule extends BaseEntityImpl<String> {
   private String serviceId;
 
   @Order(2)
+  @DictionaryField("auditing.ratelimit.keyStrategy")
   @Schema(
       title = "限流键策略",
       description = "支持 GLOBAL、CLIENT_IP、USER_ID、TENANT_ID",

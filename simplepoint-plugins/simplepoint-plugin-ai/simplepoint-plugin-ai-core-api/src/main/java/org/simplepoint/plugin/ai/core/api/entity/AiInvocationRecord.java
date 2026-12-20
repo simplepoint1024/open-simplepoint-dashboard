@@ -1,5 +1,7 @@
 package org.simplepoint.plugin.ai.core.api.entity;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.extensions.Extension;
 import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -9,13 +11,19 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Map;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import org.simplepoint.api.schema.DictionaryField;
+import org.simplepoint.api.schema.ReferenceLabel;
+import org.simplepoint.api.schema.ReferenceLabelField;
 import org.simplepoint.core.base.entity.impl.BaseEntityImpl;
+import org.simplepoint.plugin.ai.core.api.constants.AiDictionaryCodes;
 import org.simplepoint.plugin.ai.core.api.model.AiBillingStatus;
 import org.simplepoint.plugin.ai.core.api.model.AiInvocationOperation;
 import org.simplepoint.plugin.ai.core.api.model.AiInvocationStatus;
@@ -82,6 +90,7 @@ public class AiInvocationRecord extends BaseEntityImpl<String> {
   private Long version;
 
   @Order(0)
+  @DictionaryField(AiDictionaryCodes.SCOPE_TYPE)
   @Enumerated(EnumType.STRING)
   @Column(name = "scope_type", length = 16, nullable = false)
   @Schema(title = "i18n:ai.invocations.title.scopeType",
@@ -90,11 +99,13 @@ public class AiInvocationRecord extends BaseEntityImpl<String> {
   private AiResourceScope scopeType;
 
   @Order(1)
+  @ReferenceLabelField
   @Column(name = "tenant_id", length = 64)
   @Schema(title = "i18n:ai.invocations.title.tenantId")
   private String tenantId;
 
   @Order(2)
+  @ReferenceLabelField
   @Column(name = "user_id", length = 64)
   @Schema(title = "i18n:ai.invocations.title.userId",
       extensions = @Extension(name = "x-ui", properties =
@@ -123,12 +134,14 @@ public class AiInvocationRecord extends BaseEntityImpl<String> {
   private String modelId;
 
   @Order(6)
+  @DictionaryField(AiDictionaryCodes.PROVIDER_TYPE)
   @Enumerated(EnumType.STRING)
   @Column(name = "provider_type", length = 32, nullable = false)
   @Schema(title = "i18n:ai.invocations.title.providerType")
   private AiProviderType providerType;
 
   @Order(7)
+  @DictionaryField(AiDictionaryCodes.INVOCATION_OPERATION)
   @Enumerated(EnumType.STRING)
   @Column(length = 32, nullable = false)
   @Schema(title = "i18n:ai.invocations.title.operation",
@@ -140,6 +153,7 @@ public class AiInvocationRecord extends BaseEntityImpl<String> {
   private Boolean stream;
 
   @Order(8)
+  @DictionaryField(AiDictionaryCodes.INVOCATION_STATUS)
   @Enumerated(EnumType.STRING)
   @Column(length = 32, nullable = false)
   @Schema(title = "i18n:ai.invocations.title.status",
@@ -195,6 +209,7 @@ public class AiInvocationRecord extends BaseEntityImpl<String> {
   private Integer cachedInputTokens;
 
   @Order(14)
+  @DictionaryField(AiDictionaryCodes.BILLING_STATUS)
   @Enumerated(EnumType.STRING)
   @Column(name = "billing_status", length = 32)
   @Schema(title = "i18n:ai.invocations.title.billingStatus",
@@ -255,4 +270,10 @@ public class AiInvocationRecord extends BaseEntityImpl<String> {
   @Column(name = "error_message", length = 1024)
   @Schema(title = "i18n:ai.invocations.title.errorMessage")
   private String errorMessage;
+
+  @Transient
+  @Schema(hidden = true, accessMode = Schema.AccessMode.READ_ONLY)
+  @JsonProperty("$displayLabels")
+  @JsonInclude(JsonInclude.Include.NON_EMPTY)
+  private Map<String, ReferenceLabel> displayLabels;
 }

@@ -464,16 +464,18 @@ function StepEditor({
       recipientMode: choice(t('app.execution.plan.recipientMode', '接收人来源'), [
         {value: 'SUBMITTER', label: t('app.execution.plan.recipientSubmitter', '提交/操作人')},
         {value: 'USER_FIELD', label: t('app.execution.plan.recipientUserField', '表单中的人员字段')},
-        {value: 'STATIC_USERS', label: t('app.execution.plan.recipientStaticUsers', '指定用户编号')},
+        {value: 'STATIC_USERS', label: t('app.execution.plan.recipientStaticUsers', '指定接收人')},
       ]),
       ...(settings.recipientMode === 'USER_FIELD' && {
         userFieldId: choice(t('app.execution.plan.recipientField', '人员字段'), userFieldOptions),
       }),
       ...(settings.recipientMode === 'STATIC_USERS' && {
-        userIdsText: {
-          type: 'string',
-          title: t('app.execution.plan.recipientUsers', '用户编号列表'),
-          description: t('app.execution.plan.recipientUsersHelp', '多个用户编号使用英文逗号分隔，最多 20 人。'),
+        userIds: {
+          type: 'array',
+          items: {type: 'string'},
+          maxItems: 20,
+          title: t('app.execution.plan.recipientUsers', '指定接收人'),
+          description: t('app.execution.plan.recipientUsersHelp', '选择站内通知接收成员，最多 20 人。'),
         },
       }),
       priority: choice(t('app.execution.plan.notificationPriority', '通知级别'), [
@@ -593,8 +595,7 @@ function StepEditor({
           recipientMode === 'STATIC_USERS'
             ? Array.from(
                 new Set(
-                  (settings.userIdsText ?? '')
-                    .split(/[,;\s]+/)
+                  (Array.isArray(settings.userIds) ? settings.userIds : [])
                     .map((item) => item.trim())
                     .filter(Boolean),
                 ),
@@ -692,6 +693,7 @@ function StepEditor({
         uiSchema={{
           contentTemplate: {'ui:widget': 'textarea', 'ui:options': {rows: 3}},
           onTransitionOnly: {'ui:widget': 'Switch'},
+          userIds: {'ui:widget': 'UserSelect', 'ui:options': {directory: 'tenant', multiple: true}},
           permStaticUserId: {'ui:widget': 'UserSelect', 'ui:options': {directory: 'tenant'}},
           permEnsureTenantMembership: {'ui:widget': 'Switch'},
           grantStaticRoleIds: {

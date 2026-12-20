@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.simplepoint.api.schema.DictionaryField;
+import org.simplepoint.api.schema.ReferenceLabelField;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.RequestContextHolder;
 import org.simplepoint.core.query.QueryField;
@@ -25,7 +27,8 @@ class ProjectionTableSchemaTest {
         @QueryField("enabled"),
         @QueryField("createdAt"),
         @QueryField("date"),
-        @QueryField("status")
+        @QueryField("status"),
+        @QueryField("actorId")
       },
       maxPageSize = 50)
   record Summary(
@@ -35,7 +38,8 @@ class ProjectionTableSchemaTest {
       boolean enabled,
       Instant createdAt,
       LocalDate date,
-      String status,
+      @DictionaryField("summary.status") String status,
+      @ReferenceLabelField String actorId,
       String internalSecret) {}
 
   @AfterEach
@@ -62,6 +66,12 @@ class ProjectionTableSchemaTest {
     assertThat(schema.at("/schema/properties/date/format").asText()).isEqualTo("date");
     assertThat(schema.at("/schema/properties/status/oneOf/0/title").asText())
         .isEqualTo("i18n:summary.ready");
+    assertThat(schema.at("/schema/properties/status/x-dictionary-code").asText())
+        .isEqualTo("summary.status");
+    assertThat(schema.at("/schema/properties/status/x-ui/dictCode").asText())
+        .isEqualTo("summary.status");
+    assertThat(schema.at("/schema/properties/actorId/x-reference-labels").asText())
+        .isEqualTo("$displayLabels");
     assertThat(schema.at("/schema/properties/count/title").asText())
         .isEqualTo("i18n:summary.count");
     assertThat(schema.at("/schema/properties/internalSecret").isMissingNode()).isTrue();

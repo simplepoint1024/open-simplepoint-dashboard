@@ -54,5 +54,9 @@
   "users.description.website": "用户的个人网站地址",
   "users.title.zoneinfo": "时区",
   "users.description.zoneinfo": "用户偏好的时区，例如 Asia/Shanghai",
-  "users.button.config.role": "配置角色"
+  "users.button.config.role": "配置角色",
+  "users.gender.MALE": "男",
+  "users.gender.FEMALE": "女",
+  "users.gender.OTHER": "其他",
+  "users.gender.UNKNOWN": "未知"
 }

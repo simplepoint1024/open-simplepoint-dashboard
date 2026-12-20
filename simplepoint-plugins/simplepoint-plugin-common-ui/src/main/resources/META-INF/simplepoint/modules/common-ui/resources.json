@@ -200,27 +200,6 @@
             "TENANT",
             "PERSONAL"
           ]
-        },
-        {
-          "code": "contacts.view",
-          "name": "通讯录兼容入口",
-          "label": "通讯录兼容入口",
-          "title": "menu.contacts",
-          "type": "PAGE",
-          "path": "/contacts",
-          "component": "common/contacts/Contacts",
-          "icon": "ContactsOutlined",
-          "routeKind": "hidden",
-          "description": "历史通讯录入口兼容重定向",
-          "sort": 99,
-          "publicAccess": true,
-          "requireOrgTenant": false,
-          "grantable": false,
-          "disabled": false,
-          "scopeTypes": [
-            "TENANT",
-            "PERSONAL"
-          ]
         }
       ]
     },
@@ -435,25 +414,275 @@
               ]
             }
           ]
-        },
+        }
+      ]
+    },
+    {
+      "code": "content.module",
+      "name": "企业内容中心",
+      "label": "企业内容中心",
+      "title": "menu.content",
+      "type": "MODULE",
+      "icon": "NotificationOutlined",
+      "routeKind": "submenu",
+      "description": "企业通知公告签收、多版本规章制度库与企业新闻动态发布中心",
+      "sort": 18,
+      "publicAccess": true,
+      "requireOrgTenant": false,
+      "grantable": false,
+      "disabled": false,
+      "scopeTypes": [
+        "PLATFORM",
+        "TENANT"
+      ],
+      "children": [
         {
-          "code": "attendance.view",
-          "name": "考勤管理兼容入口",
-          "label": "考勤管理兼容入口",
-          "title": "menu.attendance",
+          "code": "content.announcements.view",
+          "name": "通知公告",
+          "label": "通知公告",
+          "title": "menu.content.announcements",
           "type": "PAGE",
-          "path": "/attendance",
-          "component": "common/attendance/Attendance",
-          "icon": "ClockCircleOutlined",
-          "routeKind": "hidden",
-          "description": "历史考勤管理入口兼容重定向",
-          "sort": 99,
+          "path": "/content/announcements",
+          "component": "common/content/Announcements",
+          "icon": "NotificationOutlined",
+          "routeKind": "item",
+          "description": "企业通知公告发布、受众定向、必读签收统计与提醒催办",
+          "sort": 1,
           "publicAccess": true,
-          "requireOrgTenant": true,
-          "grantable": false,
+          "requireOrgTenant": false,
+          "grantable": true,
           "disabled": false,
           "scopeTypes": [
+            "PLATFORM",
             "TENANT"
+          ],
+          "children": [
+            {
+              "code": "content.announcements.create",
+              "name": "新建通知公告",
+              "label": "新建通知公告",
+              "alias": "i18n:table.button.create",
+              "type": "ACTION",
+              "sort": 101,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false
+            },
+            {
+              "code": "content.announcements.edit",
+              "name": "编辑通知公告",
+              "label": "编辑通知公告",
+              "alias": "i18n:table.button.edit",
+              "type": "ACTION",
+              "sort": 102,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false
+            },
+            {
+              "code": "content.announcements.publish",
+              "name": "发布通知公告",
+              "label": "发布通知公告",
+              "alias": "i18n:content.button.publish",
+              "type": "ACTION",
+              "sort": 103,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false
+            },
+            {
+              "code": "content.announcements.manage",
+              "name": "管理通知公告",
+              "label": "管理通知公告",
+              "alias": "i18n:content.button.receipts",
+              "type": "ACTION",
+              "sort": 104,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false
+            },
+            {
+              "code": "content.announcements.delete",
+              "name": "删除通知公告",
+              "label": "删除通知公告",
+              "alias": "i18n:table.button.delete",
+              "type": "ACTION",
+              "sort": 105,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false
+            }
+          ]
+        },
+        {
+          "code": "content.policies.view",
+          "name": "规章制度",
+          "label": "规章制度",
+          "title": "menu.content.policies",
+          "type": "PAGE",
+          "path": "/content/policies",
+          "component": "common/content/Policies",
+          "icon": "BookOutlined",
+          "routeKind": "item",
+          "description": "企业规章制度分类库、多版本修订替代、员工签收与 AI 知识库自动同步",
+          "sort": 2,
+          "publicAccess": true,
+          "requireOrgTenant": false,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "PLATFORM",
+            "TENANT"
+          ],
+          "children": [
+            {
+              "code": "content.policies.create",
+              "name": "新建规章制度",
+              "label": "新建规章制度",
+              "alias": "i18n:table.button.create",
+              "type": "ACTION",
+              "sort": 101,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false
+            },
+            {
+              "code": "content.policies.edit",
+              "name": "编辑与修订制度",
+              "label": "编辑与修订制度",
+              "alias": "i18n:table.button.edit",
+              "type": "ACTION",
+              "sort": 102,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false
+            },
+            {
+              "code": "content.policies.publish",
+              "name": "发布生效制度",
+              "label": "发布生效制度",
+              "alias": "i18n:content.button.publish",
+              "type": "ACTION",
+              "sort": 103,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false
+            },
+            {
+              "code": "content.policies.manage",
+              "name": "废止与同步制度",
+              "label": "废止与同步制度",
+              "alias": "i18n:content.button.syncKnowledge",
+              "type": "ACTION",
+              "sort": 104,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false
+            },
+            {
+              "code": "content.policies.delete",
+              "name": "删除规章制度",
+              "label": "删除规章制度",
+              "alias": "i18n:table.button.delete",
+              "type": "ACTION",
+              "sort": 105,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false
+            }
+          ]
+        },
+        {
+          "code": "content.news.view",
+          "name": "新闻动态",
+          "label": "新闻动态",
+          "title": "menu.content.news",
+          "type": "PAGE",
+          "path": "/content/news",
+          "component": "common/content/News",
+          "icon": "ReadOutlined",
+          "routeKind": "item",
+          "description": "企业新闻动态、头条轮播推荐、浏览统计与互动评论",
+          "sort": 3,
+          "publicAccess": true,
+          "requireOrgTenant": false,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "PLATFORM",
+            "TENANT"
+          ],
+          "children": [
+            {
+              "code": "content.news.create",
+              "name": "新建新闻动态",
+              "label": "新建新闻动态",
+              "alias": "i18n:table.button.create",
+              "type": "ACTION",
+              "sort": 101,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false
+            },
+            {
+              "code": "content.news.edit",
+              "name": "编辑新闻动态",
+              "label": "编辑新闻动态",
+              "alias": "i18n:table.button.edit",
+              "type": "ACTION",
+              "sort": 102,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false
+            },
+            {
+              "code": "content.news.publish",
+              "name": "发布新闻动态",
+              "label": "发布新闻动态",
+              "alias": "i18n:content.button.publish",
+              "type": "ACTION",
+              "sort": 103,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false
+            },
+            {
+              "code": "content.news.manage",
+              "name": "管理新闻动态",
+              "label": "管理新闻动态",
+              "alias": "i18n:content.button.archive",
+              "type": "ACTION",
+              "sort": 104,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false
+            },
+            {
+              "code": "content.news.delete",
+              "name": "删除新闻动态",
+              "label": "删除新闻动态",
+              "alias": "i18n:table.button.delete",
+              "type": "ACTION",
+              "sort": 105,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false
+            }
           ]
         }
       ]
@@ -1266,26 +1495,6 @@
           ]
         }
       ]
-    },
-    {
-      "code": "workspace.security.view",
-      "name": "工作空间管理",
-      "label": "工作空间管理",
-      "title": "menu.workspace",
-      "type": "MODULE",
-      "path": "/workspace",
-      "icon": "TeamOutlined",
-      "routeKind": "hidden",
-      "description": "menu.workspace",
-      "sort": 20,
-      "scopeTypes": [
-        "TENANT",
-        "PERSONAL"
-      ],
-      "publicAccess": false,
-      "requireOrgTenant": false,
-      "grantable": false,
-      "disabled": false
     },
     {
       "code": "platform.view",
@@ -3775,49 +3984,6 @@
                   "publicAccess": false,
                   "requireOrgTenant": false,
                   "disabled": false
-                }
-              ]
-            },
-            {
-              "code": "mail.management.view",
-              "name": "邮件管理",
-              "label": "邮件管理",
-              "title": "menu.system.mailManagement",
-              "type": "PAGE",
-              "path": "/system/mail/management",
-              "component": "common/system/MailManagement",
-              "icon": "SendOutlined",
-              "routeKind": "hidden",
-              "description": "menu.system.mailManagement",
-              "sort": 56,
-              "publicAccess": false,
-              "requireOrgTenant": false,
-              "grantable": true,
-              "disabled": false,
-              "scopeTypes": [
-                "SYSTEM",
-                "PLATFORM",
-                "TENANT"
-              ],
-              "children": [
-                {
-                  "code": "mail.manage",
-                  "name": "邮件全量管理",
-                  "label": "邮件全量管理",
-                  "title": "mail.perm.manage",
-                  "type": "ACTION",
-                  "icon": "SettingOutlined",
-                  "description": "允许在当前作用域管理邮件发送、记录和模板",
-                  "sort": 101,
-                  "grantable": true,
-                  "publicAccess": false,
-                  "requireOrgTenant": false,
-                  "disabled": false,
-                  "scopeTypes": [
-                    "SYSTEM",
-                    "PLATFORM",
-                    "TENANT"
-                  ]
                 }
               ]
             },

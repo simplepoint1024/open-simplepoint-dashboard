@@ -5,6 +5,7 @@ import {
   savePersonalPortalOverlay,
   savePreferredPortal,
   type ActivePortalBundleView,
+  type PortalWidgetRenderer,
   type SavePersonalOverlayCommand,
 } from '@simplepoint/components/Portal';
 import TableActions from '@simplepoint/components/Table/Actions';
@@ -12,7 +13,8 @@ import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 import type {QueryScope} from '@simplepoint/shared/api/queryScope';
-import {usePageLocation} from '@simplepoint/shared/page/hooks';
+import {useAvailablePaths, usePageLocation} from '@simplepoint/shared/page/hooks';
+import {loadDynamicPluginRemote} from '@simplepoint/shared/plugins/dynamicRemoteRuntime';
 import {Alert, App, Empty, Spin} from 'antd';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {useNavigate} from 'react-router';
@@ -122,6 +124,12 @@ function PortalViewWorkspace({location, scope}: {location: string; scope: QueryS
     }
   };
 
+  const availablePaths = useAvailablePaths();
+  const authorizedRoutes = useMemo(
+    () => (availablePaths ? Array.from(availablePaths, (path) => ({path, label: path})) : []),
+    [availablePaths],
+  );
+
   const portalContext = useMemo(
     () => ({
       locale,
@@ -129,10 +137,11 @@ function PortalViewWorkspace({location, scope}: {location: string; scope: QueryS
       tenantId: scope[0] ?? undefined,
       workspaceName: bundle?.activePortal?.name ?? '',
       navigate: (path: string) => navigate(path),
-      routes: [],
+      routes: authorizedRoutes,
       onOpenSearch: () => window.dispatchEvent(new Event('sp-open-search')),
+      loadRemoteWidget: (spec: string) => loadDynamicPluginRemote<{default: PortalWidgetRenderer}>(spec),
     }),
-    [locale, t, scope, bundle?.activePortal?.name, navigate],
+    [locale, t, scope, bundle?.activePortal?.name, navigate, authorizedRoutes],
   );
 
   return (

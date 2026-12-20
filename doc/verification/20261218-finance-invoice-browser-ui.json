@@ -1,0 +1,164 @@
+{
+  "executedAt": "2026-12-18T10:11:20.789Z",
+  "origin": "https://single.simplepoint.online:8000",
+  "auditManifestStatus": 200,
+  "uiTestInvoiceNo": "26121800000088680638",
+  "uiTestInvoiceId": "338a7a06-535f-4786-9272-2d10d8face16",
+  "interactiveChecks": {
+    "expenseClaimCreateDrawer": {
+      "legacyFieldsHidden": {
+        "hasLegacyInvoiceId": false,
+        "hasLegacyTotal": false
+      },
+      "realtimeAutoFillLine1": {
+        "invoiceGrossTotal": "636.00",
+        "invoiceExpenseBookAmount": "600.00",
+        "invoiceDeductibleTax": "36.00",
+        "totalAmount": null
+      },
+      "oneClickDetailGeneration": {
+        "rowText": "2026/12/18 交通费 26121800000088680638 636.00 上海星澜大酒店有限公司 · *住宿服务*商旅标准间住宿费 — 编辑 删除",
+        "hasAmount": true,
+        "totalAmount": null
+      },
+      "inPlaceSplitAdjustmentLine2": {
+        "invoiceGrossTotal": "424.00",
+        "invoiceExpenseBookAmount": "424.00",
+        "invoiceDeductibleTax": "0.00",
+        "totalAmount": null
+      },
+      "originalFilePreviewDrawer": {
+        "openDrawers": 2,
+        "hasDownloadBtn": true,
+        "hasXmlPreview": true,
+        "snippet": "发票原件预览 · 上海星澜大酒店有限公司\nui-live-680638.xml · application/xml · 1.6 KB\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<EInvoice>\n  <Header>\n    <EIid>26"
+      }
+    },
+    "traceabilityDrillThrough": {
+      "invoiceNo": "26121800000011025044",
+      "traceInfo": {
+        "hasBill1": true,
+        "hasBill2": true,
+        "hasBalanced": true,
+        "hasHumanClaimant": true
+      },
+      "drillResult": {
+        "hash": "#/app/runtime/5dc4b9c6-1a95-4bca-8b1a-0442dae85b2a/2abc8ce7-7bd7-4bc1-8929-eda4a74f3c94?recordId=a43647fa-2411-5ebe-b463-241ad1959b79",
+        "hasBackToList": true
+      },
+      "clearedHash": "#/app/runtime/5dc4b9c6-1a95-4bca-8b1a-0442dae85b2a/2abc8ce7-7bd7-4bc1-8929-eda4a74f3c94"
+    }
+  },
+  "routeSweep": [
+    {
+      "name": "费用报销",
+      "hash": "/app/runtime/5dc4b9c6-1a95-4bca-8b1a-0442dae85b2a/2abc8ce7-7bd7-4bc1-8929-eda4a74f3c94",
+      "textLength": 12482,
+      "matchedExpected": true,
+      "hasErrorBoundary": false,
+      "newJsErrors": 0,
+      "newHttp5xx": 0
+    },
+    {
+      "name": "付款申请",
+      "hash": "/app/runtime/5dc4b9c6-1a95-4bca-8b1a-0442dae85b2a/075c99a3-e92e-4c50-bfe2-2842527ec09f",
+      "textLength": 6233,
+      "matchedExpected": true,
+      "hasErrorBoundary": false,
+      "newJsErrors": 0,
+      "newHttp5xx": 0
+    },
+    {
+      "name": "应付账单",
+      "hash": "/app/runtime/5dc4b9c6-1a95-4bca-8b1a-0442dae85b2a/7bc0cd29-2f3e-4bd8-aca8-b617dda28053",
+      "textLength": 4766,
+      "matchedExpected": true,
+      "hasErrorBoundary": false,
+      "newJsErrors": 0,
+      "newHttp5xx": 0
+    },
+    {
+      "name": "供应商月度对账单",
+      "hash": "/app/runtime/5dc4b9c6-1a95-4bca-8b1a-0442dae85b2a/1f62ba28-c176-4737-9117-2be30215960d",
+      "textLength": 2033,
+      "matchedExpected": true,
+      "hasErrorBoundary": false,
+      "newJsErrors": 0,
+      "newHttp5xx": 0
+    },
+    {
+      "name": "财务记账凭证",
+      "hash": "/app/runtime/5dc4b9c6-1a95-4bca-8b1a-0442dae85b2a/b237729b-edf5-4d22-90e7-05e54525273a",
+      "textLength": 4674,
+      "matchedExpected": true,
+      "hasErrorBoundary": false,
+      "newJsErrors": 0,
+      "newHttp5xx": 0
+    },
+    {
+      "name": "全面预算与财务闭环分析驾驶舱",
+      "hash": "/app/analytics/view/91d53806-80db-47c6-b147-7b08c7c057da",
+      "textLength": 2217,
+      "matchedExpected": true,
+      "hasErrorBoundary": false,
+      "newJsErrors": 0,
+      "newHttp5xx": 0
+    },
+    {
+      "name": "我的票夹",
+      "hash": "/invoice/wallet",
+      "textLength": 7917,
+      "matchedExpected": true,
+      "hasErrorBoundary": false,
+      "newJsErrors": 0,
+      "newHttp5xx": 0
+    },
+    {
+      "name": "企业收票池",
+      "hash": "/invoice/pool",
+      "textLength": 10795,
+      "matchedExpected": true,
+      "hasErrorBoundary": false,
+      "newJsErrors": 0,
+      "newHttp5xx": 0
+    },
+    {
+      "name": "发票风险预警",
+      "hash": "/invoice/risks",
+      "textLength": 11429,
+      "matchedExpected": true,
+      "hasErrorBoundary": false,
+      "newJsErrors": 0,
+      "newHttp5xx": 0
+    },
+    {
+      "name": "合规与巡检设置",
+      "hash": "/invoice/settings",
+      "textLength": 811,
+      "matchedExpected": true,
+      "hasErrorBoundary": false,
+      "newJsErrors": 0,
+      "newHttp5xx": 0
+    },
+    {
+      "name": "核算主体抬头",
+      "hash": "/invoice/entities",
+      "textLength": 649,
+      "matchedExpected": true,
+      "hasErrorBoundary": false,
+      "newJsErrors": 0,
+      "newHttp5xx": 0
+    },
+    {
+      "name": "OCR与验真通道",
+      "hash": "/invoice/providers",
+      "textLength": 781,
+      "matchedExpected": true,
+      "hasErrorBoundary": false,
+      "newJsErrors": 0,
+      "newHttp5xx": 0
+    }
+  ],
+  "totalJsExceptions": 0,
+  "totalHttp5xx": 0
+}

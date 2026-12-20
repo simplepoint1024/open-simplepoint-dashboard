@@ -71,7 +71,7 @@ export default function PluginAnalyticsPanel({dateRange, refreshToken = 0, onDri
         }
         const evaluated = await evaluatePluginAnalyticsWidgets(activeSources, dateRange, signal);
         if (!signal?.aborted) {
-          setWidgets(evaluated);
+          setWidgets(evaluated.filter((item) => item.accessible || item.errorReason !== 'ACCESS_DENIED'));
         }
       } finally {
         if (!signal?.aborted) setLoading(false);

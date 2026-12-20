@@ -12,10 +12,10 @@ import org.simplepoint.events.api.EventPublication;
 import org.simplepoint.events.api.EventSubscription;
 import org.simplepoint.events.jdbc.EventCodec;
 import org.simplepoint.events.jdbc.EventDispatcher;
-import org.simplepoint.events.rabbit.EventInfrastructureConfiguration;
 import org.simplepoint.events.rabbit.EventInfrastructureProperties;
 import org.simplepoint.events.rabbit.EventListenerGroup;
 import org.simplepoint.events.rabbit.EventWorkers;
+import org.simplepoint.events.rabbit.RabbitEventListeners;
 import org.simplepoint.events.rabbit.RabbitEventTransport;
 import org.simplepoint.platform.composition.ModuleCompositionException;
 import org.simplepoint.platform.composition.ModulePlan;
@@ -125,7 +125,7 @@ public final class ModuleEventRuntime implements SmartInitializingSingleton, Sma
               List.copyOf(
                   dispatchPolicies.getOrDefault(channel.manifest().module(), Map.of()).values()));
       listeners.add(
-          EventInfrastructureConfiguration.listeners(
+          RabbitEventListeners.listeners(
               channel.connection(),
               channel.store(),
               codec,

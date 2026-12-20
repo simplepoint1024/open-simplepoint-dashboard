@@ -94,7 +94,7 @@ class WorkflowAuditTrailTest extends WorkflowDirectoryFixture {
                 transaction.execute(
                     status -> service.auditTrail(source.id(), Integer.MAX_VALUE, 20)))
         .isInstanceOf(WorkflowException.class);
-    authorize("reviewer", "tenant", false, List.of("workflow.tasks.view"));
+    authorize("reviewer", "tenant", false, List.of("workflow.tasks.handle"));
     assertThatThrownBy(() -> transaction.execute(status -> service.auditTrail(source.id(), 0, 20)))
         .isInstanceOf(WorkflowException.class);
     authorize("actor", "other-tenant", true, List.of());

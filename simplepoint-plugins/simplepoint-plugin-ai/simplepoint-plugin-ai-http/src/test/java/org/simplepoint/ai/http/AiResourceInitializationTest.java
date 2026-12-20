@@ -108,7 +108,7 @@ class AiResourceInitializationTest {
     ArgumentCaptor<Set<org.simplepoint.plugin.i18n.api.model.NamespaceDeclaration>> namespaces =
         ArgumentCaptor.captor();
     verify(messages).register(namespaces.capture(), translated.capture());
-    assertEquals(11, namespaces.getValue().size());
+    assertEquals(12, namespaces.getValue().size());
     assertFalse(translated.getValue().isEmpty());
     assertEquals(
         Set.of("en-US", "zh-CN"),

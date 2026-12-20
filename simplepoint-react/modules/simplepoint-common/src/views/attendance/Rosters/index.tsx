@@ -4,6 +4,7 @@ import DataTable, {
   type TableQueryState,
 } from '@simplepoint/components/DataTable';
 import {LoadingPlaceholder} from '@simplepoint/components/LoadingFeedback';
+import ReferenceLabel from '@simplepoint/components/ReferenceLabel';
 import StatusTag from '@simplepoint/components/StatusTag';
 import type {TableButtonProps} from '@simplepoint/components/Table';
 import TableActions from '@simplepoint/components/Table/Actions';
@@ -230,7 +231,9 @@ function RostersViewPage() {
         dataIndex: 'userName',
         width: 120,
         fixed: 'left',
-        render: (v: string | null | undefined, r: RosterRowView) => v || r.userId,
+        render: (v: string | null | undefined, r: RosterRowView) => (
+          <ReferenceLabel value={r.userId} projection={{id: r.userId, label: v || null}} />
+        ),
       },
       {
         title: t('attendance.field.department', '部门'),

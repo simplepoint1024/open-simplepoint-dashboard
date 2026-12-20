@@ -1,6 +1,4 @@
 import {parseComponent} from '../utils/parseComponent.ts';
-import {AI_WORKBENCH_ROOT_PATH, LEGACY_AI_WORKSPACE_PATH} from './legacyAiWorkspace.ts';
-import {LEGACY_WORKFLOW_INSTANCES, LEGACY_WORKFLOW_TASKS, resolveWorkflowTargets} from './legacyWorkflow.ts';
 
 type RoutableNode = {
   path?: string;
@@ -16,8 +14,6 @@ const STATIC_AVAILABLE_PATHS = [
   '/profile',
   '/settings',
   '/tenant',
-  AI_WORKBENCH_ROOT_PATH,
-  LEGACY_AI_WORKSPACE_PATH,
 ];
 
 function normalizeRoutePath(path: string): string {
@@ -31,9 +27,6 @@ export function collectAvailablePaths(
   tenantType?: 'SYSTEM' | 'PLATFORM' | 'PERSONAL' | 'ORGANIZATION',
 ): ReadonlySet<string> {
   const paths = new Set<string>(STATIC_AVAILABLE_PATHS);
-  const workflowTargets = resolveWorkflowTargets(leafRoutes);
-  if (workflowTargets.tasks) paths.add(LEGACY_WORKFLOW_TASKS);
-  if (workflowTargets.items || workflowTargets.management) paths.add(LEGACY_WORKFLOW_INSTANCES);
   for (const route of leafRoutes) {
     if (!route.path || route.disabled) continue;
     if (route.requireOrgTenant && tenantType === 'PERSONAL') continue;

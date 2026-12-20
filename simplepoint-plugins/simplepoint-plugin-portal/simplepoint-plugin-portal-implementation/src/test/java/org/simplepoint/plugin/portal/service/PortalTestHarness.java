@@ -97,6 +97,9 @@ final class PortalTestHarness {
 
     List<PortalWidgetContributor> allContributors = new ArrayList<>();
     allContributors.add(new BuiltinPortalWidgetContributor());
+    allContributors.add(new InfraPortalWidgetBridgeContributor());
+    allContributors.add(new AiPortalWidgetBridgeContributor());
+    allContributors.add(contentWidgetsFixture());
     allContributors.add(defaultCustomPlugin());
     if (extraContributors != null) {
       allContributors.addAll(extraContributors);
@@ -618,6 +621,74 @@ final class PortalTestHarness {
                     4),
                 new OrganizationNode(
                     "org-rd", "R&D Center", "RD", "org-hq", "DEPT", null, 4, null, 3)));
+  }
+
+  private static PortalWidgetContributor contentWidgetsFixture() {
+    return () ->
+        List.of(
+            new PortalWidgetDefinition(
+                "content.announcements",
+                "1",
+                WidgetCategory.CONTENT,
+                "企业通知公告",
+                new LocalizedText(
+                    "企业通知公告", "zh-CN", Map.of("zh-CN", "企业通知公告", "en-US", "Announcements")),
+                "通知公告组件",
+                null,
+                "NotificationOutlined",
+                new WidgetLayoutSpec(12, 300, 12),
+                new WidgetMobileSpec(true, 12, MobileDisplayMode.FULL),
+                Map.of(),
+                Map.of(),
+                List.of("content.announcements.view"),
+                null,
+                List.of(ClientType.WEB, ClientType.MOBILE),
+                List.of("PLATFORM", "TENANT"),
+                true,
+                true,
+                false),
+            new PortalWidgetDefinition(
+                "content.policies",
+                "1",
+                WidgetCategory.CONTENT,
+                "规章制度速查",
+                new LocalizedText(
+                    "规章制度速查", "zh-CN", Map.of("zh-CN", "规章制度速查", "en-US", "Policies")),
+                "规章制度组件",
+                null,
+                "BookOutlined",
+                new WidgetLayoutSpec(12, 300, 13),
+                new WidgetMobileSpec(true, 13, MobileDisplayMode.FULL),
+                Map.of(),
+                Map.of(),
+                List.of("content.policies.view"),
+                null,
+                List.of(ClientType.WEB, ClientType.MOBILE),
+                List.of("PLATFORM", "TENANT"),
+                true,
+                true,
+                false),
+            new PortalWidgetDefinition(
+                "content.news-feed",
+                "1",
+                WidgetCategory.CONTENT,
+                "企业新闻动态",
+                new LocalizedText(
+                    "企业新闻动态", "zh-CN", Map.of("zh-CN", "企业新闻动态", "en-US", "Company News")),
+                "新闻动态组件",
+                null,
+                "ReadOutlined",
+                new WidgetLayoutSpec(12, 320, 14),
+                new WidgetMobileSpec(true, 14, MobileDisplayMode.FULL),
+                Map.of(),
+                Map.of(),
+                List.of("content.news.view"),
+                null,
+                List.of(ClientType.WEB, ClientType.MOBILE),
+                List.of("PLATFORM", "TENANT"),
+                true,
+                true,
+                false));
   }
 
   private static PortalWidgetContributor defaultCustomPlugin() {

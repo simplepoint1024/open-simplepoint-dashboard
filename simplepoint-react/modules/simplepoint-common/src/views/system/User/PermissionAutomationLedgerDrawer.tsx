@@ -3,6 +3,7 @@ import {useNavigate} from 'react-router';
 import {Alert, Space, Tag, Typography} from 'antd';
 import type {ColumnsType} from 'antd/es/table';
 import DataTable, {type QuerySchema, type TableQueryState} from '@simplepoint/components/DataTable';
+import ReferenceLabel from '@simplepoint/components/ReferenceLabel';
 import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {filterNode, readDocument, type QueryNode} from '@simplepoint/components/Table/query';
@@ -178,7 +179,12 @@ export default function PermissionAutomationLedgerDrawer({open, scope, onClose}:
       width: 220,
       render: (_: unknown, row) => (
         <Space direction="vertical" size={2}>
-          <Typography.Text strong>{row.targetUserName || row.targetUserId}</Typography.Text>
+          <Typography.Text strong>
+            <ReferenceLabel
+              value={row.targetUserId}
+              projection={{id: row.targetUserId, label: row.targetUserName || null}}
+            />
+          </Typography.Text>
           {row.targetUserEmail && <Typography.Text type="secondary" style={{fontSize: 12}}>{row.targetUserEmail}</Typography.Text>}
           <Space size={4} wrap>
             {row.membershipCreated && <Tag color="processing">{t('tenant-members.permissionLedger.badge.joined', '自动拉入租户')}</Tag>}

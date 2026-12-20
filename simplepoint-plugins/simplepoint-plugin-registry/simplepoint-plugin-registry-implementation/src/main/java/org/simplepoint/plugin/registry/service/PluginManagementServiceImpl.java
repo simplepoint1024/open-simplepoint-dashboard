@@ -8,20 +8,27 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.simplepoint.api.schema.ReferenceLabel;
+import org.simplepoint.core.jackson.FieldPermissionPolicy;
 import org.simplepoint.core.query.FilterCondition;
 import org.simplepoint.core.query.InvalidQueryException;
 import org.simplepoint.core.query.QueryCapabilities;
 import org.simplepoint.core.query.QueryDocument;
 import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.data.jpa.QueryPredicates;
+import org.simplepoint.plugin.rbac.tenant.api.service.AuditIdentityDirectory;
+import org.simplepoint.plugin.rbac.tenant.api.vo.GlobalAuditIdentityLabels;
+import org.simplepoint.plugin.rbac.tenant.api.vo.GlobalAuditIdentityRequest;
 import org.simplepoint.plugin.registry.api.PluginRegistryException;
 import org.simplepoint.plugin.registry.api.entity.PluginCatalogEntity;
 import org.simplepoint.plugin.registry.api.entity.PluginExtensionIndexEntity;
@@ -73,7 +80,9 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.query.EscapeCharacter;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Core domain implementation of {@link PluginManagementService} governing the two-layer (platform
@@ -136,6 +145,9 @@ public class PluginManagementServiceImpl implements PluginManagementService {
   private final PluginBuiltInCatalogSynchronizer builtInSynchronizer;
   private final @Nullable ObjectProvider<PluginUninstallGuard> uninstallGuardProvider;
   private final @Nullable List<PluginUninstallGuard> staticUninstallGuards;
+  private final @Nullable AuditIdentityDirectory auditIdentityDirectory;
+  private final @Nullable PluginResourceCoordinator resourceCoordinator;
+  private final @Nullable TransactionTemplate writeTx;
   private final Clock clock;
 
   /**
@@ -159,7 +171,10 @@ public class PluginManagementServiceImpl implements PluginManagementService {
       final PluginActorAccess actorAccess,
       final PluginJsonSupport jsonSupport,
       final PluginBuiltInCatalogSynchronizer builtInSynchronizer,
-      final ObjectProvider<PluginUninstallGuard> uninstallGuardProvider) {
+      final ObjectProvider<PluginUninstallGuard> uninstallGuardProvider,
+      final ObjectProvider<AuditIdentityDirectory> auditIdentityDirectoryProvider,
+      final ObjectProvider<PluginResourceCoordinator> resourceCoordinatorProvider,
+      @Autowired(required = false) @Nullable final PlatformTransactionManager transactionManager) {
     this(
         catalogRepository,
         versionRepository,
@@ -178,6 +193,13 @@ public class PluginManagementServiceImpl implements PluginManagementService {
         builtInSynchronizer,
         uninstallGuardProvider,
         null,
+        auditIdentityDirectoryProvider == null
+            ? null
+            : auditIdentityDirectoryProvider.getIfAvailable(),
+        resourceCoordinatorProvider == null
+            ? null
+            : resourceCoordinatorProvider.getIfAvailable(),
+        transactionManager,
         Clock.systemUTC());
   }
 
@@ -226,6 +248,9 @@ public class PluginManagementServiceImpl implements PluginManagementService {
             clock),
         null,
         uninstallGuards == null ? List.of() : List.copyOf(uninstallGuards),
+        null,
+        null,
+        null,
         clock == null ? Clock.systemUTC() : clock);
   }
 
@@ -264,8 +289,54 @@ public class PluginManagementServiceImpl implements PluginManagementService {
         actorAccess,
         jsonSupport,
         builtInSynchronizer,
+        uninstallGuards,
+        null,
+        null,
+        clock);
+  }
+
+  /** Test constructor injecting resource coordinator and transaction manager. */
+  PluginManagementServiceImpl(
+      final PluginCatalogRepository catalogRepository,
+      final PluginVersionRepository versionRepository,
+      final PluginExtensionIndexRepository extensionRepository,
+      final PluginTenantActivationRepository activationRepository,
+      final PluginLifecycleAuditRepository auditRepository,
+      final PluginPackageVerifier packageVerifier,
+      final PluginPackageBuilder packageBuilder,
+      final PluginEndpointSafetyGuard endpointSafetyGuard,
+      final PluginRemoteHealthChecker healthChecker,
+      final PluginExtensionIndexSupport extensionSupport,
+      final PluginCatalogViewMapper viewMapper,
+      final PluginTenantQuerySupport tenantQuerySupport,
+      final PluginActorAccess actorAccess,
+      final PluginJsonSupport jsonSupport,
+      final PluginBuiltInCatalogSynchronizer builtInSynchronizer,
+      final List<PluginUninstallGuard> uninstallGuards,
+      final @Nullable PluginResourceCoordinator resourceCoordinator,
+      final @Nullable PlatformTransactionManager transactionManager,
+      final Clock clock) {
+    this(
+        catalogRepository,
+        versionRepository,
+        extensionRepository,
+        activationRepository,
+        auditRepository,
+        packageVerifier,
+        packageBuilder,
+        endpointSafetyGuard,
+        healthChecker,
+        extensionSupport,
+        viewMapper,
+        tenantQuerySupport,
+        actorAccess,
+        jsonSupport,
+        builtInSynchronizer,
         null,
         uninstallGuards == null ? List.of() : List.copyOf(uninstallGuards),
+        null,
+        resourceCoordinator,
+        transactionManager,
         clock == null ? Clock.systemUTC() : clock);
   }
 
@@ -287,6 +358,9 @@ public class PluginManagementServiceImpl implements PluginManagementService {
       final PluginBuiltInCatalogSynchronizer builtInSynchronizer,
       final @Nullable ObjectProvider<PluginUninstallGuard> uninstallGuardProvider,
       final @Nullable List<PluginUninstallGuard> staticUninstallGuards,
+      final @Nullable AuditIdentityDirectory auditIdentityDirectory,
+      final @Nullable PluginResourceCoordinator resourceCoordinator,
+      final @Nullable PlatformTransactionManager transactionManager,
       final Clock clock) {
     this.catalogRepository = catalogRepository;
     this.versionRepository = versionRepository;
@@ -305,6 +379,9 @@ public class PluginManagementServiceImpl implements PluginManagementService {
     this.builtInSynchronizer = builtInSynchronizer;
     this.uninstallGuardProvider = uninstallGuardProvider;
     this.staticUninstallGuards = staticUninstallGuards;
+    this.auditIdentityDirectory = auditIdentityDirectory;
+    this.resourceCoordinator = resourceCoordinator;
+    this.writeTx = transactionManager == null ? null : new TransactionTemplate(transactionManager);
     this.clock = clock;
   }
 
@@ -939,21 +1016,21 @@ public class PluginManagementServiceImpl implements PluginManagementService {
   }
 
   @Override
-  @Transactional(readOnly = true)
   public List<PluginLifecycleAuditView> listAudits(final String pluginId, final String tenantId) {
     actorAccess.requirePlatformAuditViewer();
-    return auditRepository
-        .findFiltered(
-            PluginActorAccess.trimToNull(pluginId),
-            PluginActorAccess.trimToNull(tenantId),
-            PageRequest.of(0, TablePagination.MAX_PAGE_SIZE))
-        .stream()
-        .map(viewMapper::toAuditView)
-        .toList();
+    List<PluginLifecycleAuditView> views =
+        auditRepository
+            .findFiltered(
+                PluginActorAccess.trimToNull(pluginId),
+                PluginActorAccess.trimToNull(tenantId),
+                PageRequest.of(0, TablePagination.MAX_PAGE_SIZE))
+            .stream()
+            .map(viewMapper::toAuditView)
+            .toList();
+    return enrichAuditViews(views);
   }
 
   @Override
-  @Transactional(readOnly = true)
   public Page<PluginLifecycleAuditView> queryAuditsPage(
       final Map<String, String> filters, final Pageable pageable) {
     actorAccess.requirePlatformAuditViewer();
@@ -962,7 +1039,95 @@ public class PluginManagementServiceImpl implements PluginManagementService {
     Pageable dbPageable =
         PageRequest.of(normalized.getPageNumber(), normalized.getPageSize(), validatedSort);
     Specification<PluginLifecycleAuditEntity> spec = buildAuditSpecification(filters);
-    return auditRepository.findAll(spec, dbPageable).map(viewMapper::toAuditView);
+    Page<PluginLifecycleAuditView> page =
+        auditRepository.findAll(spec, dbPageable).map(viewMapper::toAuditView);
+    return new org.springframework.data.domain.PageImpl<>(
+        enrichAuditViews(page.getContent()), page.getPageable(), page.getTotalElements());
+  }
+
+  private List<PluginLifecycleAuditView> enrichAuditViews(
+      final List<PluginLifecycleAuditView> rows) {
+    if (rows == null || rows.isEmpty() || auditIdentityDirectory == null) {
+      return rows;
+    }
+    String tenantAccess = FieldPermissionPolicy.access(PluginLifecycleAuditView.class, "tenantId");
+    String operatorAccess =
+        FieldPermissionPolicy.access(PluginLifecycleAuditView.class, "operatorId");
+    boolean tenantVisible =
+        !FieldPermissionPolicy.hidden(tenantAccess) && !"MASKED".equals(tenantAccess);
+    boolean operatorVisible =
+        !FieldPermissionPolicy.hidden(operatorAccess) && !"MASKED".equals(operatorAccess);
+    if (!tenantVisible && !operatorVisible) {
+      return rows;
+    }
+    Set<String> tenantIds = new LinkedHashSet<>();
+    Set<String> userIds = new LinkedHashSet<>();
+    for (PluginLifecycleAuditView row : rows) {
+      if (tenantVisible) {
+        String tid = PluginActorAccess.trimToNull(row.tenantId());
+        if (tid != null && tid.length() <= 64 && !"***".equals(tid) && tenantIds.size() < 100) {
+          tenantIds.add(tid);
+        }
+      }
+      if (operatorVisible) {
+        String uid = PluginActorAccess.trimToNull(row.operatorId());
+        if (uid != null && uid.length() <= 64 && !"***".equals(uid) && userIds.size() < 100) {
+          userIds.add(uid);
+        }
+      }
+    }
+    if (tenantIds.isEmpty() && userIds.isEmpty()) {
+      return rows;
+    }
+    GlobalAuditIdentityLabels labels;
+    try {
+      labels =
+          auditIdentityDirectory.resolveGlobal(
+              new GlobalAuditIdentityRequest(userIds, tenantIds, Set.of(), Set.of()));
+    } catch (RuntimeException ignored) {
+      labels = GlobalAuditIdentityLabels.EMPTY;
+    }
+    GlobalAuditIdentityLabels resolved = labels;
+    return rows.stream()
+        .map(
+            row -> {
+              Map<String, ReferenceLabel> map = new LinkedHashMap<>();
+              if (tenantVisible && PluginActorAccess.trimToNull(row.tenantId()) != null) {
+                map.put(
+                    "tenantId",
+                    ReferenceLabel.of(row.tenantId(), resolved.tenants().get(row.tenantId())));
+              }
+              String resolvedOpName = row.operatorName();
+              if (operatorVisible && PluginActorAccess.trimToNull(row.operatorId()) != null) {
+                String label = resolved.users().get(row.operatorId());
+                if (label == null || label.isBlank()) {
+                  label = PluginActorAccess.trimToNull(row.operatorName());
+                }
+                if (PluginActorAccess.trimToNull(resolvedOpName) == null && label != null) {
+                  resolvedOpName = label;
+                }
+                map.put("operatorId", ReferenceLabel.of(row.operatorId(), label));
+              }
+              if (map.isEmpty()) {
+                return row;
+              }
+              return new PluginLifecycleAuditView(
+                  row.id(),
+                  row.pluginId(),
+                  row.scopeType(),
+                  row.tenantId(),
+                  row.action(),
+                  row.version(),
+                  row.previousStatus(),
+                  row.targetStatus(),
+                  row.reason(),
+                  row.preflightSnapshotJson(),
+                  row.operatorId(),
+                  resolvedOpName,
+                  row.createdAt(),
+                  map);
+            })
+        .toList();
   }
 
   @Override
@@ -1000,11 +1165,17 @@ public class PluginManagementServiceImpl implements PluginManagementService {
   }
 
   @Override
-  @Transactional
   public TenantPluginView installForTenant(
       final String pluginId, final TenantPluginActionRequest request) {
     ActorScope actor = actorAccess.requireTenantAdmin();
     ensureBuiltInSynced();
+    ActivationMutation mutation =
+        inWriteTransaction(() -> commitInstallForTenant(actor, pluginId, request));
+    return syncActivatedResourceOutsideTx(actor.tenantId(), mutation);
+  }
+
+  private ActivationMutation commitInstallForTenant(
+      final ActorScope actor, final String pluginId, final TenantPluginActionRequest request) {
     PluginCatalogEntity catalog = requireVisibleCatalogForTenant(pluginId, actor.tenantId());
     if (!PlatformPluginStatus.ENABLED.name().equals(catalog.getPlatformStatus())) {
       throw new PluginRegistryException(
@@ -1086,14 +1257,29 @@ public class PluginManagementServiceImpl implements PluginManagementService {
         actor.userId(),
         actor.operatorName(),
         now);
-    return toSingleTenantView(catalog, activation, actor.tenantId());
+    long nextGen = activation.getLifecycleGeneration() + 1L;
+    return new ActivationMutation(
+        catalog,
+        activation,
+        nextGen,
+        toSingleTenantView(catalog, activation, actor.tenantId()));
   }
 
   @Override
-  @Transactional
   public TenantPluginView suspendForTenant(
       final String pluginId, final TenantPluginActionRequest request) {
     ActorScope actor = actorAccess.requireTenantAdmin();
+    OfflineMutation mutation =
+        inWriteTransaction(() -> commitSuspendForTenant(actor, pluginId, request));
+    if (resourceCoordinator != null) {
+      resourceCoordinator.offlinePluginResource(
+          actor.tenantId(), mutation.managedKey(), mutation.lifecycleGeneration());
+    }
+    return mutation.view();
+  }
+
+  private OfflineMutation commitSuspendForTenant(
+      final ActorScope actor, final String pluginId, final TenantPluginActionRequest request) {
     PluginCatalogEntity catalog = requireVisibleCatalogForTenant(pluginId, actor.tenantId());
     PluginTenantActivationEntity activation =
         requireTenantActivation(actor.tenantId(), catalog.getPluginId());
@@ -1126,14 +1312,23 @@ public class PluginManagementServiceImpl implements PluginManagementService {
         actor.userId(),
         actor.operatorName(),
         now);
-    return toSingleTenantView(catalog, activation, actor.tenantId());
+    return new OfflineMutation(
+        activation.getManagedKey(),
+        activation.getLifecycleGeneration(),
+        toSingleTenantView(catalog, activation, actor.tenantId()));
   }
 
   @Override
-  @Transactional
   public TenantPluginView resumeForTenant(
       final String pluginId, final TenantPluginActionRequest request) {
     ActorScope actor = actorAccess.requireTenantAdmin();
+    ActivationMutation mutation =
+        inWriteTransaction(() -> commitResumeForTenant(actor, pluginId, request));
+    return syncActivatedResourceOutsideTx(actor.tenantId(), mutation);
+  }
+
+  private ActivationMutation commitResumeForTenant(
+      final ActorScope actor, final String pluginId, final TenantPluginActionRequest request) {
     PluginCatalogEntity catalog = requireVisibleCatalogForTenant(pluginId, actor.tenantId());
     if (!PlatformPluginStatus.ENABLED.name().equals(catalog.getPlatformStatus())) {
       throw new PluginRegistryException(
@@ -1182,7 +1377,12 @@ public class PluginManagementServiceImpl implements PluginManagementService {
         actor.userId(),
         actor.operatorName(),
         now);
-    return toSingleTenantView(catalog, activation, actor.tenantId());
+    long nextGen = activation.getLifecycleGeneration() + 1L;
+    return new ActivationMutation(
+        catalog,
+        activation,
+        nextGen,
+        toSingleTenantView(catalog, activation, actor.tenantId()));
   }
 
   @Override
@@ -1203,10 +1403,20 @@ public class PluginManagementServiceImpl implements PluginManagementService {
   }
 
   @Override
-  @Transactional
   public TenantPluginView uninstallForTenant(
       final String pluginId, final TenantPluginActionRequest request) {
     ActorScope actor = actorAccess.requireTenantAdmin();
+    OfflineMutation mutation =
+        inWriteTransaction(() -> commitUninstallForTenant(actor, pluginId, request));
+    if (resourceCoordinator != null) {
+      resourceCoordinator.offlinePluginResource(
+          actor.tenantId(), mutation.managedKey(), mutation.lifecycleGeneration());
+    }
+    return mutation.view();
+  }
+
+  private OfflineMutation commitUninstallForTenant(
+      final ActorScope actor, final String pluginId, final TenantPluginActionRequest request) {
     PluginCatalogEntity catalog = requireVisibleCatalogForTenant(pluginId, actor.tenantId());
     PluginTenantActivationEntity activation =
         requireTenantActivation(actor.tenantId(), catalog.getPluginId());
@@ -1252,14 +1462,23 @@ public class PluginManagementServiceImpl implements PluginManagementService {
         actor.userId(),
         actor.operatorName(),
         now);
-    return toSingleTenantView(catalog, activation, actor.tenantId());
+    return new OfflineMutation(
+        activation.getManagedKey(),
+        activation.getLifecycleGeneration(),
+        toSingleTenantView(catalog, activation, actor.tenantId()));
   }
 
   @Override
-  @Transactional
   public TenantPluginView registerTenantLowCodeExtension(
       final RegisterLowCodeExtensionRequest request) {
     ActorScope actor = actorAccess.requireTenantAdmin();
+    ActivationMutation mutation =
+        inWriteTransaction(() -> commitRegisterTenantLowCodeExtension(actor, request));
+    return syncActivatedResourceOutsideTx(actor.tenantId(), mutation);
+  }
+
+  private ActivationMutation commitRegisterTenantLowCodeExtension(
+      final ActorScope actor, final RegisterLowCodeExtensionRequest request) {
     PluginCatalogView created = createLowCodePlugin(request, actor, actor.tenantId(), true);
     Instant now = clock.instant();
     PluginTenantActivationEntity activation = new PluginTenantActivationEntity();
@@ -1289,20 +1508,128 @@ public class PluginManagementServiceImpl implements PluginManagementService {
         actor.operatorName(),
         now);
     PluginCatalogEntity catalog = requireCatalog(created.pluginId());
-    return toSingleTenantView(catalog, activation, actor.tenantId());
+    return new ActivationMutation(
+        catalog,
+        activation,
+        activation.getLifecycleGeneration() + 1L,
+        toSingleTenantView(catalog, activation, actor.tenantId()));
   }
+
+  private TenantPluginView syncActivatedResourceOutsideTx(
+      final String tenantId, final ActivationMutation mutation) {
+    if (resourceCoordinator == null) {
+      return mutation.view();
+    }
+    Optional<PluginResourceCoordinator.ResourceBinding> bindingOpt =
+        resourceCoordinator.activatePluginResource(
+            tenantId, mutation.catalog(), mutation.nextGeneration());
+    if (bindingOpt.isEmpty()) {
+      return mutation.view();
+    }
+    PluginResourceCoordinator.ResourceBinding binding = bindingOpt.get();
+    return inWriteTransaction(
+        () -> {
+          PluginTenantActivationEntity latest =
+              activationRepository
+                  .findByTenantIdAndPluginId(tenantId, mutation.catalog().getPluginId())
+                  .orElse(mutation.activation());
+          latest.setResourceId(binding.resourceId());
+          latest.setResourceCode(binding.resourceCode());
+          latest.setManagedKey(binding.managedKey());
+          latest.setLifecycleGeneration(binding.lifecycleGeneration());
+          activationRepository.save(latest);
+          return toSingleTenantView(mutation.catalog(), latest, tenantId);
+        });
+  }
+
+  private <T> T inWriteTransaction(final Supplier<T> action) {
+    if (writeTx == null) {
+      return action.get();
+    }
+    return writeTx.execute(status -> action.get());
+  }
+
+  private record ActivationMutation(
+      PluginCatalogEntity catalog,
+      PluginTenantActivationEntity activation,
+      long nextGeneration,
+      TenantPluginView view) {}
+
+  private record OfflineMutation(
+      @Nullable String managedKey, long lifecycleGeneration, TenantPluginView view) {}
 
   @Override
   @Transactional(readOnly = true)
   public List<PluginExtensionView> listActiveExtensionsForCurrentTenant(final ExtensionType type) {
-    ActorScope actor = actorAccess.requireTenantMember();
-    return tenantQuerySupport.listActiveExtensionsForTenant(actor.tenantId(), type);
+    ActorScope actor = actorAccess.findCurrentTenantMember().orElse(null);
+    if (actor == null) {
+      return List.of();
+    }
+    List<PluginExtensionView> all =
+        tenantQuerySupport.listActiveExtensionsForTenant(actor.tenantId(), type);
+    if (actor.tenantElevated()) {
+      return all;
+    }
+    Map<String, String> pluginResourceCodes =
+        tenantQuerySupport.findActiveResourceCodesByPluginId(actor.tenantId());
+    return all.stream()
+        .filter(
+            ext ->
+                isExtensionAuthorizedForActor(
+                    ext, actor, pluginResourceCodes.get(ext.pluginId())))
+        .toList();
+  }
+
+  private static boolean isExtensionAuthorizedForActor(
+      final PluginExtensionView ext,
+      final ActorScope actor,
+      final @Nullable String pluginResourceCode) {
+    if (ext == null) {
+      return false;
+    }
+    List<String> required = new ArrayList<>();
+    String primary = PluginActorAccess.trimToNull(ext.requiredAuthority());
+    if (primary != null) {
+      required.add(primary);
+    }
+    Map<String, Object> descriptor = ext.descriptor() == null ? Map.of() : ext.descriptor();
+    Object extraRaw = descriptor.get("requiredAuthorities");
+    if (extraRaw instanceof List<?> list) {
+      for (Object item : list) {
+        String auth = item == null ? null : PluginActorAccess.trimToNull(String.valueOf(item));
+        if (auth != null && !required.contains(auth)) {
+          required.add(auth);
+        }
+      }
+    }
+    if (required.isEmpty()) {
+      return pluginResourceCode == null || actor.authorities().contains(pluginResourceCode);
+    }
+    Object rawMatch = descriptor.get("authorityMatch");
+    boolean matchAny = rawMatch instanceof String text && "ANY".equalsIgnoreCase(text.trim());
+    if (matchAny) {
+      for (String auth : required) {
+        if (actor.authorities().contains(auth)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    for (String auth : required) {
+      if (!actor.authorities().contains(auth)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   @Override
   @Transactional(readOnly = true)
   public List<String> listActivePluginIdsForCurrentTenant() {
-    ActorScope actor = actorAccess.requireTenantMember();
+    ActorScope actor = actorAccess.findCurrentTenantMember().orElse(null);
+    if (actor == null) {
+      return List.of();
+    }
     return tenantQuerySupport.listActivePluginIdsForTenant(actor.tenantId());
   }
 
@@ -1319,7 +1646,10 @@ public class PluginManagementServiceImpl implements PluginManagementService {
   @Override
   @Transactional(readOnly = true)
   public List<PluginRemoteManifestView> listActiveFrontendRemotesForCurrentTenant() {
-    ActorScope actor = actorAccess.requireTenantMember();
+    ActorScope actor = actorAccess.findCurrentTenantMember().orElse(null);
+    if (actor == null) {
+      return List.of();
+    }
     return tenantQuerySupport.listActiveFrontendRemotesForTenant(actor.tenantId());
   }
 

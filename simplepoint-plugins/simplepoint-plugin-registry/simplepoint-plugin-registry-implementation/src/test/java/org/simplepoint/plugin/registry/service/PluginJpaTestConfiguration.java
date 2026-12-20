@@ -99,11 +99,15 @@ class PluginJpaTestConfiguration {
             .normalize();
     Path v1Path = ddlDir.resolve("V1__plugin_registry_foundation.sql");
     Path v2Path = ddlDir.resolve("V2__plugin_registry_extension_scope.sql");
+    Path v3Path = ddlDir.resolve("V3__plugin_registry_resource_binding.sql");
     if (Files.isRegularFile(v1Path)) {
       try (Connection connection = ds.getConnection()) {
         ScriptUtils.executeSqlScript(connection, new FileSystemResource(v1Path));
         if (Files.isRegularFile(v2Path)) {
           ScriptUtils.executeSqlScript(connection, new FileSystemResource(v2Path));
+        }
+        if (Files.isRegularFile(v3Path)) {
+          ScriptUtils.executeSqlScript(connection, new FileSystemResource(v3Path));
         }
       }
     }
@@ -339,6 +343,7 @@ class PluginJpaTestConfiguration {
       final PluginJsonSupport jsonSupport,
       final PluginBuiltInCatalogSynchronizer synchronizer,
       final List<PluginUninstallGuard> guards,
+      final PlatformTransactionManager transactionManager,
       final Clock clock) {
     return new PluginManagementServiceImpl(
         catalogRepository,
@@ -357,6 +362,8 @@ class PluginJpaTestConfiguration {
         jsonSupport,
         synchronizer,
         guards,
+        null,
+        transactionManager,
         clock);
   }
 

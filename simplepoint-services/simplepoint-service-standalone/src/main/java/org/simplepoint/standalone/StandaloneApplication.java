@@ -11,7 +11,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 /** One servlet process using the same selected domain implementations and owned boundaries. */
 @SpringBootApplication(scanBasePackageClasses = StandaloneApplication.class)
 @EnablePlatformModules({"common-ui", "attendance-http", "contacts-http", "portal-http", "authorization-http", "bootstrap-registry",
-    "app-http", "dna-http", "workflow-http", "scheduler-http", "auditing-http", "ai-http",
+    "app-http", "dna-http", "workflow-http", "scheduler-http", "auditing-http", "infra-http", "ai-http",
     "mcp-gateway"})
 @EnableModulePersistence
 @EnableMethodSecurity

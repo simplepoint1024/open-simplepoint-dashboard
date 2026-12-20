@@ -1,4 +1,5 @@
 import api from '@/api/index';
+import ReferenceLabel from '@simplepoint/components/ReferenceLabel';
 import SimpleTable from '@simplepoint/components/SimpleTable';
 import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import TableActions from '@simplepoint/components/Table/Actions';
@@ -70,7 +71,9 @@ function TenantSession() {
       render: (value?: string) => <Avatar shape="square" size={34} src={value} icon={!value ? <ApartmentOutlined/> : undefined}/>},
     ownerName: {width: 180, render: (value: string | undefined, row: TenantRow) => <Space size={8}>
       <Avatar size={28} src={row?.ownerPicture} icon={!row?.ownerPicture ? <UserOutlined/> : undefined}/>
-      <span>{value || row?.ownerId || '-'}</span>
+      {row?.ownerId
+        ? <ReferenceLabel value={row.ownerId} projection={{id: row.ownerId, label: value || null}}/>
+        : <span>{value || '—'}</span>}
     </Space>},
     ownerGender: {width: 100, sorter: false}, ownerPhoneNumber: {width: 150, sorter: false}, ownerEmail: {width: 210, sorter: false},
   }), []);

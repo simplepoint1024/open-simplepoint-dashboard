@@ -8,6 +8,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.simplepoint.api.schema.DictionaryField;
 import org.simplepoint.core.annotation.ButtonDeclaration;
 import org.simplepoint.core.annotation.ButtonDeclarations;
 import org.simplepoint.core.constants.Icons;
@@ -15,6 +16,7 @@ import org.simplepoint.core.enums.ButtonType;
 import org.simplepoint.core.query.QueryField;
 import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.core.query.TableQuery;
+import org.simplepoint.plugin.mail.api.constants.MailDictionaryCodes;
 import org.springframework.core.annotation.Order;
 
 /**
@@ -254,6 +256,7 @@ public final class MailModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
           String replyTo,
       @Order(5)
+          @DictionaryField(MailDictionaryCodes.ACCOUNT_SECURITY_MODE)
           @Schema(
               title = "i18n:mail.accounts.securityMode",
               allowableValues = {"STARTTLS", "SSL", "NONE"},
@@ -332,6 +335,7 @@ public final class MailModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
           Map<String, String> extraProperties,
       @Order(10)
+          @DictionaryField(MailDictionaryCodes.ACCOUNT_TEST_STATUS)
           @Schema(
               title = "i18n:mail.accounts.lastTest",
               allowableValues = {"SUCCESS", "FAILED"},
@@ -616,6 +620,7 @@ public final class MailModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
           String id,
       @Order(4)
+          @DictionaryField(MailDictionaryCodes.SCOPE_TYPE)
           @Schema(
               title = "i18n:mail.field.scope",
               allowableValues = {"SYSTEM", "PLATFORM", "TENANT"},
@@ -652,6 +657,7 @@ public final class MailModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
           String name,
       @Order(3)
+          @DictionaryField(MailDictionaryCodes.TEMPLATE_CATEGORY)
           @Schema(
               title = "i18n:mail.field.category",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -697,6 +703,7 @@ public final class MailModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
           String textBodyTemplate,
       @Order(15)
+          @DictionaryField(MailDictionaryCodes.TEMPLATE_CONTENT_TYPE)
           @Schema(
               title = "i18n:mail.field.contentType",
               allowableValues = {"HTML", "TEXT", "MULTIPART"},
@@ -1085,6 +1092,7 @@ public final class MailModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
           String id,
       @Order(7)
+          @DictionaryField(MailDictionaryCodes.SCOPE_TYPE)
           @Schema(
               title = "i18n:mail.field.scope",
               allowableValues = {"SYSTEM", "PLATFORM", "TENANT"},
@@ -1128,6 +1136,7 @@ public final class MailModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
           String accountName,
       @Order(6)
+          @DictionaryField(MailDictionaryCodes.MESSAGE_SOURCE)
           @Schema(
               title = "i18n:mail.field.sendSource",
               allowableValues = {"SYSTEM", "MANUAL"},
@@ -1269,6 +1278,7 @@ public final class MailModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
           MailPriority priority,
       @Order(8)
+          @DictionaryField(MailDictionaryCodes.MESSAGE_STATUS)
           @Schema(
               title = "i18n:mail.field.status",
               allowableValues = {"PENDING", "SENDING", "SENT", "FAILED", "CANCELLED"},

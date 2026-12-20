@@ -132,7 +132,8 @@ final class RegisteredPermissionPages {
                 : "r.tenantId=:tenant and r.enabled=true and r.manualDisabled=false and"
                     + " r.sourceAvailable=true and r.formallyOffline=false and r.targetResourceId"
                     + " is null")
-            + " and r.type='PAGE' and r.permissionMetadata is not null and r.code in :codes";
+            + " and r.type='PAGE' and r.permissionPolicyMode='STANDARD' and r.permissionMetadata is"
+            + " not null and r.code in :codes";
     var codes = selection.codes();
     for (int start = 0; start < codes.size(); start += BATCH_SIZE) {
       var batch = codes.subList(start, Math.min(start + BATCH_SIZE, codes.size()));

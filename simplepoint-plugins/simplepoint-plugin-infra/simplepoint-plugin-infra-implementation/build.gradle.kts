@@ -1,0 +1,18 @@
+dependencies {
+    implementation(project(":simplepoint-data:simplepoint-data-jpa"))
+    implementation(project(":simplepoint-platform:simplepoint-platform-composition"))
+    implementation(project(":simplepoint-service-router:simplepoint-service-router-core"))
+    implementation(project(":simplepoint-security:simplepoint-security-core"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-infra:simplepoint-plugin-infra-api"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-app:simplepoint-plugin-app-form-api"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugins-rbac:simplepoint-plugin-rbac-tenant-api"))
+    implementation("org.springframework:spring-tx")
+    implementation("org.springframework:spring-jdbc")
+    implementation("org.springframework:spring-web")
+    implementation("org.springframework:spring-webmvc")
+    implementation("org.springframework.cloud:spring-cloud-commons")
+    implementation("org.yaml:snakeyaml")
+    testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testRuntimeOnly("com.h2database:h2")
+    testRuntimeOnly("org.postgresql:postgresql")
+}

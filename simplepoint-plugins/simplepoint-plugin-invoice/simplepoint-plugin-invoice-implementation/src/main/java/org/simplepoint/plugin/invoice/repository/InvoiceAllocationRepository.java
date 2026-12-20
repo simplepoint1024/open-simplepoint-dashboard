@@ -31,6 +31,18 @@ public interface InvoiceAllocationRepository
   List<InvoiceAllocationEntity> findByTenantIdAndSourceRecordIdOrderByCreatedAtAsc(
       String tenantId, String sourceRecordId);
 
+  /** Lists all allocations matching any candidate source record identifier inside a tenant. */
+  List<InvoiceAllocationEntity> findByTenantIdAndSourceRecordIdInOrderByCreatedAtAsc(
+      String tenantId, Collection<String> sourceRecordIds);
+
+  /** Lists all allocations matching the given allocation identifiers inside a tenant. */
+  List<InvoiceAllocationEntity> findByTenantIdAndIdInOrderByCreatedAtAsc(
+      String tenantId, Collection<String> ids);
+
+  /** Lists all allocations matching a human-readable bill number inside a tenant. */
+  List<InvoiceAllocationEntity> findByTenantIdAndSourceBillNoOrderByCreatedAtAsc(
+      String tenantId, String sourceBillNo);
+
   /** Lists all allocations for one physical invoice ordered chronologically. */
   List<InvoiceAllocationEntity> findByTenantIdAndInvoiceIdOrderByCreatedAtAsc(
       String tenantId, String invoiceId);

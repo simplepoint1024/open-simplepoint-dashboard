@@ -1,4 +1,4 @@
-import ApplicationDetails from './ApplicationDetails';
+import ApplicationDetails, {type ActiveFormDesigner} from './ApplicationDetails';
 import {ExportApplicationModal, ImportApplicationModal, RebindApplicationModal} from './ApplicationBundleModals';
 import {applicationsUrl as endpoint, type ApplicationDetail, type ApplicationSummary, type Permissions} from './model';
 import {localizedTextSchema, localizedDraft} from '@simplepoint/shared/i18n/localizedSchema';
@@ -19,9 +19,11 @@ import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
 import {usePageRetention} from '@simplepoint/shared/page/hooks';
 import {request, resolveApiErrorMessage} from '@simplepoint/shared/api/client';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
-import {Alert, App, Modal, Space, Tag} from 'antd';
+import {Alert, App, Modal, Space, Spin, Tag} from 'antd';
 import type {ColumnsType} from 'antd/es/table';
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+
+const FormEditor = lazy(() => import('./forms/FormEditor'));
 
 type CreateApplicationValues = {
   name: string;
@@ -64,10 +66,12 @@ function WorkbenchSession() {
   const [importOpen, setImportOpen] = useState(false);
   const [extensionDesignerOpen, setExtensionDesignerOpen] = useState(false);
   const [extensionDesignerBusy, setExtensionDesignerBusy] = useState(false);
+  const [activeFormDesigner, setActiveFormDesigner] = useState<ActiveFormDesigner>();
   const locked =
     operation.busy ||
     createOpen ||
     !!detailId ||
+    !!activeFormDesigner ||
     !!deleteTarget ||
     !!exportTarget ||
     !!rebindTarget ||
@@ -77,6 +81,7 @@ function WorkbenchSession() {
     !locked,
     createOpen ||
       operation.busy ||
+      !!activeFormDesigner ||
       !!deleteTarget ||
       !!exportTarget ||
       !!rebindTarget ||
@@ -380,6 +385,40 @@ function WorkbenchSession() {
     ],
   );
 
+  if (activeFormDesigner) {
+    const formPages = activeFormDesigner.pages.filter((page) => page.formId === activeFormDesigner.form.id);
+    const runtimePages = formPages.filter((page) => page.status === 'PUBLISHED' && page.canOpen && page.runtimePath);
+    const publishedTargets = activeFormDesigner.pages.filter(
+      (page) => page.formId && page.canOpen && page.status === 'PUBLISHED',
+    );
+    return (
+      <section className="app-form-fullscreen-workspace">
+        <Suspense
+          fallback={
+            <div className="app-form-fullscreen-loading">
+              <Spin size="large" />
+            </div>
+          }
+        >
+          <FormEditor
+            key={`${activeFormDesigner.applicationId}:${activeFormDesigner.form.id}`}
+            applicationId={activeFormDesigner.applicationId}
+            applicationName={activeFormDesigner.applicationName}
+            form={activeFormDesigner.form}
+            contract={activeFormDesigner.contract}
+            page={formPages.length === 1 ? formPages[0] : undefined}
+            runtimePages={runtimePages}
+            publishedTargets={publishedTargets}
+            onClose={() => {
+              setActiveFormDesigner(undefined);
+              refresh();
+            }}
+          />
+        </Suspense>
+      </section>
+    );
+  }
+
   return (
     <section
       className="app-workbench"
@@ -640,6 +679,7 @@ function WorkbenchSession() {
           permissions={permissionsQuery.error ? undefined : permissions}
           onClose={() => setDetailId(undefined)}
           onChanged={refresh}
+          onOpenFormDesigner={(target) => setActiveFormDesigner(target)}
         />
       )}
 

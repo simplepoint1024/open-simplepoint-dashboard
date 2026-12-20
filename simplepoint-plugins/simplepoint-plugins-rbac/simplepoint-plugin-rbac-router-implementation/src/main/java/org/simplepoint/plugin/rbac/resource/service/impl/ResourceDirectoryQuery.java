@@ -26,6 +26,7 @@ import org.simplepoint.core.jackson.FieldPermissionPolicy;
 import org.simplepoint.core.query.InvalidQueryException;
 import org.simplepoint.data.jpa.ProjectionQuery;
 import org.simplepoint.security.ResourceScopePolicy;
+import org.simplepoint.security.entity.PermissionPolicyMode;
 import org.simplepoint.security.entity.Resource;
 import org.simplepoint.security.entity.ResourceAncestor;
 import org.simplepoint.security.entity.ResourceScopeType;
@@ -52,6 +53,7 @@ final class ResourceDirectoryQuery {
           "icon",
           "type",
           "grantable",
+          "permissionPolicyMode",
           "disabled",
           "sort",
           "scopeTypes",
@@ -138,7 +140,7 @@ final class ResourceDirectoryQuery {
    * set.
    */
   List<Resource> navigation(Set<String> codes, boolean allPlatformRoutes) {
-    var ids = completeSeeds(allPlatformRoutes ? null : codes, false, allPlatformRoutes, false);
+    var ids = completeSeeds(allPlatformRoutes ? null : codes, false, true, false);
     if (!allPlatformRoutes) {
       includeAncestors(new LinkedHashSet<>(ids), ids);
     }
@@ -959,6 +961,8 @@ final class ResourceDirectoryQuery {
     row.setTitle(tuple.get("title", String.class));
     row.setIcon(tuple.get("icon", String.class));
     row.setType(tuple.get("type", ResourceType.class));
+    PermissionPolicyMode policyMode = tuple.get("permissionPolicyMode", PermissionPolicyMode.class);
+    row.setPermissionPolicyMode(policyMode == null ? PermissionPolicyMode.STANDARD : policyMode);
     row.setDisabled(tuple.get("disabled", Boolean.class));
     row.setSort(tuple.get("sort", Integer.class));
     row.setScopeTypes((Set<ResourceScopeType>) tuple.get("scopeTypes"));

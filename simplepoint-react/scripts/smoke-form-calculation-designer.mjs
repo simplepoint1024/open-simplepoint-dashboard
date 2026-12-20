@@ -11,16 +11,20 @@ export async function smokeFormCalculationDesigner({root, clickReady, clickText,
     await clickText(`.ant-select-dropdown:not(.ant-select-dropdown-hidden):has([id="${listId}"]) .ant-select-item-option`, text);
   };
   const edit = async () => {
-    await clickText(root + ' .sp-form-designer-tabs .ant-tabs-tab', '数据设计');
+    await clickText(root + ' .sp-form-designer-tabs .ant-tabs-tab', '数据与关联');
     await clickText(area + ' .ant-tabs-tab', '字段');
     await clickText(`${area} [data-row-key="${textField.fieldId}"] button`, '编辑字段');
     await poll(() => evaluate(`!!document.querySelector('${control('calculationMode')}')`), 'calculation mode control');
   };
-  await clickText(root + ' .sp-form-designer-tabs .ant-tabs-tab', '表单设计');
+  await clickText(root + ' .sp-form-designer-tabs .ant-tabs-tab', '画布设计');
   const findField = node => node.fieldId === textField.fieldId ? node : node.children.map(findField).find(Boolean);
   const component = findField(draft().document.scenes.find(scene => scene.type === 'MAIN').root);
   await clickReady(`${root} [data-design-node="${component.componentId}"] > .sp-form-canvas-title`);
-  const source = root + ' #design_property_calculationMode';
+  const source = root + ' #design_advanced_calculationMode';
+  if (!await evaluate(`!!document.querySelector('${source}')`)) {
+    await clickText(root + ' .sp-form-inspector-advanced .ant-collapse-header', '高级与存储');
+    await poll(() => evaluate(`!!document.querySelector('${source}')`), 'advanced calculation source ready');
+  }
   await select(source, '公式计算');
   await poll(() => evaluate(`!!document.querySelector('${dialog} .sp-calculator')`), 'canvas property opens the wide formula editor directly');
   await clickText(dialog + ' .ant-modal-footer button', '取消');
@@ -76,7 +80,7 @@ export async function smokeFormCalculationDesigner({root, clickReady, clickText,
   await poll(() => evaluate(`!document.querySelector('${dialog}')`), 'unchanged formula closes without discard confirmation');
   fixture.calculationPreview({values: {[textField.fieldId]: '公式😀'}, details: {}});
   const before = fixture.calculationReads.length;
-  await clickReady(root + ' .sp-form-designer-toolbar button[aria-label="预览"]');
+  await clickText(root + ' .sp-form-designer-toolbar button', '预览');
   const preview = '.sp-form-designer-preview:not([style*="display: none"]) .ant-modal';
   await poll(() => evaluate(`document.querySelector('${preview} #form_main_${textField.fieldId}')?.textContent==='公式😀'`), 'trusted preview output displayed');
   assert.equal(await evaluate(`document.querySelector('${preview} #form_main_${textField.fieldId}').matches('.sp-form-display-value')`), true);
@@ -88,15 +92,16 @@ export async function smokeFormCalculationDesigner({root, clickReady, clickText,
   await clickText(dialog + ' .ant-modal-footer button', '应用修改');
   await poll(() => evaluate(`!document.querySelector('${dialog}')`), 'stored mode restored'); await save();
   assert.equal(draft().document.fields.find(field => field.fieldId === textField.fieldId).calculation, undefined);
-  await clickText(root + ' .sp-form-designer-tabs .ant-tabs-tab', '表单设计');
+  await clickText(root + ' .sp-form-designer-tabs .ant-tabs-tab', '画布设计');
   assert.equal(await evaluate(`[...document.querySelectorAll('${root} .sp-form-property-tabs .ant-tabs-tab')].some(tab=>tab.textContent.includes('计算公式'))`), false);
   await clickReady(root + ' .sp-form-canvas-node.is-root > .sp-form-canvas-title');
   assert.equal(await evaluate(`!!document.querySelector('${source}')`), false, 'layout components have no calculation source');
-  await clickReady(root + ' .sp-form-designer-toolbar button[aria-label="结构导航"]');
-  await fill('.sp-form-designer-navigation #designer_navigation_search', textField.label);
-  await poll(() => evaluate(`document.querySelector('.sp-form-designer-navigation .ant-tree')?.textContent.includes(${JSON.stringify(textField.label)})`), 'outline search locates the bound field');
-  await clickText('.sp-form-designer-navigation .ant-tree-title', textField.label);
+  await clickText(root + ' .sp-form-sidebar-switcher .ant-segmented-item-label', '大纲树');
+  await fill(root + ' .sp-form-outline input', textField.label);
+  await poll(() => evaluate(`document.querySelector('${root} .sp-form-outline .ant-tree')?.textContent.includes(${JSON.stringify(textField.label)})`), 'outline search locates the bound field');
+  await clickText(root + ' .sp-form-outline .ant-tree-title', textField.label);
   await poll(() => evaluate(`document.querySelector('${root} [data-design-node="${component.componentId}"]')?.classList.contains('is-selected')`), 'outline selection follows canvas and properties');
+  await clickText(root + ' .sp-form-sidebar-switcher .ant-segmented-item-label', '组件库');
   await clickReady(root + ' .sp-form-designer-toolbar button[aria-label="配置检查"]');
   await poll(() => evaluate(`document.querySelector('.sp-form-designer-navigation .sp-form-diagnostics')?.textContent.includes('本地配置检查通过')`), 'configuration diagnostics are available');
   await clickReady('.sp-form-designer-navigation .ant-drawer-close');

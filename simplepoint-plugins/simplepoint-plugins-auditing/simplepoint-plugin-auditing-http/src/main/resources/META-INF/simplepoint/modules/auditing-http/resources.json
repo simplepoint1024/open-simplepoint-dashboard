@@ -204,25 +204,6 @@
       ]
     },
     {
-      "code": "monitoring.view",
-      "name": "监控审计",
-      "label": "监控审计",
-      "title": "menu.monitoring",
-      "type": "MODULE",
-      "path": "/monitoring",
-      "icon": "EyeOutlined",
-      "routeKind": "hidden",
-      "description": "menu.monitoring",
-      "sort": 50,
-      "publicAccess": false,
-      "requireOrgTenant": false,
-      "grantable": false,
-      "disabled": false,
-      "scopeTypes": [
-        "SYSTEM"
-      ]
-    },
-    {
       "code": "redis.entries.view",
       "name": "Redis管理",
       "label": "Redis管理",
@@ -280,6 +261,263 @@
           "type": "ACTION",
           "description": "允许删除 Redis 键",
           "sort": 103,
+          "grantable": false,
+          "publicAccess": false,
+          "requireOrgTenant": false,
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "code": "infra.cockpit.view",
+      "name": "系统运维监控驾驶舱",
+      "label": "系统运维监控驾驶舱",
+      "title": "menu.monitoring.infraCockpit",
+      "type": "PAGE",
+      "path": "/monitoring/infra-cockpit",
+      "component": "auditing/monitoring/InfraCockpit",
+      "icon": "DashboardOutlined",
+      "routeKind": "item",
+      "description": "menu.monitoring.infraCockpit",
+      "sort": 0,
+      "permissionPolicyMode": "ACCESS_ONLY",
+      "publicAccess": false,
+      "requireOrgTenant": false,
+      "grantable": false,
+      "disabled": false,
+      "scopeTypes": [
+        "SYSTEM"
+      ],
+      "parentReference": {
+        "owner": "common",
+        "code": "navigation.operations.health.view"
+      }
+    },
+    {
+      "code": "infra.services.view",
+      "name": "服务实例监控",
+      "label": "服务实例监控",
+      "title": "menu.monitoring.services",
+      "type": "PAGE",
+      "path": "/monitoring/services",
+      "component": "auditing/monitoring/Services",
+      "icon": "CloudServerOutlined",
+      "routeKind": "item",
+      "description": "menu.monitoring.services",
+      "sort": 10,
+      "publicAccess": false,
+      "requireOrgTenant": false,
+      "grantable": false,
+      "disabled": false,
+      "scopeTypes": [
+        "SYSTEM"
+      ],
+      "parentReference": {
+        "owner": "common",
+        "code": "navigation.operations.health.view"
+      }
+    },
+    {
+      "code": "infra.routes.view",
+      "name": "服务路由监控",
+      "label": "服务路由监控",
+      "title": "menu.monitoring.serviceRoutes",
+      "type": "PAGE",
+      "path": "/monitoring/service-routes",
+      "component": "auditing/monitoring/ServiceRoutes",
+      "icon": "BranchesOutlined",
+      "routeKind": "item",
+      "description": "menu.monitoring.serviceRoutes",
+      "sort": 20,
+      "publicAccess": false,
+      "requireOrgTenant": false,
+      "grantable": false,
+      "disabled": false,
+      "scopeTypes": [
+        "SYSTEM"
+      ],
+      "parentReference": {
+        "owner": "common",
+        "code": "navigation.operations.health.view"
+      },
+      "children": [
+        {
+          "code": "infra.routes.refresh",
+          "name": "Refresh Service Route Cache",
+          "label": "Refresh Service Route Cache",
+          "alias": "i18n:infra.route.action.refreshCache",
+          "type": "ACTION",
+          "description": "允许受审计刷新服务路由发现缓存",
+          "sort": 101,
+          "grantable": false,
+          "publicAccess": false,
+          "requireOrgTenant": false,
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "code": "infra.mq.view",
+      "name": "消息队列监控",
+      "label": "消息队列监控",
+      "title": "menu.monitoring.mq",
+      "type": "PAGE",
+      "path": "/monitoring/mq",
+      "component": "auditing/monitoring/MessageQueue",
+      "icon": "ClusterOutlined",
+      "routeKind": "item",
+      "description": "menu.monitoring.mq",
+      "sort": 60,
+      "publicAccess": false,
+      "requireOrgTenant": false,
+      "grantable": false,
+      "disabled": false,
+      "scopeTypes": [
+        "SYSTEM"
+      ],
+      "parentReference": {
+        "owner": "common",
+        "code": "navigation.operations.control.view"
+      },
+      "children": [
+        {
+          "code": "infra.mq.operate",
+          "name": "Operate Message Broker",
+          "label": "Operate Message Broker",
+          "alias": "i18n:infra.mq.action.publish",
+          "type": "ACTION",
+          "description": "允许在消息队列中执行受审计的消息发送与清空操作",
+          "sort": 101,
+          "grantable": false,
+          "publicAccess": false,
+          "requireOrgTenant": false,
+          "disabled": false
+        },
+        {
+          "code": "infra.events.replay",
+          "name": "Replay Dead Platform Events",
+          "label": "Replay Dead Platform Events",
+          "alias": "i18n:infra.event.action.replay",
+          "type": "ACTION",
+          "description": "允许受审计重放平台事务事件死信任务",
+          "sort": 102,
+          "grantable": false,
+          "publicAccess": false,
+          "requireOrgTenant": false,
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "code": "infra.config.view",
+      "name": "配置中心管理",
+      "label": "配置中心管理",
+      "title": "menu.monitoring.configCenter",
+      "type": "PAGE",
+      "path": "/monitoring/config-center",
+      "component": "auditing/monitoring/ConfigCenter",
+      "icon": "SlidersOutlined",
+      "routeKind": "item",
+      "description": "menu.monitoring.configCenter",
+      "sort": 70,
+      "publicAccess": false,
+      "requireOrgTenant": false,
+      "grantable": false,
+      "disabled": false,
+      "scopeTypes": [
+        "SYSTEM"
+      ],
+      "parentReference": {
+        "owner": "common",
+        "code": "navigation.operations.control.view"
+      },
+      "children": [
+        {
+          "code": "infra.config.edit",
+          "name": "Edit Config Center Item",
+          "label": "Edit Config Center Item",
+          "alias": "i18n:table.button.edit",
+          "type": "ACTION",
+          "description": "允许发布或更新配置中心配置条目",
+          "sort": 101,
+          "grantable": false,
+          "publicAccess": false,
+          "requireOrgTenant": false,
+          "disabled": false
+        },
+        {
+          "code": "infra.config.delete",
+          "name": "Delete Config Center Item",
+          "label": "Delete Config Center Item",
+          "alias": "i18n:table.button.delete",
+          "type": "ACTION",
+          "description": "允许受审计删除配置中心条目",
+          "sort": 102,
+          "grantable": false,
+          "publicAccess": false,
+          "requireOrgTenant": false,
+          "disabled": false
+        },
+        {
+          "code": "infra.config.rollback",
+          "name": "Rollback Config Center Item",
+          "label": "Rollback Config Center Item",
+          "alias": "i18n:infra.config.action.rollback",
+          "type": "ACTION",
+          "description": "允许受审计回滚配置到历史版本",
+          "sort": 103,
+          "grantable": false,
+          "publicAccess": false,
+          "requireOrgTenant": false,
+          "disabled": false
+        },
+        {
+          "code": "infra.config.refresh",
+          "name": "Trigger Config Center Refresh",
+          "label": "Trigger Config Center Refresh",
+          "alias": "i18n:infra.config.action.refresh",
+          "type": "ACTION",
+          "description": "允许受控触发配置中心变更刷新",
+          "sort": 104,
+          "grantable": false,
+          "publicAccess": false,
+          "requireOrgTenant": false,
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "code": "infra.providers.view",
+      "name": "中间件连接器",
+      "label": "中间件连接器",
+      "title": "menu.monitoring.infraProviders",
+      "type": "PAGE",
+      "path": "/monitoring/infra-providers",
+      "component": "auditing/monitoring/InfraProviders",
+      "icon": "ApiOutlined",
+      "routeKind": "item",
+      "description": "menu.monitoring.infraProviders",
+      "sort": 80,
+      "publicAccess": false,
+      "requireOrgTenant": false,
+      "grantable": false,
+      "disabled": false,
+      "scopeTypes": [
+        "SYSTEM"
+      ],
+      "parentReference": {
+        "owner": "common",
+        "code": "navigation.operations.control.view"
+      },
+      "children": [
+        {
+          "code": "infra.providers.manage",
+          "name": "Manage Middleware Providers",
+          "label": "Manage Middleware Providers",
+          "alias": "i18n:infra.provider.action.create",
+          "type": "ACTION",
+          "description": "允许配置、测试与管理多中间件适配器连接器",
+          "sort": 101,
           "grantable": false,
           "publicAccess": false,
           "requireOrgTenant": false,

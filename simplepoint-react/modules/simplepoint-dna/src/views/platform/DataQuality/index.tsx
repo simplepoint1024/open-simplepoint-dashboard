@@ -1,9 +1,11 @@
 import StatusTag from '@simplepoint/components/StatusTag';
+import {useRegisterPageAiContext} from '@simplepoint/components/AiCopilot/pageContext';
 import {formatDateTime} from '@simplepoint/shared/format/temporal';
 import api from '@/api';
 import SimpleTable from '@simplepoint/components/SimpleTable';
 import {get} from '@simplepoint/shared/api/methods';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import {usePageSelected} from '@simplepoint/shared/page/hooks';
 import type {TableSchema} from '@simplepoint/shared/hooks/useSchema';
 import type {Page} from '@simplepoint/shared/types/request';
 import {Alert, App as AntApp, Tag} from 'antd';
@@ -30,6 +32,17 @@ const SEVERITY_COLORS: Record<string, string> = {
 const App = () => {
   const {t, ensure, locale} = useI18n();
   const {message} = AntApp.useApp();
+  const selected = usePageSelected();
+  useRegisterPageAiContext(
+    {
+      domain: 'DNA',
+      route: '/dna/data-management/data-quality',
+      title: t('menu.dna.dataQuality', '数据质量'),
+      preferredAgentCode: 'dna-copilot',
+      suggestedPrompts: ['列出当前已配置的数据质量校验规则', '帮我起草一条非空检查数据质量规则并提交确认'],
+    },
+    selected,
+  );
   const [dataSources, setDataSources] = useState<DataSourceOption[]>([]);
   const [loaded, setLoaded] = useState(false);
 

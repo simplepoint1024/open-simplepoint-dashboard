@@ -2,6 +2,7 @@ package org.simplepoint.security;
 
 import java.util.Set;
 import lombok.Data;
+import org.simplepoint.security.entity.PermissionPolicyMode;
 import org.simplepoint.security.entity.ResourceScopeType;
 import org.simplepoint.security.entity.ResourceType;
 
@@ -12,6 +13,7 @@ import org.simplepoint.security.entity.ResourceType;
 @Data
 public class ResourceDeclaration {
   private String permissionMetadata;
+  private PermissionPolicyMode permissionPolicyMode;
   private String code;
   private String name;
   private String alias;

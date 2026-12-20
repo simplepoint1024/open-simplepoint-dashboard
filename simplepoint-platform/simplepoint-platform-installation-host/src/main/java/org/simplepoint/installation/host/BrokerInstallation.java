@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import org.simplepoint.events.composition.ModuleEventPlan;
-import org.simplepoint.events.rabbit.EventInfrastructureConfiguration;
+import org.simplepoint.events.rabbit.RabbitEventListeners;
 import org.simplepoint.events.rabbit.RabbitEventTransport;
 import org.simplepoint.platform.installation.InstallationAction;
 import org.simplepoint.platform.installation.InstallationFingerprint;
@@ -77,7 +77,7 @@ final class BrokerInstallation {
           "internal", false, "arguments", Map.of());
       exchanges.add(objectAction("exchange-" + channel.identity(), exchangePath, exchangeBody));
       for (var subscription : channel.subscriptions()) {
-        String queue = EventInfrastructureConfiguration.queueName(channel.identity(), subscription.id());
+        String queue = RabbitEventListeners.queueName(channel.identity(), subscription.id());
         String queuePath = "queues/" + segment(vhost) + "/" + segment(queue);
         var queueBody = Map.of("durable", true, "auto_delete", false,
             "arguments", Map.of("x-queue-type", "quorum", "x-delivery-limit", -1));
@@ -104,7 +104,7 @@ final class BrokerInstallation {
         }
       }, () -> userMatches(userPath, secret)));
       List<String> ownedQueues = channel.subscriptions().stream()
-          .map(subscription -> EventInfrastructureConfiguration.queueName(channel.identity(), subscription.id())).sorted().toList();
+          .map(subscription -> RabbitEventListeners.queueName(channel.identity(), subscription.id())).sorted().toList();
       String read = ownedQueues.isEmpty() ? "^$" : "^(?:" + ownedQueues.stream().map(BrokerInstallation::literal)
           .collect(java.util.stream.Collectors.joining("|")) + ")$";
       var desired = Map.of("configure", "^$", "write", "^" + literal(exchange) + "$", "read", read);

@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
  * Dictionary controller.
  */
 @RestController
-@RequestMapping({"/dictionaries", "/platform/dictionaries"})
+@RequestMapping("/platform/dictionaries")
 @Tag(name = "字典管理", description = "用于管理系统中的动态字典")
 public class DictionaryController extends BaseController<DictionaryService, Dictionary, String> {
 

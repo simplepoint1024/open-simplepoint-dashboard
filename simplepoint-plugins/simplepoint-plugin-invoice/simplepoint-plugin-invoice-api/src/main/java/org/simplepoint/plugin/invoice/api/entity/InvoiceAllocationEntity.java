@@ -25,7 +25,8 @@ import java.time.Instant;
     indexes = {
       @Index(name = "idx_inv_alloc_cmd_idem", columnList = "tenant_id, command_idempotency_key"),
       @Index(name = "idx_inv_alloc_tenant_record", columnList = "tenant_id, source_record_id"),
-      @Index(name = "idx_inv_alloc_invoice_status", columnList = "invoice_id, allocation_status")
+      @Index(name = "idx_inv_alloc_invoice_status", columnList = "invoice_id, allocation_status"),
+      @Index(name = "idx_inv_alloc_tenant_bill_no", columnList = "tenant_id, source_bill_no")
     })
 public class InvoiceAllocationEntity {
 
@@ -57,8 +58,17 @@ public class InvoiceAllocationEntity {
   @Column(name = "source_form_id", length = 64)
   private String sourceFormId;
 
+  @Column(name = "source_page_id", length = 64)
+  private String sourcePageId;
+
   @Column(name = "source_record_id", length = 128, nullable = false)
   private String sourceRecordId;
+
+  @Column(name = "source_bill_no", length = 128)
+  private String sourceBillNo;
+
+  @Column(name = "source_title", length = 255)
+  private String sourceTitle;
 
   @Column(name = "source_detail_row_id", length = 128)
   private String sourceDetailRowId;
@@ -68,6 +78,9 @@ public class InvoiceAllocationEntity {
 
   @Column(name = "claimant_user_id", length = 128, nullable = false)
   private String claimantUserId;
+
+  @Column(name = "claimant_display_name", length = 160)
+  private String claimantDisplayName;
 
   @Column(name = "expense_subject_code", length = 64)
   private String expenseSubjectCode;
@@ -193,12 +206,36 @@ public class InvoiceAllocationEntity {
     this.sourceFormId = sourceFormId;
   }
 
+  public String getSourcePageId() {
+    return sourcePageId;
+  }
+
+  public void setSourcePageId(final String sourcePageId) {
+    this.sourcePageId = sourcePageId;
+  }
+
   public String getSourceRecordId() {
     return sourceRecordId;
   }
 
   public void setSourceRecordId(final String sourceRecordId) {
     this.sourceRecordId = sourceRecordId;
+  }
+
+  public String getSourceBillNo() {
+    return sourceBillNo;
+  }
+
+  public void setSourceBillNo(final String sourceBillNo) {
+    this.sourceBillNo = sourceBillNo;
+  }
+
+  public String getSourceTitle() {
+    return sourceTitle;
+  }
+
+  public void setSourceTitle(final String sourceTitle) {
+    this.sourceTitle = sourceTitle;
   }
 
   public String getSourceDetailRowId() {
@@ -223,6 +260,14 @@ public class InvoiceAllocationEntity {
 
   public void setClaimantUserId(final String claimantUserId) {
     this.claimantUserId = claimantUserId;
+  }
+
+  public String getClaimantDisplayName() {
+    return claimantDisplayName;
+  }
+
+  public void setClaimantDisplayName(final String claimantDisplayName) {
+    this.claimantDisplayName = claimantDisplayName;
   }
 
   public String getExpenseSubjectCode() {

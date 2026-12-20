@@ -268,13 +268,13 @@ class WorkflowPersonalHttpTest {
     var policy = new org.simplepoint.core.AuthorizationContext();
     policy.setScopeType(org.simplepoint.core.AuthorizationScopeType.TENANT);
     policy.setIsAdministrator(false);
-    policy.setResources(Set.of("workflow.tasks.view"));
+    policy.setResources(Set.of("workflow.tasks.handle"));
     policy.setResourceDataScopes(
         Map.of(
-            "workflow.tasks.view",
+            "workflow.tasks.handle",
             new org.simplepoint.core.ResourceDataScope(
                 "DEPT_AND_BELOW", Set.of("department-a"), false)));
-    authenticate("workflow.tasks.view");
+    authenticate("workflow.tasks.handle");
     for (String suffix : List.of("progress", "diagram", "actions", "nodes/review")) {
       mvc.perform(
               get("/instances/instance-1/" + suffix)
@@ -298,7 +298,7 @@ class WorkflowPersonalHttpTest {
                             policy)))
         .hasRootCauseInstanceOf(AccessDeniedException.class);
     verifyNoInteractions(service);
-    authenticate("workflow.tasks.view");
+    authenticate("workflow.tasks.handle");
     var platformPolicy = new org.simplepoint.core.AuthorizationContext();
     platformPolicy.setScopeType(org.simplepoint.core.AuthorizationScopeType.PLATFORM);
     platformPolicy.setIsAdministrator(false);
@@ -333,14 +333,14 @@ class WorkflowPersonalHttpTest {
       var reason = new WorkflowRuntimeController.CancelCommand("原因");
       var boundaries =
           List.of(
-              new Boundary("workflow.tasks.view", inbox::schema),
+              new Boundary("workflow.tasks.handle", inbox::schema),
               new Boundary(
-                  "workflow.tasks.view",
+                  "workflow.tasks.handle",
                   () -> inbox.list("pending", Map.of(), PageRequest.of(0, 20))),
-              new Boundary("workflow.tasks.view", () -> inbox.task("task")),
-              new Boundary("workflow.instances.started.view", () -> matters.schema("started")),
+              new Boundary("workflow.tasks.handle", () -> inbox.task("task")),
+              new Boundary("workflow.instances.participate", () -> matters.schema("started")),
               new Boundary(
-                  "workflow.instances.started.view",
+                  "workflow.instances.participate",
                   () -> matters.list("started", Map.of(), PageRequest.of(0, 20))),
               new Boundary(
                   "workflow.instances.start",
@@ -353,15 +353,15 @@ class WorkflowPersonalHttpTest {
               new Boundary("workflow.tasks.complete", () -> runtime.complete("task", null)),
               new Boundary("workflow.tasks.complete", () -> runtime.reject("task", reason)),
               new Boundary(
-                  "workflow.instances.started.view", () -> runtime.withdraw("instance", reason)),
+                  "workflow.instances.participate", () -> runtime.withdraw("instance", reason)),
               new Boundary("workflow.instances.cancel", () -> runtime.cancel("instance", reason)),
               new Boundary("workflow.instances.start", () -> runtime.resubmissionForm("instance")),
               new Boundary("workflow.instances.start", () -> runtime.resubmit("instance", null)),
-              new Boundary("workflow.tasks.view", () -> runtime.progress("instance")),
+              new Boundary("workflow.tasks.handle", () -> runtime.progress("instance")),
               new Boundary(
-                  "workflow.tasks.view",
+                  "workflow.tasks.handle",
                   () -> runtime.nodeHistory("instance", "review", 0, 20, false)),
-              new Boundary("workflow.tasks.view", () -> runtime.actions("instance", 0, 20)));
+              new Boundary("workflow.tasks.handle", () -> runtime.actions("instance", 0, 20)));
       for (var boundary : boundaries) {
         SecurityContextHolder.clearContext();
         assertThatThrownBy(boundary.invoke()::run)
@@ -373,7 +373,7 @@ class WorkflowPersonalHttpTest {
         authenticate("ROLE_Administrator");
         boundary.invoke().run();
       }
-      authenticate("workflow.tasks.view");
+      authenticate("workflow.tasks.handle");
       assertThatThrownBy(() -> runtime.complete("task", null))
           .isInstanceOf(AccessDeniedException.class);
       assertThatThrownBy(() -> runtime.reject("task", reason))
@@ -381,7 +381,7 @@ class WorkflowPersonalHttpTest {
       authenticate("workflow.tasks.complete");
       assertThatThrownBy(() -> runtime.cancel("instance", reason))
           .isInstanceOf(AccessDeniedException.class);
-      authenticate("workflow.instances.started.view");
+      authenticate("workflow.instances.participate");
       assertThatThrownBy(() -> runtime.cancel("instance", reason))
           .isInstanceOf(AccessDeniedException.class);
       SecurityContextHolder.clearContext();

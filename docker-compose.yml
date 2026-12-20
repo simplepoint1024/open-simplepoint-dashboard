@@ -318,7 +318,6 @@ services:
       SIMPLEPOINT_WAIT_FOR_URLS: http://consul:8500/v1/kv/simplepoint/bootstrap/status?raw
       SIMPLEPOINT_WAIT_TIMEOUT: 240
       SIMPLEPOINT_WORKFLOW_SERVICE_CLIENT_SECRET: ${SIMPLEPOINT_WORKFLOW_SERVICE_CLIENT_SECRET:-dev-workflow-service-secret}
-      SIMPLEPOINT_FLOWABLE_SCHEMA_UPDATE: ${SIMPLEPOINT_FLOWABLE_SCHEMA_UPDATE:-true}
     ports:
       - "2666:2666"
     depends_on:

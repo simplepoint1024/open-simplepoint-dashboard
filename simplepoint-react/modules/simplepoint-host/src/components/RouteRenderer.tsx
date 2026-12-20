@@ -2,7 +2,7 @@ import {resolveHostComponent} from '@/utils/hostComponent';
 import {JSX} from 'react';
 import {usePageLocation} from '@simplepoint/shared/page/hooks';
 import {pageTabIdentity} from '@simplepoint/shared/page/viewIdentity';
-import {Navigate, Route, useLocation} from 'react-router';
+import {Navigate, Route} from 'react-router';
 import {IframeView} from './IframeView';
 import {RetainedRemoteView} from './RetainedRemoteView';
 import {parseComponent} from '@/utils/parseComponent';
@@ -12,23 +12,12 @@ import {NotFound} from '@/views/errors/NotFound';
 import {OrgTenantRequired} from '@/views/errors/OrgTenantRequired';
 import {Home} from '@/views/home';
 import type {RouteInfo} from '@/store/routes';
-import {
-    AI_WORKBENCH_ROOT_PATH,
-    LEGACY_AI_WORKSPACE_PATH,
-    resolveLegacyAiWorkspaceTarget,
-} from './legacyAiWorkspace';
-import {LEGACY_WORKFLOW_INSTANCES, LEGACY_WORKFLOW_TASKS, migrateWorkflowLocation, resolveWorkflowTargets, type WorkflowTargets} from './legacyWorkflow';
 
 const Profile = asyncComponent(() => import('@/layouts/profile').then(module => ({default: module.Profile})));
 const Settings = asyncComponent(() => import('@/layouts/settings').then(module => ({default: module.Settings})));
 const TenantHome = asyncComponent(() => import('@/layouts/tenant').then(module => ({default: module.TenantHome})));
 const TenantResourcesPage = asyncComponent(() => import('@/layouts/tenant/pages').then(module => ({default: module.TenantResourcesPage})));
 const TenantPackagesPage = asyncComponent(() => import('@/layouts/tenant/pages').then(module => ({default: module.TenantPackagesPage})));
-
-function LegacyWorkflowRedirect({targets}: {targets: WorkflowTargets}) {
-    const location = useLocation();
-    return <Navigate replace to={migrateWorkflowLocation(`${location.pathname}${location.search}${location.hash}`, targets)}/>;
-}
 
 export interface RouteItem {
     key: string;
@@ -64,26 +53,11 @@ export function renderRoutes(
     tenantType?: 'SYSTEM' | 'PLATFORM' | 'PERSONAL' | 'ORGANIZATION',
     remoteRegistryKey?: string,
 ) {
-    const legacyAiWorkspaceTarget = resolveLegacyAiWorkspaceTarget(leafRoutes);
-    const workflowTargets = resolveWorkflowTargets(leafRoutes);
-
     // 1. 静态路由（结构统一）
     const staticRoutes: RouteItem[] = [
         {key: 'root', path: '/', element: <Navigate to="/dashboard" replace/>},
         {key: 'dashboard', path: '/dashboard', element: <Home routes={leafRoutes} tenantType={tenantType} remoteRegistryKey={remoteRegistryKey}/>},
-        {
-            key: 'ai-workbench-index',
-            path: AI_WORKBENCH_ROOT_PATH,
-            element: <Navigate to={legacyAiWorkspaceTarget} replace/>,
-        },
-        {
-            key: 'legacy-ai-workspace',
-            path: LEGACY_AI_WORKSPACE_PATH,
-            element: <Navigate to={legacyAiWorkspaceTarget} replace/>,
-        },
         {key: 'profile', path: '/profile', element: <Profile/>},
-        {key: 'legacy-workflow-tasks', path: LEGACY_WORKFLOW_TASKS, element: <LegacyWorkflowRedirect targets={workflowTargets}/>},
-        {key: 'legacy-workflow-instances', path: LEGACY_WORKFLOW_INSTANCES, element: <LegacyWorkflowRedirect targets={workflowTargets}/>},
         {key: 'tenant', path: '/tenant', element: <TenantHome/>},
         {key: 'settings', path: '/settings', element: <Settings/>},
         {key: '404', path: '*', element: <NotFound/>}
@@ -94,10 +68,6 @@ export function renderRoutes(
         .filter((route): route is LeafRoute & { path: string } => (
             !!route.path
             && route.path !== '/dashboard'
-            && route.path !== AI_WORKBENCH_ROOT_PATH
-            && route.path !== LEGACY_AI_WORKSPACE_PATH
-            && route.path !== LEGACY_WORKFLOW_TASKS
-            && route.path !== LEGACY_WORKFLOW_INSTANCES
         ))
         .map((route, idx: number) => {
             const { uuid, path, component, requireOrgTenant } = route;
@@ -108,7 +78,7 @@ export function renderRoutes(
                 return {key, path, element: <OrgTenantRequired/>};
             }
 
-            const hostComponent = resolveHostComponent(component, path);
+            const hostComponent = resolveHostComponent(component);
             if (hostComponent === 'resources') {
                 return {key, path, element: <TenantResourcesPage/>};
             }

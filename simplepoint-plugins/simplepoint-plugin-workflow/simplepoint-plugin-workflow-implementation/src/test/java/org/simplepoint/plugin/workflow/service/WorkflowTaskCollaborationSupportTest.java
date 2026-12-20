@@ -221,12 +221,12 @@ class WorkflowTaskCollaborationSupportTest extends WorkflowEngineFixture {
         () -> service.addCc(instance.id(), new AddCcCommand(List.of("outsider"), null)));
 
     // Non-participant without instance visibility fails closed.
-    authorize("cc-1", "tenant", false, List.of(WorkflowResourceCodes.TASKS_VIEW));
+    authorize("cc-1", "tenant", false, List.of(WorkflowResourceCodes.TASKS_HANDLE));
     assertWorkflowCode(
         Code.FORBIDDEN, () -> service.addCc(instance.id(), new AddCcCommand(List.of("cc-2"), null)));
 
     // Starter adds 20 watchers at a time up to 100, and duplicate re-adds produce no extra audit.
-    authorize("actor", "tenant", false, List.of(WorkflowResourceCodes.INSTANCES_STARTED_VIEW));
+    authorize("actor", "tenant", false, List.of(WorkflowResourceCodes.INSTANCES_PARTICIPATE));
     for (int batch = 0; batch < 5; batch++) {
       int start = batch * 20 + 1;
       List<String> ids = IntStream.range(start, start + 20).mapToObj(i -> "cc-" + i).toList();
@@ -254,13 +254,13 @@ class WorkflowTaskCollaborationSupportTest extends WorkflowEngineFixture {
     var selfInstance = startOne(assignedDef);
 
     // Non-starter without INSTANCES_VIEW is rejected.
-    authorize("outsider", "tenant", false, List.of(WorkflowResourceCodes.INSTANCES_STARTED_VIEW));
+    authorize("outsider", "tenant", false, List.of(WorkflowResourceCodes.INSTANCES_PARTICIPATE));
     assertWorkflowCode(
         Code.FORBIDDEN,
         () -> service.remind(selfInstance.id(), new RemindInstanceCommand("无权催办")));
 
     // Starter cannot remind self when starter is the only assignee.
-    authorize("actor", "tenant", false, List.of(WorkflowResourceCodes.INSTANCES_STARTED_VIEW));
+    authorize("actor", "tenant", false, List.of(WorkflowResourceCodes.INSTANCES_PARTICIPATE));
     assertWorkflowCode(
         Code.CONFLICT,
         () -> service.remind(selfInstance.id(), new RemindInstanceCommand("不能催自己")));
@@ -315,7 +315,7 @@ class WorkflowTaskCollaborationSupportTest extends WorkflowEngineFixture {
     Instant end = now.plus(4, ChronoUnit.HOURS);
 
     // Non-manager cannot list all tenant delegations or create a rule for another delegator.
-    authorize("actor", "tenant", false, List.of(WorkflowResourceCodes.TASKS_VIEW));
+    authorize("actor", "tenant", false, List.of(WorkflowResourceCodes.TASKS_HANDLE));
     assertWorkflowCode(Code.FORBIDDEN, () -> service.delegations(true, 0, 20));
     assertWorkflowCode(
         Code.FORBIDDEN,
@@ -367,7 +367,7 @@ class WorkflowTaskCollaborationSupportTest extends WorkflowEngineFixture {
                         "actor", "proxySpecific", "oa_priority_def", start, end, true, "指定流程代理")));
 
     // Another regular user cannot update or delete actor's rule.
-    authorize("other", "tenant", false, List.of(WorkflowResourceCodes.TASKS_VIEW));
+    authorize("other", "tenant", false, List.of(WorkflowResourceCodes.TASKS_HANDLE));
     assertWorkflowCode(
         Code.FORBIDDEN,
         () ->

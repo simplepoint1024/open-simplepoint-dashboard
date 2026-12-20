@@ -38,9 +38,9 @@ class WorkflowOverviewQueriesTest extends WorkflowDirectoryFixture {
         AuthorizationScopeType.TENANT,
         false,
         List.of(
-            WorkflowResourceCodes.TASKS_VIEW,
+            WorkflowResourceCodes.TASKS_HANDLE,
             WorkflowResourceCodes.TASKS_COMPLETE,
-            WorkflowResourceCodes.INSTANCES_STARTED_VIEW));
+            WorkflowResourceCodes.INSTANCES_PARTICIPATE));
     var before = transaction.execute(status -> overview.overview());
     assertThat(before.todos().getFirst().taskId()).isEqualTo(oldest.getId());
     assertThat(before.todos().getFirst().dueAt()).isEqualTo(deadline);
@@ -59,7 +59,7 @@ class WorkflowOverviewQueriesTest extends WorkflowDirectoryFixture {
         "reviewer",
         AuthorizationScopeType.TENANT,
         true,
-        List.of(WorkflowResourceCodes.TASKS_VIEW, WorkflowResourceCodes.INSTANCES_STARTED_VIEW));
+        List.of(WorkflowResourceCodes.TASKS_HANDLE, WorkflowResourceCodes.INSTANCES_PARTICIPATE));
     var other = transaction.execute(status -> overview.overview());
     assertThat(other.pendingTodos()).isZero();
     assertThat(other.activeMatters()).isZero();
@@ -110,7 +110,7 @@ class WorkflowOverviewQueriesTest extends WorkflowDirectoryFixture {
                 publish("actor", null),
                 new StartProcessCommand(1, null, "Matter", Map.of(), List.of())));
     authorize(
-        "actor", AuthorizationScopeType.TENANT, false, List.of(WorkflowResourceCodes.TASKS_VIEW));
+        "actor", AuthorizationScopeType.TENANT, false, List.of(WorkflowResourceCodes.TASKS_HANDLE));
     var result = transaction.execute(status -> overview.overview());
     assertThat(result.canViewTodos()).isTrue();
     assertThat(result.pendingTodos()).isEqualTo(1);

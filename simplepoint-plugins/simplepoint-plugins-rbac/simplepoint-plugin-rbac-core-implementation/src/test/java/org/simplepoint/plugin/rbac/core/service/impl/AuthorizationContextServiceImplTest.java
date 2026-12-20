@@ -274,7 +274,7 @@ class AuthorizationContextServiceImplTest {
             null);
     assertThat(ctx.getScopeType()).isEqualTo(AuthorizationScopeType.SYSTEM);
     assertThat(ctx.getActorRole()).isEqualTo(AuthorizationActorRole.SYSTEM_OPERATOR);
-    assertThat(ctx.getResources()).contains("dashboard.view", "monitoring.view", "system.access");
+    assertThat(ctx.getResources()).contains("dashboard.view", "error.logs.view", "system.access");
     assertThat(ctx.getResources()).doesNotContain("platform.access", "platform.accounts.view");
   }
 

@@ -351,10 +351,11 @@ final class PortalAudienceResolver {
     for (PortalWidgetInstance widget : source.widgets()) {
       PortalWidgetDefinition def =
           PortalDocumentSupport.lookupWidgetDefinition(catalogMap, widget.widgetType());
-      if (def != null
-          && (!def.supportedScopes().contains(scopeName)
-              || !def.supportedClients().contains(clientType)
-              || !actorAccess.hasAllRequiredAuthorities(actor, def.requiredAuthorities()))) {
+      if (def == null
+          || !def.supportedScopes().contains(scopeName)
+          || !def.supportedClients().contains(clientType)
+          || !actorAccess.hasRequiredAuthorities(
+              actor, def.requiredAuthorities(), def.authorityMatch())) {
         continue;
       }
       if (widget.visibility() != null
@@ -365,7 +366,8 @@ final class PortalAudienceResolver {
       }
       if ("layout.tabs".equals(widget.widgetType())) {
         PortalWidgetInstance filteredTabs =
-            filterTabContainerWidget(widget, catalogMap, actor, clientType);
+            filterTabContainerWidget(
+                widget, catalogMap, actor, clientType, actorRoles, orgContext, isOwner, now);
         if (filteredTabs == null) {
           continue;
         }
@@ -381,7 +383,11 @@ final class PortalAudienceResolver {
       final PortalWidgetInstance widget,
       final Map<String, PortalWidgetDefinition> catalogMap,
       final ActorScope actor,
-      final ClientType clientType) {
+      final ClientType clientType,
+      final Set<String> actorRoles,
+      final MemberOrgContext orgContext,
+      final boolean isOwner,
+      final Instant now) {
     Object rawTabs = widget.config().get("tabs");
     if (!(rawTabs instanceof List<?> tabs) || tabs.isEmpty()) {
       return widget;
@@ -399,10 +405,17 @@ final class PortalAudienceResolver {
       }
       PortalWidgetDefinition childDef =
           PortalDocumentSupport.lookupWidgetDefinition(catalogMap, childType);
-      if (childDef != null
-          && (!childDef.supportedScopes().contains(actor.scopeType().name())
-              || !childDef.supportedClients().contains(clientType)
-              || !actorAccess.hasAllRequiredAuthorities(actor, childDef.requiredAuthorities()))) {
+      if (childDef == null
+          || !childDef.supportedScopes().contains(actor.scopeType().name())
+          || !childDef.supportedClients().contains(clientType)
+          || !actorAccess.hasRequiredAuthorities(
+              actor, childDef.requiredAuthorities(), childDef.authorityMatch())) {
+        continue;
+      }
+      PortalWidgetVisibility childVisibility = parseTabChildVisibility(tab.get("visibility"));
+      if (childVisibility != null
+          && evaluateWidgetVisibilityReason(childVisibility, actorRoles, orgContext, isOwner, now)
+              != null) {
         continue;
       }
       allowedTabs.add(tab);
@@ -500,6 +513,25 @@ final class PortalAudienceResolver {
     return simRoles;
   }
 
+  private PortalWidgetVisibility parseTabChildVisibility(final Object rawVisibility) {
+    if (rawVisibility == null) {
+      return null;
+    }
+    if (rawVisibility instanceof PortalWidgetVisibility vis) {
+      return vis.isUnrestricted() ? null : vis;
+    }
+    if (rawVisibility instanceof Map<?, ?>) {
+      try {
+        PortalWidgetVisibility parsed =
+            documentSupport.convertValue(rawVisibility, PortalWidgetVisibility.class);
+        return parsed == null || parsed.isUnrestricted() ? null : parsed;
+      } catch (RuntimeException ignored) {
+        return null;
+      }
+    }
+    return null;
+  }
+
   private static PortalPreviewWidgetDiagnostic evaluatePreviewWidget(
       final PortalWidgetInstance widget,
       final PortalWidgetDefinition def,
@@ -508,7 +540,16 @@ final class PortalAudienceResolver {
       final Set<String> simRoles,
       final MemberOrgContext simOrg,
       final Instant now) {
-    if (def != null && !def.supportedScopes().contains(actor.scopeType().name())) {
+    if (def == null) {
+      return new PortalPreviewWidgetDiagnostic(
+          widget.instanceId(),
+          widget.widgetType(),
+          widget.title(),
+          false,
+          "WIDGET_UNAVAILABLE",
+          "组件未注册或所属插件未启用");
+    }
+    if (!def.supportedScopes().contains(actor.scopeType().name())) {
       return new PortalPreviewWidgetDiagnostic(
           widget.instanceId(),
           widget.widgetType(),
@@ -517,7 +558,7 @@ final class PortalAudienceResolver {
           "SCOPE_UNSUPPORTED",
           "当前作用域不支持该组件");
     }
-    if (def != null && !def.supportedClients().contains(clientType)) {
+    if (!def.supportedClients().contains(clientType)) {
       return new PortalPreviewWidgetDiagnostic(
           widget.instanceId(),
           widget.widgetType(),

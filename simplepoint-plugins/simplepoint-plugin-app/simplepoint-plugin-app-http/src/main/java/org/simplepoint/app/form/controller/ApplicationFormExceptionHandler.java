@@ -69,7 +69,7 @@ public class ApplicationFormExceptionHandler {
             new FormError(
                 exception.errorCode().name(),
                 exception.getMessage(),
-                "app.error." + exception.errorCode().name(),
+                exception.messageKey(),
                 Instant.now(),
                 exception.calculation()));
   }

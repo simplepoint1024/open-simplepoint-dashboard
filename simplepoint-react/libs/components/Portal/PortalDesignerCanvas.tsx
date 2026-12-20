@@ -84,24 +84,18 @@ export function PortalDesignerCanvas({
 
   return (
     <main className="sp-portal-designer-center">
-      <div
-        ref={setDropzoneRef}
-        className={`sp-portal-canvas-scroll${isOverCanvas ? ' is-over' : ''}`}
-      >
+      <div ref={setDropzoneRef} className={`sp-portal-canvas-scroll${isOverCanvas ? ' is-over' : ''}`}>
         {widgets.length === 0 ? (
           <Empty
             style={{marginTop: 72}}
             description={t('portal.designer.canvasEmpty', '从左侧拖拽或点击组件添加到门户画布')}
           />
         ) : (
-          <SortableContext items={widgets.map(w => w.instanceId)} strategy={rectSortingStrategy}>
+          <SortableContext items={widgets.map((w) => w.instanceId)} strategy={rectSortingStrategy}>
             <div ref={canvasGridRef} className="sp-portal-grid">
-              {widgets.map(widget => {
-                const span =
-                  resizing && resizing.instanceId === widget.instanceId
-                    ? resizing.span
-                    : widget.layout.span;
-                const hasError = blockingErrors.some(d => d.widgetId === widget.instanceId);
+              {widgets.map((widget) => {
+                const span = resizing && resizing.instanceId === widget.instanceId ? resizing.span : widget.layout.span;
+                const hasError = blockingErrors.some((d) => d.widgetId === widget.instanceId);
                 const def = catalogMap.get(widget.widgetType);
                 return (
                   <SortableDesignerTile
@@ -117,7 +111,7 @@ export function PortalDesignerCanvas({
                     onToggleLock={() => onToggleLock(widget)}
                     onDuplicate={() => onDuplicateWidget(widget.instanceId)}
                     onRemove={() => onRemoveWidget(widget.instanceId)}
-                    onResizeStart={e => handleResizeStart(widget, e)}
+                    onResizeStart={(e) => handleResizeStart(widget, e)}
                   />
                 );
               })}
@@ -191,56 +185,58 @@ function SortableDesignerTile({
           {!widget.mobile.visible && <Tag>仅桌面</Tag>}
         </span>
 
-        <TableActions
-          appearance="row"
-          selectedKeys={[]}
-          selectedRows={[]}
-          buttons={[
-            {
-              key: 'lock',
-              sort: 0,
-              icon: widget.locked ? 'LockOutlined' : 'UnlockOutlined',
-              iconOnly: true,
-              title: widget.locked ? '取消锁定' : '锁定区块',
-              disabled,
-              onClick: onToggleLock,
-            },
-            ...(definition?.allowMultiple !== false
-              ? [
-                  {
-                    key: 'dup',
-                    sort: 1,
-                    icon: 'CopyOutlined',
-                    iconOnly: true,
-                    title: '复制区块',
-                    disabled,
-                    onClick: onDuplicate,
-                  },
-                ]
-              : []),
-            {
-              key: 'del',
-              sort: 2,
-              icon: 'DeleteOutlined',
-              iconOnly: true,
-              danger: true,
-              title: '移除区块',
-              disabled,
-              onClick: onRemove,
-            },
-          ]}
-        />
+        <span
+          className="sp-portal-tile-actions"
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <TableActions
+            appearance="row"
+            selectedKeys={[]}
+            selectedRows={[]}
+            buttons={[
+              {
+                key: 'lock',
+                sort: 0,
+                icon: widget.locked ? 'LockOutlined' : 'UnlockOutlined',
+                iconOnly: true,
+                title: widget.locked ? '取消锁定' : '锁定区块',
+                disabled,
+                onClick: onToggleLock,
+              },
+              ...(definition?.allowMultiple !== false
+                ? [
+                    {
+                      key: 'dup',
+                      sort: 1,
+                      icon: 'CopyOutlined',
+                      iconOnly: true,
+                      title: '复制区块',
+                      disabled,
+                      onClick: onDuplicate,
+                    },
+                  ]
+                : []),
+              {
+                key: 'del',
+                sort: 2,
+                icon: 'DeleteOutlined',
+                iconOnly: true,
+                danger: true,
+                title: '移除区块',
+                disabled,
+                onClick: onRemove,
+              },
+            ]}
+          />
+        </span>
       </div>
 
       <div className="sp-portal-designer-tile-content">
         <PortalWidgetHost instance={widget} definition={definition} context={context} />
       </div>
 
-      <div
-        className="sp-portal-resize-handle"
-        title="拖拽调整宽度"
-        onPointerDown={onResizeStart}
-      />
+      <div className="sp-portal-resize-handle" title="拖拽调整宽度" onPointerDown={onResizeStart} />
     </div>
   );
 }

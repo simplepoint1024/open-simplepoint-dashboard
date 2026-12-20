@@ -49,7 +49,7 @@ class PlatformDeploymentPlanTest {
           "invoice-http",
           "bootstrap-registry");
   private static final List<String> AI = List.of("ai-http");
-  private static final List<String> AUDIT = List.of("auditing-http");
+  private static final List<String> AUDIT = List.of("auditing-http", "infra-http");
 
   private final ModuleCatalog catalog = ModuleCatalog.discover(getClass().getClassLoader());
 
@@ -186,17 +186,34 @@ class PlatformDeploymentPlanTest {
                 List.of("app-http", "workflow-http", "scheduler-http", "dna-http", "mcp-gateway")));
 
     var dictionaries = ModuleDictionaryPlan.declarations(distributed);
-    assertEquals(Set.of("oidc", "notification"), dictionaries.keySet());
+    assertEquals(
+        Set.of(
+            "oidc",
+            "notification",
+            "audit-logging",
+            "infra",
+            "mail",
+            "invoice",
+            "plugin-registry",
+            "ai-core",
+            "ai-agent",
+            "content",
+            "dna-federation",
+            "scheduler",
+            "attendance",
+            "i18n",
+            "personal"),
+        dictionaries.keySet());
     assertEquals(dictionaries, ModuleDictionaryPlan.declarations(standalone));
     assertEquals(dictionaries, ModuleDictionaryPlan.declarations(mixed));
-    assertEquals(8, dictionaries.values().stream().mapToInt(d -> d.dictionaries().size()).sum());
+    assertEquals(92, dictionaries.values().stream().mapToInt(d -> d.dictionaries().size()).sum());
     assertEquals(
-        27,
+        393,
         dictionaries.values().stream()
             .flatMap(d -> d.dictionaries().stream())
             .mapToInt(d -> d.items().size())
             .sum());
-    assertEquals(53, all.size());
+    assertEquals(58, all.size());
     assertEquals(
         all.size(),
         distributed.hosts().values().stream().mapToInt(plan -> plan.modules().size()).sum());
@@ -299,7 +316,7 @@ class PlatformDeploymentPlanTest {
       actual.add(contract);
     }
     assertEquals(actual, declared);
-    assertEquals(38, actual.size());
+    assertEquals(43, actual.size());
   }
 
   @Test
@@ -348,6 +365,8 @@ class PlatformDeploymentPlanTest {
             "attendance",
             "attendance-http",
             "contacts",
+            "content",
+            "content-http",
             "contacts-http",
             "portal",
             "portal-http",

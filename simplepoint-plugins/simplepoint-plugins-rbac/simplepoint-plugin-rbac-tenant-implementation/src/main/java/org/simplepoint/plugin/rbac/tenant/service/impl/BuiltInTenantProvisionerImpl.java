@@ -92,6 +92,9 @@ public class BuiltInTenantProvisionerImpl implements BuiltInTenantProvisioner {
     }
     if ("ai".equals(owner)) {
       provisionApplicationResources(AI_APPLICATION, tenantCodes, personalCodes);
+      if (!personalCodes.isEmpty()) {
+        provisionApplicationResources(CORE_APPLICATION, Set.of(), personalCodes);
+      }
       return;
     }
     if ("app".equals(owner)) {

@@ -310,8 +310,9 @@ export function diagnosePortalDocument(widgets: readonly PortalWidgetInstance[])
       }
     }
     if (widget.widgetType === 'content.banner-carousel') {
+      const sourceMode = String(cfg.sourceMode ?? 'STATIC').toUpperCase();
       const slides = Array.isArray(cfg.slides) ? cfg.slides : [];
-      if (slides.length === 0) {
+      if (sourceMode === 'STATIC' && slides.length === 0) {
         diagnostics.push({
           widgetId: widget.instanceId,
           widgetTitle: widget.title,

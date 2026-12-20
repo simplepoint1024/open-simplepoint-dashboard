@@ -6,14 +6,9 @@ const hostComponents = {
   'host/TenantResources': 'resources',
   'host/TenantPackages': 'packages',
   'host/TenantSettings': 'settings',
-  'host/TenantHome': 'settings',
 } as const;
 
-export function resolveHostComponent(spec?: string, path?: string): 'home' | 'resources' | 'packages' | 'settings' | undefined {
-  if (spec === 'host/TenantHome') {
-    if (path === '/tenant/resources') return 'resources';
-    if (path === '/tenant/packages') return 'packages';
-  }
+export function resolveHostComponent(spec?: string): 'home' | 'resources' | 'packages' | 'settings' | undefined {
   return spec && hasOwn(hostComponents, spec)
     ? hostComponents[spec as keyof typeof hostComponents]
     : undefined;

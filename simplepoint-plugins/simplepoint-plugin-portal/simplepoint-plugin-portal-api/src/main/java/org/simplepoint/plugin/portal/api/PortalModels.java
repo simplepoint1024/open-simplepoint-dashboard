@@ -82,7 +82,17 @@ public final class PortalModels {
     ANALYTICS,
     LOWCODE,
     CONTENT,
+    GOVERNANCE,
+    INFRASTRUCTURE,
     EXTENSION
+  }
+
+  /** Evaluation mode for a widget's {@code requiredAuthorities} gate. */
+  public enum AuthorityMatch {
+    /** Actor must hold every declared authority. */
+    ALL,
+    /** Actor must hold at least one declared authority. */
+    ANY
   }
 
   /** Audience targeting rules controlling which members are eligible to see a portal. */
@@ -269,7 +279,11 @@ public final class PortalModels {
       List<String> supportedScopes,
       boolean configurable,
       boolean allowMultiple,
-      boolean builtin) {
+      boolean builtin,
+      AuthorityMatch authorityMatch,
+      String pluginId,
+      String dataEndpoint,
+      Integer defaultRefreshIntervalSeconds) {
     /** Normalizes widget metadata defaults and defensively copies capability collections. */
     public PortalWidgetDefinition {
       version = version == null || version.isBlank() ? "1" : version.trim();
@@ -288,6 +302,59 @@ public final class PortalModels {
           supportedScopes == null || supportedScopes.isEmpty()
               ? List.of("SYSTEM", "PLATFORM", "TENANT", "PERSONAL")
               : List.copyOf(supportedScopes);
+      authorityMatch = authorityMatch == null ? AuthorityMatch.ALL : authorityMatch;
+      pluginId = pluginId == null || pluginId.isBlank() ? null : pluginId.trim();
+      dataEndpoint = dataEndpoint == null || dataEndpoint.isBlank() ? null : dataEndpoint.trim();
+      if (defaultRefreshIntervalSeconds != null && defaultRefreshIntervalSeconds <= 0) {
+        defaultRefreshIntervalSeconds = null;
+      }
+    }
+
+    /** Backward-compatible 19-argument constructor using {@link AuthorityMatch#ALL}. */
+    public PortalWidgetDefinition(
+        final String widgetType,
+        final String version,
+        final WidgetCategory category,
+        final String title,
+        final LocalizedText titleLocalization,
+        final String description,
+        final LocalizedText descriptionLocalization,
+        final String icon,
+        final WidgetLayoutSpec defaultLayout,
+        final WidgetMobileSpec defaultMobile,
+        final Map<String, Object> configSchema,
+        final Map<String, Object> defaultConfig,
+        final List<String> requiredAuthorities,
+        final String remoteComponent,
+        final List<ClientType> supportedClients,
+        final List<String> supportedScopes,
+        final boolean configurable,
+        final boolean allowMultiple,
+        final boolean builtin) {
+      this(
+          widgetType,
+          version,
+          category,
+          title,
+          titleLocalization,
+          description,
+          descriptionLocalization,
+          icon,
+          defaultLayout,
+          defaultMobile,
+          configSchema,
+          defaultConfig,
+          requiredAuthorities,
+          remoteComponent,
+          supportedClients,
+          supportedScopes,
+          configurable,
+          allowMultiple,
+          builtin,
+          AuthorityMatch.ALL,
+          null,
+          null,
+          null);
     }
 
     /** Backward-compatible 18-argument constructor supporting all scopes by default. */
@@ -329,7 +396,11 @@ public final class PortalModels {
           List.of("SYSTEM", "PLATFORM", "TENANT", "PERSONAL"),
           configurable,
           allowMultiple,
-          builtin);
+          builtin,
+          AuthorityMatch.ALL,
+          null,
+          null,
+          null);
     }
   }
 

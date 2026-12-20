@@ -18,6 +18,7 @@ import org.simplepoint.plugin.rbac.tenant.api.entity.TenantType;
 import org.simplepoint.plugin.rbac.tenant.api.error.TenantPackageException;
 import org.simplepoint.plugin.rbac.tenant.api.error.TenantPackageException.Code;
 import org.simplepoint.security.ResourceScopePolicy;
+import org.simplepoint.security.entity.PermissionPolicyMode;
 import org.simplepoint.security.entity.Resource;
 import org.simplepoint.security.entity.ResourceScopeType;
 import org.simplepoint.security.entity.ResourceType;
@@ -353,7 +354,13 @@ final class TenantResourcePlatformImporter {
     target.setPattern(source.getPattern());
     target.setPublicAccess(Boolean.TRUE.equals(source.getPublicAccess()));
     target.setDanger(Boolean.TRUE.equals(source.getDanger()));
-    target.setPermissionMetadata(source.getPermissionMetadata());
+    PermissionPolicyMode policyMode =
+        source.getPermissionPolicyMode() == null
+            ? PermissionPolicyMode.STANDARD
+            : source.getPermissionPolicyMode();
+    target.setPermissionPolicyMode(policyMode);
+    target.setPermissionMetadata(
+        policyMode == PermissionPolicyMode.ACCESS_ONLY ? null : source.getPermissionMetadata());
     target.setGrantable(Boolean.TRUE.equals(source.getGrantable()));
     target.setSourceAvailable(sourceAvailable);
     target.setEnabled(sourceAvailable && !target.isManualDisabled() && !target.isFormallyOffline());
@@ -393,6 +400,7 @@ final class TenantResourcePlatformImporter {
         value.getPattern(),
         value.isPublicAccess(),
         value.isDanger(),
+        value.getPermissionPolicyMode(),
         value.getPermissionMetadata(),
         value.isGrantable(),
         value.isSourceAvailable(),

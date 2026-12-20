@@ -198,7 +198,7 @@ class TenantDirectoryHttpTest {
     authorize(foreign.getId(), Set.of("workflow.definitions.edit"), AuthorizationScopeType.TENANT);
     assertThatThrownBy(() -> service.users("", PageRequest.of(0, 20)))
         .isInstanceOf(AccessDeniedException.class);
-    authorize(member.getId(), Set.of("workflow.tasks.view"), AuthorizationScopeType.TENANT);
+    authorize(member.getId(), Set.of("workflow.tasks.handle"), AuthorizationScopeType.TENANT);
     assertThatThrownBy(() -> service.roles("", PageRequest.of(0, 20)))
         .isInstanceOf(AccessDeniedException.class);
     authorize(member.getId(), Set.of("workflow.instances.start"), AuthorizationScopeType.PERSONAL);

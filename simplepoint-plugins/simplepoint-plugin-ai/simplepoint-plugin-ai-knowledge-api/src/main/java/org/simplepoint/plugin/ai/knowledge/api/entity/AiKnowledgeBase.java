@@ -102,7 +102,8 @@ import org.springframework.core.annotation.Order;
     @org.simplepoint.core.query.QueryField("vectorWeight"),
     @org.simplepoint.core.query.QueryField("keywordWeight"),
     @org.simplepoint.core.query.QueryField("enabled"),
-    @org.simplepoint.core.query.QueryField("description")
+    @org.simplepoint.core.query.QueryField("description"),
+    @org.simplepoint.core.query.QueryField("createdAt")
 })
 public class AiKnowledgeBase extends BaseEntityImpl<String> {
 

@@ -22,11 +22,21 @@ final class ModuleHttpMappings {
       }
       for (var entry : plan.routes().entrySet()) {
         if (entry.getValue().stream().anyMatch(root -> HttpRoutePaths.captures(root, path))
-            && !owner.filter(entry.getKey()::equals).isPresent()) {
+            && !owner.filter(entry.getKey()::equals).isPresent()
+            && !isFrameworkOpenApiDocs(controller, path)) {
           throw new ModuleCompositionException(
               "MODULE_HTTP_NAMESPACE_CAPTURE", controller.getName());
         }
       }
     }
+  }
+
+  private static boolean isFrameworkOpenApiDocs(Class<?> controller, String path) {
+    if (!controller.getName().startsWith("org.springdoc.webmvc.")) {
+      return false;
+    }
+    return path.endsWith("/v3/api-docs")
+        || path.endsWith("/v3/api-docs.yaml")
+        || path.contains("/v3/api-docs/");
   }
 }

@@ -1,0 +1,17 @@
+dependencies {
+    implementation(project(":simplepoint-platform:simplepoint-platform-composition"))
+    implementation(project(":simplepoint-platform:simplepoint-platform-dictionary-registration"))
+    implementation(project(":simplepoint-data:simplepoint-data-jpa"))
+    api(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-agent-api"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-core-api"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-core-implementation"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-knowledge-api"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-mcp-api"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-content:simplepoint-plugin-content-api"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-app:simplepoint-plugin-app-form-api"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-dna:simplepoint-plugin-dna-federation-api"))
+    implementation("org.springframework:spring-tx")
+    implementation("org.springframework:spring-web")
+    testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testRuntimeOnly("com.h2database:h2")
+}

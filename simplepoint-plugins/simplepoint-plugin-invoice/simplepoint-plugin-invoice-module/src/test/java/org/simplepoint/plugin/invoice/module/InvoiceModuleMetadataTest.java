@@ -68,6 +68,7 @@ class InvoiceModuleMetadataTest {
             "simpoint_inv_allocations",
             "simpoint_inv_compliance_rules",
             "simpoint_inv_entities",
+            "simpoint_inv_files",
             "simpoint_inv_invoice_lines",
             "simpoint_inv_invoices",
             "simpoint_inv_providers",
@@ -76,16 +77,26 @@ class InvoiceModuleMetadataTest {
             "simpoint_inv_verifications");
     assertEquals(String.join(",", expectedTables), manifest.getProperty("tables"));
     assertEquals("postgresql", manifest.getProperty("dialects"));
-    assertEquals("V1__invoice_foundation.sql", manifest.getProperty("migrations"));
+    assertEquals(
+        "V1__invoice_foundation.sql,V2__invoice_traceability_enrichment.sql",
+        manifest.getProperty("migrations"));
 
-    try (InputStream sqlStream =
-        loader.getResourceAsStream(
-            "META-INF/simplepoint/modules/invoice/db/postgresql/V1__invoice_foundation.sql")) {
-      assertNotNull(sqlStream);
-      String sql = new String(sqlStream.readAllBytes(), StandardCharsets.UTF_8);
-      for (String table : expectedTables) {
-        assertTrue(sql.contains("create table " + table), () -> "Missing DDL for " + table);
+    StringBuilder combinedSql = new StringBuilder();
+    for (String file :
+        List.of("V1__invoice_foundation.sql", "V2__invoice_traceability_enrichment.sql")) {
+      try (InputStream sqlStream =
+          loader.getResourceAsStream(
+              "META-INF/simplepoint/modules/invoice/db/postgresql/" + file)) {
+        assertNotNull(sqlStream, () -> "Missing migration script " + file);
+        combinedSql.append(new String(sqlStream.readAllBytes(), StandardCharsets.UTF_8));
       }
+    }
+    String sql = combinedSql.toString();
+    for (String table : expectedTables) {
+      assertTrue(
+          sql.contains("create table " + table)
+              || sql.contains("create table if not exists " + table),
+          () -> "Missing DDL for " + table);
     }
   }
 

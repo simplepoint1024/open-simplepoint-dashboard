@@ -1,0 +1,147 @@
+{
+  "executedAt": "2026-12-18T10:00:25.044Z",
+  "origin": "http://127.0.0.1:18089",
+  "tenantId": "27063092-5412-49b6-96e2-f6fa89bf82ac",
+  "appId": "5dc4b9c6-1a95-4bca-8b1a-0442dae85b2a",
+  "tests": {
+    "t1_filePreview": {
+      "hotelInvoiceId": "7f435c3d-443a-42b1-a47c-bf866a03d775",
+      "hotelInvoiceNo": "26121800000011025044",
+      "xmlSize": 1627,
+      "xmlDisposition": "attachment; filename=\"=?UTF-8?Q?hotel-025044.xml?=\"; filename*=UTF-8''hotel-025044.xml",
+      "pdfPreviewCheck": {
+        "invoiceId": "f1774bce-3c14-4b31-b984-176fbbfa01bd",
+        "inline": true,
+        "downloadAttachment": true,
+        "nosniff": true
+      }
+    },
+    "t2_reconciliationConstraint": {
+      "status": 400,
+      "message": "Calculated aggregate violates its published validation rules",
+      "availableGrossRestored": "1060.00"
+    },
+    "t3_editReconcileAndBind": {
+      "directExpenseRecordId": "224e9c3d-91d8-5a6c-9eea-c0f9186b286e",
+      "directBillNo": "EXP-2026120051",
+      "apBillRecordId": "40251caa-2af8-5bb3-9390-fe7b66d1022e",
+      "apBillNo": "AP--2026120019",
+      "sourcePageId": "2abc8ce7-7bd7-4bc1-8929-eda4a74f3c94",
+      "claimantDisplayName": "Simple Point",
+      "availableAfterSwap": "636.00",
+      "availableAfterDelete": "1060.00"
+    },
+    "t4_expenseApprovedVatGl": {
+      "recordId": "a43647fa-2411-5ebe-b463-241ad1959b79",
+      "billNo": "EXP-2026120052",
+      "voucherNo": "VCH-2026120018",
+      "entries": [
+        {
+          "code": "6602",
+          "debit": "600",
+          "credit": "0"
+        },
+        {
+          "code": "22210101",
+          "debit": "36",
+          "credit": "0"
+        },
+        {
+          "code": "2241",
+          "debit": "0",
+          "credit": "636"
+        }
+      ]
+    },
+    "t5_rejectReleaseResubmitAndTrace": {
+      "rejectedSubmissionId": "90931d378475cb19fa8c06d5aad5b6ceb13bc9319d6ed16e6949fb85f208509d",
+      "approvedRecordId": "e707a24c-aacf-5fee-91a2-04ffe7cb683c",
+      "approvedBillNo": "EXP-2026120054",
+      "voucherNo": "VCH-2026120019",
+      "traceBalanced": true,
+      "traceBalanceSummary": "已核销 ¥1060.00 + 审批中 ¥0.00 + 剩余 ¥0.00 = 票面 ¥1060.00（账目平衡）",
+      "allocationBills": [
+        {
+          "billNo": null,
+          "pageId": null,
+          "status": "RELEASED",
+          "gross": "636.00",
+          "claimant": "c26e1624-b2bc-40af-afd6-9989d06d5241"
+        },
+        {
+          "billNo": "EXP-2026120051",
+          "pageId": "2abc8ce7-7bd7-4bc1-8929-eda4a74f3c94",
+          "status": "RELEASED",
+          "gross": "636.00",
+          "claimant": "Simple Point"
+        },
+        {
+          "billNo": "AP--2026120019",
+          "pageId": "7bc0cd29-2f3e-4bd8-aca8-b617dda28053",
+          "status": "RELEASED",
+          "gross": "636.00",
+          "claimant": "Simple Point"
+        },
+        {
+          "billNo": "AP--2026120019",
+          "pageId": "7bc0cd29-2f3e-4bd8-aca8-b617dda28053",
+          "status": "RELEASED",
+          "gross": "424.00",
+          "claimant": "Simple Point"
+        },
+        {
+          "billNo": "EXP-2026120052",
+          "pageId": "2abc8ce7-7bd7-4bc1-8929-eda4a74f3c94",
+          "status": "CONSUMED",
+          "gross": "636.00",
+          "claimant": "Simple Point"
+        },
+        {
+          "billNo": "EXP-2026120053",
+          "pageId": "2abc8ce7-7bd7-4bc1-8929-eda4a74f3c94",
+          "status": "RELEASED",
+          "gross": "424.00",
+          "claimant": "Simple Point"
+        },
+        {
+          "billNo": "EXP-2026120054",
+          "pageId": "2abc8ce7-7bd7-4bc1-8929-eda4a74f3c94",
+          "status": "CONSUMED",
+          "gross": "424.00",
+          "claimant": "Simple Point"
+        }
+      ]
+    },
+    "t6_p2pFullClosedLoop": {
+      "supplierInvoiceId": "ff16b085-e49b-4b55-baf1-3e44d1b9b4eb",
+      "supplierInvoiceNo": "26121800000013025044",
+      "statementRecordId": "a432f3f3-a611-567b-bf15-7dfc071f1645",
+      "autoApBillId": "2404b57d-2c35-5c06-a75c-15a1d7d6f8c4",
+      "autoApBillNo": "AP--2026120020",
+      "paymentRecordId": "1c622203-1df4-5569-9f80-96791c5faf98",
+      "paymentBillNo": "PAY-2026120017",
+      "budgetExecutedDelta": 2000,
+      "bankBalanceDelta": -2260,
+      "apPaidAmount": "2260",
+      "voucherNo": "VCH-2026120020",
+      "voucherEntries": [
+        {
+          "code": "2202",
+          "debit": "2000",
+          "credit": "0"
+        },
+        {
+          "code": "22210101",
+          "debit": "260",
+          "credit": "0"
+        },
+        {
+          "code": "1002",
+          "debit": "0",
+          "credit": "2260"
+        }
+      ],
+      "invoiceUsageStatus": "FULLY_USED"
+    }
+  }
+}

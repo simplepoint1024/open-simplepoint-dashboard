@@ -12,6 +12,7 @@ dependencies {
     api(project(":simplepoint-plugins:simplepoint-plugin-mobile-release:simplepoint-plugin-mobile-release-rest"))
     api(project(":simplepoint-plugins:simplepoint-plugin-registry:simplepoint-plugin-registry-rest"))
     api(project(":simplepoint-plugins:simplepoint-plugin-invoice:simplepoint-plugin-invoice-rest"))
+    api(project(":simplepoint-plugins:simplepoint-plugin-content:simplepoint-plugin-content-rest"))
     api(project(":simplepoint-plugins:simplepoint-plugins-storage:simplepoint-plugin-storage-http"))
     implementation(project(":simplepoint-platform:simplepoint-platform-composition"))
     implementation(project(":simplepoint-plugins:simplepoint-plugins-rbac:simplepoint-plugin-rbac-router-api"))

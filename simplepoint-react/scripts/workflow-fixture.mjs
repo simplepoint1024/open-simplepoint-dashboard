@@ -5,10 +5,10 @@ import {workflowDiagramXml} from './workflow-diagram-fixture.mjs';
 const numericLiterals = JSON.parse(readFileSync(new URL('../libs/components/ExpressionEditor/numericLiterals.fixture.json', import.meta.url), 'utf8'));
 const priorityLiterals = JSON.parse(readFileSync(new URL('../libs/components/ExpressionEditor/priorityLiterals.fixture.json', import.meta.url), 'utf8'));
 
-export const workflowRoutes = ['Definitions', 'Tasks', 'Instances', 'Management'].map((expose, index) => ({
+export const workflowRoutes = ['Definitions', 'Management'].map((expose, index) => ({
   id: `workflow-${expose}`, code: 'workflow.view', type: 'PAGE', routeKind: 'item',
   path: `/smoke/workflow-${expose.toLowerCase()}`, component: `workflow/${expose}`,
-  label: ['流程定义测试', '流程任务测试', '流程事项测试', '流程运行管理测试'][index], scopeTypes: ['PLATFORM', 'TENANT'],
+  label: ['流程定义测试', '流程运行管理测试'][index], scopeTypes: ['PLATFORM', 'TENANT'],
 }));
 
 const xml = `<?xml version="1.0" encoding="UTF-8"?>

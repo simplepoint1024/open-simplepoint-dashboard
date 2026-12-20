@@ -10,6 +10,7 @@ import {Alert, App, Modal, Typography} from 'antd';
 import type {ColumnsType} from 'antd/es/table';
 import {type ComponentProps, useEffect, useMemo, useRef, useState} from 'react';
 import DataTable from '../DataTable';
+import ReferenceLabel from '../ReferenceLabel';
 import ResourceDrawer from '../ResourceDrawer';
 import type {SFormHandle} from '../SForm';
 import SForm from '../SForm/Lazy';
@@ -178,8 +179,18 @@ export default function DelegationsDrawer({open, onClose}: {open: boolean; onClo
   };
 
   const columns: ColumnsType<WorkflowDelegation> = [
-    {title: t('workflow.delegation.delegator', '委托人'), dataIndex: 'delegatorName', width: 130, render: (v, r) => v || r.delegatorId},
-    {title: t('workflow.delegation.delegate', '代理人'), dataIndex: 'delegateName', width: 130, render: (v, r) => v || r.delegateId},
+    {
+      title: t('workflow.delegation.delegator', '委托人'),
+      dataIndex: 'delegatorName',
+      width: 130,
+      render: (v, r) => <ReferenceLabel value={r.delegatorId} projection={{id: r.delegatorId, label: v || null}} />,
+    },
+    {
+      title: t('workflow.delegation.delegate', '代理人'),
+      dataIndex: 'delegateName',
+      width: 130,
+      render: (v, r) => <ReferenceLabel value={r.delegateId} projection={{id: r.delegateId, label: v || null}} />,
+    },
     {title: t('workflow.delegation.scope', '适用流程'), dataIndex: 'definitionKey', width: 140, render: (v?: string) => v || t('workflow.delegation.allProcesses', '全部流程')},
     {title: t('workflow.delegation.startAt', '生效开始时间'), dataIndex: 'startAt', width: 170, render: (v?: string) => v ? formatDateTime(v, locale) : '—'},
     {title: t('workflow.delegation.endAt', '生效结束时间'), dataIndex: 'endAt', width: 170, render: (v?: string) => v ? formatDateTime(v, locale) : '—'},
@@ -336,7 +347,7 @@ export default function DelegationsDrawer({open, onClose}: {open: boolean; onClo
         destroyOnHidden={!deleteTarget}
         title={t('table.confirmDeleteTitle', '确认删除')}
         closable={!busy}
-        maskClosable={!busy}
+        mask={{closable: !busy}}
         keyboard={!busy}
         onCancel={closeDelete}
         footer={
@@ -358,7 +369,7 @@ export default function DelegationsDrawer({open, onClose}: {open: boolean; onClo
           <Typography.Paragraph>
             {t('table.confirmPermanentDeleteContent', '永久删除选中的 {count} 条记录？', {count: 1})}
             {' '}
-            {`${deleteTarget.delegateName || deleteTarget.delegateId} · ${deleteTarget.definitionKey || t('workflow.delegation.allProcesses', '全部流程')}`}
+            {`${deleteTarget.delegateName || t('common.referenceUnavailable', '名称不可用')} · ${deleteTarget.definitionKey || t('workflow.delegation.allProcesses', '全部流程')}`}
           </Typography.Paragraph>
         )}
         {deleteError && <Alert type="error" showIcon title={deleteError} />}

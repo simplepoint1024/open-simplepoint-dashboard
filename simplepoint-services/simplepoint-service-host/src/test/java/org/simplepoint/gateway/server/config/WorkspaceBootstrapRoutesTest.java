@@ -171,8 +171,7 @@ class WorkspaceBootstrapRoutesTest {
         } else {
           handler.handle(authenticated).block(TIMEOUT);
           URI forwarded = exchange.getRequiredAttribute(GATEWAY_REQUEST_URL_ATTR);
-          assertThat(forwarded)
-              .isEqualTo(URI.create("http://127.0.0.1:7000" + path.substring("/common".length())));
+          assertThat(forwarded).isEqualTo(URI.create("http://127.0.0.1:7000" + path));
           var response = exchange.getRequiredAttribute(GATEWAY_LOADBALANCER_RESPONSE_ATTR);
           assertThat(response).isNotNull();
         }

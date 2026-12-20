@@ -168,7 +168,7 @@ export function WorkflowApprovalCenterWidget({instance, context}: PortalWidgetRe
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [context, limit],
+    [context.designMode, context.t, limit],
   );
 
   useEffect(() => {
@@ -227,7 +227,7 @@ export function WorkflowApprovalCenterWidget({instance, context}: PortalWidgetRe
           sort: 1,
           icon: 'ExportOutlined',
           text: context.t('portal.widget.openWorkflowCenter', '审批中心'),
-          onClick: () => context.navigate('/workflow/tasks'),
+          onClick: () => context.navigate('/my/todos'),
         },
       ]}
     >
@@ -315,7 +315,7 @@ export function WorkflowApprovalCenterWidget({instance, context}: PortalWidgetRe
                         icon: 'RightOutlined',
                         iconOnly: true,
                         title: context.t('portal.action.viewDetail', '查看'),
-                        onClick: () => context.navigate('/workflow/tasks'),
+                        onClick: () => context.navigate(activeTab === 'started' || activeTab === 'copied' ? '/my/items' : '/my/todos'),
                       },
                     ]}
                   />
@@ -566,10 +566,16 @@ export function MetricCardPortalWidget({instance, context}: PortalWidgetRenderer
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
+  const metricLoadFailedLabel = context.t('portal.widget.metricLoadFailed', '指标加载失败');
+  const canAccessPage = useMemo(() => {
+    if (!applicationId || !pageId || context.designMode || context.routes.length === 0) return true;
+    const expected = `/app/runtime/${applicationId}/${pageId}`;
+    return context.routes.some((r) => (r.path || '').replace(/\/+$/, '') === expected);
+  }, [applicationId, pageId, context.designMode, context.routes]);
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
-      if (!applicationId || !pageId || context.designMode) return;
+      if (!applicationId || !pageId || context.designMode || !canAccessPage) return;
       setLoading(true);
       setError(null);
       try {
@@ -606,14 +612,14 @@ export function MetricCardPortalWidget({instance, context}: PortalWidgetRenderer
         setLastUpdatedAt(new Date().toISOString());
       } catch (err) {
         if (!signal?.aborted) {
-          setError(resolveApiErrorMessage(err, context.t('portal.widget.metricLoadFailed', '指标加载失败')));
+          setError(resolveApiErrorMessage(err, metricLoadFailedLabel));
           setMetricValue(null);
         }
       } finally {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [applicationId, pageId, aggregation, valueFieldId, presetFilters, context],
+    [applicationId, pageId, aggregation, valueFieldId, presetFilters, context.designMode, canAccessPage, metricLoadFailedLabel],
   );
 
   useEffect(() => {

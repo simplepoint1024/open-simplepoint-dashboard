@@ -1,10 +1,15 @@
 package org.simplepoint.plugin.scheduler.api.model;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.extensions.Extension;
 import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.Map;
+import org.simplepoint.api.schema.DictionaryField;
+import org.simplepoint.api.schema.ReferenceLabel;
+import org.simplepoint.api.schema.ReferenceLabelField;
 import org.simplepoint.core.annotation.ButtonDeclaration;
 import org.simplepoint.core.annotation.ButtonDeclarations;
 import org.simplepoint.core.constants.Icons;
@@ -13,6 +18,7 @@ import org.simplepoint.core.enums.ButtonVariantTypes;
 import org.simplepoint.core.query.QueryField;
 import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.core.query.TableQuery;
+import org.simplepoint.plugin.scheduler.api.constants.SchedulerDictionaryCodes;
 import org.springframework.core.annotation.Order;
 
 /** Public projection of a scheduled job definition returned by REST and RPC APIs. */
@@ -113,6 +119,7 @@ public record ScheduledJobView(
                     properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
         String id,
     @Order(3)
+        @DictionaryField(SchedulerDictionaryCodes.SCOPE)
         @Schema(
             title = "i18n:scheduler.field.scope",
             allowableValues = {"PLATFORM", "TENANT"},
@@ -159,6 +166,7 @@ public record ScheduledJobView(
                     properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
         String description,
     @Order(10)
+        @DictionaryField(SchedulerDictionaryCodes.SOURCE_MODULE)
         @Schema(
             title = "i18n:scheduler.field.sourceModule",
             accessMode = Schema.AccessMode.READ_ONLY,
@@ -186,6 +194,7 @@ public record ScheduledJobView(
                     properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
         String sourceRecordId,
     @Order(4)
+        @DictionaryField(SchedulerDictionaryCodes.HANDLER_TYPE)
         @Schema(
             title = "i18n:scheduler.field.handlerType",
             allowableValues = {
@@ -255,6 +264,7 @@ public record ScheduledJobView(
                     properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
         int consecutiveFailures,
     @Order(6)
+        @DictionaryField(SchedulerDictionaryCodes.JOB_STATUS)
         @Schema(
             title = "i18n:scheduler.field.status",
             allowableValues = {"ACTIVE", "PAUSED", "COMPLETED", "CANCELLED", "CIRCUIT_OPEN"},
@@ -285,6 +295,7 @@ public record ScheduledJobView(
                     properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
         Instant lastFireAt,
     @Order(9)
+        @DictionaryField(SchedulerDictionaryCodes.EXECUTION_STATUS)
         @Schema(
             title = "i18n:scheduler.field.lastStatus",
             allowableValues = {"RUNNING", "SUCCEEDED", "FAILED", "SKIPPED", "RETRYING"},
@@ -304,6 +315,7 @@ public record ScheduledJobView(
                     properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
         String lastError,
     @Order(21)
+        @ReferenceLabelField
         @Schema(
             title = "创建人",
             accessMode = Schema.AccessMode.READ_ONLY,
@@ -331,10 +343,70 @@ public record ScheduledJobView(
                 @Extension(
                     name = "x-ui",
                     properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
-        Instant updatedAt) {
+        Instant updatedAt,
+    @Schema(hidden = true, accessMode = Schema.AccessMode.READ_ONLY)
+        @JsonProperty("$displayLabels")
+        @JsonInclude(JsonInclude.Include.NON_EMPTY)
+        Map<String, ReferenceLabel> displayLabels) {
 
   /** Copies payload map so views are immutable. */
   public ScheduledJobView {
     payload = payload == null ? Map.of() : Map.copyOf(payload);
+    displayLabels =
+        displayLabels == null || displayLabels.isEmpty() ? null : Map.copyOf(displayLabels);
+  }
+
+  /** Backward-compatible constructor omitting {@code displayLabels}. */
+  public ScheduledJobView(
+      final String id,
+      final SchedulerScope scope,
+      final String tenantId,
+      final String code,
+      final String name,
+      final String description,
+      final String sourceModule,
+      final String businessKey,
+      final String sourceRecordId,
+      final ScheduledJobHandlerType handlerType,
+      final Map<String, Object> payload,
+      final ScheduleRuleSpec schedule,
+      final int maxRetries,
+      final int retryBackoffSeconds,
+      final int circuitBreakerThreshold,
+      final int consecutiveFailures,
+      final ScheduledJobStatus status,
+      final Instant nextFireAt,
+      final Instant lastFireAt,
+      final ExecutionStatus lastStatus,
+      final String lastError,
+      final String createdBy,
+      final Instant createdAt,
+      final Instant updatedAt) {
+    this(
+        id,
+        scope,
+        tenantId,
+        code,
+        name,
+        description,
+        sourceModule,
+        businessKey,
+        sourceRecordId,
+        handlerType,
+        payload,
+        schedule,
+        maxRetries,
+        retryBackoffSeconds,
+        circuitBreakerThreshold,
+        consecutiveFailures,
+        status,
+        nextFireAt,
+        lastFireAt,
+        lastStatus,
+        lastError,
+        createdBy,
+        createdAt,
+        updatedAt,
+        null);
   }
 }

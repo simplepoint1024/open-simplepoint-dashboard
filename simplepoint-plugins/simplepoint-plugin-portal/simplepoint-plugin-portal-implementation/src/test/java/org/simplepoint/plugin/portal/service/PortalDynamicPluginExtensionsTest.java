@@ -109,7 +109,7 @@ class PortalDynamicPluginExtensionsTest {
   }
 
   @Test
-  void failsOpenSafelyWhenRegistryThrowsTransientError() {
+  void failsClosedWhenRegistryThrowsTransientError() {
     AuthorizationContext ctx = tenantContext("tenant-2");
     try (MockedStatic<AuthorizationContextHolder> holder =
         mockStatic(AuthorizationContextHolder.class)) {
@@ -137,7 +137,11 @@ class PortalDynamicPluginExtensionsTest {
                       List.of("TENANT"),
                       false,
                       false,
-                      false));
+                      false,
+                      org.simplepoint.plugin.portal.api.PortalModels.AuthorityMatch.ALL,
+                      "com.simplepoint.invoice",
+                      "/invoice/risks",
+                      60));
 
       PluginRegistryPort failingPort =
           new PluginRegistryPort() {
@@ -175,7 +179,9 @@ class PortalDynamicPluginExtensionsTest {
               failingPort,
               JsonMapper.builder().findAndAddModules().build());
 
-      assertTrue(support.indexCatalog().containsKey("invoice.risk_alerts"));
+      assertFalse(
+          support.indexCatalog().containsKey("invoice.risk_alerts"),
+          "Fail-Closed: transient registry error must hide plugin widgets instead of exposing them");
     }
   }
 

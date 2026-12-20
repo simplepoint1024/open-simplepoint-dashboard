@@ -10,6 +10,7 @@ export interface PortalDesignerToolbarProps {
   locale: string;
   widgetCount: number;
   blockingErrorCount: number;
+  dirty?: boolean;
   saving: boolean;
   previewMode: boolean;
   canUndo: boolean;
@@ -34,6 +35,7 @@ export function PortalDesignerToolbar({
   locale,
   widgetCount,
   blockingErrorCount,
+  dirty = false,
   saving,
   previewMode,
   canUndo,
@@ -85,6 +87,13 @@ export function PortalDesignerToolbar({
         )}
       </div>
       <div className="sp-portal-designer-header-right">
+        <Tag color={saving ? 'processing' : dirty ? 'warning' : 'success'} style={{marginInlineEnd: 0}}>
+          {saving
+            ? t('portal.status.saving', '正在保存')
+            : dirty
+              ? t('portal.status.unsaved', '未保存')
+              : t('portal.status.saved', '已保存')}
+        </Tag>
         <TableActions
           selectedKeys={[]}
           selectedRows={[]}

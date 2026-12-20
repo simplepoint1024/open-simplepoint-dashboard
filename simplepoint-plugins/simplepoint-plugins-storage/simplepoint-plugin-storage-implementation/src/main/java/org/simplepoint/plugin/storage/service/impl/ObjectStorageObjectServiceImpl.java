@@ -211,14 +211,42 @@ public class ObjectStorageObjectServiceImpl
     if ("rbac-avatar".equals(trimToNull(object.getSourceServiceName()))) {
       return true;
     }
-    if (AuthorizationScopeGuards.isGlobalAdministrator(getAuthorizationContext())) {
+    org.simplepoint.core.AuthorizationContext ctx = getAuthorizationContext();
+    if (AuthorizationScopeGuards.isGlobalAdministrator(ctx)) {
       return isAccessible(object);
     }
-    String tenantId = currentTenantId();
-    if (tenantId == null || tenantId.isBlank()) {
-      tenantId = resolvePersonalTenantId();
+    String objectTenantId = trimToNull(object.getTenantId());
+    if (objectTenantId == null) {
+      return false;
     }
-    return Objects.equals(trimToNull(object.getTenantId()), trimToNull(tenantId)) && isAccessible(object);
+    String tenantId = trimToNull(currentTenantId());
+    if (Objects.equals(objectTenantId, tenantId)) {
+      return isAccessible(object);
+    }
+    // Native browser <img> tags omit X-Tenant-Id, so AuthorizationContext defaults non-admin users
+    // to their PERSONAL scope. When the request is not pinned to an explicit organization TENANT
+    // scope, allow rendering images owned by any tenant the authenticated user belongs to.
+    boolean explicitOrgScope =
+        ctx != null && ctx.getScopeType() == org.simplepoint.core.AuthorizationScopeType.TENANT;
+    if (!explicitOrgScope && isCurrentUserMemberOfTenant(objectTenantId)) {
+      return isAccessible(object);
+    }
+    return false;
+  }
+
+  private boolean isCurrentUserMemberOfTenant(final String tenantId) {
+    if (tenantService == null || tenantId == null) {
+      return false;
+    }
+    Collection<NamedTenantVo> tenants = tenantService.getCurrentUserTenants();
+    if (tenants == null || tenants.isEmpty()) {
+      return false;
+    }
+    return tenants.stream()
+        .filter(Objects::nonNull)
+        .map(NamedTenantVo::tenantId)
+        .map(ObjectStorageObjectServiceImpl::trimToNull)
+        .anyMatch(tenantId::equals);
   }
 
   @Override

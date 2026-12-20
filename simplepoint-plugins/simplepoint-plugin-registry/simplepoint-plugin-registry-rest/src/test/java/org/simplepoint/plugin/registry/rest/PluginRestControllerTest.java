@@ -543,12 +543,8 @@ class PluginRestControllerTest {
         .perform(get("/plugins/platform/catalog/schema"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.schema.properties.pluginId").exists())
+        .andExpect(jsonPath("$.schema.properties.platformStatus").exists())
         .andExpect(jsonPath("$.buttons.length()").value(4));
-
-    mockMvc
-        .perform(get("/plugins/platform/catalog/page/schema"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.schema.properties.platformStatus").exists());
 
     mockMvc
         .perform(get("/plugins/platform/audits/schema"))
@@ -610,7 +606,7 @@ class PluginRestControllerTest {
 
     when(managementService.capabilities()).thenReturn(tenantAdmin);
     mockMvc
-        .perform(get("/plugins/tenant/catalog/page/schema"))
+        .perform(get("/plugins/tenant/catalog/schema"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.buttons.length()").value(1));
 

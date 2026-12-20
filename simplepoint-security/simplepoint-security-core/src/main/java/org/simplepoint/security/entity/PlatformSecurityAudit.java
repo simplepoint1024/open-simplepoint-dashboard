@@ -1,5 +1,7 @@
 package org.simplepoint.security.entity;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.extensions.Extension;
 import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -7,11 +9,17 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.time.Instant;
+import java.util.Map;
 import lombok.Getter;
 import lombok.Setter;
+import org.simplepoint.api.schema.DictionaryField;
+import org.simplepoint.api.schema.ReferenceLabel;
+import org.simplepoint.api.schema.ReferenceLabelField;
 import org.simplepoint.core.annotation.UuidStringGenerator;
 import org.simplepoint.core.query.TablePagination;
+import org.simplepoint.security.SecurityDictionaryCodes;
 import org.springframework.core.annotation.Order;
 
 /** Transactional audit of platform account changes, deliberately excluding credentials. */
@@ -48,6 +56,7 @@ public class PlatformSecurityAudit {
   private String id;
 
   @Order(2)
+  @ReferenceLabelField
   @Schema(
       title = "i18n:platform-accounts.actor",
       accessMode = Schema.AccessMode.READ_ONLY,
@@ -58,6 +67,7 @@ public class PlatformSecurityAudit {
   private String actorId;
 
   @Order(3)
+  @ReferenceLabelField
   @Schema(
       title = "i18n:platform-accounts.target",
       accessMode = Schema.AccessMode.READ_ONLY,
@@ -68,6 +78,7 @@ public class PlatformSecurityAudit {
   private String targetId;
 
   @Order(4)
+  @DictionaryField(SecurityDictionaryCodes.PLATFORM_AUDIT_ACTION)
   @Schema(
       title = "i18n:platform-accounts.action",
       accessMode = Schema.AccessMode.READ_ONLY,
@@ -120,4 +131,10 @@ public class PlatformSecurityAudit {
               name = "x-ui",
               properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
   private Instant occurredAt;
+
+  @Transient
+  @JsonProperty("$displayLabels")
+  @JsonInclude(JsonInclude.Include.NON_EMPTY)
+  @Schema(hidden = true, accessMode = Schema.AccessMode.READ_ONLY)
+  private Map<String, ReferenceLabel> displayLabels;
 }

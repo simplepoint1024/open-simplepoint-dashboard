@@ -5,13 +5,16 @@ import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {Alert, Card, Descriptions, Divider, Empty, Space, Spin, Tag, Timeline, Typography} from 'antd';
 import {useEffect, useState} from 'react';
 import DataTable, {type ColumnsType} from '../../DataTable';
+import ReferenceLabel from '../../ReferenceLabel';
 import ResourceDrawer from '../../ResourceDrawer';
 import StatusTag, {type StatusPresentation} from '../../StatusTag';
+import TableActions from '../../Table/Actions';
+import InvoiceFilePreviewDrawer from './FilePreviewDrawer';
 import {
+  type AllocationLedgerRow,
   formatInvoiceCategoryLabel,
   formatInvoiceMoney,
   getVerifyStatusPresentation,
-  type AllocationLedgerRow,
   type InvoiceFieldSnapshot,
   type InvoiceTraceabilityView,
 } from './model';
@@ -58,6 +61,7 @@ export default function InvoiceTraceabilityDrawer({
   const [data, setData] = useState<InvoiceTraceabilityView | null>(null);
   const [degradedMessage, setDegradedMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   useEffect(() => {
     if (!open || !invoiceId) {
@@ -106,19 +110,41 @@ export default function InvoiceTraceabilityDrawer({
       title: t('invoice.trace.sourceRecord', '关联业务单据'),
       dataIndex: 'sourceRecordId',
       key: 'sourceRecordId',
-      width: 170,
-      render: (val: string | null | undefined, row) => (
-        <Space orientation="vertical" size={0}>
-          <Typography.Text strong copyable={Boolean(val)}>
-            {val || '—'}
-          </Typography.Text>
-          {row.workflowInstanceId && (
-            <Typography.Text type="secondary" style={{fontSize: 11}}>
-              流程: {row.workflowInstanceId}
-            </Typography.Text>
-          )}
-        </Space>
-      ),
+      width: 210,
+      render: (val: string | null | undefined, row) => {
+        const displayNo = row.sourceBillNo || val || '—';
+        const canDrillThrough = Boolean(
+          row.sourceAppId && row.sourcePageId && row.sourceRecordId && !row.sourceRecordId.startsWith('op:'),
+        );
+        const drillToRecord = () => {
+          if (!canDrillThrough || !row.sourceAppId || !row.sourcePageId || !row.sourceRecordId) return;
+          onClose();
+          window.location.hash = `#/app/runtime/${encodeURIComponent(row.sourceAppId)}/${encodeURIComponent(row.sourcePageId)}?recordId=${encodeURIComponent(row.sourceRecordId)}`;
+        };
+        return (
+          <Space orientation="vertical" size={0}>
+            {canDrillThrough ? (
+              <Typography.Link strong onClick={drillToRecord}>
+                {displayNo}
+              </Typography.Link>
+            ) : (
+              <Typography.Text strong copyable={Boolean(val)}>
+                {displayNo}
+              </Typography.Text>
+            )}
+            {row.sourceTitle && (
+              <Typography.Text type="secondary" ellipsis style={{fontSize: 12, maxWidth: 195}}>
+                {row.sourceTitle}
+              </Typography.Text>
+            )}
+            {row.workflowInstanceId && (
+              <Typography.Text type="secondary" style={{fontSize: 11}}>
+                流程: {row.workflowInstanceId}
+              </Typography.Text>
+            )}
+          </Space>
+        );
+      },
     },
     {
       title: t('invoice.trace.splitMode', '分摊方式'),
@@ -129,10 +155,15 @@ export default function InvoiceTraceabilityDrawer({
     },
     {
       title: t('invoice.trace.claimant', '报销/申领人'),
-      dataIndex: 'claimantUserId',
-      key: 'claimantUserId',
+      dataIndex: 'claimantDisplayName',
+      key: 'claimantDisplayName',
       width: 120,
-      render: (val: string | null | undefined) => val || '—',
+      render: (val: string | null | undefined, row) =>
+        row.claimantUserId ? (
+          <ReferenceLabel value={row.claimantUserId} projection={{id: row.claimantUserId, label: val || null}} />
+        ) : (
+          val || '—'
+        ),
     },
     {
       title: t('invoice.trace.allocatedGross', '含税占用'),
@@ -218,8 +249,29 @@ export default function InvoiceTraceabilityDrawer({
 
         {data && (
           <Space orientation="vertical" size={14} style={{width: '100%'}}>
-            <Card size="small">
-              <Descriptions size="small" column={2} title={data.invoice.sellerName || data.invoice.invoiceNo}>
+            <Card
+              size="small"
+              title={data.invoice.sellerName || data.invoice.invoiceNo}
+              extra={
+                data.invoice.fileSha256 || data.invoice.storageObjectId ? (
+                  <TableActions
+                    appearance="row"
+                    selectedKeys={[data.invoice.id]}
+                    selectedRows={[data.invoice]}
+                    buttons={[
+                      {
+                        key: 'previewOriginal',
+                        sort: 0,
+                        icon: 'EyeOutlined',
+                        text: t('invoice.widget.viewOriginal', '查看原票'),
+                        onClick: () => setPreviewOpen(true),
+                      },
+                    ]}
+                  />
+                ) : undefined
+              }
+            >
+              <Descriptions size="small" column={2}>
                 <Descriptions.Item label="发票种类">
                   <Tag color="blue">{formatInvoiceCategoryLabel(data.invoice.invoiceCategory)}</Tag>
                 </Descriptions.Item>
@@ -326,6 +378,13 @@ export default function InvoiceTraceabilityDrawer({
           </Space>
         )}
       </Spin>
+
+      <InvoiceFilePreviewDrawer
+        open={previewOpen}
+        invoiceId={data?.invoice.id ?? invoiceId}
+        title={data?.invoice.sellerName || data?.invoice.invoiceNo || fallbackSnapshot?.invoiceNo}
+        onClose={() => setPreviewOpen(false)}
+      />
     </ResourceDrawer>
   );
 }

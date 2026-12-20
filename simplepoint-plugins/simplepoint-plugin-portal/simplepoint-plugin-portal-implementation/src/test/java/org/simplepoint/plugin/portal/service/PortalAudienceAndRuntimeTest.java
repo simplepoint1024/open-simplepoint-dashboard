@@ -491,7 +491,11 @@ class PortalAudienceAndRuntimeTest {
         AuthorizationActorRole.SYSTEM_ADMIN,
         false,
         List.of("SRE"),
-        Set.of("portal.manage", "portal.runtime.switch"));
+        Set.of(
+            "portal.manage",
+            "portal.manage.create",
+            "portal.manage.publish",
+            "portal.runtime.switch"));
     ActivePortalBundleView sysFallback = service.activePortal(ClientType.WEB, null);
     assertTrue(sysFallback.fallback());
     assertEquals("SYSTEM", sysFallback.activePortal().scopeType());

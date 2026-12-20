@@ -14,11 +14,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.simplepoint.platform.composition.ModulePlan;
-import org.simplepoint.plugin.i18n.api.configuration.I18nModuleMessageAutoConfiguration;
-import org.simplepoint.plugin.rbac.resource.api.configuration.ResourceAutoConfiguration;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Configuration;
 
@@ -30,8 +27,6 @@ class ModuleInitializationBootTest {
   void bootRegistersOnlySelectedAssetsWithEachOwnersCredential() {
     var calls = new ArrayList<Invocation>();
     try (var context = start("startup-one,startup-two", calls, false)) {
-      assertThat(context.getBeansOfType(ResourceAutoConfiguration.class)).isEmpty();
-      assertThat(context.getBeansOfType(I18nModuleMessageAutoConfiguration.class)).isEmpty();
       assertThat(context.getBean(ModulePlan.class).remoteCapabilities().keySet())
           .containsExactly("i18n.message-registration:2", "security.resource:4");
       assertThat(calls).hasSize(8);
@@ -90,8 +85,43 @@ class ModuleInitializationBootTest {
     assertThat(calls).isEmpty();
   }
 
+  @Test
+  void delegatedModulesSkipInitializersOnlyWhenProviderIsDisabled() {
+    var calls = new ArrayList<Invocation>();
+    try (var ignored =
+        start(
+            "startup-one,startup-two",
+            calls,
+            false,
+            Map.of(
+                "simplepoint.service-router.provider.enabled", "false",
+                "simplepoint.modules.initialization.delegated-modules", "startup-two"))) {
+      assertThat(calls).hasSize(4).allMatch(call -> call.token().equals("startup-one"));
+    }
+    var rejected = new ArrayList<Invocation>();
+    assertThatThrownBy(
+            () ->
+                start(
+                    "startup-one,startup-two",
+                    rejected,
+                    false,
+                    Map.of(
+                        "simplepoint.service-router.provider.enabled", "true",
+                        "simplepoint.modules.initialization.delegated-modules", "startup-two")))
+        .hasStackTraceContaining("INVALID_DELEGATED_INITIALIZATION");
+    assertThat(rejected).isEmpty();
+  }
+
   private ConfigurableApplicationContext start(String roots, List<Invocation> calls, boolean fail) {
-    var credentials =
+    return start(roots, calls, fail, Map.of());
+  }
+
+  private ConfigurableApplicationContext start(
+      String roots,
+      List<Invocation> calls,
+      boolean fail,
+      Map<String, Object> extraProperties) {
+    final var credentials =
         new ModuleServiceCredentials(
             Map.of(
                 "startup-one", () -> "startup-one",
@@ -102,12 +132,13 @@ class ModuleInitializationBootTest {
     application.setWebApplicationType(WebApplicationType.NONE);
     application.setRegisterShutdownHook(false);
     application.setLogStartupInfo(false);
-    application.setDefaultProperties(
-        Map.of(
-            "spring.main.banner-mode", "off",
-            "spring.application.name", "physical-host-must-not-be-owner",
-            "simplepoint.modules.active", roots,
-            "simplepoint.service-router.internal-auth.mode", "oauth2"));
+    var properties = new java.util.LinkedHashMap<String, Object>();
+    properties.put("spring.main.banner-mode", "off");
+    properties.put("spring.application.name", "physical-host-must-not-be-owner");
+    properties.put("simplepoint.modules.active", roots);
+    properties.put("simplepoint.service-router.internal-auth.mode", "oauth2");
+    properties.putAll(extraProperties);
+    application.setDefaultProperties(properties);
     application.addInitializers(
         context -> {
           context.getBeanFactory().registerSingleton("fixtureCredentials", credentials);
@@ -141,9 +172,5 @@ class ModuleInitializationBootTest {
 
   @Configuration(proxyBeanMethods = false)
   @EnablePlatformModules
-  @ImportAutoConfiguration({
-    ResourceAutoConfiguration.class,
-    I18nModuleMessageAutoConfiguration.class
-  })
   static class Host {}
 }

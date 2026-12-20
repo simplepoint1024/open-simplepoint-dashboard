@@ -1,15 +1,13 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {Alert, App, Avatar, Descriptions, Divider} from 'antd';
 import {ApartmentOutlined, IdcardOutlined, MailOutlined, PhoneOutlined, SkinOutlined, SettingOutlined, UserOutlined} from '@simplepoint/shared/types/icon';
-import {Navigate} from 'react-router';
-import {legacyTenantTarget} from './legacyLocation';
 import {useQueryClient} from '@tanstack/react-query';
 import SettingsLayout from '@simplepoint/components/SettingsLayout';
 import SForm from '@simplepoint/components/SForm/Lazy';
 import type {SFormHandle} from '@simplepoint/components/SForm';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {TenantMark, TenantTypeTag} from '@simplepoint/components/TenantSelect/Identity';
-import {usePageLocation, usePageRetention, usePageSelected} from '@simplepoint/shared/page/hooks';
+import {usePageLocation, usePageRetention} from '@simplepoint/shared/page/hooks';
 import {useOperationScope} from '@simplepoint/shared/hooks/useOperationScope';
 import {put} from '@simplepoint/shared/api/methods';
 import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
@@ -27,9 +25,7 @@ const appearanceUi = {logo: {'ui:widget': 'OssImage', 'ui:options': {directory: 
 
 /** Workspace profile/settings share the account settings layout, never a second set of business tabs. */
 export function TenantHome() {
-  const scope = useQueryScope(), location = usePageLocation(), selected = usePageSelected();
-  const legacy = legacyTenantTarget(location);
-  if (legacy) return selected ? <Navigate replace to={legacy}/> : null;
+  const scope = useQueryScope();
   return <TenantPage>{profile => <TenantProfile key={JSON.stringify(scope)} profile={profile}/>}</TenantPage>;
 }
 

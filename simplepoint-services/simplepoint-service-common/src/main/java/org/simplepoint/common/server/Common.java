@@ -8,33 +8,37 @@
 
 package org.simplepoint.common.server;
 
-import com.simplepoint.service.router.annotation.EnableServiceRouter;
-import org.simplepoint.boot.starter.Boot;
-import org.simplepoint.data.jpa.base.repository.EnableRepository;
+import org.simplepoint.core.ApplicationContextProvider;
+import org.simplepoint.core.security.SpringBeanDetailsProviderService;
+import org.simplepoint.data.jpa.composition.EnableModulePersistence;
+import org.simplepoint.platform.composition.spring.EnablePlatformModules;
+import org.simplepoint.security.authentication.AuthenticationSecretCipher;
+import org.simplepoint.security.core.configuration.SecurityAutoConfiguration;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.web.config.EnableSpringDataWebSupport;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 
-/**
- * The main entry point for the Simplepoint application.
- * This class is annotated with @Boot and @EnableRepository to configure
- * the application and enable repository-related features, including JPA repositories.
- */
-@Boot
-@EnableCaching
-@EnableRepository
-@EnableServiceRouter(basePackages = "org.simplepoint")
+/** Modular common platform service selecting common-ui and bootstrap-registry modules. */
+@SpringBootApplication(scanBasePackageClasses = Common.class)
+@EnablePlatformModules({"common-ui", "bootstrap-registry"})
+@EnableModulePersistence
 @EnableMethodSecurity
-@EnableSpringDataWebSupport(pageSerializationMode = EnableSpringDataWebSupport.PageSerializationMode.VIA_DTO)
+@EnableCaching
+@Import({
+  SecurityAutoConfiguration.class,
+  AuthenticationSecretCipher.class,
+  ApplicationContextProvider.class,
+  SpringBeanDetailsProviderService.class
+})
+@EnableSpringDataWebSupport(
+    pageSerializationMode = EnableSpringDataWebSupport.PageSerializationMode.VIA_DTO)
 public class Common {
 
-  /**
-   * The main method that starts the Simplepoint application.
-   * This method delegates to the Application.run() method to bootstrap the application.
-   *
-   * @param args the command-line arguments passed during application startup
-   */
-  public static void main(String[] args) {
-    org.simplepoint.boot.starter.Application.run(Common.class, args);
+  /** Starts the modular common service. */
+  public static void main(final String[] args) {
+    SpringApplication.run(Common.class, args);
   }
 }

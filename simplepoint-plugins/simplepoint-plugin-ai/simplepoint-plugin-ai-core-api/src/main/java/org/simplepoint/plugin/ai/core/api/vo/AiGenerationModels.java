@@ -22,10 +22,19 @@ public final class AiGenerationModels {
   /** Content variants supported by normalized messages and results. */
   public enum ContentType {
     TEXT,
+    REASONING,
     IMAGE_URL,
     REFUSAL,
     TOOL_CALL,
     TOOL_RESULT
+  }
+
+  /** User-configurable reasoning / thinking intensity. */
+  public enum ThinkingEffort {
+    NONE,
+    LOW,
+    MEDIUM,
+    HIGH
   }
 
   /** Requested response representation. */
@@ -38,6 +47,7 @@ public final class AiGenerationModels {
   /** Normalized stream event types. */
   public enum EventType {
     STARTED,
+    REASONING_DELTA,
     TEXT_DELTA,
     REFUSAL_DELTA,
     TOOL_CALL_STARTED,
@@ -91,8 +101,32 @@ public final class AiGenerationModels {
       Double temperature,
       Double topP,
       List<ToolDefinition> tools,
-      ResponseFormat responseFormat
+      ResponseFormat responseFormat,
+      ThinkingEffort thinkingEffort
   ) {
+    /** Backward-compatible constructor omitting explicit thinking effort. */
+    public GenerationRequest(
+        final String modelDefinitionId,
+        final String instructions,
+        final List<Message> messages,
+        final Integer maxOutputTokens,
+        final Double temperature,
+        final Double topP,
+        final List<ToolDefinition> tools,
+        final ResponseFormat responseFormat
+    ) {
+      this(
+          modelDefinitionId,
+          instructions,
+          messages,
+          maxOutputTokens,
+          temperature,
+          topP,
+          tools,
+          responseFormat,
+          null
+      );
+    }
   }
 
   /** Normalized token accounting. */

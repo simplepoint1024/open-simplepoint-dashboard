@@ -44,5 +44,13 @@
   "platform-accounts.memberTitle": "租户成员",
   "platform-accounts.menu.accounts": "平台账号",
   "platform-accounts.menu.audit": "平台账号审计",
-  "platform-accounts.title": "平台账号管理"
+  "platform-accounts.title": "平台账号管理",
+  "platform-accounts.role.PLATFORM_ADMIN": "平台管理员",
+  "platform-accounts.role.ACCOUNT_ADMIN": "账号管理员",
+  "platform-accounts.role.AUDITOR": "审计员",
+  "platform-accounts.auditAction.ACCOUNT_CREATED": "创建账号",
+  "platform-accounts.auditAction.ACCOUNT_UPDATED": "更新账号",
+  "platform-accounts.auditAction.PLATFORM_IDENTITY_CHANGED": "变更平台身份",
+  "platform-accounts.auditAction.SYSTEM_IDENTITY_CHANGED": "变更系统身份",
+  "platform-accounts.auditAction.STEP_UP_REJECTED": "强认证拒绝"
 }

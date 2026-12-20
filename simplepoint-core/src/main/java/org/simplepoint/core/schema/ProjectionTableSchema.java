@@ -2,6 +2,7 @@ package org.simplepoint.core.schema;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.Instant;
@@ -9,6 +10,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import org.simplepoint.api.schema.DictionaryField;
+import org.simplepoint.api.schema.ReferenceLabelField;
 import org.simplepoint.core.jackson.FieldPermissionPolicy;
 import org.simplepoint.core.query.QueryCapabilities;
 
@@ -36,7 +39,19 @@ public final class ProjectionTableSchema {
               .put("type", jsonType(scalar))
               .put("title", "i18n:" + namespace + "." + name)
               .put("x-order", order++);
-      column.putObject("x-ui").put("x-list-visible", true);
+      var ui = column.putObject("x-ui").put("x-list-visible", true);
+      DictionaryField dictionaryField = findAnnotation(type, name, DictionaryField.class);
+      if (dictionaryField != null && !dictionaryField.value().isBlank()) {
+        String code = dictionaryField.value().trim();
+        column.put("x-dictionary-code", code);
+        ui.put("dictCode", code);
+        ui.put("widget", "select");
+      }
+      ReferenceLabelField referenceLabelField =
+          findAnnotation(type, name, ReferenceLabelField.class);
+      if (referenceLabelField != null && !referenceLabelField.value().isBlank()) {
+        column.put("x-reference-labels", referenceLabelField.value().trim());
+      }
       if (scalar == Instant.class || scalar == LocalDateTime.class) {
         column.put("format", "date-time");
       }
@@ -84,5 +99,33 @@ public final class ProjectionTableSchema {
       return "number";
     }
     return "string";
+  }
+
+  private static <A extends java.lang.annotation.Annotation> A findAnnotation(
+      final Class<?> type, final String fieldName, final Class<A> annotationType) {
+    if (type.isRecord()) {
+      for (var component : type.getRecordComponents()) {
+        if (component.getName().equals(fieldName)) {
+          A found = component.getAnnotation(annotationType);
+          if (found != null) {
+            return found;
+          }
+        }
+      }
+    }
+    Class<?> cursor = type;
+    while (cursor != null && cursor != Object.class) {
+      try {
+        Field declared = cursor.getDeclaredField(fieldName);
+        A found = declared.getAnnotation(annotationType);
+        if (found != null) {
+          return found;
+        }
+      } catch (NoSuchFieldException ignored) {
+        // Walk superclass chain.
+      }
+      cursor = cursor.getSuperclass();
+    }
+    return null;
   }
 }

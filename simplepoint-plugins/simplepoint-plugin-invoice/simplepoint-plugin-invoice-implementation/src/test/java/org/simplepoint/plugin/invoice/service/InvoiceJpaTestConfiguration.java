@@ -23,6 +23,7 @@ import org.simplepoint.plugin.invoice.repository.InvoiceAccountingEntityReposito
 import org.simplepoint.plugin.invoice.repository.InvoiceAllocationEventRepository;
 import org.simplepoint.plugin.invoice.repository.InvoiceAllocationRepository;
 import org.simplepoint.plugin.invoice.repository.InvoiceComplianceRuleRepository;
+import org.simplepoint.plugin.invoice.repository.InvoiceFileRepository;
 import org.simplepoint.plugin.invoice.repository.InvoiceLineRepository;
 import org.simplepoint.plugin.invoice.repository.InvoiceProviderConfigRepository;
 import org.simplepoint.plugin.invoice.repository.InvoiceRepository;
@@ -99,10 +100,12 @@ class InvoiceJpaTestConfiguration {
     ds.setUsername("sa");
     ds.setPassword("");
 
-    Path ddlPath = resolveMigrationSqlPath();
-    if (Files.isRegularFile(ddlPath)) {
+    List<Path> ddlPaths = resolveMigrationSqlPaths();
+    if (!ddlPaths.isEmpty()) {
       try (Connection connection = ds.getConnection()) {
-        ScriptUtils.executeSqlScript(connection, new FileSystemResource(ddlPath));
+        for (Path ddlPath : ddlPaths) {
+          ScriptUtils.executeSqlScript(connection, new FileSystemResource(ddlPath));
+        }
       }
     }
     return ds;
@@ -115,20 +118,26 @@ class InvoiceJpaTestConfiguration {
     emf.setPackagesToScan("org.simplepoint.plugin.invoice.api.entity");
     emf.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
 
-    Path ddlPath = resolveMigrationSqlPath();
+    List<Path> ddlPaths = resolveMigrationSqlPaths();
     Map<String, Object> jpaProps = new LinkedHashMap<>();
-    jpaProps.put("hibernate.hbm2ddl.auto", Files.isRegularFile(ddlPath) ? "validate" : "create-drop");
+    jpaProps.put("hibernate.hbm2ddl.auto", !ddlPaths.isEmpty() ? "validate" : "create-drop");
     jpaProps.put("hibernate.dialect", "org.hibernate.dialect.H2Dialect");
     emf.setJpaPropertyMap(jpaProps);
     return emf;
   }
 
-  private static Path resolveMigrationSqlPath() {
-    return Path.of(
-            "../simplepoint-plugin-invoice-module/src/main/resources/META-INF/simplepoint/"
-                + "modules/invoice/db/postgresql/V1__invoice_foundation.sql")
-        .toAbsolutePath()
-        .normalize();
+  private static List<Path> resolveMigrationSqlPaths() {
+    Path dir =
+        Path.of(
+                "../simplepoint-plugin-invoice-module/src/main/resources/META-INF/simplepoint/"
+                    + "modules/invoice/db/postgresql")
+            .toAbsolutePath()
+            .normalize();
+    List<Path> paths =
+        List.of(
+            dir.resolve("V1__invoice_foundation.sql"),
+            dir.resolve("V2__invoice_traceability_enrichment.sql"));
+    return paths.stream().filter(Files::isRegularFile).toList();
   }
 
   @Bean
@@ -368,6 +377,7 @@ class InvoiceJpaTestConfiguration {
       final InvoiceAllocationRepository allocRepo,
       final InvoiceShareGrantRepository shareRepo,
       final InvoiceRiskAlertRepository riskRepo,
+      final InvoiceFileRepository fileRepo,
       final InvoiceParsingPipeline pipeline,
       final InvoiceDedupEngine dedupEngine,
       final InvoiceComplianceEngine complianceEngine,
@@ -386,6 +396,7 @@ class InvoiceJpaTestConfiguration {
         allocRepo,
         shareRepo,
         riskRepo,
+        fileRepo,
         pipeline,
         dedupEngine,
         complianceEngine,

@@ -276,7 +276,11 @@ public class InvoiceViewMapper {
         parseEnum(AllocationStatus.class, entity.getAllocationStatus(), AllocationStatus.RESERVED),
         entity.getReason(),
         entity.getCreatedAt(),
-        entity.getUpdatedAt());
+        entity.getUpdatedAt(),
+        entity.getSourcePageId(),
+        entity.getSourceBillNo(),
+        entity.getSourceTitle(),
+        entity.getClaimantDisplayName());
   }
 
   /** Converts an allocation event entity into {@link AllocationEventView}. */

@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** Personal workflow inbox, compatible with platform header/advanced query controls. */
 @RestController
 @RequestMapping("/inbox")
-@PreAuthorize("hasRole('Administrator') or hasAuthority('workflow.tasks.view')")
+@PreAuthorize("hasRole('Administrator') or hasAuthority('workflow.tasks.handle')")
 public class WorkflowInboxController {
   private final WorkflowInboxQueries queries;
 

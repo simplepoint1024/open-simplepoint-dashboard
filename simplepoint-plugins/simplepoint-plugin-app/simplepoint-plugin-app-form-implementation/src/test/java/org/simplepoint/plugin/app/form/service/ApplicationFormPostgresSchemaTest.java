@@ -350,40 +350,6 @@ class ApplicationFormPostgresSchemaTest {
     }
   }
 
-  @Test
-  void freshBootstrapUsesThePlatformSqlInitializer() throws Exception {
-    String url = System.getenv("APP_FORM_TEST_POSTGRES_URL");
-    assumeTrue(url != null && !url.isBlank(), "Real PostgreSQL form schema gate");
-    String username = environmentOr("APP_FORM_TEST_POSTGRES_USER", "postgres");
-    String password = environmentOr("APP_FORM_TEST_POSTGRES_PASSWORD", "postgres");
-    String schema = "app_bootstrap_" + UUID.randomUUID().toString().replace("-", "");
-    try (var connection = DriverManager.getConnection(url, username, password);
-        var statement = connection.createStatement()) {
-      statement.execute("create schema " + schema);
-      statement.execute("set search_path to " + schema);
-      try {
-        var resource = new ClassPathResource("META-INF/simplepoint/modules/app-form/db/legacy.sql");
-        ScriptUtils.executeSqlScript(connection, resource);
-        ScriptUtils.executeSqlScript(connection, resource);
-        try (var rows =
-            statement.executeQuery(
-                """
-                select column_name from information_schema.columns
-                 where table_schema = current_schema() and table_name = 'simpoint_app_forms' and column_name = 'write_policy_version'
-                """)) {
-          assertThat(rows.next()).isTrue();
-        }
-        try (var rows =
-            statement.executeQuery("select count(*) from simpoint_app_form_policy_publications")) {
-          assertThat(rows.next()).isTrue();
-          assertThat(rows.getLong(1)).isZero();
-        }
-      } finally {
-        statement.execute("drop schema " + schema + " cascade");
-      }
-    }
-  }
-
   private static void verifyCancellationUpgrade(
       final String url, final String username, final String password, final String schema)
       throws Exception {

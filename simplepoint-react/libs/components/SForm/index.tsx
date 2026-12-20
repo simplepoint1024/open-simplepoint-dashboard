@@ -96,14 +96,13 @@ const Location = lazyWidget(() => import('../FormComponents/Location/Widget'));
 const Phone = lazyWidget(() => import('./widgets/PhoneInputWidget'));
 const Invoice = lazyWidget(() => import('../FormComponents/Invoice/Widget'));
 const RemotePlugin = lazyWidget(() => import('../FormComponents/RemotePlugin/Widget'));
+const MarkdownEditor = lazyWidget(() => import('./widgets/MarkdownEditorWidget'));
 
 type SFormProps = Omit<FormProps, 'validator'> & {
   i18nNamespaces?: string[];
   hideSubmit?: boolean;
   submitLoading?: boolean;
   submitDisabled?: boolean;
-  /** Legacy alias for customValidate supported for backward compatibility. */
-  validate?: FormProps['customValidate'];
   /** Synchronous intent guard before engine validation; return false to refuse this attempt. */
   onBeforeSubmit?: () => boolean | void;
 };
@@ -191,6 +190,7 @@ const defaultWidgets = {
   OssFile: OssFileWidget,
   FormAttachments: FormAttachmentsWidget,
   OssImage: OssImageWidget,
+  MarkdownEditor,
 } as const;
 
 // 抽离 textarea 的 autosize 常量，避免重复创建对象
@@ -203,7 +203,6 @@ const SForm = forwardRef<SFormHandle, SFormProps>(function SForm(props, ref) {
   const {
     schema: sourceSchema,
     uiSchema: sourceUiSchema,
-    validate,
     customValidate,
     transformErrors: customTransformErrors,
     hideSubmit,
@@ -333,11 +332,9 @@ const SForm = forwardRef<SFormHandle, SFormProps>(function SForm(props, ref) {
         );
     });
     // 外部自定义校验
-    const validated =
-      typeof validate === 'function' ? (validate(formData, errors, validationUiSchema) ?? errors) : errors;
     return typeof customValidate === 'function'
-      ? (customValidate(formData, validated, validationUiSchema) ?? validated)
-      : validated;
+      ? (customValidate(formData, errors, validationUiSchema) ?? errors)
+      : errors;
   };
 
   const transformErrors = (errors: RJSFValidationError[], errorUiSchema?: UiSchema) => {

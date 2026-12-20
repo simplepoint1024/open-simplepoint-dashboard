@@ -324,17 +324,29 @@ class PluginManagementServiceImplTest {
     assertEquals(List.of("com.simplepoint.invoice"), registryPort.listActivePluginIds("tenant-a"));
     assertEquals(List.of(), registryPort.listActivePluginIds("tenant-b"));
 
-    // Regular tenant member can discover active extensions, but cannot view tenant plugin catalog
-    // without plugins.tenant.view
+    // Unprivileged member gets Fail-Closed filtered extensions (only those without unmet requiredAuthority)
     asTenantMember("tenant-a", "emp-1");
     assertThrows(AccessDeniedException.class, () -> service.listTenantPlugins());
+    assertTrue(
+        service.listActiveExtensionsForCurrentTenant(ExtensionType.FORM_COMPONENT).isEmpty());
+    assertEquals(List.of("com.simplepoint.invoice"), service.listActivePluginIdsForCurrentTenant());
+    // Member with invoice.wallet.view receives wallet-authorized extensions, not risk-restricted ones
+    asTenantMemberWithAuthorities("tenant-a", "emp-1", Set.of("invoice.wallet.view"));
     List<PluginExtensionView> formExts =
         service.listActiveExtensionsForCurrentTenant(ExtensionType.FORM_COMPONENT);
     assertEquals(1, formExts.size());
     assertEquals("field.invoice@1", formExts.get(0).extensionKey());
+    List<PluginExtensionView> walletPortalExts =
+        service.listActiveExtensionsForCurrentTenant(ExtensionType.PORTAL_WIDGET);
+    assertTrue(
+        walletPortalExts.stream().anyMatch(e -> "invoice.my_wallet@1".equals(e.extensionKey())));
+    assertTrue(
+        walletPortalExts.stream().noneMatch(e -> "invoice.risk_alerts@1".equals(e.extensionKey())));
+    // Tenant owner receives all 9 active extensions
+    asTenantAdmin("tenant-a", "owner-a");
     assertEquals(9, service.listActiveExtensionsForCurrentTenant(null).size());
-    assertEquals(List.of("com.simplepoint.invoice"), service.listActivePluginIdsForCurrentTenant());
     // Member cannot suspend or uninstall
+    asTenantMember("tenant-a", "emp-1");
     assertThrows(
         AccessDeniedException.class,
         () -> service.suspendForTenant("com.simplepoint.invoice", null));
@@ -991,11 +1003,16 @@ class PluginManagementServiceImplTest {
   }
 
   private static void asTenantMember(final String tenantId, final String userId) {
+    asTenantMemberWithAuthorities(tenantId, userId, Set.of("workspace.home"));
+  }
+
+  private static void asTenantMemberWithAuthorities(
+      final String tenantId, final String userId, final Set<String> authorities) {
     AuthorizationContext ctx = new AuthorizationContext();
     ctx.setUserId(userId);
     ctx.setScopeType(AuthorizationScopeType.TENANT);
     ctx.setActorRole(AuthorizationActorRole.TENANT_MEMBER);
-    ctx.setResources(Set.of("workspace.home"));
+    ctx.setResources(authorities);
     ctx.setAttributes(Map.of("X-Tenant-Id", tenantId, "X-User-Name", userId));
     RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, ctx);
   }

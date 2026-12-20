@@ -7,7 +7,7 @@ const contract = defineResource({
   backendModule: 'simplepoint-service-common',
   backendController: 'DictionaryController, DictionaryItemController',
   contextPath: '/common',
-  paths: ['/dictionaries', '/dictionary-items', '/platform/dictionaries', '/platform/dictionary-items'],
+  paths: ['/platform/dictionaries', '/platform/dictionary-items'],
   entity: 'Dictionary',
   i18nNamespaces: ['dictionaries'],
 });

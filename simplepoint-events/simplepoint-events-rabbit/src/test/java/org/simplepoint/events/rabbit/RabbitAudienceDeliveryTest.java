@@ -90,7 +90,7 @@ class RabbitAudienceDeliveryTest {
       sender.send(event);
       var message =
           platformTemplate.receive(
-              EventInfrastructureConfiguration.queueName("app", contract.id()), 5000);
+              RabbitEventListeners.queueName("app", contract.id()), 5000);
       assertThat(message).isNotNull();
       assertThat(message.getMessageProperties().getReceivedUserId()).isEqualTo(contract.producer());
       assertThat(message.getMessageProperties().getReceivedExchange())

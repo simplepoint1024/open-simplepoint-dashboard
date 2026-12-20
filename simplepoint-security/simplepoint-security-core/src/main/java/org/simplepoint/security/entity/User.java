@@ -30,6 +30,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import org.simplepoint.api.schema.DictionaryField;
 import org.simplepoint.api.schema.UploadField;
 import org.simplepoint.api.security.base.BaseUser;
 import org.simplepoint.core.annotation.ButtonDeclaration;
@@ -38,6 +39,7 @@ import org.simplepoint.core.base.entity.impl.BaseEntityImpl;
 import org.simplepoint.core.constants.Icons;
 import org.simplepoint.core.constants.PublicButtonKeys;
 import org.simplepoint.core.convert.JsonNodeConverter;
+import org.simplepoint.security.SecurityDictionaryCodes;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.core.GrantedAuthority;
 
@@ -188,6 +190,7 @@ public class User extends BaseEntityImpl<String> implements BaseUser {
    * The gender of the user.
    * This field specifies the user's gender.
    */
+  @DictionaryField(SecurityDictionaryCodes.USER_GENDER)
   @Schema(
       hidden = true,
       title = "i18n:users.title.gender",

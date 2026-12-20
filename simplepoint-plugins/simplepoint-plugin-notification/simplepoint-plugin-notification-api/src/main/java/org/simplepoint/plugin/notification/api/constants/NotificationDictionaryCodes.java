@@ -15,6 +15,18 @@ public final class NotificationDictionaryCodes {
   /** Notification lifecycle statuses. */
   public static final String STATUS = "notification.status";
 
+  /** Mobile push device operating system platforms. */
+  public static final String MOBILE_PLATFORM = "notification.mobile.platform";
+
+  /** Mobile push delivery channels. */
+  public static final String MOBILE_CHANNEL = "notification.mobile.channel";
+
+  /** Mobile push outbox delivery statuses. */
+  public static final String MOBILE_OUTBOX_STATUS = "notification.mobile.outbox.status";
+
+  /** Mobile push outbox source domains. */
+  public static final String MOBILE_OUTBOX_SOURCE = "notification.mobile.outbox.source";
+
   private NotificationDictionaryCodes() {
   }
 }

@@ -22,6 +22,7 @@ import org.simplepoint.core.AuthorizationScopeType;
 import org.simplepoint.plugin.portal.api.PortalException;
 import org.simplepoint.plugin.portal.api.PortalModels;
 import org.simplepoint.plugin.portal.api.PortalModels.AudienceScope;
+import org.simplepoint.plugin.portal.api.PortalModels.AuthorityMatch;
 import org.simplepoint.plugin.portal.api.PortalModels.ClientType;
 import org.simplepoint.plugin.portal.api.PortalModels.MobileDisplayMode;
 import org.simplepoint.plugin.portal.api.PortalModels.PagedResult;
@@ -128,15 +129,15 @@ final class PortalDocumentSupport {
   }
 
   private String resolveOwningPluginId(final PortalWidgetDefinition def) {
+    if (def.pluginId() != null && !def.pluginId().isBlank()) {
+      return def.pluginId().trim();
+    }
     if (def.builtin()) {
       return null;
     }
     Object configured = def.defaultConfig().get("pluginId");
     if (configured instanceof String pluginId && !pluginId.isBlank()) {
       return pluginId.trim();
-    }
-    if (def.widgetType() != null && def.widgetType().startsWith("invoice.")) {
-      return "com.simplepoint.invoice";
     }
     return null;
   }
@@ -146,11 +147,11 @@ final class PortalDocumentSupport {
       return pluginRegistry.isPluginActiveForTenant(tenantId, pluginId);
     } catch (RuntimeException ex) {
       LOGGER.warn(
-          "Failed to verify tenant plugin status for tenant={} plugin={}: {}",
+          "Fail-Closed: unable to verify tenant plugin status for tenant={} plugin={}: {}",
           tenantId,
           pluginId,
           ex.getMessage());
-      return true;
+      return false;
     }
   }
 
@@ -178,38 +179,156 @@ final class PortalDocumentSupport {
         continue;
       }
       Map<String, Object> descriptor = ext.descriptor() == null ? Map.of() : ext.descriptor();
-      String icon = stringVal(descriptor.get("icon"), "AppstoreAddOutlined");
-      int span = Math.max(1, Math.min(24, intVal(descriptor.get("defaultSpan"), 12)));
-      List<String> authorities =
-          ext.requiredAuthority() == null || ext.requiredAuthority().isBlank()
-              ? List.of()
-              : List.of(ext.requiredAuthority().trim());
-      Map<String, Object> defaultConfig = new LinkedHashMap<>();
+      final String icon = stringVal(descriptor.get("icon"), "AppstoreAddOutlined");
+      final int span = Math.max(4, Math.min(24, intVal(descriptor.get("defaultSpan"), 12)));
+      final Integer minHeight = positiveIntOrNull(descriptor.get("defaultMinHeight"));
+      final int order = Math.max(0, intVal(descriptor.get("order"), 100));
+      final List<String> authorities = extractExtensionAuthorities(ext, descriptor);
+      final AuthorityMatch authorityMatch = parseAuthorityMatch(descriptor.get("authorityMatch"));
+      List<String> supportedScopes = extractStringList(descriptor.get("supportedScopes"));
+      if (supportedScopes.isEmpty()) {
+        supportedScopes = extractStringList(descriptor.get("scopes"));
+      }
+      if (supportedScopes.isEmpty()) {
+        supportedScopes = List.of("TENANT");
+      }
+      List<ClientType> supportedClients = extractClientTypes(descriptor.get("supportedClients"));
+      WidgetCategory category = parseWidgetCategory(descriptor.get("category"));
+      Map<String, Object> configSchema = extractObjectMap(descriptor.get("configSchema"));
+      Map<String, Object> defaultConfig = new LinkedHashMap<>(extractObjectMap(descriptor.get("defaultConfig")));
       defaultConfig.put("pluginId", ext.pluginId());
       defaultConfig.put("extensionKey", ext.extensionKey());
+      String dataEndpoint = trimToNull(stringVal(descriptor.get("dataEndpoint"), null));
+      Integer refreshSeconds = positiveIntOrNull(descriptor.get("defaultRefreshIntervalSeconds"));
+      boolean configurable = boolVal(descriptor.get("configurable"), true);
+      boolean allowMultiple = boolVal(descriptor.get("allowMultiple"), true);
       map.put(
           widgetType,
           new PortalWidgetDefinition(
               widgetType,
               ext.version() == null || ext.version().isBlank() ? "1" : ext.version().trim(),
-              WidgetCategory.EXTENSION,
+              category,
               ext.title() == null || ext.title().isBlank() ? widgetType : ext.title().trim(),
               null,
               ext.description() == null ? "" : ext.description().trim(),
               null,
               icon,
-              new WidgetLayoutSpec(span, null, 0),
-              WidgetMobileSpec.defaults(0),
-              Map.of(),
+              new WidgetLayoutSpec(span, minHeight, order),
+              WidgetMobileSpec.defaults(order),
+              configSchema,
               defaultConfig,
               authorities,
               ext.remoteComponent(),
-              List.of(ClientType.WEB, ClientType.MOBILE),
-              List.of("TENANT"),
-              true,
-              true,
-              false));
+              supportedClients,
+              supportedScopes,
+              configurable,
+              allowMultiple,
+              false,
+              authorityMatch,
+              ext.pluginId(),
+              dataEndpoint,
+              refreshSeconds));
     }
+  }
+
+  private static List<String> extractExtensionAuthorities(
+      final PluginExtensionView ext, final Map<String, Object> descriptor) {
+    List<String> result = new ArrayList<>();
+    if (ext.requiredAuthority() != null && !ext.requiredAuthority().isBlank()) {
+      result.add(ext.requiredAuthority().trim());
+    }
+    for (String extra : extractStringList(descriptor.get("requiredAuthorities"))) {
+      if (!result.contains(extra)) {
+        result.add(extra);
+      }
+    }
+    return List.copyOf(result);
+  }
+
+  private static AuthorityMatch parseAuthorityMatch(final Object raw) {
+    if (raw instanceof String text && "ANY".equalsIgnoreCase(text.trim())) {
+      return AuthorityMatch.ANY;
+    }
+    return AuthorityMatch.ALL;
+  }
+
+  private static WidgetCategory parseWidgetCategory(final Object raw) {
+    if (raw instanceof String text && !text.isBlank()) {
+      try {
+        return WidgetCategory.valueOf(text.trim().toUpperCase(Locale.ROOT));
+      } catch (IllegalArgumentException ignored) {
+        return WidgetCategory.EXTENSION;
+      }
+    }
+    return WidgetCategory.EXTENSION;
+  }
+
+  private static List<ClientType> extractClientTypes(final Object raw) {
+    List<String> names = extractStringList(raw);
+    if (names.isEmpty()) {
+      return List.of(ClientType.WEB, ClientType.MOBILE);
+    }
+    List<ClientType> types = new ArrayList<>();
+    for (String name : names) {
+      try {
+        ClientType parsed = ClientType.valueOf(name.toUpperCase(Locale.ROOT));
+        if (!types.contains(parsed)) {
+          types.add(parsed);
+        }
+      } catch (IllegalArgumentException ignored) {
+        // Ignore unsupported client tokens.
+      }
+    }
+    return types.isEmpty() ? List.of(ClientType.WEB, ClientType.MOBILE) : List.copyOf(types);
+  }
+
+  private static List<String> extractStringList(final Object raw) {
+    if (!(raw instanceof List<?> list) || list.isEmpty()) {
+      return List.of();
+    }
+    List<String> out = new ArrayList<>();
+    for (Object item : list) {
+      if (item != null) {
+        String text = String.valueOf(item).trim();
+        if (!text.isEmpty() && !out.contains(text)) {
+          out.add(text);
+        }
+      }
+    }
+    return List.copyOf(out);
+  }
+
+  private static Map<String, Object> extractObjectMap(final Object raw) {
+    if (!(raw instanceof Map<?, ?> map) || map.isEmpty()) {
+      return Map.of();
+    }
+    Map<String, Object> out = new LinkedHashMap<>();
+    map.forEach(
+        (key, value) -> {
+          if (key != null && value != null) {
+            out.put(String.valueOf(key), value);
+          }
+        });
+    return out;
+  }
+
+  private static Integer positiveIntOrNull(final Object raw) {
+    int parsed = intVal(raw, 0);
+    return parsed > 0 ? parsed : null;
+  }
+
+  private static boolean boolVal(final Object raw, final boolean fallback) {
+    if (raw instanceof Boolean bool) {
+      return bool;
+    }
+    if (raw instanceof String text && !text.isBlank()) {
+      return Boolean.parseBoolean(text.trim());
+    }
+    return fallback;
+  }
+
+  <T> T convertValue(final Object raw, final Class<T> targetType) {
+    return objectMapper.convertValue(raw, targetType);
   }
 
   static String stripVersionSuffix(final String extensionKey) {
@@ -263,7 +382,8 @@ final class PortalDocumentSupport {
     for (PortalWidgetDefinition def : all) {
       if (def.supportedScopes().contains(scopeName)
           && def.supportedClients().contains(clientType)
-          && actorAccess.hasAllRequiredAuthorities(actor, def.requiredAuthorities())) {
+          && actorAccess.hasRequiredAuthorities(
+              actor, def.requiredAuthorities(), def.authorityMatch())) {
         result.add(def);
       }
     }
@@ -435,11 +555,8 @@ final class PortalDocumentSupport {
     }
     if (publishing) {
       owner.validateConfig(clean);
-    } else if (owner instanceof BuiltinPortalWidgetContributor builtin) {
-      builtin.validateDraftSecurity(clean);
-    } else if ("content.markdown".equals(clean.widgetType())
-        || "platform.quick-links".equals(clean.widgetType())) {
-      owner.validateConfig(clean);
+    } else {
+      owner.validateDraftSecurity(clean);
     }
   }
 
@@ -633,14 +750,37 @@ final class PortalDocumentSupport {
     return sanitized;
   }
 
-  private static Map<String, Map<String, Object>> sanitizeUnlockedConfigOverrides(
+  private Map<String, Map<String, Object>> sanitizeUnlockedConfigOverrides(
       final Map<String, Map<String, Object>> source, final Map<String, PortalWidgetInstance> byId) {
+    Map<String, PortalWidgetContributor> contributorByType = indexContributorsByType();
     Map<String, Map<String, Object>> sanitized = new LinkedHashMap<>();
     source.forEach(
         (rawId, overrideMap) -> {
           String id = trimToNull(rawId);
           PortalWidgetInstance target = id == null ? null : byId.get(id);
           if (target != null && !target.locked() && overrideMap != null && !overrideMap.isEmpty()) {
+            Map<String, Object> mergedConfig = new LinkedHashMap<>(target.config());
+            mergedConfig.putAll(overrideMap);
+            PortalWidgetInstance candidate =
+                new PortalWidgetInstance(
+                    target.instanceId(),
+                    target.widgetType(),
+                    target.widgetVersion(),
+                    target.title(),
+                    target.titleLocalization(),
+                    target.subtitle(),
+                    target.subtitleLocalization(),
+                    target.layout(),
+                    target.mobile(),
+                    target.locked(),
+                    mergedConfig,
+                    target.visibility(),
+                    target.refreshIntervalSeconds());
+            PortalWidgetContributor owner =
+                contributorByType.get(stripVersionSuffix(target.widgetType()));
+            if (owner != null) {
+              owner.validateDraftSecurity(candidate);
+            }
             sanitized.put(id, new LinkedHashMap<>(overrideMap));
           }
         });
@@ -763,6 +903,9 @@ final class PortalDocumentSupport {
     if (scopeType == AuthorizationScopeType.PLATFORM) {
       return buildPlatformScopeFallbackDocument();
     }
+    if (scopeType == AuthorizationScopeType.PERSONAL) {
+      return buildPersonalFallbackDocument();
+    }
     return buildTenantFallbackDocument();
   }
 
@@ -774,19 +917,32 @@ final class PortalDocumentSupport {
             fallbackWidget("w_welcome", "platform.welcome", "系统运维指挥台",
                 "System Operations Center", 24, 104, 0, true, 0,
                 MobileDisplayMode.COMPACT, true, Map.of("showSearch", true)),
+            fallbackWidget("w_infra_services", "infra.service-health", "微服务实例健康",
+                "Service Health", 12, 260, 1, false, 1,
+                MobileDisplayMode.COMPACT, true, Map.of("limit", 12, "onlyDegraded", false)),
+            fallbackWidget("w_infra_mq", "infra.mq-overview", "消息队列与 Outbox 事件",
+                "MQ & Outbox Monitor", 12, 260, 2, false, 2,
+                MobileDisplayMode.COMPACT, true, Map.of("showDeadLetters", true)),
+            fallbackWidget("w_infra_routes", "infra.service-routes", "服务路由与 RPC 观测",
+                "Service Routes & RPC", 12, 260, 3, false, 3,
+                MobileDisplayMode.COMPACT, false, Map.of("limit", 10)),
+            fallbackWidget("w_infra_config", "infra.config-changes", "配置中心近期变更",
+                "Config Center Changes", 12, 260, 4, false, 4,
+                MobileDisplayMode.COMPACT, false, Map.of("limit", 8)),
             fallbackWidget("w_ops", "ops.admin-health", "系统运维与风控概览",
-                "System Ops & Risk Overview", 16, 260, 1, false, 1,
+                "System Ops & Risk Overview", 12, 320, 5, false, 5,
                 MobileDisplayMode.COMPACT, false,
                 Map.of("showScheduler", true, "showErrors", true, "showWorkflow", false)),
-            fallbackWidget("w_local_context", "platform.local-context", "工作日历与本地时间",
-                "Work Calendar & Time", 8, 260, 2, false, 2,
-                MobileDisplayMode.COMPACT, false, Map.of()),
+            fallbackWidget("w_ai_chat", "ai.agent-chat", "AI 运维与数据助手",
+                "AI Ops & DNA Copilot", 12, 320, 6, true, 6,
+                MobileDisplayMode.FULL, false,
+                Map.of("agentCode", "dna-copilot", "showControls", true)),
             fallbackWidget("w_quick_apps", "platform.quick-apps", "常用运维模块",
-                "System Ops Modules", 16, 220, 3, true, 3,
+                "System Ops Modules", 16, 220, 7, true, 7,
                 MobileDisplayMode.FULL, false,
                 Map.of("recommendedPaths", List.of(), "includePersonalGroups", true)),
             fallbackWidget("w_notifications", "personal.notifications", "系统通知与告警",
-                "System Alerts & Notices", 8, 220, 4, true, 4,
+                "System Alerts & Notices", 8, 220, 8, true, 8,
                 MobileDisplayMode.FULL, false, Map.of("limit", 5))));
   }
 
@@ -795,7 +951,7 @@ final class PortalDocumentSupport {
         PortalModels.CONTRACT_VERSION,
         PortalLayoutConfig.defaults(),
         List.of(
-            fallbackWidget("w_welcome", "platform.welcome", "平台运营工作台",
+            fallbackWidget("w_welcome", "platform.welcome", "平台运营治理工作台",
                 "Platform Governance Center", 24, 104, 0, true, 0,
                 MobileDisplayMode.COMPACT, true, Map.of("showSearch", true)),
             fallbackWidget("w_quick_apps", "platform.quick-apps", "平台治理常用功能",
@@ -805,9 +961,57 @@ final class PortalDocumentSupport {
             fallbackWidget("w_local_context", "platform.local-context", "工作日历与本地时间",
                 "Work Calendar & Time", 8, 220, 2, false, 2,
                 MobileDisplayMode.COMPACT, false, Map.of()),
-            fallbackWidget("w_notifications", "personal.notifications", "平台通知与公告",
-                "Platform Notifications", 24, 240, 3, true, 3,
-                MobileDisplayMode.FULL, false, Map.of("limit", 5))));
+            fallbackWidget("w_announcements", "content.announcements", "平台通知公告",
+                "Platform Announcements", 12, 300, 3, true, 3,
+                MobileDisplayMode.FULL, false, Map.of("limit", 6, "category", "ALL")),
+            fallbackWidget("w_policies", "content.policies", "平台规范与制度",
+                "Platform Policies", 12, 300, 4, true, 4,
+                MobileDisplayMode.FULL, false, Map.of("limit", 6, "category", "ALL")),
+            fallbackWidget("w_ai_chat", "ai.agent-chat", "AI 平台治理助手",
+                "AI Governance Copilot", 12, 340, 5, true, 5,
+                MobileDisplayMode.FULL, false,
+                Map.of("agentCode", "global-copilot", "showControls", true)),
+            fallbackWidget("w_notifications", "personal.notifications", "平台通知与动态",
+                "Platform Notifications", 12, 340, 6, true, 6,
+                MobileDisplayMode.FULL, false, Map.of("limit", 6))));
+  }
+
+  private static PortalDocument buildPersonalFallbackDocument() {
+    return new PortalDocument(
+        PortalModels.CONTRACT_VERSION,
+        PortalLayoutConfig.defaults(),
+        List.of(
+            fallbackWidget("w_welcome", "platform.welcome", "个人数字工作空间",
+                "Personal Workspace", 24, 104, 0, true, 0,
+                MobileDisplayMode.COMPACT, true, Map.of("showSearch", true)),
+            fallbackWidget("w_overview", "personal.overview", "我的待办与概览",
+                "My Tasks & Overview", 16, 240, 1, true, 1,
+                MobileDisplayMode.FULL, false, Map.of("showTodos", true)),
+            fallbackWidget("w_local_context", "platform.local-context", "工作日历与本地时间",
+                "Work Calendar & Time", 8, 240, 2, false, 2,
+                MobileDisplayMode.COMPACT, false, Map.of()),
+            fallbackWidget("w_ai_chat", "ai.agent-chat", "个人 AI 智能助手",
+                "Personal AI Assistant", 12, 360, 3, true, 3,
+                MobileDisplayMode.FULL, false,
+                Map.of(
+                    "agentCode", "global-copilot",
+                    "showControls", true,
+                    "placeholder", "随时向个人 AI 助手提问、整理笔记、制定日程或解答疑问...",
+                    "quickPrompts", List.of(
+                        "帮我梳理今天的工作重点与待办优先级",
+                        "起草一份简洁的项目周报模板",
+                        "总结高效会议纪要的撰写要点"))),
+            fallbackWidget("w_agenda", "personal.schedule-agenda", "我的日程与提醒",
+                "My Schedule & Reminders", 12, 360, 4, true, 4,
+                MobileDisplayMode.FULL, false,
+                Map.of("daysAhead", 7, "showTodos", true, "showItems", true, "showCalendar", true)),
+            fallbackWidget("w_quick_apps", "platform.quick-apps", "常用快捷入口",
+                "Quick Apps", 16, 220, 5, true, 5,
+                MobileDisplayMode.FULL, false,
+                Map.of("recommendedPaths", List.of(), "includePersonalGroups", true)),
+            fallbackWidget("w_notifications", "personal.notifications", "我的消息通知",
+                "My Notifications", 8, 220, 6, true, 6,
+                MobileDisplayMode.FULL, false, Map.of("limit", 6))));
   }
 
   private static PortalDocument buildTenantFallbackDocument() {
@@ -815,25 +1019,42 @@ final class PortalDocumentSupport {
         PortalModels.CONTRACT_VERSION,
         PortalLayoutConfig.defaults(),
         List.of(
-            fallbackWidget("w_welcome", "platform.welcome", "工作空间欢迎横幅",
-                "Workspace Welcome", 24, 104, 0, true, 0,
+            fallbackWidget("w_welcome", "platform.welcome", "企业协同工作台",
+                "Enterprise Workspace", 24, 104, 0, true, 0,
                 MobileDisplayMode.COMPACT, true, Map.of("showSearch", true)),
-            fallbackWidget("w_overview", "personal.overview", "我的待办与审批",
-                "My Approvals & Tasks", 16, 220, 1, true, 1,
-                MobileDisplayMode.FULL, false, Map.of("showTodos", true)),
+            fallbackWidget("w_banner", "content.banner-carousel", "企业要闻轮播",
+                "Featured News", 24, 200, 1, true, 1,
+                MobileDisplayMode.COMPACT, false,
+                Map.of("sourceMode", "CONTENT_NEWS", "maxDynamicItems", 5, "autoplaySeconds", 6,
+                    "height", 200)),
+            fallbackWidget("w_approval", "workflow.approval-center", "我的审批工作台",
+                "My Approvals", 16, 320, 2, true, 2,
+                MobileDisplayMode.FULL, false,
+                Map.of("defaultTab", "pending", "limit", 6, "allowQuickActions", true)),
             fallbackWidget("w_attendance", "attendance.quick-punch", "考勤快捷打卡",
-                "Quick Attendance", 8, 220, 2, true, 2,
+                "Quick Attendance", 8, 320, 3, true, 3,
                 MobileDisplayMode.COMPACT, false, Map.of("showMonthlyStats", true)),
-            fallbackWidget("w_quick_apps", "platform.quick-apps", "常用应用",
-                "Quick Apps", 16, 220, 3, true, 3,
+            fallbackWidget("w_announcements", "content.announcements", "企业通知公告",
+                "Company Announcements", 12, 300, 4, true, 4,
+                MobileDisplayMode.FULL, false, Map.of("limit", 6, "category", "ALL")),
+            fallbackWidget("w_policies", "content.policies", "规章制度速查",
+                "Policies & Regulations", 12, 300, 5, true, 5,
+                MobileDisplayMode.FULL, false, Map.of("limit", 6, "category", "ALL")),
+            fallbackWidget("w_news", "content.news-feed", "企业新闻动态",
+                "Company News", 12, 340, 6, true, 6,
+                MobileDisplayMode.FULL, false, Map.of("limit", 4, "channel", "ALL")),
+            fallbackWidget("w_ai_chat", "ai.agent-chat", "企业 AI 智能助手",
+                "AI Enterprise Copilot", 12, 340, 7, true, 7,
+                MobileDisplayMode.FULL, false,
+                Map.of("agentCode", "global-copilot", "showControls", true)),
+            fallbackWidget("w_quick_apps", "platform.quick-apps", "常用应用与快捷入口",
+                "Quick Apps", 16, 220, 8, true, 8,
                 MobileDisplayMode.FULL, false,
                 Map.of("recommendedPaths", List.of(), "includePersonalGroups", true)),
-            fallbackWidget("w_local_context", "platform.local-context", "工作日历与本地时间",
-                "Work Calendar & Time", 8, 280, 4, false, 5,
-                MobileDisplayMode.COMPACT, false, Map.of()),
-            fallbackWidget("w_notifications", "personal.notifications", "通知与公告",
-                "Notifications", 16, 260, 5, true, 4,
-                MobileDisplayMode.FULL, false, Map.of("limit", 5))));
+            fallbackWidget("w_agenda", "personal.schedule-agenda", "我的日程与待办",
+                "My Schedule & Todos", 8, 220, 9, true, 9,
+                MobileDisplayMode.FULL, false,
+                Map.of("daysAhead", 7, "showTodos", true, "showItems", true, "showCalendar", true))));
   }
 
   static PortalDocument buildEmptyStarterDocument() {

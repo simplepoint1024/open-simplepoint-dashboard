@@ -134,13 +134,13 @@ final class WorkflowInstanceViewSupport {
 
   PageResult<ProcessInstanceSummary> startedInstances(
       final String keyword, final int page, final int size) {
-    requireAuthority(WorkflowResourceCodes.INSTANCES_STARTED_VIEW);
+    requireAuthority(WorkflowResourceCodes.INSTANCES_PARTICIPATE);
     return instancePage(keyword, null, userId(), page, size);
   }
 
   PageResult<ProcessInstanceSummary> copiedInstances(
       final String keyword, final int page, final int size) {
-    requireAuthority(WorkflowResourceCodes.INSTANCES_STARTED_VIEW);
+    requireAuthority(WorkflowResourceCodes.INSTANCES_PARTICIPATE);
     final String tenant = tenantId();
     final String user = userId();
     final PageBounds bounds = PageBounds.of(page, size);

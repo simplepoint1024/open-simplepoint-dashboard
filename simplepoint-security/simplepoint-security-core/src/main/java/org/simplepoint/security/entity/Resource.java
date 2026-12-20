@@ -109,6 +109,15 @@ public class Resource extends BaseEntityImpl<String> {
   @Column(columnDefinition = "text")
   private String permissionMetadata;
 
+  @Enumerated(EnumType.STRING)
+  @Schema(
+      title = "i18n:resources.title.permissionPolicyMode",
+      description = "i18n:resources.description.permissionPolicyMode",
+      hidden = true,
+      accessMode = Schema.AccessMode.READ_ONLY)
+  @Column(name = "permission_policy_mode", length = 24, nullable = false)
+  private PermissionPolicyMode permissionPolicyMode = PermissionPolicyMode.STANDARD;
+
   @Order(1)
   @Schema(
       title = "i18n:resources.title.code",
@@ -167,6 +176,7 @@ public class Resource extends BaseEntityImpl<String> {
           @Extension(
               name = "x-ui",
               properties = {@ExtensionProperty(name = "x-list-visible", value = "true")}))
+  @DictionaryField(SecurityDictionaryCodes.RESOURCE_TYPE)
   @Enumerated(EnumType.STRING)
   @Column(length = 32, nullable = false)
   private ResourceType type;
@@ -260,6 +270,7 @@ public class Resource extends BaseEntityImpl<String> {
   private Integer sort;
 
   @Order(8)
+  @DictionaryField(SecurityDictionaryCodes.RESOURCE_ROUTE_KIND)
   @Schema(
       title = "i18n:resources.title.routeKind",
       description = "i18n:resources.description.routeKind")
@@ -360,6 +371,12 @@ public class Resource extends BaseEntityImpl<String> {
     }
     if (disabled == null) {
       disabled = false;
+    }
+    if (permissionPolicyMode == null) {
+      permissionPolicyMode = PermissionPolicyMode.STANDARD;
+    }
+    if (permissionPolicyMode == PermissionPolicyMode.ACCESS_ONLY) {
+      permissionMetadata = null;
     }
     super.prePersist();
   }

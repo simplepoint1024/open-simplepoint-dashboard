@@ -42,5 +42,13 @@
   "tenant-members.permissionLedger.badge.orgUpdated": "Org Synced",
   "tenant-members.permissionLedger.afterRoles": "After",
   "tenant-members.permissionLedger.noRoles": "None",
-  "tenant-members.permissionLedger.openSourcePage": "Open Source Form"
+  "tenant-members.permissionLedger.openSourcePage": "Open Source Form",
+  "tenant-members.permissionLedger.status.APPLIED": "Applied",
+  "tenant-members.permissionLedger.status.NOOP": "No Change",
+  "tenant-members.permissionLedger.status.REJECTED": "Rejected",
+  "tenant-members.permissionLedger.status.FAILED": "Failed",
+  "tenant-members.permissionLedger.source.APP_FORM": "App Form",
+  "tenant-members.permissionLedger.source.WORKFLOW": "Workflow",
+  "tenant-members.permissionLedger.source.MANUAL": "Manual",
+  "tenant-members.permissionLedger.source.SYSTEM": "System Sync"
 }

@@ -29,5 +29,16 @@
   "dna.federation.queryAudits.page.button.replay": "Replay in SQL Console",
   "dna.federation.queryAudits.page.drawer.title": "SQL Audit Details",
   "dna.federation.queryAudits.page.success.copied": "Copied to clipboard",
-  "dna.federation.queryAudits.title.policyCode": "Query Policy"
+  "dna.federation.queryAudits.title.policyCode": "Query Policy",
+  "dna.queryAudit.status.SUCCESS": "Success",
+  "dna.queryAudit.status.SUCCEEDED": "Succeeded",
+  "dna.queryAudit.status.FAILED": "Failed",
+  "dna.queryAudit.status.REJECTED": "Rejected",
+  "dna.assetType.TABLE": "Table",
+  "dna.assetType.VIEW": "View",
+  "dna.assetType.SCHEMA": "Schema",
+  "dna.assetType.DATASET": "Dataset",
+  "dna.assetType.MODEL": "Business Model",
+  "dna.catalogType.VIRTUAL": "Virtual Catalog",
+  "dna.catalogType.DATA_SOURCE": "Data Source Catalog"
 }

@@ -15,8 +15,9 @@ configurations.configureEach {
 }
 
 dependencies {
+    implementation(project(":simplepoint-platform:simplepoint-platform-composition-spring"))
+    implementation(project(":simplepoint-platform:simplepoint-platform-http-servlet"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-mcp-gateway"))
-    implementation(project(":simplepoint-boot:simplepoint-boot-starter"))
     implementation(project(":simplepoint-boot:simplepoint-boot-config-consul-starter"))
     implementation("org.springframework.security:spring-security-config")
 }

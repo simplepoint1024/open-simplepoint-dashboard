@@ -58,7 +58,7 @@ class WorkflowLiteralPreviewControllerTest {
       SecurityContextHolder.clearContext();
       assertThatThrownBy(() -> controller.preview("${1e2}"))
           .isInstanceOf(AuthenticationCredentialsNotFoundException.class);
-      for (String authority : List.of("workflow.definitions.edit", "workflow.tasks.view")) {
+      for (String authority : List.of("workflow.definitions.edit", "workflow.tasks.handle")) {
         SecurityContextHolder.getContext()
             .setAuthentication(
                 new UsernamePasswordAuthenticationToken(

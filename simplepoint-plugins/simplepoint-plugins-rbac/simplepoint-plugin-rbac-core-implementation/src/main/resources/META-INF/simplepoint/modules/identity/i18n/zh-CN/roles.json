@@ -44,6 +44,8 @@
   "roles.resourceConfig.chooseFieldRule": "选择字段范围规则",
   "roles.resourceConfig.dataUnsupported": "此资源暂不支持数据权限配置。",
   "roles.resourceConfig.fieldUnsupported": "此页面尚未接入字段权限执行链路。",
+  "roles.resourceConfig.accessOnlyTitle": "访问策略",
+  "roles.resourceConfig.accessOnlyHint": "该资源为仅访问控制（插件、门户或驾驶舱），仅控制进入或使用权限，不配置数据范围、字段权限或操作子权限。",
   "roles.resourceConfig.policyLoadFailed": "规则加载失败",
   "roles.resourceConfig.pendingCount": "待保存资源变更：{count}",
   "roles.resourceConfig.discardResources": "放弃本次资源修改并重新载入？",

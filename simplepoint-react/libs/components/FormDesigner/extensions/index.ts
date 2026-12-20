@@ -13,7 +13,11 @@ import {
 } from '../../FormComponents/Detail/Properties';
 import FieldCalculationProperties from '../FieldCalculationProperties';
 import FieldDependencyProperties from '../FieldDependencyProperties';
-import ReferenceProperties from '../../FormComponents/Reference/Properties';
+import {
+  ReferenceAutofillProperties,
+  ReferenceDataSourceProperties,
+  ReferenceFiltersProperties,
+} from '../../FormComponents/Reference/Properties';
 import SerialNumberProperties from '../../FormComponents/SerialNumber/Properties';
 import SerialNumberPreview from '../../FormComponents/SerialNumber/Preview';
 import {SERIAL_NUMBER} from '../../FormComponents/SerialNumber/model';
@@ -173,11 +177,25 @@ export const designerPropertyEditors = new DesignerPropertyRegistry([
     'field.reference@1',
     [
       {
-        key: 'relation',
-        labelKey: 'app.relation.settings',
-        label: '关联配置',
-        icon: 'LinkOutlined',
-        component: ReferenceProperties,
+        key: 'dataSource',
+        labelKey: 'app.relation.tabDataSource',
+        label: '数据来源',
+        icon: 'DatabaseOutlined',
+        component: ReferenceDataSourceProperties,
+      },
+      {
+        key: 'filters',
+        labelKey: 'app.relation.tabFiltersShort',
+        label: '筛选校验',
+        icon: 'FilterOutlined',
+        component: ReferenceFiltersProperties,
+      },
+      {
+        key: 'autofill',
+        labelKey: 'app.relation.tabAutofill',
+        label: '自动带出',
+        icon: 'SwapOutlined',
+        component: ReferenceAutofillProperties,
       },
     ],
   ],

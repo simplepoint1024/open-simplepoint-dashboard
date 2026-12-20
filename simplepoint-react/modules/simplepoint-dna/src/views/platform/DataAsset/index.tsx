@@ -1,7 +1,9 @@
 import api from '@/api';
+import {useRegisterPageAiContext} from '@simplepoint/components/AiCopilot/pageContext';
 import SimpleTable from '@simplepoint/components/SimpleTable';
 import {get} from '@simplepoint/shared/api/methods';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
+import {usePageSelected} from '@simplepoint/shared/page/hooks';
 import type {TableSchema} from '@simplepoint/shared/hooks/useSchema';
 import type {Page} from '@simplepoint/shared/types/request';
 import {Alert, App as AntApp, Tag} from 'antd';
@@ -21,6 +23,17 @@ type DataSourceOption = {
 const App = () => {
   const {t, ensure, locale} = useI18n();
   const {message} = AntApp.useApp();
+  const selected = usePageSelected();
+  useRegisterPageAiContext(
+    {
+      domain: 'DNA',
+      route: '/dna/data-management/data-assets',
+      title: t('menu.dna.dataAssets', '数据资产'),
+      preferredAgentCode: 'dna-copilot',
+      suggestedPrompts: ['检索当前已登记的核心数据资产清单', '查看可用 DNA 联邦视图与质量规则覆盖情况'],
+    },
+    selected,
+  );
   const [dataSources, setDataSources] = useState<DataSourceOption[]>([]);
   const [loaded, setLoaded] = useState(false);
 

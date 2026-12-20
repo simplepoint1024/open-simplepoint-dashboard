@@ -33,6 +33,7 @@ import org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationDirectoryPa
 import org.simplepoint.plugin.rbac.tenant.api.model.ManagedTenantResourceCommand;
 import org.simplepoint.plugin.rbac.tenant.api.model.ManagedTenantResourceView;
 import org.simplepoint.plugin.rbac.tenant.api.service.ManagedTenantResourceService;
+import org.simplepoint.security.entity.PermissionPolicyMode;
 import org.simplepoint.security.entity.ResourceType;
 
 /**
@@ -203,26 +204,8 @@ final class PortalNavigationCoordinator {
                 PortalDocumentSupport.trimMax(entity.getDescription(), 255),
                 entity.getNameLocalization(),
                 navRootKey,
-                navRevision));
-
-    preparePortalAction(
-        tenantId,
-        managedKey + ":view",
-        resourceCode + ".view",
-        "查看门户",
-        managedKey,
-        "EyeOutlined",
-        0,
-        PortalDocumentSupport.zhEn("查看门户", "View Portal"));
-    preparePortalAction(
-        tenantId,
-        managedKey + ":customize",
-        resourceCode + ".customize",
-        "个性化微调",
-        managedKey,
-        "SlidersOutlined",
-        10,
-        PortalDocumentSupport.zhEn("个性化微调", "Customize Portal"));
+                navRevision,
+                PermissionPolicyMode.ACCESS_ONLY));
 
     ManagedTenantResourceView activated =
         managedResources.activateGeneration(tenantId, managedKey, nextGen);
@@ -509,34 +492,6 @@ final class PortalNavigationCoordinator {
     if (!rootDir.enabled()) {
       managedResources.activate(tenantId, PORTAL_NAV_ROOT_KEY);
     }
-  }
-
-  private void preparePortalAction(
-      final String tenantId,
-      final String managedKey,
-      final String resourceCode,
-      final String name,
-      final String parentManagedKey,
-      final String icon,
-      final int sortOrder,
-      final LocalizedText nameLocalization) {
-    managedResources.prepare(
-        new ManagedTenantResourceCommand(
-            tenantId,
-            managedKey,
-            resourceCode,
-            name,
-            ResourceType.ACTION,
-            parentManagedKey,
-            null,
-            null,
-            null,
-            icon,
-            sortOrder,
-            null,
-            nameLocalization,
-            null,
-            null));
   }
 
   private String resolveNavParentKey(final String tenantId, final String navDirectoryId) {

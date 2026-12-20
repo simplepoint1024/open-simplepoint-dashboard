@@ -26,6 +26,7 @@ import org.springframework.context.annotation.Configuration;
       @ModuleDependency(id = "mobile-release-http"),
       @ModuleDependency(id = "plugin-registry-http"),
       @ModuleDependency(id = "invoice-http"),
+      @ModuleDependency(id = "content-http"),
       @ModuleDependency(id = "storage-http")
     },
     consumes = org.simplepoint.core.locale.I18nMessageService.class,

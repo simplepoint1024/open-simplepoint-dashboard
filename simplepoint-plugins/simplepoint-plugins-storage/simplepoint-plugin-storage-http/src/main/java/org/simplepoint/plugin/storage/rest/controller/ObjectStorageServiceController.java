@@ -41,7 +41,7 @@ import org.springframework.web.multipart.MultipartFile;
     value = "storage.objects.view",
     model = org.simplepoint.plugin.storage.api.entity.ObjectStorageObject.class)
 @RestController
-@RequestMapping({ObjectStoragePaths.GLOBAL_BASE, ObjectStoragePaths.REMOTE_BASE})
+@RequestMapping(ObjectStoragePaths.GLOBAL_BASE)
 @Tag(name = "统一对象存储接口", description = "系统内统一上传文件并获取租户隔离的元信息")
 public class ObjectStorageServiceController {
 

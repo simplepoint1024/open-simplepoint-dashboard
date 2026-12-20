@@ -6,6 +6,7 @@ import org.simplepoint.plugin.invoice.api.model.InvoiceModels.CreateManualInvoic
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.CreateShareGrantRequest;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceCapabilitiesView;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceCategory;
+import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceFilePayload;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoicePageView;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceUsageStatus;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceVerifyStatus;
@@ -83,6 +84,12 @@ public interface InvoiceWalletService {
 
   /** Retrieves full details, lines, and live compliance report for one accessible invoice. */
   InvoiceView getInvoice(String id);
+
+  /**
+   * Loads the original uploaded document bytes for one accessible invoice after enforcing tenant
+   * and owner/share/pool visibility rules.
+   */
+  InvoiceFilePayload loadInvoiceFile(String id);
 
   /** Updates an unused invoice owned by the current actor or a tenant administrator. */
   InvoiceView updateInvoice(String id, CreateManualInvoiceRequest request);

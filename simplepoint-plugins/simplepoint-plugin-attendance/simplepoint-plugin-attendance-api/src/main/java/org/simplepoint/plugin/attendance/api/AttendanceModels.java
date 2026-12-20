@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import org.simplepoint.api.schema.DictionaryField;
 import org.simplepoint.core.annotation.ButtonDeclaration;
 import org.simplepoint.core.annotation.ButtonDeclarations;
 import org.simplepoint.core.constants.Icons;
@@ -15,6 +16,7 @@ import org.simplepoint.core.enums.ButtonVariantTypes;
 import org.simplepoint.core.query.QueryField;
 import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.core.query.TableQuery;
+import org.simplepoint.plugin.attendance.api.constants.AttendanceDictionaryCodes;
 import org.springframework.core.annotation.Order;
 
 /** Public transport DTOs for the modular SimplePoint attendance domain. */
@@ -222,6 +224,7 @@ public final class AttendanceModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
           String name,
       @Order(3)
+          @DictionaryField(AttendanceDictionaryCodes.SHIFT_TYPE)
           @Schema(
               title = "i18n:common.type",
               allowableValues = {"FIXED", "FLEXIBLE", "OVERNIGHT"},
@@ -667,6 +670,7 @@ public final class AttendanceModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
           String defaultShiftId,
       @Order(3)
+          @DictionaryField(AttendanceDictionaryCodes.SCHEDULING_MODE)
           @Schema(
               title = "排班模式",
               allowableValues = {"FIXED", "ROSTER"},
@@ -1275,6 +1279,7 @@ public final class AttendanceModels {
                       }))
           DayType dayType,
       @Order(7)
+          @DictionaryField(AttendanceDictionaryCodes.DAILY_STATUS)
           @Schema(
               title = "i18n:tenant.resources.status",
               allowableValues = {
@@ -1814,6 +1819,7 @@ public final class AttendanceModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
           String workDate,
       @Order(4)
+          @DictionaryField(AttendanceDictionaryCodes.PUNCH_TYPE)
           @Schema(
               title = "i18n:attendance.field.punchType",
               allowableValues = {"CHECK_IN", "CHECK_OUT"},
@@ -1824,6 +1830,7 @@ public final class AttendanceModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
           PunchType punchType,
       @Order(5)
+          @DictionaryField(AttendanceDictionaryCodes.PUNCH_STATUS)
           @Schema(
               title = "i18n:attendance.field.punchStatus",
               allowableValues = {

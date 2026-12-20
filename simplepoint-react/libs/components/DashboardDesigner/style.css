@@ -19,11 +19,19 @@
   background: var(--ant-color-bg-container);
 }
 
-.sp-dashboard-designer-header-left,
+.sp-dashboard-designer-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .sp-dashboard-designer-header-right {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex: none;
   min-width: 0;
 }
 
@@ -103,32 +111,84 @@
 .sp-dashboard-palette-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: 8px;
 }
 
 .sp-dashboard-palette-item {
   display: flex;
-  align-items: center;
   min-width: 0;
-  border: 1px solid var(--ant-color-border-secondary);
-  border-radius: var(--sp-control-radius, 6px);
-  background: var(--ant-color-fill-quaternary);
-  transition: border-color 0.15s, background 0.15s;
-}
-
-.sp-dashboard-palette-item:hover {
-  border-color: var(--ant-color-primary-border);
-  background: var(--ant-color-primary-bg);
 }
 
 .sp-dashboard-palette-item.is-dragging {
   opacity: 0.45;
 }
 
-.sp-dashboard-palette-item .ant-btn {
+.sp-dashboard-palette-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 6px;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--sp-control-radius, 6px);
+  background: var(--ant-color-fill-quaternary);
+  color: var(--ant-color-text);
+  font: inherit;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.sp-dashboard-palette-tile:hover:not(:disabled) {
+  border-color: var(--ant-color-primary-border);
+  background: var(--ant-color-primary-bg);
+  color: var(--ant-color-primary);
+}
+
+.sp-dashboard-palette-tile:active:not(:disabled) {
+  cursor: grabbing;
+}
+
+.sp-dashboard-palette-tile:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sp-dashboard-palette-tile:focus-visible {
+  outline: 2px solid var(--ant-color-primary);
+  outline-offset: 2px;
+}
+
+.sp-dashboard-palette-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border-secondary);
+  color: var(--ant-color-primary);
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.sp-dashboard-palette-tile:hover:not(:disabled) .sp-dashboard-palette-icon {
+  border-color: var(--ant-color-primary-border);
+}
+
+.sp-dashboard-palette-label {
+  max-width: 100%;
   font-size: 12px;
-  padding-inline: 3px;
-  gap: 4px;
+  line-height: 1.3;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sp-dashboard-drag-handle {
@@ -153,6 +213,29 @@
   gap: 6px;
   min-width: 0;
   width: 100%;
+}
+
+.sp-data-page-head.is-dragging {
+  opacity: 0.45;
+}
+
+.sp-data-page-drag {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.sp-data-page-drag:active {
+  cursor: grabbing;
+}
+
+.sp-data-page-drag.is-disabled {
+  cursor: not-allowed;
 }
 
 .sp-data-page-name {
@@ -185,12 +268,27 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 6px;
+  padding: 5px 7px;
   border: 1px solid var(--ant-color-border-secondary);
   border-radius: 6px;
   background: var(--ant-color-fill-quaternary);
-  cursor: pointer;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
   font-size: 12px;
+}
+
+.sp-data-field-item:active {
+  cursor: grabbing;
+}
+
+.sp-data-field-item.is-dragging {
+  opacity: 0.45;
+}
+
+.sp-data-field-item.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .sp-data-field-item:hover {
@@ -280,6 +378,16 @@
   border-bottom: 1px dashed var(--ant-color-border-secondary);
   background: var(--ant-color-fill-quaternary);
   border-radius: 8px 8px 0 0;
+}
+
+.sp-dashboard-tile-bar.is-draggable {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.sp-dashboard-tile-bar.is-draggable:active {
+  cursor: grabbing;
 }
 
 .sp-dashboard-tile-span-badge {

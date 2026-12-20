@@ -152,7 +152,7 @@ final class AttendanceReminderAndExportSupport {
                     + "–"
                     + shift.endTime()
                     + "）尚未完成上班打卡，请及时在移动端或工作台打卡；如漏卡请提交补卡申请。",
-                "/attendance",
+                "/attendance/my",
                 NotificationPriority.HIGH,
                 null,
                 actor.tenantId()));
@@ -175,7 +175,7 @@ final class AttendanceReminderAndExportSupport {
                     + "」（下班时间 "
                     + shift.endTime()
                     + "）尚未完成下班打卡，请离岗前记得打卡。",
-                "/attendance",
+                "/attendance/my",
                 NotificationPriority.NORMAL,
                 null,
                 actor.tenantId()));

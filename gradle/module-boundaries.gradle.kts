@@ -4,8 +4,7 @@ import java.util.zip.ZipFile
 // modules must not introduce management endpoints into authentication or workers.
 val serviceBoundaries = mapOf(
     "simplepoint-service-authorization" to listOf(
-        "org/simplepoint/plugin/rbac/.*/rest/.*\\.class",
-        "org/simplepoint/plugin/rbac/credentials/.*\\.class"
+        "org/simplepoint/plugin/rbac/.*/rest/.*\\.class"
     ),
     "simplepoint-service-host" to listOf("org/simplepoint/plugin/auditing/logging/(repository|rest|service)/.*\\.class"),
     "simplepoint-service-dna" to listOf("org/simplepoint/plugin/auditing/logging/(repository|rest|service)/.*\\.class")
@@ -92,6 +91,10 @@ val optionalHttpAdapters = mapOf(
         ":simplepoint-plugins:simplepoint-plugin-invoice:simplepoint-plugin-invoice-rest",
     ":simplepoint-plugins:simplepoint-plugin-notification:simplepoint-plugin-notification-module" to
         ":simplepoint-plugins:simplepoint-plugin-notification:simplepoint-plugin-notification-rest",
+    ":simplepoint-plugins:simplepoint-plugin-infra:simplepoint-plugin-infra-module" to
+        ":simplepoint-plugins:simplepoint-plugin-infra:simplepoint-plugin-infra-rest",
+    ":simplepoint-plugins:simplepoint-plugin-infra:simplepoint-plugin-infra-implementation" to
+        ":simplepoint-plugins:simplepoint-plugin-infra:simplepoint-plugin-infra-rest",
     ":simplepoint-plugins:simplepoint-plugins-rbac:simplepoint-plugin-rbac-module" to
         ":simplepoint-plugins:simplepoint-plugins-rbac:simplepoint-plugin-rbac-http",
     ":simplepoint-plugins:simplepoint-plugin-workflow:simplepoint-plugin-workflow-implementation" to

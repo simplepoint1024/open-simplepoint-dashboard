@@ -12,5 +12,7 @@
   "dna.federation.catalogs.title.description": "描述",
   "dna.federation.catalogs.description.description": "联邦目录备注说明",
   "dna.federation.catalogs.type.virtual": "虚拟目录",
-  "dna.federation.catalogs.type.dataSource": "数据源目录"
+  "dna.federation.catalogs.type.dataSource": "数据源目录",
+  "dna.catalogType.VIRTUAL": "虚拟目录",
+  "dna.catalogType.DATA_SOURCE": "数据源直连目录"
 }

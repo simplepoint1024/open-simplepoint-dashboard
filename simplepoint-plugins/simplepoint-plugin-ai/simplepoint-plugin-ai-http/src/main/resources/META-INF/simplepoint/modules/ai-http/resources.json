@@ -2,6 +2,28 @@
   "module": "ai",
   "resources": [
     {
+      "code": "ai.assistant.view",
+      "name": "AI 助手",
+      "label": "AI 助手",
+      "title": "menu.ai.assistant",
+      "type": "PAGE",
+      "path": "/ai/assistant",
+      "component": "ai/assistant/Index",
+      "icon": "RobotOutlined",
+      "routeKind": "item",
+      "description": "企业级全局 AI 智能体对话工作台，支持查制度、查数据、写 SQL 与业务协作",
+      "sort": 5,
+      "publicAccess": true,
+      "grantable": false,
+      "disabled": false,
+      "scopeTypes": [
+        "SYSTEM",
+        "PLATFORM",
+        "TENANT",
+        "PERSONAL"
+      ]
+    },
+    {
       "code": "ai.workbench.view",
       "name": "AI平台",
       "label": "AI平台",
@@ -20,6 +42,141 @@
         "TENANT"
       ],
       "children": [
+        {
+          "code": "ai.navigation.orchestration.view",
+          "name": "智能体编排",
+          "label": "智能体编排",
+          "title": "menu.navigation.ai.navigation.orchestration.view",
+          "type": "GROUP",
+          "icon": "DeploymentUnitOutlined",
+          "routeKind": "submenu",
+          "sort": 15,
+          "scopeTypes": [
+            "SYSTEM",
+            "TENANT"
+          ],
+          "grantable": false,
+          "publicAccess": false,
+          "disabled": false,
+          "requireOrgTenant": false,
+          "children": [
+            {
+              "code": "ai.workbench.agents.view",
+              "name": "智能体管理",
+              "label": "智能体管理",
+              "title": "menu.ai.agents",
+              "type": "PAGE",
+              "path": "/ai/workbench/agents",
+              "component": "ai/workbench/Agents",
+              "icon": "RobotOutlined",
+              "routeKind": "item",
+              "sort": 10,
+              "publicAccess": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM",
+                "TENANT"
+              ],
+              "children": [
+                {
+                  "code": "ai.workbench.agents.manage",
+                  "name": "管理智能体",
+                  "label": "管理智能体",
+                  "alias": "i18n:ai.agents.button.manage",
+                  "type": "ACTION",
+                  "sort": 101,
+                  "publicAccess": false,
+                  "grantable": true,
+                  "disabled": false
+                }
+              ]
+            },
+            {
+              "code": "ai.workbench.skills.view",
+              "name": "技能中心",
+              "label": "技能中心",
+              "title": "menu.ai.skills",
+              "type": "PAGE",
+              "path": "/ai/workbench/skills",
+              "component": "ai/workbench/Skills",
+              "icon": "BookOutlined",
+              "routeKind": "item",
+              "sort": 20,
+              "publicAccess": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM",
+                "TENANT"
+              ],
+              "children": [
+                {
+                  "code": "ai.workbench.skills.manage",
+                  "name": "管理技能",
+                  "label": "管理技能",
+                  "alias": "i18n:ai.skills.button.manage",
+                  "type": "ACTION",
+                  "sort": 101,
+                  "publicAccess": false,
+                  "grantable": true,
+                  "disabled": false
+                }
+              ]
+            },
+            {
+              "code": "ai.workbench.tool-center.view",
+              "name": "统一工具中心",
+              "label": "统一工具中心",
+              "title": "menu.ai.toolCenter",
+              "type": "PAGE",
+              "path": "/ai/workbench/tool-center",
+              "component": "ai/workbench/ToolCenter",
+              "icon": "ToolOutlined",
+              "routeKind": "item",
+              "sort": 30,
+              "publicAccess": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM",
+                "TENANT"
+              ],
+              "children": [
+                {
+                  "code": "ai.workbench.tools.manage",
+                  "name": "管理工具与策略",
+                  "label": "管理工具与策略",
+                  "alias": "i18n:ai.tools.button.manage",
+                  "type": "ACTION",
+                  "sort": 101,
+                  "publicAccess": false,
+                  "grantable": true,
+                  "disabled": false
+                }
+              ]
+            },
+            {
+              "code": "ai.workbench.conversations.view",
+              "name": "对话审计",
+              "label": "对话审计",
+              "title": "menu.ai.conversations",
+              "type": "PAGE",
+              "path": "/ai/workbench/conversations",
+              "component": "ai/workbench/Conversations",
+              "icon": "MessageOutlined",
+              "routeKind": "item",
+              "sort": 40,
+              "publicAccess": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM",
+                "TENANT"
+              ]
+            }
+          ]
+        },
         {
           "code": "ai.navigation.models.view",
           "name": "模型服务",

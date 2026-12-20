@@ -13,11 +13,6 @@ class ObjectStoragePathsTest {
   }
 
   @Test
-  void remoteBasePath() {
-    assertEquals("/object-storage/service", ObjectStoragePaths.REMOTE_BASE);
-  }
-
-  @Test
   void globalBasePath() {
     assertEquals("/object-storage", ObjectStoragePaths.GLOBAL_BASE);
   }
@@ -26,6 +21,5 @@ class ObjectStoragePathsTest {
   void pathsAreNotNull() {
     assertNotNull(ObjectStoragePaths.ADMIN_BASE);
     assertNotNull(ObjectStoragePaths.GLOBAL_BASE);
-    assertNotNull(ObjectStoragePaths.REMOTE_BASE);
   }
 }

@@ -1,11 +1,176 @@
-.app-form-workspace { height: 100%; min-height: 0; overflow: auto; padding: 16px; }
-.app-form-editor > .ant-alert { margin-bottom: 12px; }
+.app-form-fullscreen-workspace {
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--ant-color-bg-container);
+}
 
-.app-form-workspace:has(.app-form-editor) { display: flex; flex-direction: column; overflow: hidden; padding: 12px; }
-.app-form-editor { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; overflow: hidden; border: 1px solid var(--ant-color-border-secondary); border-radius: 6px; background: var(--ant-color-bg-container); }
-.app-form-editor-identity { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; max-width: 100%; }
-.app-form-editor-name { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.app-form-editor-identity .ant-tag { flex-shrink: 0; margin-inline-end: 0; }
+.app-form-fullscreen-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  background: var(--ant-color-bg-container);
+}
+
+.app-form-fullscreen-loading {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.app-form-editor-loading {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.app-form-editor-loading-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--ant-color-border-secondary);
+}
+
+.app-form-editor-loading-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.app-form-workspace {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  padding: 0;
+}
+
+.app-form-editor > .ant-alert {
+  margin: 8px 12px 0;
+  flex-shrink: 0;
+}
+
+.app-form-workspace:has(.app-form-editor) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.app-form-editor {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--ant-color-bg-container);
+}
+
+.app-form-editor.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+
+.app-form-editor-identity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+
+.app-form-editor-app {
+  font-size: 13px;
+  color: var(--ant-color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 48%;
+}
+
+@media (max-width: 1080px) {
+  .app-form-editor-app,
+  .app-form-editor-sep {
+    display: none;
+  }
+}
+
+.app-form-editor-sep {
+  color: var(--ant-color-text-quaternary);
+  flex-shrink: 0;
+}
+
+.app-form-editor-name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.app-form-editor-save-status {
+  flex-shrink: 0;
+  margin-inline-end: 2px;
+}
+
+.app-form-editor-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.app-form-automation-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ant-color-border-secondary);
+}
+
+.app-form-automation-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.app-form-automation-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.app-form-automation-card {
+  border-radius: 8px;
+}
+
+.app-form-automation-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ant-color-text-heading);
+}
 
 .app-execution-editor {
   display: flex;

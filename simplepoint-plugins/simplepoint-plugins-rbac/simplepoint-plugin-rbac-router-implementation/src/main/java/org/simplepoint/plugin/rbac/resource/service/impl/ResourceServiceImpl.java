@@ -30,6 +30,7 @@ import org.simplepoint.plugin.rbac.tenant.api.service.BuiltInTenantProvisioner;
 import org.simplepoint.plugin.rbac.tenant.api.service.TenantResourceCatalog;
 import org.simplepoint.security.ResourceDeclaration;
 import org.simplepoint.security.ResourceScopePolicy;
+import org.simplepoint.security.entity.PermissionPolicyMode;
 import org.simplepoint.security.entity.Resource;
 import org.simplepoint.security.entity.ResourceAncestor;
 import org.simplepoint.security.entity.ResourceNode;
@@ -442,6 +443,10 @@ public class ResourceServiceImpl extends BaseServiceImpl<ResourceRepository, Res
     resource.setSort(item.getSort());
     resource.setDescription(item.getDescription());
     resource.setGrantable(item.isGrantable());
+    resource.setPermissionPolicyMode(
+        item.getPermissionPolicyMode() == null
+            ? PermissionPolicyMode.STANDARD
+            : item.getPermissionPolicyMode());
     resource.setDisabled(false);
     resource.setPublicAccess(item.isPublicAccess());
     resource.setRequireOrgTenant(scope == ResourceScopeType.TENANT);
@@ -704,6 +709,10 @@ public class ResourceServiceImpl extends BaseServiceImpl<ResourceRepository, Res
     if (!ResourceScopePolicy.isValidChild(parent.getScopeTypes(), resource.getScopeTypes())) {
       throw new IllegalArgumentException("子资源的资源级别不能超出父资源边界");
     }
+    if (resource.getType() == ResourceType.ACTION
+        && parent.getPermissionPolicyMode() == PermissionPolicyMode.ACCESS_ONLY) {
+      throw new IllegalArgumentException("仅访问控制的资源下不允许挂载操作权限子资源");
+    }
   }
 
   private List<ResourceNode> buildResourceTree(
@@ -938,6 +947,12 @@ public class ResourceServiceImpl extends BaseServiceImpl<ResourceRepository, Res
     }
     if (resource.getDisabled() == null) {
       resource.setDisabled(Boolean.FALSE);
+    }
+    if (resource.getPermissionPolicyMode() == null) {
+      resource.setPermissionPolicyMode(PermissionPolicyMode.STANDARD);
+    }
+    if (resource.getPermissionPolicyMode() == PermissionPolicyMode.ACCESS_ONLY) {
+      resource.setPermissionMetadata(null);
     }
     applyButtonMetadata(resource);
   }

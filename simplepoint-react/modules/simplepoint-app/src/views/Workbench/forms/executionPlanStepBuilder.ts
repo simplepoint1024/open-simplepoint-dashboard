@@ -50,7 +50,7 @@ export type StepInput = {
   conflict: Writeback['conflict'];
   recipientMode?: NotificationRecipientMode;
   userFieldId?: string;
-  userIdsText?: string;
+  userIds?: string[];
   priority?: NotificationPriority;
   titleTemplate?: string;
   contentTemplate?: string;
@@ -151,7 +151,7 @@ export function createInitialStepInput(
     conflict: initial?.writeback?.conflict ?? 'PROTECT_FIELDS',
     recipientMode: initial?.notification?.recipientMode ?? 'SUBMITTER',
     userFieldId: initial?.notification?.userFieldId,
-    userIdsText: initial?.notification?.userIds?.join(', ') ?? '',
+    userIds: initial?.notification?.userIds ?? [],
     priority: initial?.notification?.priority ?? 'NORMAL',
     titleTemplate: initial?.notification?.titleTemplate ?? '',
     contentTemplate: initial?.notification?.contentTemplate ?? '',

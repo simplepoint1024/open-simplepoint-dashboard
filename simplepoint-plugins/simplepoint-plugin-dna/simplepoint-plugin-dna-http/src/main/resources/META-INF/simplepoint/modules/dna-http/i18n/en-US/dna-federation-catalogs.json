@@ -12,5 +12,7 @@
   "dna.federation.catalogs.title.description": "Description",
   "dna.federation.catalogs.description.description": "Federation catalog notes",
   "dna.federation.catalogs.type.virtual": "Virtual Catalog",
-  "dna.federation.catalogs.type.dataSource": "Datasource Catalog"
+  "dna.federation.catalogs.type.dataSource": "Datasource Catalog",
+  "dna.catalogType.VIRTUAL": "Virtual Catalog",
+  "dna.catalogType.DATA_SOURCE": "Data Source Catalog"
 }

@@ -10,6 +10,8 @@ dependencies {
     api(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-mcp-implementation"))
     api(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-runtime-api"))
     api(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-runtime-implementation"))
+    api(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-agent-api"))
+    api(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-agent-implementation"))
 
     implementation(project(":simplepoint-platform:simplepoint-platform-http-servlet"))
     implementation(project(":simplepoint-plugins:simplepoint-plugins-rbac:simplepoint-plugin-rbac-router-api"))

@@ -21,6 +21,8 @@ import org.simplepoint.plugin.ai.knowledge.api.repository.AiKnowledgeChunkReposi
 import org.simplepoint.plugin.ai.knowledge.api.repository.AiKnowledgeDocumentRepository;
 import org.simplepoint.plugin.ai.knowledge.api.repository.AiKnowledgeIndexJobRepository;
 import org.simplepoint.plugin.ai.knowledge.api.service.AiKnowledgeDocumentService;
+import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeChunkView;
+import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeDocumentDetail;
 import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeTextDocumentRequest;
 import org.simplepoint.plugin.ai.knowledge.service.index.KnowledgeIndexCoordinator;
 import org.simplepoint.plugin.ai.knowledge.service.support.KnowledgeDocumentExtractor;
@@ -220,10 +222,90 @@ public class AiKnowledgeDocumentServiceImpl implements AiKnowledgeDocumentServic
 
   /** {@inheritDoc} */
   @Override
+  public AiKnowledgeDocumentDetail detail(final String knowledgeBaseId, final String documentId) {
+    AiKnowledgeBase knowledgeBase = findOwnedKnowledgeBase(knowledgeBaseId);
+    AiKnowledgeDocument doc = findOwnedDocument(knowledgeBase, documentId);
+    return new AiKnowledgeDocumentDetail(
+        doc.getId(),
+        doc.getKnowledgeBaseId(),
+        doc.getName(),
+        doc.getFileName(),
+        doc.getMimeType(),
+        doc.getFileSize(),
+        doc.getSourceType(),
+        doc.getStatus(),
+        doc.getChunkCount(),
+        doc.getProcessedAt(),
+        doc.getErrorMessage(),
+        doc.getMetadataJson(),
+        doc.getExtractedText(),
+        doc.getCreatedAt(),
+        doc.getUpdatedAt());
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public Page<AiKnowledgeChunkView> listChunks(
+      final String knowledgeBaseId, final String documentId, final Pageable pageable) {
+    AiKnowledgeBase knowledgeBase = findOwnedKnowledgeBase(knowledgeBaseId);
+    AiKnowledgeDocument doc = findOwnedDocument(knowledgeBase, documentId);
+    return chunkRepository.findByDocumentId(doc.getId(), pageable);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public AiKnowledgeDocument updateText(
+      final String knowledgeBaseId,
+      final String documentId,
+      final AiKnowledgeTextDocumentRequest request) {
+    AiKnowledgeBase knowledgeBase = findEnabledKnowledgeBase(knowledgeBaseId);
+    AiKnowledgeDocument document = findOwnedDocument(knowledgeBase, documentId);
+    if (document.getSourceType() != AiKnowledgeDocumentSourceType.TEXT) {
+      throw new IllegalArgumentException("仅支持在线编辑文本录入类型的知识库文档");
+    }
+    if (request == null) {
+      throw new IllegalArgumentException("文本文档请求不能为空");
+    }
+    String name = requireValue(request.getName(), "文档名称不能为空");
+    String content = requireValue(request.getContent(), "文档内容不能为空");
+    if (content.length() > properties.getMaxExtractedCharacters()) {
+      throw new IllegalArgumentException("文档文本超过允许的最大字符数");
+    }
+    document.setName(truncate(name, 512));
+    document.setExtractedText(content);
+    document.setFileSize((long) content.getBytes(StandardCharsets.UTF_8).length);
+    document.setContentHash(sha256(content));
+    if (request.getMetadataJson() != null) {
+      document.setMetadataJson(validateMetadataJson(request.getMetadataJson()));
+    }
+    return indexCoordinator.reindex(document);
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public AiKnowledgeDocument reindex(final String knowledgeBaseId, final String documentId) {
     AiKnowledgeBase knowledgeBase = findEnabledKnowledgeBase(knowledgeBaseId);
     AiKnowledgeDocument document = findOwnedDocument(knowledgeBase, documentId);
     return indexCoordinator.reindex(document);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public Map<String, Object> reindexFailed(final String knowledgeBaseId) {
+    AiKnowledgeBase knowledgeBase = findEnabledKnowledgeBase(knowledgeBaseId);
+    List<AiKnowledgeDocument> failedDocs =
+        documentRepository.findAllActiveByKnowledgeBaseId(knowledgeBase.getId()).stream()
+            .filter(
+                doc ->
+                    doc.getStatus() == AiKnowledgeDocumentStatus.FAILED
+                        || doc.getStatus() == AiKnowledgeDocumentStatus.REINDEX_FAILED)
+            .toList();
+    int count = 0;
+    for (AiKnowledgeDocument doc : failedDocs) {
+      indexCoordinator.reindex(doc);
+      count++;
+    }
+    return Map.of("reindexedCount", count);
   }
 
   /** {@inheritDoc} */

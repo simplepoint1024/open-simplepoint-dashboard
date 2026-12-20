@@ -507,6 +507,9 @@ export default function DashboardDesigner({
           </div>
         </div>
         <div className="sp-dashboard-designer-header-right">
+          <Tag color={saving ? 'processing' : dirty ? 'warning' : 'success'} style={{marginInlineEnd: 0}}>
+            {saving ? '正在保存' : dirty ? '未保存' : '已保存'}
+          </Tag>
           <TableActions
             selectedKeys={[]}
             selectedRows={[]}

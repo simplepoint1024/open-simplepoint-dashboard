@@ -14,5 +14,10 @@
   "regions.title.parentId": "Parent Region ID",
   "regions.description.parentId": "Record ID of the parent region; leave empty for a top-level region",
   "regions.title.postalCode": "Postal Code",
-  "regions.description.postalCode": "Postal code for the region"
+  "regions.description.postalCode": "Postal code for the region",
+  "i18n.regionLevel.country": "Country / Region",
+  "i18n.regionLevel.province": "Province / State",
+  "i18n.regionLevel.city": "City",
+  "i18n.regionLevel.district": "District / County",
+  "i18n.regionLevel.street": "Street / Town"
 }

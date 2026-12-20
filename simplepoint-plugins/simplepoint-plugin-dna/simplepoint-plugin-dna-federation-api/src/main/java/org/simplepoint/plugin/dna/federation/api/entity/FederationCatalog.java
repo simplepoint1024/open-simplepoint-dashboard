@@ -11,11 +11,13 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import org.simplepoint.api.schema.DictionaryField;
 import org.simplepoint.core.annotation.ButtonDeclaration;
 import org.simplepoint.core.annotation.ButtonDeclarations;
 import org.simplepoint.core.base.entity.impl.BaseEntityImpl;
 import org.simplepoint.core.constants.Icons;
 import org.simplepoint.core.constants.PublicButtonKeys;
+import org.simplepoint.plugin.dna.federation.api.constants.DnaDictionaryCodes;
 import org.springframework.core.annotation.Order;
 
 /**
@@ -101,6 +103,7 @@ public class FederationCatalog extends BaseEntityImpl<String> {
   private String code;
 
   @Order(2)
+  @DictionaryField(DnaDictionaryCodes.CATALOG_TYPE)
   @Schema(
       title = "i18n:dna.federation.catalogs.title.catalogType",
       description = "i18n:dna.federation.catalogs.description.catalogType",

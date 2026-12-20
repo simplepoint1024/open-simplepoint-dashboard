@@ -1,11 +1,11 @@
 import type {RJSFSchema} from '@rjsf/utils';
+import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {Collapse} from 'antd';
 import {useMemo} from 'react';
-import SForm from '../../SForm/Lazy';
-import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import type {DesignerPropertyEditorProps} from '../../FormDesigner/extensions';
 import {designerFormContext} from '../../FormDesigner/presentation';
 import type {FormValue} from '../../FormRuntime/contracts';
+import SForm from '../../SForm/Lazy';
 import {INVOICE_COMPONENT, readInvoiceComponentOptions} from './model';
 
 const NUMERIC_TYPES = new Set(['DECIMAL', 'INT32', 'INT64']);
@@ -46,6 +46,27 @@ export default function InvoiceProperties({
     return items;
   }, [document.fields, document.details, node.fieldId, t]);
 
+  const detailChoices = useMemo(() => {
+    const items: Array<{const: string; title: string}> = [
+      {const: '', title: t('app.designer.invoice.noDetailFill', '不启用一键生成明细')},
+    ];
+    for (const detail of document.details ?? []) {
+      items.push({const: detail.detailId, title: `${detail.label} (${detail.detailId})`});
+    }
+    return items;
+  }, [document.details, t]);
+
+  const selectedDetailFields = useMemo(() => {
+    const target = (document.details ?? []).find((d) => d.detailId === options.detailTargetId);
+    const items: Array<{const: string; title: string}> = [
+      {const: '', title: t('app.designer.invoice.noAutoFill', '不自动回填')},
+    ];
+    for (const field of target?.fields ?? []) {
+      items.push({const: field.fieldId, title: `${field.label} (${field.fieldId})`});
+    }
+    return items;
+  }, [document.details, options.detailTargetId, t]);
+
   if (node.componentType !== INVOICE_COMPONENT) return null;
 
   const commitPatch = (patch: Partial<ReturnType<typeof readInvoiceComponentOptions>>) => {
@@ -69,6 +90,11 @@ export default function InvoiceProperties({
     setOptionalField('grossAmountFieldId', merged.grossAmountFieldId);
     setOptionalField('expenseBookAmountFieldId', merged.expenseBookAmountFieldId);
     setOptionalField('deductibleTaxFieldId', merged.deductibleTaxFieldId);
+    setOptionalField('detailTargetId', merged.detailTargetId);
+    setOptionalField('detailDateFieldId', merged.detailDateFieldId);
+    setOptionalField('detailInvoiceNoFieldId', merged.detailInvoiceNoFieldId);
+    setOptionalField('detailAmountFieldId', merged.detailAmountFieldId);
+    setOptionalField('detailDescriptionFieldId', merged.detailDescriptionFieldId);
 
     if (!node.fieldId) {
       onChange({...node, properties: nextProps});
@@ -120,6 +146,41 @@ export default function InvoiceProperties({
         title: t('app.designer.invoice.deductibleTaxFieldId', '回填可抵扣进项税字段'),
         oneOf: numericFieldChoices,
       },
+    },
+  };
+
+  const detailFillSchema: RJSFSchema = {
+    type: 'object',
+    properties: {
+      detailTargetId: {
+        type: 'string',
+        title: t('app.designer.invoice.detailTargetId', '目标明细表'),
+        oneOf: detailChoices,
+      },
+      ...(options.detailTargetId
+        ? {
+            detailDateFieldId: {
+              type: 'string',
+              title: t('app.designer.invoice.detailDateFieldId', '开票日期写入列'),
+              oneOf: selectedDetailFields,
+            },
+            detailInvoiceNoFieldId: {
+              type: 'string',
+              title: t('app.designer.invoice.detailInvoiceNoFieldId', '发票号码写入列'),
+              oneOf: selectedDetailFields,
+            },
+            detailAmountFieldId: {
+              type: 'string',
+              title: t('app.designer.invoice.detailAmountFieldId', '含税金额写入列'),
+              oneOf: selectedDetailFields,
+            },
+            detailDescriptionFieldId: {
+              type: 'string',
+              title: t('app.designer.invoice.detailDescriptionFieldId', '品名摘要写入列'),
+              oneOf: selectedDetailFields,
+            },
+          }
+        : {}),
     },
   };
 
@@ -192,6 +253,58 @@ export default function InvoiceProperties({
         size="small"
         style={{marginTop: 8}}
         items={[
+          ...((document.details?.length ?? 0) > 0
+            ? [
+                {
+                  key: 'detailFill',
+                  label: t('app.designer.invoice.detailFillSettings', '明细行自动生成映射'),
+                  children: (
+                    <SForm
+                      idPrefix="invoice_property_detail_fill"
+                      hideSubmit
+                      formContext={designerFormContext}
+                      disabled={disabled}
+                      formData={{
+                        detailTargetId: options.detailTargetId ?? '',
+                        detailDateFieldId: options.detailDateFieldId ?? '',
+                        detailInvoiceNoFieldId: options.detailInvoiceNoFieldId ?? '',
+                        detailAmountFieldId: options.detailAmountFieldId ?? '',
+                        detailDescriptionFieldId: options.detailDescriptionFieldId ?? '',
+                      }}
+                      schema={detailFillSchema}
+                      onChange={({formData}, changed) => {
+                        if (disabled || !changed || !formData) return;
+                        const nextTarget = typeof formData.detailTargetId === 'string' ? formData.detailTargetId : '';
+                        const targetChanged = nextTarget !== (options.detailTargetId ?? '');
+                        commitPatch({
+                          detailTargetId: nextTarget,
+                          detailDateFieldId: targetChanged
+                            ? ''
+                            : typeof formData.detailDateFieldId === 'string'
+                              ? formData.detailDateFieldId
+                              : '',
+                          detailInvoiceNoFieldId: targetChanged
+                            ? ''
+                            : typeof formData.detailInvoiceNoFieldId === 'string'
+                              ? formData.detailInvoiceNoFieldId
+                              : '',
+                          detailAmountFieldId: targetChanged
+                            ? ''
+                            : typeof formData.detailAmountFieldId === 'string'
+                              ? formData.detailAmountFieldId
+                              : '',
+                          detailDescriptionFieldId: targetChanged
+                            ? ''
+                            : typeof formData.detailDescriptionFieldId === 'string'
+                              ? formData.detailDescriptionFieldId
+                              : '',
+                        });
+                      }}
+                    />
+                  ),
+                },
+              ]
+            : []),
           {
             key: 'advanced',
             label: t('app.designer.invoice.advancedSettings', '高级设置'),

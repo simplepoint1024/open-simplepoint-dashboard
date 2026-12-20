@@ -14,5 +14,7 @@
   "languages.title.nameNative": "本地名",
   "languages.description.nameNative": "语言的本地名称",
   "languages.title.textDirection": "文字方向",
-  "languages.description.textDirection": "文字书写方向（LTR/RTL）"
+  "languages.description.textDirection": "文字书写方向（LTR/RTL）",
+  "i18n.textDirection.LTR": "从左到右 (LTR)",
+  "i18n.textDirection.RTL": "从右到左 (RTL)"
 }

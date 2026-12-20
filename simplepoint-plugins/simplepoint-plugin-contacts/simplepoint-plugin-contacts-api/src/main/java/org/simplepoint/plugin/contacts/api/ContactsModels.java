@@ -78,7 +78,7 @@ public final class ContactsModels {
     @ButtonDeclaration(
         key = "myProfile",
         title = "i18n:contacts.action.myProfile",
-        authority = "contacts.view",
+        authority = "contacts.directory.view",
         icon = "IdcardOutlined",
         sort = 0,
         argumentMinSize = 0,
@@ -88,7 +88,7 @@ public final class ContactsModels {
     @ButtonDeclaration(
         key = "export",
         title = "i18n:contacts.action.exportCsv",
-        authority = "contacts.view",
+        authority = "contacts.directory.view",
         icon = "DownloadOutlined",
         sort = 1,
         argumentMinSize = 0,
@@ -97,7 +97,7 @@ public final class ContactsModels {
     @ButtonDeclaration(
         key = "detail",
         title = "i18n:contacts.action.detail",
-        authority = "contacts.view",
+        authority = "contacts.directory.view",
         icon = "EyeOutlined",
         sort = 2,
         argumentMinSize = 1,
@@ -106,7 +106,7 @@ public final class ContactsModels {
     @ButtonDeclaration(
         key = "toggleFavorite",
         title = "i18n:contacts.action.favorite",
-        authority = "contacts.view",
+        authority = "contacts.directory.view",
         icon = "StarOutlined",
         sort = 3,
         argumentMinSize = 1,
@@ -367,7 +367,7 @@ public final class ContactsModels {
     @ButtonDeclaration(
         key = "add",
         title = "i18n:contacts.action.newExternal",
-        authority = "contacts.view",
+        authority = "contacts.external.view",
         icon = Icons.PLUS_CIRCLE,
         sort = 0,
         argumentMinSize = 0,
@@ -377,7 +377,7 @@ public final class ContactsModels {
     @ButtonDeclaration(
         key = "export",
         title = "i18n:contacts.action.exportCsv",
-        authority = "contacts.view",
+        authority = "contacts.external.view",
         icon = "DownloadOutlined",
         sort = 1,
         argumentMinSize = 0,
@@ -386,7 +386,7 @@ public final class ContactsModels {
     @ButtonDeclaration(
         key = "toggleFavorite",
         title = "i18n:contacts.action.favorite",
-        authority = "contacts.view",
+        authority = "contacts.external.view",
         icon = "StarOutlined",
         sort = 2,
         argumentMinSize = 1,
@@ -395,7 +395,7 @@ public final class ContactsModels {
     @ButtonDeclaration(
         key = "edit",
         title = "i18n:contacts.action.editExternal",
-        authority = "contacts.view",
+        authority = "contacts.external.view",
         icon = Icons.EDIT,
         sort = 3,
         argumentMinSize = 1,
@@ -404,7 +404,7 @@ public final class ContactsModels {
     @ButtonDeclaration(
         key = "delete",
         title = "i18n:contacts.action.deleteExternal",
-        authority = "contacts.view",
+        authority = "contacts.external.view",
         icon = Icons.MINUS_CIRCLE,
         sort = 4,
         argumentMinSize = 1,
@@ -607,7 +607,7 @@ public final class ContactsModels {
     @ButtonDeclaration(
         key = "detail",
         title = "i18n:contacts.action.detail",
-        authority = "contacts.view",
+        authority = "contacts.favorites.view",
         icon = "EyeOutlined",
         sort = 0,
         argumentMinSize = 1,
@@ -616,7 +616,7 @@ public final class ContactsModels {
     @ButtonDeclaration(
         key = "removeFavorite",
         title = "i18n:contacts.action.unfavorite",
-        authority = "contacts.view",
+        authority = "contacts.favorites.view",
         icon = "StarFilled",
         sort = 1,
         argumentMinSize = 1,

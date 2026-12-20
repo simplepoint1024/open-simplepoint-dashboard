@@ -12,24 +12,15 @@ import org.junit.jupiter.api.Test;
 import org.simplepoint.platform.composition.ModuleCatalog;
 import org.simplepoint.platform.composition.ModuleInitializationContext;
 import org.simplepoint.platform.composition.ModuleResources;
-import org.simplepoint.plugin.i18n.api.configuration.I18nModuleMessageAutoConfiguration;
 import org.simplepoint.plugin.i18n.api.initialization.I18nModuleInitializer;
 import org.simplepoint.plugin.i18n.api.model.MessageDeclaration;
 import org.simplepoint.plugin.i18n.api.model.NamespaceDeclaration;
 import org.simplepoint.plugin.i18n.api.service.I18nMessageRegistrationService;
-import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
 class PackagedInitializationTest {
   @Test
-  void everyMigratedDomainLoadsItsOwnDeclarationsAndKeepsLegacyRegistrationCoverage()
-      throws Exception {
+  void everyDomainDeclaresItsOwnModularI18nInitializerAndAssets() throws Exception {
     var catalog = ModuleCatalog.discover(getClass().getClassLoader());
-    var factory = new DefaultListableBeanFactory();
-    var legacy = new Registry();
-    factory.registerSingleton("registration", legacy);
-    new I18nModuleMessageAutoConfiguration(
-            factory.getBeanProvider(I18nMessageRegistrationService.class), "legacy-host")
-        .run(null);
     for (String id : List.of("identity", "i18n", "oidc", "storage")) {
       var module =
           catalog.modules().stream()
@@ -39,21 +30,6 @@ class PackagedInitializationTest {
       assertTrue(module.initializers().contains(I18nModuleInitializer.class));
       var messages = I18nModuleInitializer.readDeclarations(id, getClass().getClassLoader());
       assertFalse(messages.isEmpty());
-      messages.forEach(
-          (locale, namespaces) ->
-              namespaces.forEach(
-                  (namespace, entries) ->
-                      entries.forEach(
-                          (code, message) ->
-                              assertTrue(
-                                  legacy.messages.stream()
-                                      .anyMatch(
-                                          registered ->
-                                              registered.locale().equals(locale)
-                                                  && registered.namespace().equals(namespace)
-                                                  && registered.code().equals(code)
-                                                  && registered.message().equals(message)),
-                                  id + ":" + locale + ":" + namespace + ":" + code))));
     }
   }
 
@@ -68,6 +44,7 @@ class PackagedInitializationTest {
     assertEquals(
         List.of(
             org.simplepoint.platform.bootstrap.PlatformBootstrapModuleInitializer.class,
+            org.simplepoint.platform.dictionary.registration.DictionaryModuleInitializer.class,
             I18nModuleInitializer.class),
         module.initializers());
     assertEquals(
@@ -107,16 +84,6 @@ class PackagedInitializationTest {
             .collect(java.util.stream.Collectors.toSet()));
     assertFalse(service.messages.isEmpty());
     assertTrue(service.messages.stream().allMatch(message -> message.message() != null));
-
-    var legacyRegistry = new Registry();
-    var factory = new DefaultListableBeanFactory();
-    factory.registerSingleton("registration", legacyRegistry);
-    new I18nModuleMessageAutoConfiguration(
-            factory.getBeanProvider(I18nMessageRegistrationService.class), "legacy-host")
-        .run(null);
-    assertTrue(
-        legacyRegistry.messages.containsAll(service.messages),
-        "Legacy hosts must continue registering the moved module translations");
   }
 
   private static final class Registry implements I18nMessageRegistrationService {

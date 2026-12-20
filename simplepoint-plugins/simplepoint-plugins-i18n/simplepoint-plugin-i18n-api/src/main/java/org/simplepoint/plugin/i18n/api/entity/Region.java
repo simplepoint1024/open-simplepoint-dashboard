@@ -11,11 +11,13 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import org.simplepoint.api.schema.DictionaryField;
 import org.simplepoint.core.annotation.ButtonDeclaration;
 import org.simplepoint.core.annotation.ButtonDeclarations;
 import org.simplepoint.core.base.entity.impl.BaseEntityImpl;
 import org.simplepoint.core.constants.Icons;
 import org.simplepoint.core.constants.PublicButtonKeys;
+import org.simplepoint.plugin.i18n.api.constants.I18nDictionaryCodes;
 import org.springframework.core.annotation.Order;
 
 /**
@@ -138,6 +140,7 @@ public class Region extends BaseEntityImpl<String> {
    * The level of the region (e.g., province, city).
    */
   @Order(5)
+  @DictionaryField(I18nDictionaryCodes.REGION_LEVEL)
   @Schema(
       title = "i18n:regions.title.level",
       description = "i18n:regions.description.level",

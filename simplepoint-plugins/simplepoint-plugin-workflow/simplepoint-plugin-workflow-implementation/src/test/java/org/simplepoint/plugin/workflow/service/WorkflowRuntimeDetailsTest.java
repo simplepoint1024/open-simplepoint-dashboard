@@ -212,7 +212,7 @@ class WorkflowRuntimeDetailsTest extends WorkflowDirectoryFixture {
   void authorizationAndBoundedPagingApplyBeforeNodeOrIdentityHistoryCanBeRead() {
     String definition = publish("${initiator}", null);
     var instance = transaction.execute(status -> service.start(definition, null));
-    authorize("reviewer", "tenant", false, List.of("workflow.tasks.view"));
+    authorize("reviewer", "tenant", false, List.of("workflow.tasks.handle"));
     assertThatThrownBy(
             () ->
                 transaction.execute(status -> service.nodeHistory(instance.id(), "review", 0, 20)))

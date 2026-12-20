@@ -123,6 +123,24 @@ class PluginTenantQuerySupport {
   }
 
   @Transactional(readOnly = true)
+  Map<String, String> findActiveResourceCodesByPluginId(final String tenantId) {
+    String normalizedTenant = PluginActorAccess.trimToNull(tenantId);
+    if (normalizedTenant == null) {
+      return Map.of();
+    }
+    Map<String, String> result = new LinkedHashMap<>();
+    for (PluginTenantActivationEntity row :
+        activationRepository.findByTenantIdAndStatus(
+            normalizedTenant, TenantActivationStatus.ACTIVE.name())) {
+      String code = PluginActorAccess.trimToNull(row.getResourceCode());
+      if (code != null) {
+        result.put(row.getPluginId(), code);
+      }
+    }
+    return result;
+  }
+
+  @Transactional(readOnly = true)
   List<PluginExtensionView> listActiveExtensionsForTenant(
       final String tenantId, final ExtensionType type) {
     List<String> activePluginIds = listActivePluginIdsForTenant(tenantId);

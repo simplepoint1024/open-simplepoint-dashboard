@@ -103,7 +103,7 @@ public class OpenAiResponsesProtocol {
               generationEvent.argumentsDelta());
       case COMPLETED -> completedEvents(state, generationEvent.result());
       case ERROR -> streamFailureEvent(stream);
-      case USAGE -> List.of();
+      case REASONING_DELTA, USAGE -> List.of();
     };
   }
 

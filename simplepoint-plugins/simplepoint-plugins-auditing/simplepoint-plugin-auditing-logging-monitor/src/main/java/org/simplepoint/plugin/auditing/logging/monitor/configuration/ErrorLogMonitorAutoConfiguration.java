@@ -30,6 +30,7 @@ import org.springframework.core.env.Environment;
 @EnableConfigurationProperties(ErrorLogMonitorProperties.class)
 @ConditionalOnClass(LoggerContext.class)
 @ConditionalOnBean(ErrorLogRemoteService.class)
+@ConditionalOnMissingBean(type = "org.simplepoint.platform.composition.ModulePlan")
 @ConditionalOnProperty(prefix = ErrorLogMonitorProperties.PREFIX, name = "enabled", havingValue = "true", matchIfMissing = true)
 public class ErrorLogMonitorAutoConfiguration {
 

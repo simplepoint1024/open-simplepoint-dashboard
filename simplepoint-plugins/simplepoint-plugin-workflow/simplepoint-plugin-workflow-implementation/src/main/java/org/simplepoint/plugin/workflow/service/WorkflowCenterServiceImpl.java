@@ -669,7 +669,7 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
   public ProcessInstanceSummary withdraw(
       final String processInstanceId, final String reason, final String idempotencyKey) {
     if (!WorkflowAccess.canViewPersonalMatters()) {
-      requireAuthority(WorkflowResourceCodes.INSTANCES_STARTED_VIEW);
+      requireAuthority(WorkflowResourceCodes.INSTANCES_PARTICIPATE);
     }
     return operations.execute(
         tenantId(),
@@ -685,7 +685,7 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
   private ProcessInstanceSummary withdrawInternal(
       final String processInstanceId, final String reason) {
     if (!WorkflowAccess.canViewPersonalMatters()) {
-      requireAuthority(WorkflowResourceCodes.INSTANCES_STARTED_VIEW);
+      requireAuthority(WorkflowResourceCodes.INSTANCES_PARTICIPATE);
     }
     WorkflowInstanceEntity instance = engineSync.requireLockedInstance(processInstanceId);
     if (!userId().equals(instance.getStarterId())) {

@@ -45,5 +45,19 @@
   "ai.invocations.title.tenantId": "Tenant ID",
   "ai.invocations.title.totalTokens": "Total tokens",
   "ai.invocations.title.totalCost": "Total cost",
-  "ai.invocations.title.userId": "User"
+  "ai.invocations.title.userId": "User",
+  "ai.providerType.OPENAI": "OpenAI",
+  "ai.providerType.ANTHROPIC": "Anthropic",
+  "ai.providerType.OPENAI_COMPATIBLE": "OpenAI Compatible",
+  "ai.operation.GENERATION": "Text Generation",
+  "ai.operation.EMBEDDING": "Embedding",
+  "ai.operation.RERANK": "Rerank",
+  "ai.invocationStatus.RUNNING": "Running",
+  "ai.invocationStatus.SUCCEEDED": "Succeeded",
+  "ai.invocationStatus.FAILED": "Failed",
+  "ai.invocationStatus.CANCELLED": "Cancelled",
+  "ai.billingStatus.UNPRICED": "Unpriced",
+  "ai.billingStatus.PENDING": "Pending",
+  "ai.billingStatus.CALCULATED": "Calculated",
+  "ai.billingStatus.NOT_CHARGED": "Not Charged"
 }

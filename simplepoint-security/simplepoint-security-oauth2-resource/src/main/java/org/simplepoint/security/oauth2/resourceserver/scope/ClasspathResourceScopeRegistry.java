@@ -18,7 +18,8 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 public class ClasspathResourceScopeRegistry
     implements org.simplepoint.security.ResourceScopeCatalog {
 
-  private static final String RESOURCE_PATTERN = "classpath*:META-INF/simplepoint/resources/*.json";
+  private static final String MODULE_RESOURCE_PATTERN =
+      "classpath*:META-INF/simplepoint/modules/*/resources.json";
 
   private final Map<String, Set<ResourceScopeType>> scopesByCode;
   private final Map<String, String> pageByCode;
@@ -53,20 +54,15 @@ public class ClasspathResourceScopeRegistry
       }
     } else {
       var resolver = new PathMatchingResourcePatternResolver(loader);
-      for (String pattern :
-          new String[] {
-            RESOURCE_PATTERN, "classpath*:META-INF/simplepoint/modules/*/resources.json"
-          }) {
-        for (Resource resource : resolver.getResources(pattern)) {
-          try (var input = resource.getInputStream()) {
-            JsonNode document = objectMapper.readTree(input);
-            JsonNode roots = document.isArray() ? document : document.path("resources");
-            if (!roots.isArray()) {
-              continue;
-            }
-            for (JsonNode root : roots) {
-              collect(root, Set.of(), null, scopes, pages, resource.getDescription(), false);
-            }
+      for (Resource resource : resolver.getResources(MODULE_RESOURCE_PATTERN)) {
+        try (var input = resource.getInputStream()) {
+          JsonNode document = objectMapper.readTree(input);
+          JsonNode roots = document.isArray() ? document : document.path("resources");
+          if (!roots.isArray()) {
+            continue;
+          }
+          for (JsonNode root : roots) {
+            collect(root, Set.of(), null, scopes, pages, resource.getDescription(), false);
           }
         }
       }

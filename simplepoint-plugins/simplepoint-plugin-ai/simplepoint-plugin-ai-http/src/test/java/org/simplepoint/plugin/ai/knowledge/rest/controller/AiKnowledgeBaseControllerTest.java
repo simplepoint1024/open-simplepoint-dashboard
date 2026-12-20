@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -187,5 +188,72 @@ class AiKnowledgeBaseControllerTest {
         .andExpect(jsonPath("$.code").value("AI_KNOWLEDGE_EMBEDDING_MODEL_REQUIRED"))
         .andExpect(jsonPath("$.errorCode").value("AI_KNOWLEDGE_EMBEDDING_MODEL_REQUIRED"))
         .andExpect(jsonPath("$.messageKey").value("ai.knowledge.error.embeddingModelRequired"));
+  }
+
+  @Test
+  void documentDetailChunksUpdateTextAndReindexFailedRoutesWork() throws Exception {
+    var documents = mock(AiKnowledgeDocumentService.class);
+    var detail =
+        new org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeDocumentDetail(
+            "doc-1",
+            "kb-1",
+            "员工手册",
+            null,
+            "text/plain",
+            128L,
+            org.simplepoint.plugin.ai.knowledge.api.model.AiKnowledgeDocumentSourceType.TEXT,
+            org.simplepoint.plugin.ai.knowledge.api.model.AiKnowledgeDocumentStatus.READY,
+            2,
+            null,
+            null,
+            null,
+            "# 员工手册\n\n内容正文",
+            null,
+            null);
+    when(documents.detail("kb-1", "doc-1")).thenReturn(detail);
+    when(documents.listChunks(org.mockito.ArgumentMatchers.eq("kb-1"), org.mockito.ArgumentMatchers.eq("doc-1"), any()))
+        .thenReturn(
+            new PageImpl<>(
+                List.of(
+                    new org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeChunkView(
+                        "chunk-1", "doc-1", 0, "分块内容", 4, null, null)),
+                PageRequest.of(0, 20),
+                1));
+    var updated = new org.simplepoint.plugin.ai.knowledge.api.entity.AiKnowledgeDocument();
+    updated.setId("doc-1");
+    updated.setName("员工手册 v2");
+    when(documents.updateText(org.mockito.ArgumentMatchers.eq("kb-1"), org.mockito.ArgumentMatchers.eq("doc-1"), any()))
+        .thenReturn(updated);
+    when(documents.reindexFailed("kb-1")).thenReturn(Map.of("reindexedCount", 2));
+
+    var mvc =
+        MockMvcBuilders.standaloneSetup(
+                new AiKnowledgeBaseController(
+                    mock(AiKnowledgeBaseService.class),
+                    documents,
+                    mock(AiModelDefinitionService.class)))
+            .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
+            .build();
+
+    mvc.perform(get("/workbench/knowledge-bases/kb-1/documents/doc-1"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.name").value("员工手册"))
+        .andExpect(jsonPath("$.extractedText").value("# 员工手册\n\n内容正文"));
+
+    mvc.perform(get("/workbench/knowledge-bases/kb-1/documents/doc-1/chunks").param("page", "0").param("size", "20"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].chunkIndex").value(0))
+        .andExpect(jsonPath("$.content[0].content").value("分块内容"));
+
+    mvc.perform(
+            put("/workbench/knowledge-bases/kb-1/documents/doc-1/text")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"员工手册 v2\",\"content\":\"新正文\"}"))
+        .andExpect(status().isAccepted())
+        .andExpect(jsonPath("$.name").value("员工手册 v2"));
+
+    mvc.perform(post("/workbench/knowledge-bases/kb-1/documents/reindex-failed"))
+        .andExpect(status().isAccepted())
+        .andExpect(jsonPath("$.reindexedCount").value(2));
   }
 }

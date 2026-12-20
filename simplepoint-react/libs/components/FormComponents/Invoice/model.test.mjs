@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   INVOICE_COMPONENT,
+  buildDetailRowsFromAllocations,
   buildInvoiceFieldValue,
   formatInvoiceFieldSummary,
   getBuyerLampFromReport,
+  getInvoiceFileUrl,
   getReuseLamp,
   getVerifyLamp,
   initializeInvoiceComponent,
@@ -111,6 +113,57 @@ test('3-lamp helpers map verification, buyer match, and multi-claim states clean
     }).color,
     'error',
   );
+  assert.equal(
+    getBuyerLampFromReport({
+      overallLevel: 'BLOCKED',
+      items: [{ruleCode: 'BUYER_NAME_TAX_MATCH', level: 'BLOCK', message: '抬头不符'}],
+    }).color,
+    'error',
+  );
   assert.equal(getReuseLamp(true, 'BY_LINE').color, 'purple');
   assert.equal(getReuseLamp(false, 'FULL').color, 'blue');
+});
+
+test('detail row generation and original file URLs respect configured mappings', () => {
+  const opts = readInvoiceComponentOptions({
+    detailTargetId: {kind: 'STRING', value: 'expenseItems'},
+    detailDateFieldId: {kind: 'STRING', value: 'expenseDate'},
+    detailInvoiceNoFieldId: {kind: 'STRING', value: 'invoiceNo'},
+    detailAmountFieldId: {kind: 'STRING', value: 'lineAmount'},
+    detailDescriptionFieldId: {kind: 'STRING', value: 'expenseDesc'},
+  });
+  assert.equal(opts.detailTargetId, 'expenseItems');
+  const rows = buildDetailRowsFromAllocations(
+    [
+      {
+        allocationId: 'alloc-1',
+        invoiceId: 'inv-1',
+        invoiceLineId: 'line-1',
+        splitMode: 'BY_LINE',
+        allocatedGross: '636.00',
+        allocatedNet: '600.00',
+        allocatedTax: '36.00',
+        taxDeductible: true,
+        deductibleTaxAmount: '36.00',
+        budgetBasis: 'EXCL_DEDUCTIBLE_TAX',
+        expenseBookAmount: '600.00',
+        snapshot: {
+          invoiceNo: '24442000000012345678',
+          sellerName: '深圳大酒店',
+          issueDate: '2026-12-18',
+          goodsSummary: '*住宿服务*标准间',
+        },
+      },
+    ],
+    opts,
+  );
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows[0], {
+    expenseDate: '2026-12-18',
+    invoiceNo: '24442000000012345678',
+    lineAmount: '636.00',
+    expenseDesc: '深圳大酒店 · *住宿服务*标准间',
+  });
+  assert.equal(getInvoiceFileUrl('inv/1'), '/common/invoice/wallet/inv%2F1/file');
+  assert.equal(getInvoiceFileUrl('inv-1', true), '/common/invoice/wallet/inv-1/file?download=true');
 });

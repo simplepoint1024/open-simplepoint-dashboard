@@ -1,6 +1,7 @@
 package org.simplepoint.plugin.registry.service;
 
 import java.util.LinkedHashSet;
+import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.simplepoint.core.AuthorizationActorRole;
@@ -118,6 +119,23 @@ class PluginActorAccess {
       throw new AccessDeniedException("缺少有效的租户工作空间上下文");
     }
     return actor;
+  }
+
+  /**
+   * Resolves the current tenant member scope when the authenticated actor is inside a tenant
+   * workspace, or returns {@link Optional#empty()} for non-tenant workspaces ({@code SYSTEM},
+   * {@code PLATFORM}, {@code PERSONAL}) where tenant-installed plugins do not apply.
+   */
+  Optional<ActorScope> findCurrentTenantMember() {
+    AuthorizationContext context = requireContext();
+    if (context.getScopeType() != AuthorizationScopeType.TENANT) {
+      return Optional.empty();
+    }
+    ActorScope actor = toActorScope(context);
+    if (actor.tenantId() == null) {
+      return Optional.empty();
+    }
+    return Optional.of(actor);
   }
 
   /** Resolves server-derived plugin capabilities for the current authenticated actor and scope. */

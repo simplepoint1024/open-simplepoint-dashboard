@@ -1,3 +1,4 @@
+import {getInstance} from '@module-federation/runtime';
 import {loadDynamicPluginRemote} from '@simplepoint/shared/plugins/dynamicRemoteRuntime';
 import {
   PortalRenderer,
@@ -398,7 +399,14 @@ function HomeSession({routes, tenantType, remoteRegistryKey}: HomeProps) {
       onOpenNotifications: () => setOpen(true),
       onOpenHomePreferences: () => setEditingApps(true),
       hostSlots,
-      loadRemoteWidget: (spec: string) => loadDynamicPluginRemote<{default: PortalWidgetRenderer}>(spec),
+      loadRemoteWidget: async (spec: string) => {
+        const remoteName = spec.split('/')[0]?.trim();
+        const registered = getInstance()?.options?.remotes?.some((remote) => remote.name === remoteName);
+        if (remoteName && !registered) {
+          return null;
+        }
+        return loadDynamicPluginRemote<{default: PortalWidgetRenderer}>(spec);
+      },
     }),
     [locale, t, scope, workspace, username, navigate, apps, remoteRegistryKey, setOpen, hostSlots],
   );

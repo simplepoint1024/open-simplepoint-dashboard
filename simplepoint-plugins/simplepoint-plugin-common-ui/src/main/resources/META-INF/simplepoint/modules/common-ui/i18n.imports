@@ -1,6 +1,7 @@
 en-US/attendance.json
 en-US/common.json
 en-US/contacts.json
+en-US/content.json
 en-US/host-dashboard.json
 en-US/invoice.json
 en-US/mail.json
@@ -16,6 +17,7 @@ en-US/table.json
 zh-CN/attendance.json
 zh-CN/common.json
 zh-CN/contacts.json
+zh-CN/content.json
 zh-CN/host-dashboard.json
 zh-CN/invoice.json
 zh-CN/mail.json

@@ -144,7 +144,7 @@ class WorkflowResubmissionTest extends WorkflowDirectoryFixture {
     assertThatThrownBy(() -> transaction.execute(status -> service.resubmissionForm(source.id())))
         .isInstanceOf(WorkflowException.class)
         .hasMessageContaining("不存在");
-    authorize("actor", "tenant", false, List.of("workflow.instances.started.view"));
+    authorize("actor", "tenant", false, List.of("workflow.instances.participate"));
     assertThatThrownBy(
             () ->
                 transaction.execute(status -> service.resubmit(source.id(), command(1, Map.of()))))

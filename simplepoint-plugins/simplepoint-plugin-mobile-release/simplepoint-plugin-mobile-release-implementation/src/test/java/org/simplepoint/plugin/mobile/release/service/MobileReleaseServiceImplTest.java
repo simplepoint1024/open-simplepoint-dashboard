@@ -1002,7 +1002,7 @@ class MobileReleaseServiceImplTest {
         () -> service.uploadPackage("app.apk", null, new byte[] {1, 2}));
 
     // Delegated SYSTEM user without either permission is denied even for queryPage
-    setSystemOperatorContext("sys-unrelated", Set.of("monitoring.view"));
+    setSystemOperatorContext("sys-unrelated", Set.of("error.logs.view"));
     assertThrows(
         AccessDeniedException.class, () -> service.queryPage(Map.of(), PageRequest.of(0, 50)));
 

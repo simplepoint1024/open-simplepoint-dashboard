@@ -81,5 +81,11 @@
   "personal.overviewError": "Unable to load personal work summary",
   "personal.nothingPending": "Nothing pending",
   "personal.confirmPermanentDelete": "Permanently delete this record?",
-  "personal.confirmSelected": "Apply this action to the {count} selected records."
+  "personal.confirmSelected": "Apply this action to the {count} selected records.",
+  "personal.inbox.source.NOTIFICATION": "Notification",
+  "personal.inbox.source.WORKFLOW": "Workflow",
+  "personal.inbox.source.ATTENDANCE": "Attendance",
+  "personal.inbox.source.MAIL": "Enterprise Mail",
+  "personal.inbox.source.INVOICE": "Invoice",
+  "personal.inbox.source.SYSTEM": "Platform System"
 }

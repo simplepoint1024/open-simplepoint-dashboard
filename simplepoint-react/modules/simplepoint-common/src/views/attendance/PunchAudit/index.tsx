@@ -1,3 +1,4 @@
+import ReferenceLabel from '@simplepoint/components/ReferenceLabel';
 import SimpleTable from '@simplepoint/components/SimpleTable';
 import type {
   SimpleTableColumnOverride,
@@ -67,8 +68,12 @@ function PunchAuditViewPage() {
       userName: {
         width: 125,
         fixed: 'left',
-        render: (value: unknown, record) =>
-          typeof value === 'string' && value ? value : record.userId,
+        render: (value: unknown, record) => (
+          <ReferenceLabel
+            value={record.userId}
+            projection={{id: record.userId, label: typeof value === 'string' && value ? value : null}}
+          />
+        ),
       },
       orgName: {
         width: 125,

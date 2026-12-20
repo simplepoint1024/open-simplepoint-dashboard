@@ -32,7 +32,7 @@ class DictionaryWriteHttpTest {
             .setControllerAdvice(new DictionaryExceptionHandler())
             .build();
     mvc.perform(
-            post("/dictionaries")
+            post("/platform/dictionaries")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"code\":\"example\",\"name\":\"Name\"}"))
         .andExpect(status().is(code == DictionaryWriteException.Code.CONTEXT_CONFLICT ? 409 : 503))
@@ -62,7 +62,7 @@ class DictionaryWriteHttpTest {
           default -> 409;
         };
     mvc.perform(
-            post("/dictionaries")
+            post("/platform/dictionaries")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"code\":\"example\",\"name\":\"Name\"}"))
         .andExpect(status().is(expectedStatus))

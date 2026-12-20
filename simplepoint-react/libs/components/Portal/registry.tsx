@@ -102,12 +102,15 @@ function getRemoteLazyWidget(
       if (loaded?.default) {
         return {default: loaded.default};
       }
-      throw new Error(`Remote portal widget missing default export: ${remoteSpec}`);
-    } catch (error) {
-      console.warn(`[Portal] Falling back from remote widget ${remoteSpec}:`, error);
       if (fallback) {
         return {default: fallback};
       }
+      throw new Error(`Remote portal widget missing default export: ${remoteSpec}`);
+    } catch (error) {
+      if (fallback) {
+        return {default: fallback};
+      }
+      console.warn(`[Portal] Falling back from remote widget ${remoteSpec}:`, error);
       const ErrorView: PortalWidgetRenderer = ({instance, context}) => (
         <Card size="small" title={instance.title} style={{height: '100%'}}>
           <Alert

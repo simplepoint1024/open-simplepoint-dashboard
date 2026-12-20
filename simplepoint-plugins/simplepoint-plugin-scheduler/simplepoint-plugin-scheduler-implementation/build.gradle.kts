@@ -1,6 +1,7 @@
 dependencies {
     implementation(project(":simplepoint-plugins:simplepoint-plugin-scheduler:simplepoint-plugin-scheduler-migrations"))
     implementation(project(":simplepoint-platform:simplepoint-platform-composition"))
+    implementation(project(":simplepoint-platform:simplepoint-platform-dictionary-registration"))
     api(project(":simplepoint-plugins:simplepoint-plugin-scheduler:simplepoint-plugin-scheduler-api"))
     implementation(project(":simplepoint-core"))
     implementation(project(":simplepoint-data:simplepoint-data-jpa"))

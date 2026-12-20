@@ -1,6 +1,8 @@
 import DataTable, {type ColumnsType} from '@simplepoint/components/DataTable';
 import {useRemoteList} from '@simplepoint/components/DataTable/useRemoteList';
 import TraceabilityDrawer from '@simplepoint/components/FormComponents/Invoice/TraceabilityDrawer';
+import ReferenceLabel from '@simplepoint/components/ReferenceLabel';
+import {referenceLabelFor} from '@simplepoint/components/ReferenceLabel/model';
 import StatusTag from '@simplepoint/components/StatusTag';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
@@ -212,11 +214,14 @@ function InvoiceRisksSession() {
         title: t('invoice.risks.invoiceId', '关联发票'),
         dataIndex: 'invoiceId',
         key: 'invoiceId',
-        width: 180,
+        width: 220,
         render: (invoiceId: string, row) => (
           <Space orientation="vertical" size={0}>
-            <Typography.Text code ellipsis={{tooltip: invoiceId}} style={{maxWidth: 160}}>
-              {invoiceId}
+            <Typography.Text ellipsis style={{maxWidth: 200}}>
+              <ReferenceLabel
+                value={invoiceId}
+                projection={referenceLabelFor(row, '$displayLabels', 'invoiceId')}
+              />
             </Typography.Text>
             <Typography.Text type="secondary" style={{fontSize: 11}}>
               {t('invoice.risks.affectedBrief', '{records} 单 · {allocations} 笔分摊', {
@@ -239,7 +244,10 @@ function InvoiceRisksSession() {
             </Typography.Text>
             {row.resolvedBy ? (
               <Typography.Text type="secondary" style={{fontSize: 11}}>
-                {row.resolvedBy}
+                <ReferenceLabel
+                  value={row.resolvedBy}
+                  projection={referenceLabelFor(row, '$displayLabels', 'resolvedBy')}
+                />
               </Typography.Text>
             ) : null}
           </Space>

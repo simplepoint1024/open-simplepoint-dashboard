@@ -17,7 +17,7 @@ export async function smokeFormDataDesigner({root, action, clickText, clickReady
     await poll(() => evaluate(`!!document.querySelector('${field('labelLocalization')}')`), 'field editor open');
   };
   const closed = () => poll(() => evaluate(`!document.querySelector('${dialog}')`), 'data edit applied and closed');
-  await clickText(root + ' .sp-form-designer > .sp-page-section .ant-tabs-tab, ' + root + ' .sp-form-designer .ant-tabs-tab', '数据设计');
+  await clickText(root + ' .sp-form-designer-tabs .ant-tabs-tab', '数据与关联');
   await edit(countField.fieldId);
   const storageCode = await evaluate(`document.querySelector('${field('storageCode')}').value`);
   assert.equal(await evaluate(`document.querySelector('${field('storageCode')}').readOnly || document.querySelector('${field('storageCode')}').disabled`), true);
@@ -81,6 +81,6 @@ export async function smokeFormDataDesigner({root, action, clickText, clickReady
   assert.equal(draft().document.indexes.length, 0);
   await action('撤销'); await save();
   assert.equal(draft().document.indexes[0].indexId, index.indexId);
-  await clickText(root + ' .sp-form-designer .ant-tabs-tab', '表单设计');
+  await clickText(root + ' .sp-form-designer-tabs .ant-tabs-tab', '画布设计');
   console.log('PASS: typed data editor, exact defaults, storage constraints, local invalid drafts, modal retention/discard, independent fields and ordered index lifecycle');
 }

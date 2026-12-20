@@ -14,5 +14,10 @@
   "regions.title.parentId": "上级区域 ID",
   "regions.description.parentId": "父级区域的记录 ID，顶级区域可留空",
   "regions.title.postalCode": "邮政编码",
-  "regions.description.postalCode": "区域的邮政编码"
+  "regions.description.postalCode": "区域的邮政编码",
+  "i18n.regionLevel.country": "国家/地区",
+  "i18n.regionLevel.province": "省/直辖市/州",
+  "i18n.regionLevel.city": "市",
+  "i18n.regionLevel.district": "区/县",
+  "i18n.regionLevel.street": "街道/乡镇"
 }

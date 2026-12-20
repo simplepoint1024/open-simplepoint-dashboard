@@ -77,5 +77,8 @@
   "resources.registration.catalogContextConflict": "Start the resource change in a fresh writable catalog transaction.",
   "resources.registration.catalogUnavailable": "The resource catalog is unavailable. Check its migration and concurrent operations.",
   "resources.registration.deploymentConflict": "Resource deployment state changed or the activation command conflicts with its history.",
-  "resources.registration.generationRejected": "This deployment is no longer authorized to register resources."
+  "resources.registration.generationRejected": "This deployment is no longer authorized to register resources.",
+  "resources.routeKind.link": "External Link",
+  "resources.title.permissionPolicyMode": "Permission Policy Mode",
+  "resources.description.permissionPolicyMode": "Indicates whether this resource uses standard permissions (field/data/actions) or access-only control (ACCESS_ONLY)"
 }

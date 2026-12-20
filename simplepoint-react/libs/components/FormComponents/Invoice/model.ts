@@ -92,6 +92,11 @@ export type InvoiceComponentOptions = {
   grossAmountFieldId?: string;
   expenseBookAmountFieldId?: string;
   deductibleTaxFieldId?: string;
+  detailTargetId?: string;
+  detailDateFieldId?: string;
+  detailInvoiceNoFieldId?: string;
+  detailAmountFieldId?: string;
+  detailDescriptionFieldId?: string;
 };
 
 export type InvoiceLineItem = {
@@ -223,10 +228,14 @@ export type AllocationLedgerRow = {
   splitMode: SplitMode;
   sourceAppId?: string | null;
   sourceFormId?: string | null;
+  sourcePageId?: string | null;
   sourceRecordId?: string | null;
+  sourceBillNo?: string | null;
+  sourceTitle?: string | null;
   sourceDetailRowId?: string | null;
   workflowInstanceId?: string | null;
   claimantUserId?: string | null;
+  claimantDisplayName?: string | null;
   expenseSubjectCode?: string | null;
   budgetLedgerId?: string | null;
   allocatedGross: number | string;
@@ -307,7 +316,44 @@ export function readInvoiceComponentOptions(
     grossAmountFieldId: prop('grossAmountFieldId'),
     expenseBookAmountFieldId: prop('expenseBookAmountFieldId'),
     deductibleTaxFieldId: prop('deductibleTaxFieldId'),
+    detailTargetId: prop('detailTargetId'),
+    detailDateFieldId: prop('detailDateFieldId'),
+    detailInvoiceNoFieldId: prop('detailInvoiceNoFieldId'),
+    detailAmountFieldId: prop('detailAmountFieldId'),
+    detailDescriptionFieldId: prop('detailDescriptionFieldId'),
   };
+}
+
+export function getInvoiceFileUrl(invoiceId: string, download = false): string {
+  return `/common/invoice/wallet/${encodeURIComponent(invoiceId)}/file${download ? '?download=true' : ''}`;
+}
+
+export function buildDetailRowsFromAllocations(
+  allocations: readonly InvoiceAllocationSnapshotItem[],
+  options: InvoiceComponentOptions,
+): Array<Record<string, unknown>> {
+  if (!options.detailTargetId || allocations.length === 0) return [];
+  const rows: Array<Record<string, unknown>> = [];
+  for (const item of allocations) {
+    const row: Record<string, unknown> = {};
+    if (options.detailDateFieldId && item.snapshot.issueDate) {
+      row[options.detailDateFieldId] = item.snapshot.issueDate;
+    }
+    if (options.detailInvoiceNoFieldId && item.snapshot.invoiceNo) {
+      row[options.detailInvoiceNoFieldId] = item.snapshot.invoiceNo;
+    }
+    if (options.detailAmountFieldId) {
+      row[options.detailAmountFieldId] = toMoneyString(item.allocatedGross);
+    }
+    if (options.detailDescriptionFieldId) {
+      const desc = [item.snapshot.sellerName, item.snapshot.goodsSummary].filter(Boolean).join(' · ');
+      if (desc) row[options.detailDescriptionFieldId] = desc;
+    }
+    if (Object.keys(row).length > 0) {
+      rows.push(row);
+    }
+  }
+  return rows;
 }
 
 export function toMoneyString(value: number | string | null | undefined): string {
@@ -545,7 +591,9 @@ export function getVerifyLamp(status?: string | null): LampPresentation {
 }
 
 export function getBuyerLampFromReport(report?: InvoiceComplianceReport | null): LampPresentation {
-  const check = report?.items?.find((item) => item.ruleCode === 'BUYER_MATCH');
+  const check = report?.items?.find(
+    (item) => item.ruleCode === 'BUYER_NAME_TAX_MATCH' || item.ruleCode === 'BUYER_MATCH',
+  );
   if (!check) return {label: '抬头正常', color: 'success'};
   if (check.level === 'BLOCK') return {label: '抬头不符', color: 'error'};
   if (check.level === 'WARN') return {label: '抬头存疑', color: 'warning'};

@@ -23,6 +23,7 @@ import org.simplepoint.core.base.entity.impl.BaseEntityImpl;
 import org.simplepoint.core.constants.Icons;
 import org.simplepoint.core.constants.PublicButtonKeys;
 import org.simplepoint.plugin.rbac.tenant.api.constants.TenantDictionaryCodes;
+import org.simplepoint.security.SecurityDictionaryCodes;
 import org.springframework.core.annotation.Order;
 
 /** Represents a tenant entity. */
@@ -228,6 +229,7 @@ public class Tenant extends BaseEntityImpl<String> {
   /** Decorated gender of the tenant administrator. */
   @Order(11)
   @Transient
+  @DictionaryField(SecurityDictionaryCodes.USER_GENDER)
   @Schema(
       title = "i18n:tenants.title.ownerGender",
       accessMode = Schema.AccessMode.READ_ONLY,

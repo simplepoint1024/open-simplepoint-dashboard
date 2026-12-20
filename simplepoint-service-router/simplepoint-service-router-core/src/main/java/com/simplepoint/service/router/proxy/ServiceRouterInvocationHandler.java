@@ -14,6 +14,7 @@ import com.simplepoint.service.router.invocation.ServiceRouterJsonCodec;
 import com.simplepoint.service.router.loadbalance.LoadBalancer;
 import com.simplepoint.service.router.metadata.RoutedServiceMetadata;
 import com.simplepoint.service.router.metadata.RoutedServiceMetadataResolver;
+import com.simplepoint.service.router.metrics.ServiceRouterMetricsRegistry;
 import com.simplepoint.service.router.registry.LocalRoutedService;
 import com.simplepoint.service.router.registry.LocalServiceRegistry;
 import com.simplepoint.service.router.routing.ServiceDiscovery;
@@ -56,6 +57,8 @@ public class ServiceRouterInvocationHandler implements InvocationHandler {
 
   private final ApplicationContext applicationContext;
 
+  private final ServiceRouterMetricsRegistry explicitMetricsRegistry;
+
   /**
    * Creates an invocation handler for a routed service proxy.
    *
@@ -79,6 +82,33 @@ public class ServiceRouterInvocationHandler implements InvocationHandler {
       final ObjectMapper objectMapper,
       final ServiceRouterProperties properties,
       final ApplicationContext applicationContext) {
+    this(
+        serviceInterface,
+        metadata,
+        localServiceRegistry,
+        serviceDiscovery,
+        loadBalancer,
+        remoteInvoker,
+        objectMapper,
+        properties,
+        applicationContext,
+        null);
+  }
+
+  /**
+   * Creates an invocation handler with an explicit metrics registry.
+   */
+  public ServiceRouterInvocationHandler(
+      final Class<?> serviceInterface,
+      final RoutedServiceMetadata metadata,
+      final LocalServiceRegistry localServiceRegistry,
+      final ServiceDiscovery serviceDiscovery,
+      final LoadBalancer loadBalancer,
+      final RemoteInvoker remoteInvoker,
+      final ObjectMapper objectMapper,
+      final ServiceRouterProperties properties,
+      final ApplicationContext applicationContext,
+      final ServiceRouterMetricsRegistry metricsRegistry) {
     this.serviceInterface = serviceInterface;
     this.errorDecoder = createErrorDecoder(serviceInterface);
     this.metadata = metadata;
@@ -89,6 +119,7 @@ public class ServiceRouterInvocationHandler implements InvocationHandler {
     this.codec = new ServiceRouterJsonCodec(objectMapper);
     this.properties = properties;
     this.applicationContext = applicationContext;
+    this.explicitMetricsRegistry = metricsRegistry;
   }
 
   @Override
@@ -123,11 +154,14 @@ public class ServiceRouterInvocationHandler implements InvocationHandler {
     RemoteOperation operation = method.getAnnotation(RemoteOperation.class);
     boolean idempotent = operation != null && operation.idempotent();
     int attempts = idempotent ? metadata.retries() + 1 : 1;
+    final String methodId = RoutedServiceMetadataResolver.methodId(method);
+    final long startedAt = System.nanoTime();
+    String lastTarget = "remote";
     RemoteRequest request =
         new RemoteRequest(
             metadata.name(),
             metadata.version(),
-            RoutedServiceMetadataResolver.methodId(method),
+            methodId,
             args == null ? List.of() : Arrays.asList(args),
             TraceContext.newTraceId());
     for (int attempt = 0; attempt < attempts; attempt++) {
@@ -138,6 +172,7 @@ public class ServiceRouterInvocationHandler implements InvocationHandler {
                 .choose(serviceDiscovery.discover(metadata))
                 .orElseThrow(
                     () -> new ServiceRouteNotFoundException(metadata.name(), metadata.version()));
+        lastTarget = route.serviceId();
         response = remoteInvoker.invoke(route, request);
       } catch (ResourceAccessException
           | HttpServerErrorException
@@ -150,12 +185,39 @@ public class ServiceRouterInvocationHandler implements InvocationHandler {
           }
           Object fallback = fallbackBean();
           if (fallback != null) {
+            recordMetrics(
+                methodId,
+                lastTarget,
+                false,
+                false,
+                System.nanoTime() - startedAt,
+                ex.getClass().getSimpleName());
             return invokeFallback(fallback, method, args);
           }
         }
+        recordMetrics(
+            methodId,
+            lastTarget,
+            false,
+            false,
+            System.nanoTime() - startedAt,
+            ex.getClass().getSimpleName());
         throw ex;
       }
-      return result(method, response);
+      try {
+        Object value = result(method, response);
+        recordMetrics(methodId, lastTarget, false, true, System.nanoTime() - startedAt, null);
+        return value;
+      } catch (RuntimeException ex) {
+        recordMetrics(
+            methodId,
+            lastTarget,
+            false,
+            false,
+            System.nanoTime() - startedAt,
+            ex.getClass().getSimpleName());
+        throw ex;
+      }
     }
     throw new ServiceRouterException("Remote invocation has no configured attempts");
   }
@@ -163,6 +225,8 @@ public class ServiceRouterInvocationHandler implements InvocationHandler {
   private Object invokeLocal(
       final LocalRoutedService localService, final Method method, final Object[] args)
       throws Throwable {
+    final String methodId = RoutedServiceMetadataResolver.methodId(method);
+    final long startedAt = System.nanoTime();
     RemoteContract contract = serviceInterface.getAnnotation(RemoteContract.class);
     RemoteContract providerContract =
         localService.interfaceType().getAnnotation(RemoteContract.class);
@@ -173,17 +237,75 @@ public class ServiceRouterInvocationHandler implements InvocationHandler {
           new RemoteRequest(
               metadata.name(),
               metadata.version(),
-              RoutedServiceMetadataResolver.methodId(method),
+              methodId,
               args == null ? List.of() : Arrays.asList(args),
               TraceContext.newTraceId());
-      return result(
-          method,
-          applicationContext.getBean(IsolatedLocalInvoker.class).invoke(localService, request));
+      try {
+        Object value =
+            result(
+                method,
+                applicationContext.getBean(IsolatedLocalInvoker.class).invoke(localService, request));
+        recordMetrics(methodId, "local", true, true, System.nanoTime() - startedAt, null);
+        return value;
+      } catch (RuntimeException ex) {
+        recordMetrics(
+            methodId,
+            "local",
+            true,
+            false,
+            System.nanoTime() - startedAt,
+            ex.getClass().getSimpleName());
+        throw ex;
+      }
     }
     try {
-      return method.invoke(localService.bean(), args);
+      Object value = method.invoke(localService.bean(), args);
+      recordMetrics(methodId, "local", true, true, System.nanoTime() - startedAt, null);
+      return value;
     } catch (InvocationTargetException ex) {
-      throw ex.getTargetException() == null ? ex : ex.getTargetException();
+      Throwable target = ex.getTargetException() == null ? ex : ex.getTargetException();
+      recordMetrics(
+          methodId,
+          "local",
+          true,
+          false,
+          System.nanoTime() - startedAt,
+          target.getClass().getSimpleName());
+      throw target;
+    }
+  }
+
+  private void recordMetrics(
+      final String methodId,
+      final String targetServiceId,
+      final boolean localCall,
+      final boolean success,
+      final long durationNanos,
+      final String errorCode) {
+    ServiceRouterMetricsRegistry registry = resolveMetricsRegistry();
+    if (registry != null) {
+      registry.record(
+          metadata.name() + ":" + metadata.version(),
+          methodId,
+          targetServiceId,
+          localCall,
+          success,
+          durationNanos,
+          errorCode);
+    }
+  }
+
+  private ServiceRouterMetricsRegistry resolveMetricsRegistry() {
+    if (explicitMetricsRegistry != null) {
+      return explicitMetricsRegistry;
+    }
+    if (applicationContext == null) {
+      return null;
+    }
+    try {
+      return applicationContext.getBeanProvider(ServiceRouterMetricsRegistry.class).getIfAvailable();
+    } catch (RuntimeException ignored) {
+      return null;
     }
   }
 

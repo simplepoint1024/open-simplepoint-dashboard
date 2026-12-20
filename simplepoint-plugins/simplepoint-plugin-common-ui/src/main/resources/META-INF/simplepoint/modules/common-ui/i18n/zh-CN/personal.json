@@ -81,5 +81,11 @@
   "personal.overviewError": "个人工作摘要加载失败",
   "personal.nothingPending": "暂无待处理内容",
   "personal.confirmPermanentDelete": "永久删除此记录？",
-  "personal.confirmSelected": "将对选中的 {count} 条记录执行此操作。"
+  "personal.confirmSelected": "将对选中的 {count} 条记录执行此操作。",
+  "personal.inbox.source.NOTIFICATION": "系统通知",
+  "personal.inbox.source.WORKFLOW": "流程审批",
+  "personal.inbox.source.ATTENDANCE": "考勤提醒",
+  "personal.inbox.source.MAIL": "企业邮件",
+  "personal.inbox.source.INVOICE": "发票提醒",
+  "personal.inbox.source.SYSTEM": "平台系统"
 }

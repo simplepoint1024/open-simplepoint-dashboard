@@ -33,8 +33,6 @@ import org.mockito.ArgumentCaptor;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.RequestContextHolder;
-import org.simplepoint.core.ResourceDataScope;
-import org.simplepoint.core.permission.PermissionPageDescriptor;
 import org.simplepoint.plugin.app.form.api.ApplicationWorkbenchResources;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
@@ -625,34 +623,26 @@ class ApplicationAnalyticsServiceTest {
                   true,
                   Instant.now());
             });
-    when(mockManaged.activateWithPermissions(
+    when(mockManaged.activateGeneration(
             eq(TENANT),
             eq("analytics:dashboard:dash-001"),
-            eq(1L),
-            any(PermissionPageDescriptor.class)))
-        .thenAnswer(
-            inv -> {
-              PermissionPageDescriptor desc = inv.getArgument(3);
-              assertEquals(1, desc.models().size());
-              assertTrue(desc.models().getFirst().data());
-              assertFalse(desc.models().getFirst().fields());
-              assertEquals("analytics.dashboard", desc.models().getFirst().model());
-              return new ManagedTenantResourceView(
-                  "res-dash-001",
-                  TENANT,
-                  "app",
-                  "analytics:dashboard:dash-001",
-                  "app.analytics.dashboard.abc",
-                  "经营总览驾驶舱",
-                  ResourceType.PAGE,
-                  "res-analytics:root",
-                  "/app/analytics/view/dash-001",
-                  "app/AnalyticsView",
-                  "item",
-                  true,
-                  true,
-                  Instant.now());
-            });
+            eq(1L)))
+        .thenReturn(
+            new ManagedTenantResourceView(
+                "res-dash-001",
+                TENANT,
+                "app",
+                "analytics:dashboard:dash-001",
+                "app.analytics.dashboard.abc",
+                "经营总览驾驶舱",
+                ResourceType.PAGE,
+                "res-analytics:root",
+                "/app/analytics/view/dash-001",
+                "app/AnalyticsView",
+                "item",
+                true,
+                true,
+                Instant.now()));
 
     final var svc =
         new ApplicationAnalyticsServiceImpl(
@@ -673,6 +663,18 @@ class ApplicationAnalyticsServiceTest {
     assertEquals("analytics:dashboard:dash-001", published.managedKey());
     assertEquals(1L, published.lifecycleGeneration());
     verify(mockManaged).activate(TENANT, "analytics:root");
+    verify(mockManaged)
+        .prepare(
+            org.mockito.ArgumentMatchers.argThat(
+                cmd ->
+                    cmd != null
+                        && "analytics:dashboard:dash-001".equals(cmd.managedKey())
+                        && cmd.permissionPolicyMode()
+                            == org.simplepoint.security.entity.PermissionPolicyMode.ACCESS_ONLY));
+    verify(mockManaged, org.mockito.Mockito.never())
+        .prepare(
+            org.mockito.ArgumentMatchers.argThat(
+                cmd -> cmd != null && cmd.type() == ResourceType.ACTION));
 
     // Re-publishing after custom navigation (navigationRevision > 0) must NOT re-prepare analytics:root
     var navState = new org.simplepoint.plugin.app.form.entity.ApplicationAnalyticsNavStateEntity();
@@ -682,11 +684,10 @@ class ApplicationAnalyticsServiceTest {
     when(mockEm.find(
             org.simplepoint.plugin.app.form.entity.ApplicationAnalyticsNavStateEntity.class, TENANT))
         .thenReturn(navState);
-    when(mockManaged.activateWithPermissions(
+    when(mockManaged.activateGeneration(
             eq(TENANT),
             eq("analytics:dashboard:dash-001"),
-            eq(2L),
-            any(PermissionPageDescriptor.class)))
+            eq(2L)))
         .thenReturn(
             new ManagedTenantResourceView(
                 "res-dash-001",
@@ -772,19 +773,18 @@ class ApplicationAnalyticsServiceTest {
     var denied = assertThrows(ApplicationFormException.class, () -> svc.evaluateDashboard("dash-002"));
     assertEquals(ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED, denied.errorCode());
 
-    // User granted dashboard resource WITH an independent SELF DataScope gets strictly scoped query!
-    var selfScope = new ResourceDataScope("SELF", Set.of(), false);
+    // User granted ACCESS_ONLY dashboard resource accesses widgets without an independent
+    // dashboard DataScope (underlying forms enforce their own DataScope).
     var authorized = new AuthorizationContext();
     authorized.setUserId("user-1");
     authorized.setResources(Set.of("app.analytics.dashboard.dept01"));
-    authorized.setResourceDataScopes(Map.of("app.analytics.dashboard.dept01", selfScope));
     RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, authorized);
 
     var fieldCtx = contextWithFieldPolicy(Map.of());
     when(resolver.resolve(APP_ID, PAGE_ID)).thenReturn(inventoryForm);
     when(contexts.forForm(inventoryForm)).thenReturn(fieldCtx);
     when(queries.page(
-            eq(inventoryForm), any(ApplicationFormRecordPageQuery.class), eq(selfScope), eq(false)))
+            eq(inventoryForm), any(ApplicationFormRecordPageQuery.class), eq(null), eq(false)))
         .thenReturn(new ApplicationFormRecordPageView(0, 1, 3L, List.of()));
 
     var eval = svc.evaluateDashboard("dash-002");
@@ -793,7 +793,7 @@ class ApplicationAnalyticsServiceTest {
     assertEquals(3L, eval.widgets().getFirst().recordCount());
     verify(queries)
         .page(
-            eq(inventoryForm), any(ApplicationFormRecordPageQuery.class), eq(selfScope), eq(false));
+            eq(inventoryForm), any(ApplicationFormRecordPageQuery.class), eq(null), eq(false));
   }
 
   @Test

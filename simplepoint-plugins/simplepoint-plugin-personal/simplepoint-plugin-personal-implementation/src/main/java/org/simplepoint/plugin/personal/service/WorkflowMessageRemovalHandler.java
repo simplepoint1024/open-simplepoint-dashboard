@@ -4,7 +4,6 @@ import org.simplepoint.events.api.EventHandler;
 import org.simplepoint.events.api.EventMessage;
 import org.simplepoint.events.api.EventPublisher;
 import org.simplepoint.events.api.EventSubscription;
-import org.simplepoint.events.api.LegacyEventOwner;
 import org.simplepoint.plugin.personal.repository.PersonalRepository;
 import org.simplepoint.plugin.workflow.api.event.WorkflowHistoryRemovalEvents;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -13,7 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Purges delivered copies and fences later replay of the removed workflow's notifications. */
 @Component
-@LegacyEventOwner("personal")
 @ConditionalOnProperty(prefix = "simplepoint.events", name = "enabled", havingValue = "true")
 public class WorkflowMessageRemovalHandler implements EventHandler {
   private final PersonalRepository repository;

@@ -1,0 +1,71 @@
+.infra-bounded-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: 12px;
+}
+
+.infra-table-fill {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.infra-tabs-fill {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.infra-tabs-fill .ant-tabs-body-holder,
+.infra-tabs-fill .ant-tabs-content-holder {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.infra-tabs-fill .ant-tabs-body,
+.infra-tabs-fill .ant-tabs-content,
+.infra-tabs-fill .ant-tabs-tabpane-active,
+.infra-tabs-fill .ant-tabs-content-active {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.infra-cockpit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 16px;
+}
+
+.infra-diff-box {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  border: 1px solid var(--ant-color-border-secondary, #f0f0f0);
+  border-radius: 6px;
+  overflow: auto;
+  max-height: 360px;
+}
+
+.infra-diff-line {
+  display: flex;
+  gap: 12px;
+  padding: 2px 10px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.infra-diff-line--ADDED {
+  background: rgba(82, 196, 26, 0.14);
+}
+
+.infra-diff-line--REMOVED {
+  background: rgba(255, 77, 79, 0.14);
+}

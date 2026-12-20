@@ -1,0 +1,171 @@
+/* Platform 3-Mode MarkdownEditor (Source / Split Live Preview / Preview) */
+.sp-md-editor {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  border: 1px solid var(--ant-color-border);
+  border-radius: 10px;
+  background: var(--ant-color-bg-container);
+  overflow: hidden;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.sp-md-editor:focus-within {
+  border-color: var(--ant-color-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ant-color-primary) 12%, transparent);
+}
+
+.sp-md-editor-disabled {
+  opacity: 0.72;
+  background: var(--ant-color-bg-container-disabled);
+}
+
+.sp-md-editor-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--ant-color-border-secondary);
+  background: var(--ant-color-fill-quaternary);
+}
+
+.sp-md-editor-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.sp-md-editor-toolbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.sp-md-editor-toolbtn:hover:not(:disabled) {
+  background: var(--ant-color-fill-secondary);
+  color: var(--ant-color-text);
+}
+
+.sp-md-editor-toolbtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.sp-md-editor-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 4px;
+  background: var(--ant-color-border-secondary);
+}
+
+.sp-md-editor-body {
+  display: grid;
+  width: 100%;
+  min-height: 360px;
+  background: var(--ant-color-bg-container);
+}
+
+.sp-md-editor-body.mode-source,
+.sp-md-editor-body.mode-preview {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sp-md-editor-body.mode-split {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.sp-md-editor-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sp-md-editor-body.mode-split .sp-md-editor-pane-source {
+  border-right: 1px solid var(--ant-color-border-secondary);
+}
+
+.sp-md-editor-pane-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 12px;
+  font-size: 11px;
+  color: var(--ant-color-text-tertiary);
+  background: color-mix(in srgb, var(--ant-color-fill-quaternary) 60%, transparent);
+  border-bottom: 1px solid var(--ant-color-border-secondary);
+  user-select: none;
+}
+
+.sp-md-editor-textarea {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  padding: 12px 14px;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--ant-color-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.68;
+  overflow-y: auto;
+}
+
+.sp-md-editor-textarea::placeholder {
+  color: var(--ant-color-text-placeholder);
+}
+
+.sp-md-editor-preview {
+  flex: 1;
+  padding: 12px 16px;
+  overflow-y: auto;
+  background: var(--ant-color-bg-container);
+}
+
+.sp-md-editor-empty {
+  color: var(--ant-color-text-tertiary);
+  font-size: 13px;
+  padding: 24px 0;
+  text-align: center;
+}
+
+.sp-md-editor-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--ant-color-border-secondary);
+  background: var(--ant-color-fill-quaternary);
+  font-size: 11px;
+  color: var(--ant-color-text-tertiary);
+}
+
+@media (max-width: 720px) {
+  .sp-md-editor-body.mode-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(200px, 1fr) minmax(200px, 1fr);
+  }
+
+  .sp-md-editor-body.mode-split .sp-md-editor-pane-source {
+    border-right: none;
+    border-bottom: 1px solid var(--ant-color-border-secondary);
+  }
+}

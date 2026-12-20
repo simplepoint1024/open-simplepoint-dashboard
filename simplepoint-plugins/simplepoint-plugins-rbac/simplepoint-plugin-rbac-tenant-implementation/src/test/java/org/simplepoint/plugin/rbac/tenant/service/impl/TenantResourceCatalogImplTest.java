@@ -646,7 +646,7 @@ class TenantResourceCatalogImplTest {
     schema
         .at("/schema/properties/origin/oneOf")
         .forEach(choice -> origins.add(choice.path("const").asText()));
-    assertEquals(Set.of("PLATFORM", "APP", "REPORT", "PORTAL", "TENANT"), origins);
+    assertEquals(Set.of("PLATFORM", "APP", "REPORT", "PORTAL", "PLUGIN", "TENANT"), origins);
     assertTrue(schema.at("/schema/properties/availability/readOnly").asBoolean());
     assertTrue(schema.at("/schema/x-query/fields/availability").isMissingNode());
     assertThrows(

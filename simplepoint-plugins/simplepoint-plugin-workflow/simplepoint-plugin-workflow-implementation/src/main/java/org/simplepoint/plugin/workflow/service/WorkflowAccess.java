@@ -65,7 +65,7 @@ final class WorkflowAccess {
   static boolean canViewPersonalMatters() {
     return allowed(
             org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes
-                .INSTANCES_STARTED_VIEW)
+                .INSTANCES_PARTICIPATE)
         || allowed(
             org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.INSTANCES_VIEW);
   }

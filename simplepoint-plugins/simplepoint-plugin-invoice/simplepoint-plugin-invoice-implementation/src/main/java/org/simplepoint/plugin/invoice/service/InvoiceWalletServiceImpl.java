@@ -11,6 +11,7 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -27,6 +28,7 @@ import org.simplepoint.plugin.invoice.api.entity.InvoiceAccountingEntity;
 import org.simplepoint.plugin.invoice.api.entity.InvoiceAllocationEntity;
 import org.simplepoint.plugin.invoice.api.entity.InvoiceComplianceRuleEntity;
 import org.simplepoint.plugin.invoice.api.entity.InvoiceEntity;
+import org.simplepoint.plugin.invoice.api.entity.InvoiceFileEntity;
 import org.simplepoint.plugin.invoice.api.entity.InvoiceLineEntity;
 import org.simplepoint.plugin.invoice.api.entity.InvoiceShareGrantEntity;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.AllocationStatus;
@@ -37,6 +39,7 @@ import org.simplepoint.plugin.invoice.api.model.InvoiceModels.ExtractionConfiden
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceCapabilitiesView;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceCategory;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceComplianceReport;
+import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceFilePayload;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceLineInput;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoicePageView;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceUsageStatus;
@@ -52,6 +55,7 @@ import org.simplepoint.plugin.invoice.api.model.InvoiceModels.UploadParseResult;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.VerifyStage;
 import org.simplepoint.plugin.invoice.api.service.InvoiceWalletService;
 import org.simplepoint.plugin.invoice.repository.InvoiceAllocationRepository;
+import org.simplepoint.plugin.invoice.repository.InvoiceFileRepository;
 import org.simplepoint.plugin.invoice.repository.InvoiceLineRepository;
 import org.simplepoint.plugin.invoice.repository.InvoiceRepository;
 import org.simplepoint.plugin.invoice.repository.InvoiceRiskAlertRepository;
@@ -59,6 +63,10 @@ import org.simplepoint.plugin.invoice.repository.InvoiceShareGrantRepository;
 import org.simplepoint.plugin.invoice.service.InvoiceActorAccess.ActorScope;
 import org.simplepoint.plugin.invoice.service.parser.InvoiceParsingPipeline;
 import org.simplepoint.plugin.invoice.service.parser.InvoiceParsingPipeline.PipelineOutcome;
+import org.simplepoint.plugin.rbac.tenant.api.service.ContactsDirectory;
+import org.simplepoint.plugin.rbac.tenant.api.vo.ContactsDirectoryModels.MemberSnapshot;
+import org.simplepoint.plugin.rbac.tenant.api.vo.ContactsDirectoryModels.OrganizationNode;
+import org.simplepoint.plugin.storage.api.model.ObjectStorageSourceContent;
 import org.simplepoint.plugin.storage.api.service.ObjectStorageSourceService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -98,11 +106,17 @@ public class InvoiceWalletServiceImpl
   private static final Set<String> WALLET_BARE_LIKE_FIELDS =
       Set.of("invoiceNo", "invoiceCode", "sellerName", "buyerName", "sellerTaxNo", "buyerTaxNo");
 
+  private static final long MAX_ARCHIVED_FILE_BYTES = 10L * 1024L * 1024L;
+
+  private static final Set<String> SAFE_INLINE_CONTENT_TYPES =
+      Set.of("application/pdf", "image/png", "image/jpeg", "image/webp");
+
   private final InvoiceRepository invoiceRepository;
   private final InvoiceLineRepository lineRepository;
   private final InvoiceAllocationRepository allocationRepository;
   private final InvoiceShareGrantRepository shareGrantRepository;
   private final InvoiceRiskAlertRepository riskAlertRepository;
+  private final @Nullable InvoiceFileRepository invoiceFileRepository;
   private final InvoiceParsingPipeline parsingPipeline;
   private final InvoiceDedupEngine dedupEngine;
   private final InvoiceComplianceEngine complianceEngine;
@@ -113,6 +127,7 @@ public class InvoiceWalletServiceImpl
   private final InvoiceActorAccess actorAccess;
   private final InvoiceViewMapper viewMapper;
   private final ObjectStorageSourceService storageSourceService;
+  private final @Nullable ContactsDirectory contactsDirectory;
   private final @Nullable PlatformTransactionManager transactionManager;
   private final Clock clock;
 
@@ -124,6 +139,7 @@ public class InvoiceWalletServiceImpl
       final InvoiceAllocationRepository allocationRepository,
       final InvoiceShareGrantRepository shareGrantRepository,
       final InvoiceRiskAlertRepository riskAlertRepository,
+      final ObjectProvider<InvoiceFileRepository> invoiceFileRepositoryProvider,
       final InvoiceParsingPipeline parsingPipeline,
       final InvoiceDedupEngine dedupEngine,
       final InvoiceComplianceEngine complianceEngine,
@@ -134,6 +150,7 @@ public class InvoiceWalletServiceImpl
       final InvoiceActorAccess actorAccess,
       final InvoiceViewMapper viewMapper,
       final ObjectProvider<ObjectStorageSourceService> storageSourceProvider,
+      final ObjectProvider<ContactsDirectory> contactsDirectoryProvider,
       final ObjectProvider<PlatformTransactionManager> transactionManagerProvider) {
     this(
         invoiceRepository,
@@ -141,6 +158,9 @@ public class InvoiceWalletServiceImpl
         allocationRepository,
         shareGrantRepository,
         riskAlertRepository,
+        invoiceFileRepositoryProvider == null
+            ? null
+            : invoiceFileRepositoryProvider.getIfAvailable(),
         parsingPipeline,
         dedupEngine,
         complianceEngine,
@@ -151,6 +171,7 @@ public class InvoiceWalletServiceImpl
         actorAccess,
         viewMapper,
         storageSourceProvider == null ? null : storageSourceProvider.getIfAvailable(),
+        contactsDirectoryProvider == null ? null : contactsDirectoryProvider.getIfAvailable(),
         transactionManagerProvider == null ? null : transactionManagerProvider.getIfAvailable(),
         Clock.systemUTC());
   }
@@ -178,6 +199,7 @@ public class InvoiceWalletServiceImpl
         allocationRepository,
         shareGrantRepository,
         riskAlertRepository,
+        null,
         parsingPipeline,
         dedupEngine,
         complianceEngine,
@@ -210,11 +232,94 @@ public class InvoiceWalletServiceImpl
       final ObjectStorageSourceService storageSourceService,
       final @Nullable PlatformTransactionManager transactionManager,
       final Clock clock) {
+    this(
+        invoiceRepository,
+        lineRepository,
+        allocationRepository,
+        shareGrantRepository,
+        riskAlertRepository,
+        null,
+        parsingPipeline,
+        dedupEngine,
+        complianceEngine,
+        tenantDefaults,
+        verificationService,
+        shareService,
+        accessPolicy,
+        actorAccess,
+        viewMapper,
+        storageSourceService,
+        transactionManager,
+        clock);
+  }
+
+  InvoiceWalletServiceImpl(
+      final InvoiceRepository invoiceRepository,
+      final InvoiceLineRepository lineRepository,
+      final InvoiceAllocationRepository allocationRepository,
+      final InvoiceShareGrantRepository shareGrantRepository,
+      final InvoiceRiskAlertRepository riskAlertRepository,
+      final @Nullable InvoiceFileRepository invoiceFileRepository,
+      final InvoiceParsingPipeline parsingPipeline,
+      final InvoiceDedupEngine dedupEngine,
+      final InvoiceComplianceEngine complianceEngine,
+      final InvoiceTenantDefaults tenantDefaults,
+      final InvoiceVerificationOperations verificationService,
+      final InvoiceShareServiceImpl shareService,
+      final InvoiceAccessPolicy accessPolicy,
+      final InvoiceActorAccess actorAccess,
+      final InvoiceViewMapper viewMapper,
+      final ObjectStorageSourceService storageSourceService,
+      final @Nullable PlatformTransactionManager transactionManager,
+      final Clock clock) {
+    this(
+        invoiceRepository,
+        lineRepository,
+        allocationRepository,
+        shareGrantRepository,
+        riskAlertRepository,
+        invoiceFileRepository,
+        parsingPipeline,
+        dedupEngine,
+        complianceEngine,
+        tenantDefaults,
+        verificationService,
+        shareService,
+        accessPolicy,
+        actorAccess,
+        viewMapper,
+        storageSourceService,
+        null,
+        transactionManager,
+        clock);
+  }
+
+  InvoiceWalletServiceImpl(
+      final InvoiceRepository invoiceRepository,
+      final InvoiceLineRepository lineRepository,
+      final InvoiceAllocationRepository allocationRepository,
+      final InvoiceShareGrantRepository shareGrantRepository,
+      final InvoiceRiskAlertRepository riskAlertRepository,
+      final @Nullable InvoiceFileRepository invoiceFileRepository,
+      final InvoiceParsingPipeline parsingPipeline,
+      final InvoiceDedupEngine dedupEngine,
+      final InvoiceComplianceEngine complianceEngine,
+      final InvoiceTenantDefaults tenantDefaults,
+      final InvoiceVerificationOperations verificationService,
+      final InvoiceShareServiceImpl shareService,
+      final InvoiceAccessPolicy accessPolicy,
+      final InvoiceActorAccess actorAccess,
+      final InvoiceViewMapper viewMapper,
+      final ObjectStorageSourceService storageSourceService,
+      final @Nullable ContactsDirectory contactsDirectory,
+      final @Nullable PlatformTransactionManager transactionManager,
+      final Clock clock) {
     this.invoiceRepository = invoiceRepository;
     this.lineRepository = lineRepository;
     this.allocationRepository = allocationRepository;
     this.shareGrantRepository = shareGrantRepository;
     this.riskAlertRepository = riskAlertRepository;
+    this.invoiceFileRepository = invoiceFileRepository;
     this.parsingPipeline = parsingPipeline;
     this.dedupEngine = dedupEngine;
     this.complianceEngine = complianceEngine;
@@ -225,6 +330,7 @@ public class InvoiceWalletServiceImpl
     this.actorAccess = actorAccess;
     this.viewMapper = viewMapper;
     this.storageSourceService = storageSourceService;
+    this.contactsDirectory = contactsDirectory;
     this.transactionManager = transactionManager;
     this.clock = clock == null ? Clock.systemUTC() : clock;
   }
@@ -245,9 +351,12 @@ public class InvoiceWalletServiceImpl
     PipelineOutcome outcome =
         parsingPipeline.parse(actor.tenantId(), bytes, filename, contentType, providerCode);
 
-    // 2. Persist valid parsed drafts in a short local write transaction.
+    // 2. Persist valid parsed drafts and deduplicated original file bytes in a short write tx.
     UploadPersistBatch batch =
-        inWriteTx(() -> persistParsedOutcome(actor, outcome, filename, scope, autoVerify));
+        inWriteTx(
+            () ->
+                persistParsedOutcome(
+                    actor, outcome, bytes, filename, contentType, scope, autoVerify));
     if (batch.reusableSingleResult() != null) {
       return batch.reusableSingleResult();
     }
@@ -390,6 +499,78 @@ public class InvoiceWalletServiceImpl
       throw new InvoiceException(InvoiceErrorCode.INVOICE_ACCESS_DENIED, "无权查看该发票详情");
     }
     return hydrateView(actor, invoice);
+  }
+
+  @Override
+  public InvoiceFilePayload loadInvoiceFile(final String id) {
+    ActorScope actor = actorAccess.requireTenantActor();
+    InvoiceFileRef ref =
+        inReadTx(
+            () -> {
+              InvoiceEntity invoice = requireInvoice(actor.tenantId(), id);
+              List<InvoiceShareGrantEntity> activeGrants =
+                  shareGrantRepository.findByTenantIdAndInvoiceIdAndGrantStatus(
+                      actor.tenantId(), id, InvoiceAccessPolicy.GRANT_ACTIVE);
+              if (!accessPolicy.canView(actor, invoice, activeGrants)) {
+                throw new InvoiceException(
+                    InvoiceErrorCode.INVOICE_ACCESS_DENIED, "无权查看或下载该发票原件");
+              }
+              return new InvoiceFileRef(
+                  invoice.getTenantId(),
+                  trimToNull(invoice.getStorageObjectId()),
+                  trimToNull(invoice.getFileSha256()),
+                  trimToNull(invoice.getFileName()));
+            });
+
+    // 1. Remote storage download runs strictly outside database transactions.
+    if (ref.storageObjectId() != null && storageSourceService != null) {
+      ObjectStorageSourceContent content =
+          storageSourceService.downloadSource(
+              ref.storageObjectId(),
+              ref.tenantId(),
+              "simplepoint-invoice",
+              MAX_ARCHIVED_FILE_BYTES);
+      if (content != null && content.content() != null && content.content().length > 0) {
+        String name =
+            sanitizeFilename(
+                trimToNull(content.fileName()) != null
+                    ? content.fileName()
+                    : ref.fileName(),
+                "invoice-file");
+        String mime = normalizeSafeContentType(content.contentType(), name);
+        return new InvoiceFilePayload(
+            name,
+            mime,
+            content.content().length,
+            content.content(),
+            SAFE_INLINE_CONTENT_TYPES.contains(mime));
+      }
+    }
+
+    // 2. Fallback to tenant-scoped deduplicated invoice archive table.
+    if (ref.fileSha256() != null && invoiceFileRepository != null) {
+      InvoiceFileEntity archived =
+          inReadTx(
+              () ->
+                  invoiceFileRepository
+                      .findByTenantIdAndFileSha256(ref.tenantId(), ref.fileSha256())
+                      .orElse(null));
+      if (archived != null && archived.getContentBytes().length > 0) {
+        String name =
+            sanitizeFilename(
+                trimToNull(archived.getFileName()) != null
+                    ? archived.getFileName()
+                    : ref.fileName(),
+                "invoice-file");
+        String mime = normalizeSafeContentType(archived.getContentType(), name);
+        byte[] data = archived.getContentBytes();
+        return new InvoiceFilePayload(
+            name, mime, data.length, data, SAFE_INLINE_CONTENT_TYPES.contains(mime));
+      }
+    }
+
+    throw new InvoiceException(
+        InvoiceErrorCode.INVOICE_NOT_FOUND, "该发票暂无可预览的原件文件（可能为手工录入或历史数据）");
   }
 
   @Override
@@ -563,16 +744,165 @@ public class InvoiceWalletServiceImpl
   }
 
   @Override
-  @Transactional(readOnly = true)
   public List<ShareGrantView> listShares(final String invoiceId) {
-    return shareService.listShares(actorAccess.requireTenantActor(), invoiceId);
+    ActorScope actor = actorAccess.requireTenantActor();
+    List<ShareGrantView> grants = shareService.listShares(actor, invoiceId);
+    return enrichShareGrantNames(actor.tenantId(), grants);
   }
 
   @Override
-  @Transactional
   public ShareGrantView createShare(
       final String invoiceId, final CreateShareGrantRequest request) {
-    return shareService.createShare(actorAccess.requireTenantActor(), invoiceId, request);
+    ActorScope actor = actorAccess.requireTenantActor();
+    CreateShareGrantRequest enriched = resolveShareTargetName(actor.tenantId(), request);
+    return shareService.createShare(actor, invoiceId, enriched);
+  }
+
+  private CreateShareGrantRequest resolveShareTargetName(
+      final String tenantId, final CreateShareGrantRequest request) {
+    if (request == null || request.grantTargetType() == null) {
+      return request;
+    }
+    if (request.grantTargetType() == ShareTargetType.TENANT_POOL) {
+      return request;
+    }
+    String explicit = trimToNull(request.grantTargetName());
+    if (explicit != null || contactsDirectory == null) {
+      return request;
+    }
+    String targetId = trimToNull(request.grantTargetId());
+    if (targetId == null) {
+      return request;
+    }
+    String resolved = resolveTargetLabel(tenantId, request.grantTargetType().name(), targetId);
+    if (resolved == null) {
+      return request;
+    }
+    return new CreateShareGrantRequest(
+        request.grantTargetType(), targetId, resolved, request.maxShareGross());
+  }
+
+  private List<ShareGrantView> enrichShareGrantNames(
+      final String tenantId, final List<ShareGrantView> grants) {
+    if (grants == null || grants.isEmpty() || contactsDirectory == null) {
+      return grants;
+    }
+    boolean needsUser = false;
+    boolean needsDept = false;
+    for (ShareGrantView grant : grants) {
+      if (trimToNull(grant.grantTargetName()) != null) {
+        continue;
+      }
+      if (grant.grantTargetType() == ShareTargetType.USER) {
+        needsUser = true;
+      } else if (grant.grantTargetType() == ShareTargetType.DEPARTMENT) {
+        needsDept = true;
+      }
+    }
+    if (!needsUser && !needsDept) {
+      return grants;
+    }
+    Map<String, String> deptNames = new HashMap<>();
+    if (needsDept) {
+      try {
+        for (OrganizationNode node : contactsDirectory.listEnabledOrganizations(tenantId)) {
+          if (node != null && trimToNull(node.id()) != null && trimToNull(node.name()) != null) {
+            deptNames.put(node.id(), node.name().trim());
+          }
+        }
+      } catch (RuntimeException ignored) {
+        // Best-effort label enrichment outside transaction.
+      }
+    }
+    Map<String, String> userNames = new HashMap<>();
+    if (needsUser) {
+      for (ShareGrantView grant : grants) {
+        if (grant.grantTargetType() == ShareTargetType.USER
+            && trimToNull(grant.grantTargetName()) == null
+            && trimToNull(grant.grantTargetId()) != null
+            && !userNames.containsKey(grant.grantTargetId())) {
+          String label = resolveTargetLabel(tenantId, "USER", grant.grantTargetId());
+          if (label != null) {
+            userNames.put(grant.grantTargetId(), label);
+          }
+        }
+      }
+    }
+    List<ShareGrantView> result = new ArrayList<>(grants.size());
+    for (ShareGrantView grant : grants) {
+      String targetName = trimToNull(grant.grantTargetName());
+      if (targetName == null) {
+        if (grant.grantTargetType() == ShareTargetType.USER) {
+          targetName = userNames.get(grant.grantTargetId());
+        } else if (grant.grantTargetType() == ShareTargetType.DEPARTMENT) {
+          targetName = deptNames.get(grant.grantTargetId());
+        }
+      }
+      if (targetName != null && !targetName.equals(grant.grantTargetName())) {
+        result.add(
+            new ShareGrantView(
+                grant.id(),
+                grant.invoiceId(),
+                grant.grantTargetType(),
+                grant.grantTargetId(),
+                targetName,
+                grant.maxShareGross(),
+                grant.grantStatus(),
+                grant.grantedBy(),
+                grant.grantedAt(),
+                grant.revokedBy(),
+                grant.revokedAt()));
+      } else {
+        result.add(grant);
+      }
+    }
+    return result;
+  }
+
+  private @Nullable String resolveTargetLabel(
+      final String tenantId, final String targetType, final String targetId) {
+    if (contactsDirectory == null) {
+      return null;
+    }
+    try {
+      if ("USER".equals(targetType)) {
+        return contactsDirectory
+            .findActiveMember(tenantId, targetId)
+            .map(InvoiceWalletServiceImpl::memberDisplayName)
+            .orElse(null);
+      }
+      if ("DEPARTMENT".equals(targetType)) {
+        return contactsDirectory.listEnabledOrganizations(tenantId).stream()
+            .filter(node -> node != null && targetId.equals(node.id()))
+            .map(OrganizationNode::name)
+            .map(InvoiceWalletServiceImpl::trimToNull)
+            .filter(Objects::nonNull)
+            .findFirst()
+            .orElse(null);
+      }
+    } catch (RuntimeException ignored) {
+      // Directory lookup is best-effort display enrichment.
+    }
+    return null;
+  }
+
+  private static @Nullable String memberDisplayName(final MemberSnapshot snapshot) {
+    if (snapshot == null) {
+      return null;
+    }
+    String explicit = trimToNull(snapshot.explicitName());
+    if (explicit != null) {
+      return explicit;
+    }
+    String nickname = trimToNull(snapshot.nickname());
+    if (nickname != null) {
+      return nickname;
+    }
+    String email = trimToNull(snapshot.email());
+    if (email != null) {
+      return email;
+    }
+    return trimToNull(snapshot.phoneNumber());
   }
 
   @Override
@@ -731,12 +1061,15 @@ public class InvoiceWalletServiceImpl
   private UploadPersistBatch persistParsedOutcome(
       final ActorScope actor,
       final PipelineOutcome outcome,
+      final byte[] bytes,
       final String filename,
+      final String contentType,
       final OwnershipScope scope,
       final boolean autoVerify) {
     List<String> warnings = new ArrayList<>(outcome.warnings());
     List<InvoiceView> savedViews = new ArrayList<>();
     List<String> autoVerifyIds = new ArrayList<>();
+    archiveOriginalFileIfMissing(actor, bytes, filename, contentType, outcome.fileSha256());
 
     for (ParsedInvoiceDraft draft : outcome.drafts()) {
       if (draft.totalAmount() == null || draft.totalAmount().signum() <= 0) {
@@ -757,6 +1090,13 @@ public class InvoiceWalletServiceImpl
       Optional<InvoiceEntity> reusable = dedupEngine.checkExactDuplicate(actor, dedupKey, null);
       if (reusable.isPresent()) {
         InvoiceEntity existing = reusable.get();
+        if (trimToNull(existing.getFileSha256()) == null && trimToNull(outcome.fileSha256()) != null) {
+          existing.setFileSha256(outcome.fileSha256());
+          if (trimToNull(existing.getFileName()) == null && trimToNull(filename) != null) {
+            existing.setFileName(filename.trim());
+          }
+          invoiceRepository.save(existing);
+        }
         InvoiceView existingView = hydrateView(actor, existing);
         if (outcome.drafts().size() == 1) {
           UploadParseResult reuseResult =
@@ -1289,6 +1629,99 @@ public class InvoiceWalletServiceImpl
     return new Amounts(gross, net, tax);
   }
 
+  private void archiveOriginalFileIfMissing(
+      final ActorScope actor,
+      final @Nullable byte[] bytes,
+      final @Nullable String filename,
+      final @Nullable String contentType,
+      final @Nullable String fileSha256) {
+    String sha = trimToNull(fileSha256);
+    if (invoiceFileRepository == null
+        || sha == null
+        || bytes == null
+        || bytes.length == 0
+        || bytes.length > MAX_ARCHIVED_FILE_BYTES) {
+      return;
+    }
+    if (invoiceFileRepository.existsByTenantIdAndFileSha256(actor.tenantId(), sha)) {
+      return;
+    }
+    String safeName = sanitizeFilename(filename, "invoice-file");
+    String safeMime = normalizeSafeContentType(contentType, safeName);
+    InvoiceFileEntity fileEntity = new InvoiceFileEntity();
+    fileEntity.setId(UUID.randomUUID().toString());
+    fileEntity.setTenantId(actor.tenantId());
+    fileEntity.setFileSha256(sha);
+    fileEntity.setFileName(safeName);
+    fileEntity.setContentType(safeMime);
+    fileEntity.setFileSize(bytes.length);
+    fileEntity.setContentBytes(bytes);
+    fileEntity.setCreatedAt(clock.instant());
+    fileEntity.setCreatedBy(actor.userId());
+    invoiceFileRepository.save(fileEntity);
+  }
+
+  private static String sanitizeFilename(
+      final @Nullable String raw, final String fallback) {
+    String trimmed = trimToNull(raw);
+    if (trimmed == null) {
+      return fallback;
+    }
+    int slash = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
+    String base = slash >= 0 ? trimmed.substring(slash + 1) : trimmed;
+    StringBuilder cleaned = new StringBuilder(base.length());
+    for (int i = 0; i < base.length(); i++) {
+      char ch = base.charAt(i);
+      if (ch >= 0x20 && ch != 0x7F && ch != '"' && ch != ';' && ch != '\r' && ch != '\n') {
+        cleaned.append(ch);
+      }
+    }
+    String result = cleaned.toString().trim();
+    if (result.isEmpty()) {
+      return fallback;
+    }
+    return result.length() > 255 ? result.substring(0, 255) : result;
+  }
+
+  private static String normalizeSafeContentType(
+      final @Nullable String rawContentType, final String filename) {
+    String normalized =
+        rawContentType == null ? "" : rawContentType.trim().toLowerCase(Locale.ROOT);
+    int semi = normalized.indexOf(';');
+    if (semi >= 0) {
+      normalized = normalized.substring(0, semi).trim();
+    }
+    if (SAFE_INLINE_CONTENT_TYPES.contains(normalized)) {
+      return normalized;
+    }
+    if ("application/xml".equals(normalized)
+        || "text/xml".equals(normalized)
+        || "application/ofd".equals(normalized)
+        || "application/octet-stream".equals(normalized)) {
+      return normalized;
+    }
+    String lowerName = filename.toLowerCase(Locale.ROOT);
+    if (lowerName.endsWith(".pdf")) {
+      return "application/pdf";
+    }
+    if (lowerName.endsWith(".png")) {
+      return "image/png";
+    }
+    if (lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) {
+      return "image/jpeg";
+    }
+    if (lowerName.endsWith(".webp")) {
+      return "image/webp";
+    }
+    if (lowerName.endsWith(".xml")) {
+      return "application/xml";
+    }
+    if (lowerName.endsWith(".ofd")) {
+      return "application/ofd";
+    }
+    return "application/octet-stream";
+  }
+
   private static String trimToNull(final String raw) {
     if (raw == null) {
       return null;
@@ -1298,6 +1731,12 @@ public class InvoiceWalletServiceImpl
   }
 
   private record Amounts(BigDecimal gross, BigDecimal net, BigDecimal tax) {}
+
+  private record InvoiceFileRef(
+      String tenantId,
+      @Nullable String storageObjectId,
+      @Nullable String fileSha256,
+      @Nullable String fileName) {}
 
   private record UploadPersistBatch(
       @Nullable UploadParseResult reusableSingleResult,

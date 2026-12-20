@@ -320,6 +320,10 @@ public class PortalServiceImpl implements PortalService {
     String scopeName = actor.scopeType().name();
     return documentSupport.indexCatalog().values().stream()
         .filter(def -> def.supportedScopes().contains(scopeName))
+        .filter(
+            def ->
+                actorAccess.hasRequiredAuthorities(
+                    actor, def.requiredAuthorities(), def.authorityMatch()))
         .toList();
   }
 

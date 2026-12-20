@@ -1,25 +1,36 @@
 package org.simplepoint.workflow.server;
 
-import com.simplepoint.service.router.annotation.EnableServiceRouter;
-import org.simplepoint.boot.starter.Boot;
-import org.simplepoint.data.jpa.base.repository.EnableRepository;
+import org.simplepoint.core.ApplicationContextProvider;
+import org.simplepoint.core.security.SpringBeanDetailsProviderService;
+import org.simplepoint.data.jpa.composition.EnableModulePersistence;
+import org.simplepoint.platform.composition.spring.EnablePlatformModules;
+import org.simplepoint.security.core.configuration.SecurityAutoConfiguration;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.web.config.EnableSpringDataWebSupport;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 
-/** Independent Flowable process center service. */
-@Boot
-@EnableCaching
+/** Modular Flowable process center service selecting the workflow-http and domain closure. */
+@SpringBootApplication(scanBasePackageClasses = WorkflowApplication.class)
+@EnablePlatformModules({"workflow-http"})
+@EnableModulePersistence
 @EnableScheduling
-@EnableRepository
+@EnableCaching
 @EnableMethodSecurity
-@EnableServiceRouter(basePackages = "org.simplepoint")
-@EnableSpringDataWebSupport(pageSerializationMode = EnableSpringDataWebSupport.PageSerializationMode.VIA_DTO)
+@Import({
+  SecurityAutoConfiguration.class,
+  ApplicationContextProvider.class,
+  SpringBeanDetailsProviderService.class
+})
+@EnableSpringDataWebSupport(
+    pageSerializationMode = EnableSpringDataWebSupport.PageSerializationMode.VIA_DTO)
 public class WorkflowApplication {
 
-  /** Starts the process center. */
+  /** Starts the modular workflow service. */
   public static void main(final String[] args) {
-    org.simplepoint.boot.starter.Application.run(WorkflowApplication.class, args);
+    SpringApplication.run(WorkflowApplication.class, args);
   }
 }

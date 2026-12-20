@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import org.simplepoint.api.schema.DictionaryField;
 import org.simplepoint.core.annotation.ButtonDeclaration;
 import org.simplepoint.core.annotation.ButtonDeclarations;
 import org.simplepoint.core.annotation.PermissionFields;
@@ -13,6 +14,7 @@ import org.simplepoint.core.constants.Icons;
 import org.simplepoint.core.constants.PublicButtonKeys;
 import org.simplepoint.core.jackson.FieldPermissionPolicy;
 import org.simplepoint.core.query.TablePagination;
+import org.simplepoint.security.SecurityDictionaryCodes;
 import org.simplepoint.security.entity.PlatformIdentity;
 import org.simplepoint.security.entity.PlatformRole;
 import org.simplepoint.security.entity.User;
@@ -112,6 +114,7 @@ public record PlatformAccountView(
         boolean superAdmin,
     @PermissionFields(resource = PlatformIdentity.class, value = "roles")
         @Order(5)
+        @DictionaryField(SecurityDictionaryCodes.PLATFORM_ROLE)
         @Schema(
             title = "i18n:platform-accounts.identity",
             accessMode = Schema.AccessMode.READ_ONLY,

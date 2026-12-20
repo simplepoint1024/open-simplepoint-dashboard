@@ -144,8 +144,8 @@ class BuiltInSampleOrganizationEntitlementSynchronizerTest {
               pageNode("invoice-wallet", "invoice.wallet.view", "core-mod", false, true, "item");
               pageNode("invoice-settings", "invoice.settings.manage", "core-mod", true, false, "item");
               pageNode("plugins-tenant", "plugins.tenant.view", "core-mod", true, false, "item");
-              pageNode("attendance", "attendance.view", "core-mod", true, false, "item");
-              pageNode("contacts", "contacts.view", "core-mod", true, false, "item");
+              pageNode("attendance", "attendance.my.view", "core-mod", true, false, "item");
+              pageNode("contacts", "contacts.directory.view", "core-mod", true, false, "item");
               pageNode("storage-objects", "storage.objects.view", "core-mod", true, false, "item");
 
               // Non-baseline standard-package application resources
@@ -157,7 +157,7 @@ class BuiltInSampleOrganizationEntitlementSynchronizerTest {
               pageNode("dna-runtime", "dna.runtime.models.view", "app-mod", true, false, "item");
 
               moduleNode("wf-mod", "workflow.center.view", Set.of(ResourceScopeType.TENANT));
-              pageNode("wf-tasks", "workflow.tasks.view", "wf-mod", true, false, "item");
+              pageNode("wf-tasks", "workflow.tasks.handle", "wf-mod", true, false, "item");
 
               moduleNode("sched-mod", "scheduler.center.view", Set.of(ResourceScopeType.TENANT));
               pageNode("sched-jobs", "scheduler.jobs.view", "sched-mod", true, false, "item");
@@ -180,14 +180,14 @@ class BuiltInSampleOrganizationEntitlementSynchronizerTest {
               linkApp(BuiltInTenantCodes.CORE_APPLICATION, "invoice.wallet.view");
               linkApp(BuiltInTenantCodes.CORE_APPLICATION, "invoice.settings.manage");
               linkApp(BuiltInTenantCodes.CORE_APPLICATION, "plugins.tenant.view");
-              linkApp(BuiltInTenantCodes.CORE_APPLICATION, "attendance.view");
-              linkApp(BuiltInTenantCodes.CORE_APPLICATION, "contacts.view");
+              linkApp(BuiltInTenantCodes.CORE_APPLICATION, "attendance.my.view");
+              linkApp(BuiltInTenantCodes.CORE_APPLICATION, "contacts.directory.view");
               linkApp(BuiltInTenantCodes.CORE_APPLICATION, "system.accounts.view");
               linkApp(BuiltInTenantCodes.STORAGE_APPLICATION, "storage.objects.view");
               linkApp(BuiltInTenantCodes.AI_APPLICATION, "ai.workbench.providers.view");
               linkApp(BuiltInTenantCodes.APP_APPLICATION, "app.workbench.view");
               linkApp(BuiltInTenantCodes.APP_APPLICATION, "dna.runtime.models.view");
-              linkApp(BuiltInTenantCodes.WORKFLOW_APPLICATION, "workflow.tasks.view");
+              linkApp(BuiltInTenantCodes.WORKFLOW_APPLICATION, "workflow.tasks.handle");
               linkApp(BuiltInTenantCodes.SCHEDULER_APPLICATION, "scheduler.jobs.view");
 
               return tenant.getId();
@@ -260,13 +260,13 @@ class BuiltInSampleOrganizationEntitlementSynchronizerTest {
             "invoice.wallet.view",
             "invoice.settings.manage",
             "plugins.tenant.view",
-            "attendance.view",
-            "contacts.view",
+            "attendance.my.view",
+            "contacts.directory.view",
             "storage.objects.view",
             "ai.workbench.providers.view",
             "app.workbench.view",
             "dna.runtime.models.view",
-            "workflow.tasks.view",
+            "workflow.tasks.handle",
             "scheduler.jobs.view")
         .doesNotContain("system.accounts.view");
     assertThat(tenantResource("sys-accounts")).isNull();
@@ -289,7 +289,7 @@ class BuiltInSampleOrganizationEntitlementSynchronizerTest {
     initializeBaseline();
     synchronizerAt(NOW).synchronize();
 
-    // Admin manually disables invoice.settings.manage, customizes contacts.view name,
+    // Admin manually disables invoice.settings.manage, customizes contacts.directory.view name,
     // and grants only dashboard.view to an ordinary role.
     transaction(
         () -> {

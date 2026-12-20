@@ -120,7 +120,13 @@ class AiHttpCompositionTest {
                       context.getBean(ModulePlan.class).modules().stream()
                           .map(module -> module.id()))
                   .containsExactly(
-                      "ai-core", "ai-runtime", "ai-mcp", "ai-catalog", "ai-knowledge", "ai-http");
+                      "ai-core",
+                      "ai-knowledge",
+                      "ai-runtime",
+                      "ai-mcp",
+                      "ai-agent",
+                      "ai-catalog",
+                      "ai-http");
             });
   }
 
@@ -209,7 +215,8 @@ class AiHttpCompositionTest {
             "org.simplepoint.plugin.ai.catalog.rest.controller",
             "org.simplepoint.plugin.ai.knowledge.rest.controller",
             "org.simplepoint.plugin.ai.runtime.rest.controller",
-            "org.simplepoint.plugin.ai.mcp.rest.controller")) {
+            "org.simplepoint.plugin.ai.mcp.rest.controller",
+            "org.simplepoint.plugin.ai.agent.rest.controller")) {
       for (var bean : scanner.findCandidateComponents(root)) {
         try {
           Class<?> type = Class.forName(bean.getBeanClassName());
@@ -254,7 +261,8 @@ class AiHttpCompositionTest {
   private <T> WebApplicationContextRunner withDomainDouble(
       WebApplicationContextRunner runner, Class<T> type) {
     assertThat(type.getPackageName()).startsWith("org.simplepoint.");
-    assertThat(catalog.plan(List.of("ai-catalog", "ai-knowledge")).ownerOf(type)).isPresent();
+    assertThat(catalog.plan(List.of("ai-catalog", "ai-knowledge", "ai-agent")).ownerOf(type))
+        .isPresent();
     if (type == org.simplepoint.plugin.ai.mcp.api.gateway.McpGatewayOperations.class) {
       return runner.withBean("httpMcpGatewayOperations", type, () -> mock(type));
     }
@@ -268,7 +276,8 @@ class AiHttpCompositionTest {
         "org.simplepoint.plugin.ai.catalog.rest.controller",
         "org.simplepoint.plugin.ai.knowledge.rest.controller",
         "org.simplepoint.plugin.ai.runtime.rest.controller",
-        "org.simplepoint.plugin.ai.mcp.rest.controller"
+        "org.simplepoint.plugin.ai.mcp.rest.controller",
+        "org.simplepoint.plugin.ai.agent.rest.controller"
       },
       useDefaultFilters = false,
       excludeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = ".*\\$.*"),

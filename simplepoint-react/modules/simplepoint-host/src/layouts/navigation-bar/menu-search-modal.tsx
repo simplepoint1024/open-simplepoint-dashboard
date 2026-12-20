@@ -2,6 +2,8 @@ import React, {useCallback, useEffect, useId, useMemo, useRef, useState} from 'r
 import {Input, List, Modal, Tag, Typography, type InputRef} from 'antd';
 import {SearchOutlined} from '@simplepoint/shared/types/icon';
 import {createIcon} from '@simplepoint/shared/types/icon';
+import {openGlobalAiCopilot} from '@simplepoint/components/AiCopilot/pageContext';
+import TableActions from '@simplepoint/components/Table/Actions';
 import type {RouteInfo} from '@/store/routes';
 import {flattenRoutes} from '@/store/routes';
 
@@ -221,14 +223,33 @@ const MenuSearchModal: React.FC<MenuSearchModalProps> = ({
         padding: '6px 16px',
         borderTop: '1px solid var(--ant-color-border-secondary, rgba(0,0,0,0.06))',
         fontSize: 11,
-        opacity: 0.45,
         display: 'flex',
+        alignItems: 'center',
         gap: 12,
       }}>
-        <span>↑↓ {t('menu.search.hint.navigate', '导航')}</span>
-        <span>↵ {t('menu.search.hint.open', '打开')}</span>
-        <span>Esc {t('menu.search.hint.close', '关闭')}</span>
-        <span style={{ marginLeft: 'auto' }}>{visibleResults.length < filtered.length ? `${visibleResults.length} / ${filtered.length}` : visibleResults.length} {t('menu.search.hint.results', '个结果')}</span>
+        <span style={{opacity: 0.45}}>↑↓ {t('menu.search.hint.navigate', '导航')}</span>
+        <span style={{opacity: 0.45}}>↵ {t('menu.search.hint.open', '打开')}</span>
+        <span style={{opacity: 0.45}}>Esc {t('menu.search.hint.close', '关闭')}</span>
+        <TableActions
+          selectedKeys={[]}
+          selectedRows={[]}
+          buttons={[
+            {
+              key: 'askAi',
+              sort: 0,
+              type: 'link',
+              size: 'small',
+              icon: 'RobotOutlined',
+              text: term ? `${t('ai.copilot.askAi', '向 AI 助手提问')}：“${term.slice(0, 18)}”` : t('ai.copilot.askAi', '向 AI 助手提问'),
+              onClick: () => {
+                const q = term;
+                onClose();
+                openGlobalAiCopilot({prompt: q || undefined, autoSend: Boolean(q)});
+              },
+            },
+          ]}
+        />
+        <span style={{ marginLeft: 'auto', opacity: 0.45 }}>{visibleResults.length < filtered.length ? `${visibleResults.length} / ${filtered.length}` : visibleResults.length} {t('menu.search.hint.results', '个结果')}</span>
       </div>
     </Modal>
   );

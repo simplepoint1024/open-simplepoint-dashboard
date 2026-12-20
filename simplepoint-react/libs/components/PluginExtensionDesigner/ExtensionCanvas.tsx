@@ -663,16 +663,25 @@ function SortableExtensionRow({
       }}
     >
       <div style={{display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'space-between'}}>
-        <div style={{display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1}}>
+        <div
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+          aria-label={`${t('plugins.designer.dragExtension', '拖拽调整扩展顺序')} ${item.title}`}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            minWidth: 0,
+            flex: 1,
+            cursor: disabled ? 'not-allowed' : 'grab',
+            touchAction: 'none',
+            userSelect: 'none',
+          }}
+        >
           <span
-            ref={setActivatorNodeRef}
-            {...attributes}
-            {...listeners}
-            aria-label={`${t('plugins.designer.dragExtension', '拖拽调整扩展顺序')} ${item.title}`}
-            onClick={(event) => event.stopPropagation()}
+            aria-hidden="true"
             style={{
-              cursor: disabled ? 'not-allowed' : 'grab',
-              touchAction: 'none',
               color: token.colorTextTertiary,
               display: 'inline-flex',
               alignItems: 'center',
@@ -707,7 +716,11 @@ function SortableExtensionRow({
           </div>
         </div>
 
-        <div style={{flexShrink: 0}} onClick={(event) => event.stopPropagation()}>
+        <div
+          style={{flexShrink: 0}}
+          onClick={(event) => event.stopPropagation()}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
           <TableActions
             appearance="row"
             selectedKeys={[item.id]}

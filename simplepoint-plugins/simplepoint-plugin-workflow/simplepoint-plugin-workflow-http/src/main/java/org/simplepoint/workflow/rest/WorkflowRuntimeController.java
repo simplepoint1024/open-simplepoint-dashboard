@@ -50,8 +50,8 @@ public class WorkflowRuntimeController {
   /** Returns current task and instance capabilities. */
   @GetMapping("/runtime/permissions")
   @PreAuthorize(
-      "hasRole('Administrator') or hasAnyAuthority('workflow.tasks.view',"
-          + " 'workflow.instances.started.view', 'workflow.instances.view')")
+      "hasRole('Administrator') or hasAnyAuthority('workflow.tasks.handle',"
+          + " 'workflow.instances.participate', 'workflow.instances.view')")
   @Operation(summary = "查询当前运行时操作权限")
   public Response<RuntimePermissions> permissions() {
     return Response.okay(service.runtimePermissions());
@@ -100,7 +100,7 @@ public class WorkflowRuntimeController {
 
   /** Pages pending tasks for the current user. */
   @GetMapping("/tasks/pending")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('workflow.tasks.view')")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('workflow.tasks.handle')")
   @Operation(summary = "查询我的待办任务")
   public Response<PageResult<TaskSummary>> pending(
       @RequestParam(name = "keyword", required = false) final String keyword,
@@ -111,7 +111,7 @@ public class WorkflowRuntimeController {
 
   /** Pages completed tasks for the current user. */
   @GetMapping("/tasks/completed")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('workflow.tasks.view')")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('workflow.tasks.handle')")
   @Operation(summary = "查询我已处理的任务")
   public Response<PageResult<TaskSummary>> completed(
       @RequestParam(name = "keyword", required = false) final String keyword,
@@ -172,8 +172,8 @@ public class WorkflowRuntimeController {
   /** Appends additional CC watchers to an existing workflow instance. */
   @PostMapping("/instances/{id}/cc")
   @PreAuthorize(
-      "hasRole('Administrator') or hasAnyAuthority('workflow.tasks.view',"
-          + " 'workflow.instances.started.view', 'workflow.instances.view')")
+      "hasRole('Administrator') or hasAnyAuthority('workflow.tasks.handle',"
+          + " 'workflow.instances.participate', 'workflow.instances.view')")
   @Operation(summary = "追加流程抄送人")
   public Response<ProcessInstanceSummary> addCc(
       @PathVariable("id") final String id, @RequestBody final AddCcCommand command) {
@@ -183,7 +183,7 @@ public class WorkflowRuntimeController {
   /** Sends a cooldown-protected reminder notification to current assignees of a running instance. */
   @PostMapping("/instances/{id}/remind")
   @PreAuthorize(
-      "hasRole('Administrator') or hasAnyAuthority('workflow.instances.started.view',"
+      "hasRole('Administrator') or hasAnyAuthority('workflow.instances.participate',"
           + " 'workflow.instances.view')")
   @Operation(summary = "催办当前待审批节点")
   public Response<RemindResult> remind(
@@ -195,7 +195,7 @@ public class WorkflowRuntimeController {
   /** Withdrawal is a starter operation; the domain never grants it to a different actor. */
   @PostMapping("/instances/{id}/withdraw")
   @PreAuthorize(
-      "hasRole('Administrator') or hasAnyAuthority('workflow.instances.started.view',"
+      "hasRole('Administrator') or hasAnyAuthority('workflow.instances.participate',"
           + " 'workflow.instances.view')")
   @Operation(summary = "发起人撤回尚未结束的流程")
   public Response<ProcessInstanceSummary> withdraw(
@@ -209,7 +209,7 @@ public class WorkflowRuntimeController {
 
   /** Pages matters started by the current user. */
   @GetMapping("/instances/started")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('workflow.instances.started.view')")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('workflow.instances.participate')")
   @Operation(summary = "查询我发起的事项")
   public Response<PageResult<ProcessInstanceSummary>> started(
       @RequestParam(name = "keyword", required = false) final String keyword,
@@ -220,7 +220,7 @@ public class WorkflowRuntimeController {
 
   /** Pages matters copied to the current user. */
   @GetMapping("/instances/copied")
-  @PreAuthorize("hasRole('Administrator') or hasAuthority('workflow.instances.started.view')")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('workflow.instances.participate')")
   @Operation(summary = "查询抄送给我的事项")
   public Response<PageResult<ProcessInstanceSummary>> copied(
       @RequestParam(name = "keyword", required = false) final String keyword,
@@ -245,7 +245,7 @@ public class WorkflowRuntimeController {
   @GetMapping("/instances/{id}/diagram")
   @PreAuthorize(
       "hasRole('Administrator') or hasAnyAuthority('workflow.instances.view',"
-          + " 'workflow.instances.started.view', 'workflow.tasks.view')")
+          + " 'workflow.instances.participate', 'workflow.tasks.handle')")
   @Operation(summary = "读取流程实例状态图")
   public Response<InstanceDiagram> diagram(@PathVariable("id") final String id) {
     return Response.okay(service.diagram(id));
@@ -255,7 +255,7 @@ public class WorkflowRuntimeController {
   @GetMapping("/instances/{id}/progress")
   @PreAuthorize(
       "hasRole('Administrator') or hasAnyAuthority('workflow.instances.view',"
-          + " 'workflow.instances.started.view', 'workflow.tasks.view')")
+          + " 'workflow.instances.participate', 'workflow.tasks.handle')")
   public Response<WorkflowProgress> progress(@PathVariable("id") String id) {
     return Response.okay(service.progress(id));
   }
@@ -264,7 +264,7 @@ public class WorkflowRuntimeController {
   @GetMapping("/instances/{id}/nodes/{nodeId}")
   @PreAuthorize(
       "hasRole('Administrator') or hasAnyAuthority('workflow.instances.view',"
-          + " 'workflow.instances.started.view', 'workflow.tasks.view')")
+          + " 'workflow.instances.participate', 'workflow.tasks.handle')")
   public Response<PageResult<NodeExecution>> nodeHistory(
       @PathVariable("id") String id,
       @PathVariable("nodeId") String nodeId,
@@ -277,8 +277,8 @@ public class WorkflowRuntimeController {
   /** Pages immutable platform operations separately from engine activities. */
   @GetMapping("/instances/{id}/actions")
   @PreAuthorize(
-      "hasRole('Administrator') or hasAnyAuthority('workflow.tasks.view',"
-          + " 'workflow.instances.started.view', 'workflow.instances.view')")
+      "hasRole('Administrator') or hasAnyAuthority('workflow.tasks.handle',"
+          + " 'workflow.instances.participate', 'workflow.instances.view')")
   public Response<WorkflowAuditTrail> actions(
       @PathVariable("id") String id,
       @RequestParam(name = "page", defaultValue = "0") int page,

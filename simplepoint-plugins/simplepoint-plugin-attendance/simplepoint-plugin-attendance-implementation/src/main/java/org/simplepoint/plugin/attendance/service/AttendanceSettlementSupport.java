@@ -797,7 +797,7 @@ final class AttendanceSettlementSupport {
     return new DailyLedgerView(
         ledger.getId(),
         ledger.getUserId(),
-        member == null ? ledger.getUserId() : memberDisplayName(member),
+        member == null ? null : memberDisplayName(member),
         member == null ? null : member.orgName(),
         ledger.getGroupId(),
         ledger.getGroupId() == null
@@ -1143,9 +1143,9 @@ final class AttendanceSettlementSupport {
     for (var entry : byUser.entrySet()) {
       String uid = entry.getKey();
       MemberSnapshot m = memberMap.get(uid);
-      String name = m == null ? uid : memberDisplayName(m);
+      String name = m == null ? null : memberDisplayName(m);
       if (kw != null
-          && !name.toLowerCase().contains(kw)
+          && !(name != null && name.toLowerCase().contains(kw))
           && !(m != null && m.orgName() != null && m.orgName().toLowerCase().contains(kw))) {
         continue;
       }
@@ -1233,7 +1233,9 @@ final class AttendanceSettlementSupport {
                   .divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP),
               abnormalDays));
     }
-    rows.sort(Comparator.comparing(TeamMonthlySummaryRow::userName, String.CASE_INSENSITIVE_ORDER));
+    rows.sort(
+        Comparator.comparing(
+            TeamMonthlySummaryRow::userName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)));
     return rows;
   }
 

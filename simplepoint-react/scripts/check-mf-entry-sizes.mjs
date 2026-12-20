@@ -7,11 +7,11 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const limit = 512 * 1024;
 const representativePages = {
   common: ['platform/Package'],
-  audit: ['monitoring/LoginLog'],
+  audit: ['monitoring/LoginLog', 'monitoring/InfraCockpit', 'monitoring/MessageQueue'],
   dna: ['platform/JdbcDataSource'],
   ai: ['workbench/Models'],
   app: ['Workbench', 'FormRuntime'],
-  workflow: ['Definitions', 'Tasks', 'Instances'],
+  workflow: ['Definitions', 'Management'],
   scheduler: ['Jobs'],
 };
 const hostProvidedShared = new Set([

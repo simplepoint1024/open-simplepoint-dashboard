@@ -5,10 +5,12 @@ import {
   EyeOutlined,
   HistoryOutlined,
   PlayCircleOutlined,
+  RobotOutlined,
   SaveOutlined,
   StopOutlined,
   ThunderboltOutlined,
 } from '@simplepoint/shared/types/icon';
+import {openGlobalAiCopilot} from '@simplepoint/components/AiCopilot/pageContext';
 import TableActions from '@simplepoint/components/Table/Actions';
 import type {TranslateFn} from '@simplepoint/shared/i18n/translator';
 import {AutoComplete, Dropdown, InputNumber, Popover, Segmented, type MenuProps} from 'antd';
@@ -215,8 +217,23 @@ export function SqlConsoleToolbar({
         selectedRows={[]}
         buttons={[
           {
-            key: 'params',
+            key: 'aiSql',
             sort: 0,
+            type: 'text',
+            size: 'small',
+            icon: <RobotOutlined />,
+            text: t('ai.copilot.dnaWriteSql', 'AI 写 SQL'),
+            onClick: () =>
+              openGlobalAiCopilot({
+                agentCode: 'dna-copilot',
+                prompt: catalogCode
+                  ? `请基于数据目录 ${catalogCode} 帮我探索结构并编写一条只读查询 SQL`
+                  : undefined,
+              }),
+          },
+          {
+            key: 'params',
+            sort: 1,
             type: 'text',
             size: 'small',
             icon: <ControlOutlined />,

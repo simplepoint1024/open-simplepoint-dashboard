@@ -68,7 +68,7 @@ class WorkflowInboxQueriesTest extends WorkflowDirectoryFixture {
                 .totalElements())
         .isEqualTo(2);
     assertThat(transaction.execute(status -> inbox.task(task(first))).actionable()).isTrue();
-    authorize("reviewer", "tenant", false, List.of("workflow.tasks.view"));
+    authorize("reviewer", "tenant", false, List.of("workflow.tasks.handle"));
     assertThatThrownBy(
             () -> transaction.executeWithoutResult(status -> inbox.archive("pending", ids, false)))
         .isInstanceOf(WorkflowException.class);
@@ -123,7 +123,7 @@ class WorkflowInboxQueriesTest extends WorkflowDirectoryFixture {
               assertThat(item.outcome()).isEqualTo("WITHDRAWN");
               assertThat(item.handledByMe()).isTrue();
             });
-    authorize("reviewer", "tenant", false, List.of("workflow.tasks.view"));
+    authorize("reviewer", "tenant", false, List.of("workflow.tasks.handle"));
     assertThat(rows("completed").content())
         .singleElement()
         .satisfies(
@@ -227,7 +227,7 @@ class WorkflowInboxQueriesTest extends WorkflowDirectoryFixture {
   @Test
   void roleCandidatesCanSeePendingButNotAnUnclaimedTerminatedTask() {
     final var instance = start(publishRole("tenant.approver"), "Role");
-    authorize("reviewer", "tenant", false, List.of("workflow.tasks.view"));
+    authorize("reviewer", "tenant", false, List.of("workflow.tasks.handle"));
     AuthorizationContextHolder.getContext().setRoles(List.of("tenant.approver"));
     assertThat(rows("pending").totalElements()).isEqualTo(1);
     assertThat(rows("pending").content())
@@ -239,7 +239,7 @@ class WorkflowInboxQueriesTest extends WorkflowDirectoryFixture {
             });
     authorize("actor", "tenant", true, List.of());
     transaction.execute(status -> service.withdraw(instance.id(), "No decision yet"));
-    authorize("reviewer", "tenant", false, List.of("workflow.tasks.view"));
+    authorize("reviewer", "tenant", false, List.of("workflow.tasks.handle"));
     AuthorizationContextHolder.getContext().setRoles(List.of("tenant.approver"));
     assertThat(rows("completed").content()).isEmpty();
   }
@@ -357,7 +357,7 @@ class WorkflowInboxQueriesTest extends WorkflowDirectoryFixture {
     authorize("actor", "tenant", false, List.of());
     assertThatThrownBy(() -> rows("pending")).isInstanceOf(WorkflowException.class);
     assertThatThrownBy(inbox::schema).isInstanceOf(WorkflowException.class);
-    authorize("actor", "tenant", false, List.of("workflow.tasks.view"));
+    authorize("actor", "tenant", false, List.of("workflow.tasks.handle"));
     for (var filters :
         List.of(
             Map.of("tenantId", "equals:another-tenant"), Map.of("assigneeId", "equals:actor"))) {

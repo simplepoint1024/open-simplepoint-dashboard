@@ -23,7 +23,7 @@ export async function smokeFormExtensions({root, action, clickReady, clickText, 
   await clickText(root + ' .sp-form-property-tabs .ant-tabs-tab', '索引');
   await poll(() => evaluate(`document.querySelector('${root} .sp-form-designer-properties').textContent.includes('新增索引')`), 'separate index tab');
   assert.equal(await evaluate(`[...document.querySelectorAll('${root} .sp-form-property-tabs > .ant-tabs-nav .ant-tabs-tab')].every(e=>!!e.querySelector('.anticon'))`), true);
-  await clickReady(root + ' .sp-form-designer-toolbar button[aria-label="预览"]');
+  await clickText(root + ' .sp-form-designer-toolbar button', '预览');
   const preview = '.sp-form-designer-preview .ant-modal';
   await poll(() => evaluate(`!!document.querySelector('${preview} [data-detail-id]')`), 'detail runtime preview');
   const rows = preview + ' [data-detail-id]';

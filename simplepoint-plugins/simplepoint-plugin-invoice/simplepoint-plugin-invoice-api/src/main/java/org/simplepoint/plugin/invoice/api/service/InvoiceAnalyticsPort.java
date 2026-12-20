@@ -1,5 +1,6 @@
 package org.simplepoint.plugin.invoice.api.service;
 
+import org.simplepoint.plugin.invoice.api.InvoiceErrorDecoder;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceComplianceAnalyticsView;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceTaxAnalyticsView;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceWalletSummaryView;
@@ -10,7 +11,10 @@ import org.simplepoint.remoting.RemoteOperation;
  * Transport-neutral remote contract exposing invoice tax summaries, compliance metrics, and
  * personal wallet counters for finance cockpits, tax filings, and enterprise portal widgets.
  */
-@RemoteContract(name = "invoice.analytics", version = "1")
+@RemoteContract(
+    name = "invoice.analytics",
+    version = "1",
+    errorDecoder = InvoiceErrorDecoder.class)
 public interface InvoiceAnalyticsPort {
 
   /** Evaluates input VAT and invoice amount metrics for a tenant over the requested date range. */

@@ -121,5 +121,18 @@
   "mail.perm.messagesView": "View mail records",
   "mail.perm.messagesSend": "Compose & send emails",
   "mail.perm.templatesView": "View mail templates",
-  "mail.perm.templatesManage": "Manage mail templates"
+  "mail.perm.templatesManage": "Manage mail templates",
+  "mail.securityMode.STARTTLS": "STARTTLS",
+  "mail.securityMode.SSL": "SSL/TLS",
+  "mail.securityMode.NONE": "None",
+  "mail.testStatus.SUCCESS": "Success",
+  "mail.testStatus.FAILED": "Failed",
+  "mail.category.AUTH": "Authentication",
+  "mail.category.SECURITY": "Security Alert",
+  "mail.category.NOTIFICATION": "Notification",
+  "mail.category.WORKFLOW": "Workflow",
+  "mail.category.CUSTOM": "Custom",
+  "mail.status.CANCELLED": "Cancelled",
+  "mail.sendSource.SYSTEM": "System",
+  "mail.sendSource.MANUAL": "Manual"
 }

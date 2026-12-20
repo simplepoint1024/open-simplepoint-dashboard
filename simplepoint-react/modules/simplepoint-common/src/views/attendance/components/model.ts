@@ -184,6 +184,15 @@ export function monthBounds(ym: string): {startDate: string; endDate: string} {
 }
 
 export function parseIdList(raw?: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return Array.from(
+      new Set(
+        raw
+          .map(item => (typeof item === 'string' || typeof item === 'number' ? String(item).trim() : ''))
+          .filter(Boolean),
+      ),
+    );
+  }
   if (typeof raw !== 'string' && typeof raw !== 'number') {
     return [];
   }
@@ -458,8 +467,8 @@ export function buildGroupInput(
     rejectMockLocation: Boolean(raw.rejectMockLocation),
     geofences,
     wifiWhitelist,
-    departmentIds: parseIdList(raw.departmentIdsText),
-    memberUserIds: parseIdList(raw.memberUserIdsText),
+    departmentIds: parseIdList(raw.departmentIds ?? raw.departmentIdsText),
+    memberUserIds: parseIdList(raw.memberUserIds ?? raw.memberUserIdsText),
     excludedUserIds: editing?.excludedUserIds ?? [],
     reminderBeforeMinutes: readNumber(raw.reminderBeforeMinutes, 10),
     reminderAfterMinutes: readNumber(raw.reminderAfterMinutes, 15),

@@ -19,7 +19,9 @@ import java.util.Set;
 import java.util.function.Consumer;
 import org.simplepoint.security.ResourceDeclaration;
 import org.simplepoint.security.ResourceScopePolicy;
+import org.simplepoint.security.entity.PermissionPolicyMode;
 import org.simplepoint.security.entity.Resource;
+import org.simplepoint.security.entity.ResourceType;
 import org.simplepoint.security.resource.ResourceRegistrationException;
 import org.springframework.beans.BeanUtils;
 
@@ -70,7 +72,9 @@ record ResourceRegistrationPlan(List<Entry> entries, Set<String> codes, Set<Stri
           throw failure(IDENTITY_CONFLICT);
         }
         resource.setId(existing.getId());
-        if (resource.getPermissionMetadata() == null) {
+        if (resource.getPermissionPolicyMode() == PermissionPolicyMode.ACCESS_ONLY) {
+          resource.setPermissionMetadata(null);
+        } else if (resource.getPermissionMetadata() == null) {
           resource.setPermissionMetadata(existing.getPermissionMetadata());
         }
       }
@@ -157,6 +161,10 @@ record ResourceRegistrationPlan(List<Entry> entries, Set<String> codes, Set<Stri
           resource.setScopeTypes(parent.getScopeTypes());
         }
         if (!ResourceScopePolicy.isValidChild(parent.getScopeTypes(), resource.getScopeTypes())) {
+          throw failure(HIERARCHY_CONFLICT);
+        }
+        if (resource.getType() == ResourceType.ACTION
+            && parent.getPermissionPolicyMode() == PermissionPolicyMode.ACCESS_ONLY) {
           throw failure(HIERARCHY_CONFLICT);
         }
       }
@@ -256,6 +264,12 @@ record ResourceRegistrationPlan(List<Entry> entries, Set<String> codes, Set<Stri
       }
       Resource resource = new Resource();
       BeanUtils.copyProperties(item, resource);
+      if (resource.getPermissionPolicyMode() == null) {
+        resource.setPermissionPolicyMode(PermissionPolicyMode.STANDARD);
+      }
+      if (resource.getPermissionPolicyMode() == PermissionPolicyMode.ACCESS_ONLY) {
+        resource.setPermissionMetadata(null);
+      }
       resource.setPluginId(owner);
       if (item.getScopeTypes() != null && !item.getScopeTypes().isEmpty()) {
         if (item.getScopeTypes().stream().anyMatch(Objects::isNull)) {

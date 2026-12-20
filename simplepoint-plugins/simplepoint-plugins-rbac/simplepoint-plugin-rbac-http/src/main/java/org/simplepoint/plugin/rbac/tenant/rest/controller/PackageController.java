@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
  * PackageController is a REST controller that handles HTTP requests related to packages.
  */
 @RestController
-@RequestMapping({"/packages", "/platform/packages"})
+@RequestMapping("/platform/packages")
 @Tag(name = "套餐包管理", description = "用于管理租户下的套餐包")
 public class PackageController extends BaseController<PackageService, Package, String> {
 

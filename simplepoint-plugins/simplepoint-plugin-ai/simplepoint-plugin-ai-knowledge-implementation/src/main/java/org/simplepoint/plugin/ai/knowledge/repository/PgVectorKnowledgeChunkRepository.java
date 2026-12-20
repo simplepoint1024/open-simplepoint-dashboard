@@ -9,8 +9,13 @@ import org.simplepoint.plugin.ai.knowledge.api.model.AiKnowledgeRetrievalMode;
 import org.simplepoint.plugin.ai.knowledge.api.properties.AiKnowledgeProperties;
 import org.simplepoint.plugin.ai.knowledge.api.repository.AiKnowledgeChunkRepository;
 import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeChunkRecord;
+import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeChunkView;
 import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeSearchHit;
 import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeSearchSpec;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -119,6 +124,53 @@ public class PgVectorKnowledgeChunkRepository implements AiKnowledgeChunkReposit
             Long.class,
             knowledgeBaseId);
     return count == null ? 0L : count;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public Page<AiKnowledgeChunkView> findByDocumentId(
+      final String documentId, final Pageable pageable) {
+    int pageNumber = pageable == null || pageable.isUnpaged() ? 0 : Math.max(0, pageable.getPageNumber());
+    int pageSize =
+        pageable == null || pageable.isUnpaged()
+            ? 50
+            : Math.min(Math.max(1, pageable.getPageSize()), 100);
+    Long totalObj =
+        jdbcTemplate.queryForObject(
+            "select count(*) from simpoint_ai_knowledge_chunks where document_id = ?",
+            Long.class,
+            documentId);
+    long total = totalObj == null ? 0L : totalObj;
+    if (total == 0L) {
+      return new PageImpl<>(List.of(), PageRequest.of(pageNumber, pageSize), 0L);
+    }
+    long offset = (long) pageNumber * pageSize;
+    List<AiKnowledgeChunkView> items =
+        jdbcTemplate.query(
+            """
+            select id, document_id, chunk_index, content, character_count,
+                   embedding_dimensions, metadata_json
+            from simpoint_ai_knowledge_chunks
+            where document_id = ?
+            order by chunk_index asc
+            limit ? offset ?
+            """,
+            (rs, rowNum) -> {
+              int dims = rs.getInt("embedding_dimensions");
+              Integer embeddingDimensions = rs.wasNull() ? null : dims;
+              return new AiKnowledgeChunkView(
+                  rs.getString("id"),
+                  rs.getString("document_id"),
+                  rs.getInt("chunk_index"),
+                  rs.getString("content"),
+                  rs.getInt("character_count"),
+                  embeddingDimensions,
+                  rs.getString("metadata_json"));
+            },
+            documentId,
+            pageSize,
+            offset);
+    return new PageImpl<>(items, PageRequest.of(pageNumber, pageSize), total);
   }
 
   /** {@inheritDoc} */

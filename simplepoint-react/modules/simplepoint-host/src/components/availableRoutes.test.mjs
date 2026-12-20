@@ -29,7 +29,7 @@ test('personal workspace blocks requireOrgTenant routes even if present in leafR
   assert.equal(paths.has('/my/items'), false);
 });
 
-test('organization tenant workspace includes /my/items, /my/todos and legacy workflow redirects', () => {
+test('organization tenant workspace includes /my/items and /my/todos without legacy workflow aliases', () => {
   const paths = collectAvailablePaths([
     {path: '/my/items', component: 'common/personal/Items', requireOrgTenant: true},
     {path: '/my/todos', component: 'common/personal/Todos', requireOrgTenant: true},
@@ -37,6 +37,6 @@ test('organization tenant workspace includes /my/items, /my/todos and legacy wor
   ], 'ORGANIZATION');
   assert.equal(paths.has('/my/items'), true);
   assert.equal(paths.has('/my/todos'), true);
-  assert.equal(paths.has('/workflow/tasks'), true);
-  assert.equal(paths.has('/workflow/instances'), true);
+  assert.equal(paths.has('/workflow/tasks'), false);
+  assert.equal(paths.has('/workflow/instances'), false);
 });

@@ -77,5 +77,8 @@
   "resources.registration.catalogContextConflict": "请在尚未读取资源目录的新写事务中执行资源变更。",
   "resources.registration.catalogUnavailable": "资源目录暂不可写，请检查目录迁移及并发操作状态。",
   "resources.registration.deploymentConflict": "资源部署状态已变化，或本次激活操作与历史记录冲突。",
-  "resources.registration.generationRejected": "当前部署已无权注册该拥有方的资源。"
+  "resources.registration.generationRejected": "当前部署已无权注册该拥有方的资源。",
+  "resources.routeKind.link": "外部链接",
+  "resources.title.permissionPolicyMode": "权限策略模式",
+  "resources.description.permissionPolicyMode": "标识该资源采用标准权限策略（含字段/数据/操作）还是仅访问控制（ACCESS_ONLY）"
 }

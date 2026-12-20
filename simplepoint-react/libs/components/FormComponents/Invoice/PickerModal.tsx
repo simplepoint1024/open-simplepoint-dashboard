@@ -17,12 +17,13 @@ import {
   Spin,
   Tabs,
   Tag,
-  theme,
   Typography,
+  theme,
   Upload,
 } from 'antd';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import StatusTag from '../../StatusTag';
+import InvoiceFilePreviewDrawer from './FilePreviewDrawer';
 import {
   formatInvoiceCategoryLabel,
   formatInvoiceMoney,
@@ -49,14 +50,27 @@ interface WalletPageResponse {
 interface InvoicePickerModalProps {
   open: boolean;
   config: InvoiceComponentOptions;
+  existingAllocations?: readonly InvoiceAllocationSnapshotItem[];
+  initialInvoice?: InvoiceRecordView | null;
   onClose: () => void;
-  onConfirm: (invoice: InvoiceRecordView, items: InvoiceAllocationSnapshotItem[]) => void;
+  onConfirm: (
+    invoice: InvoiceRecordView,
+    items: InvoiceAllocationSnapshotItem[],
+    options?: {keepOpen?: boolean},
+  ) => void;
 }
 
 /**
  * Paginated, available-only invoice picker modal with direct upload and split configurator.
  */
-export default function InvoicePickerModal({open, config, onClose, onConfirm}: InvoicePickerModalProps) {
+export default function InvoicePickerModal({
+  open,
+  config,
+  existingAllocations = [],
+  initialInvoice = null,
+  onClose,
+  onConfirm,
+}: InvoicePickerModalProps) {
   const {t} = useI18n();
   const {message} = App.useApp();
   const {token} = theme.useToken();
@@ -76,7 +90,10 @@ export default function InvoicePickerModal({open, config, onClose, onConfirm}: I
   const [uploading, setUploading] = useState(false);
   const [duplicateNotice, setDuplicateNotice] = useState<string | null>(null);
   const [selectedInvoice, setSelectedInvoice] = useState<InvoiceRecordView | null>(null);
+  const [previewTarget, setPreviewTarget] = useState<{invoiceId: string; title: string} | null>(null);
   const uploadAbortRef = useRef<AbortController | null>(null);
+
+  const attachedInvoiceIds = new Set(existingAllocations.map((item) => item.invoiceId));
 
   usePageRetention(!open && !uploading, open || uploading);
 
@@ -86,8 +103,11 @@ export default function InvoicePickerModal({open, config, onClose, onConfirm}: I
       uploadAbortRef.current = null;
       setSelectedInvoice(null);
       setDuplicateNotice(null);
+      setPreviewTarget(null);
+    } else if (initialInvoice) {
+      setSelectedInvoice(initialInvoice);
     }
-  }, [open]);
+  }, [open, initialInvoice]);
 
   useEffect(() => {
     return () => {
@@ -341,6 +361,9 @@ export default function InvoicePickerModal({open, config, onClose, onConfirm}: I
                                   <Tag>{formatInvoiceCategoryLabel(inv.invoiceCategory)}</Tag>
                                   <StatusTag label={verifyStatus.label} tone={verifyStatus.tone} />
                                   <Tag color={buyerLamp.color}>{buyerLamp.label}</Tag>
+                                  {attachedInvoiceIds.has(inv.id) ? (
+                                    <Tag color="blue">{t('invoice.widget.alreadyAttached', '已选用')}</Tag>
+                                  ) : null}
                                   {(inv.lines?.length ?? 0) >= 2 ? (
                                     <Tag color="purple">
                                       {t('invoice.widget.splittableLines', '{count} 条明细可拆报', {
@@ -385,9 +408,11 @@ export default function InvoicePickerModal({open, config, onClose, onConfirm}: I
                 <InvoiceSplitEditor
                   invoice={selectedInvoice}
                   config={config}
+                  initialAllocations={existingAllocations}
+                  onPreviewFile={(inv) => setPreviewTarget({invoiceId: inv.id, title: inv.sellerName || inv.invoiceNo})}
                   onCancel={() => setSelectedInvoice(null)}
-                  onConfirm={(items) => {
-                    onConfirm(selectedInvoice, items);
+                  onConfirm={(items, opts) => {
+                    onConfirm(selectedInvoice, items, opts);
                     setSelectedInvoice(null);
                   }}
                 />
@@ -396,6 +421,13 @@ export default function InvoicePickerModal({open, config, onClose, onConfirm}: I
           </>
         ) : null}
       </Space>
+
+      <InvoiceFilePreviewDrawer
+        open={Boolean(previewTarget)}
+        invoiceId={previewTarget?.invoiceId}
+        title={previewTarget?.title}
+        onClose={() => setPreviewTarget(null)}
+      />
     </Modal>
   );
 }

@@ -1,24 +1,36 @@
 package org.simplepoint.plugin.invoice.module;
 
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import org.simplepoint.api.locale.LocalizedText;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.swagger.v3.oas.annotations.media.Schema;
+import org.simplepoint.api.security.generator.JsonSchemaGenerator;
+import org.simplepoint.plugin.portal.api.PortalException;
 import org.simplepoint.plugin.portal.api.PortalModels.ClientType;
 import org.simplepoint.plugin.portal.api.PortalModels.MobileDisplayMode;
-import org.simplepoint.plugin.portal.api.PortalModels.PortalWidgetDefinition;
+import org.simplepoint.plugin.portal.api.PortalModels.PortalWidgetInstance;
 import org.simplepoint.plugin.portal.api.PortalModels.WidgetCategory;
-import org.simplepoint.plugin.portal.api.PortalModels.WidgetLayoutSpec;
-import org.simplepoint.plugin.portal.api.PortalModels.WidgetMobileSpec;
-import org.simplepoint.plugin.portal.api.PortalWidgetContributor;
+import org.simplepoint.plugin.portal.api.declarative.AnnotatedPortalWidgetContributor;
+import org.simplepoint.plugin.portal.api.declarative.ModulePortalWidgets;
+import org.simplepoint.plugin.portal.api.declarative.PortalWidget;
+import org.simplepoint.plugin.portal.api.declarative.PortalWidgetSpec;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
- * Registers the invoice plugin's extension widgets ({@code invoice.my_wallet@1} and
- * {@code invoice.risk_alerts@1}) into the Enterprise Portal widget catalog.
+ * Declaratively registers the invoice plugin's portal widgets ({@code invoice.my_wallet@1} and
+ * {@code invoice.risk_alerts@1}) with explicit {@code pluginId = "com.simplepoint.invoice"},
+ * scoped authority gating, and JSON Schema-backed config DTOs.
  */
 @Component
-public class InvoicePortalWidgetContributor implements PortalWidgetContributor {
+@ModulePortalWidgets({
+  InvoicePortalWidgetContributor.MyWalletWidget.class,
+  InvoicePortalWidgetContributor.RiskAlertsWidget.class
+})
+public class InvoicePortalWidgetContributor extends AnnotatedPortalWidgetContributor {
+
+  /** Logical plugin identifier for the flagship Invoice Management plugin. */
+  public static final String PLUGIN_ID = "com.simplepoint.invoice";
 
   /** Portal widget key for the personal and shared invoice wallet quick card. */
   public static final String WIDGET_MY_WALLET = "invoice.my_wallet@1";
@@ -26,76 +38,109 @@ public class InvoicePortalWidgetContributor implements PortalWidgetContributor {
   /** Portal widget key for the finance red-flush and anomaly risk alerts card. */
   public static final String WIDGET_RISK_ALERTS = "invoice.risk_alerts@1";
 
-  private static final List<String> TENANT_ONLY_SCOPES = List.of("TENANT");
-  private static final List<ClientType> WEB_AND_MOBILE =
-      List.of(ClientType.WEB, ClientType.MOBILE);
-
-  private final List<PortalWidgetDefinition> definitions = buildDefinitions();
-
-  @Override
-  public List<PortalWidgetDefinition> widgets() {
-    return definitions;
+  /** Creates a standalone contributor (used in unit tests without Spring). */
+  public InvoicePortalWidgetContributor() {
+    super();
   }
 
-  private static List<PortalWidgetDefinition> buildDefinitions() {
-    return List.of(
-        new PortalWidgetDefinition(
-            WIDGET_MY_WALLET,
-            "1",
-            WidgetCategory.EXTENSION,
-            "我的票夹快捷卡",
-            zhEn("我的票夹快捷卡", "My Invoice Wallet"),
-            "展示个人待报销发票剩余额度、同事共享票据数量，并支持一键上传或跳转票夹",
-            zhEn(
-                "展示个人待报销发票剩余额度、同事共享票据数量，并支持一键上传或跳转票夹",
-                "Shows available reimbursement invoice quota, shared colleague invoices, and quick upload"),
-            "FileTextOutlined",
-            new WidgetLayoutSpec(8, 220, 10),
-            new WidgetMobileSpec(true, 10, MobileDisplayMode.COMPACT),
-            mapOf(
-                "showSharedCount", mapOf("type", "boolean", "title", "展示同事共享票数"),
-                "showQuickUpload", mapOf("type", "boolean", "title", "显示一键上传入口")),
-            mapOf("showSharedCount", true, "showQuickUpload", true),
-            List.of("invoice.wallet.view"),
-            "mf://invoice/PortalWalletWidget",
-            WEB_AND_MOBILE,
-            TENANT_ONLY_SCOPES,
-            true,
-            false,
-            false),
-        new PortalWidgetDefinition(
-            WIDGET_RISK_ALERTS,
-            "1",
-            WidgetCategory.EXTENSION,
-            "发票风险预警卡",
-            zhEn("发票风险预警卡", "Invoice Risk Alerts"),
-            "实时汇聚红冲、作废、抬头不符与疑似重复发票风险工单，点击直接钻取至发票风险中心",
-            zhEn(
-                "实时汇聚红冲、作废、抬头不符与疑似重复发票风险工单，点击直接钻取至发票风险中心",
-                "Surfaces open red-flush, voided, buyer mismatch, and duplicate invoice alerts"),
-            "AlertOutlined",
-            new WidgetLayoutSpec(8, 240, 11),
-            new WidgetMobileSpec(true, 11, MobileDisplayMode.COMPACT),
-            mapOf("limit", mapOf("type", "integer", "title", "展示工单条数(1-10)")),
-            mapOf("limit", 5),
-            List.of("invoice.risks.view"),
-            "mf://invoice/PortalRiskAlertsWidget",
-            WEB_AND_MOBILE,
-            TENANT_ONLY_SCOPES,
-            true,
-            false,
-            false));
+  /** Creates the Spring-managed contributor wired to the global {@link JsonSchemaGenerator}. */
+  @Autowired
+  public InvoicePortalWidgetContributor(
+      final ObjectProvider<JsonSchemaGenerator> schemaGeneratorProvider,
+      final ObjectProvider<ObjectMapper> objectMapperProvider) {
+    super(
+        schemaGeneratorProvider == null ? null : schemaGeneratorProvider.getIfAvailable(),
+        objectMapperProvider == null ? null : objectMapperProvider.getIfAvailable());
   }
 
-  private static LocalizedText zhEn(final String zh, final String en) {
-    return new LocalizedText(zh, "zh-CN", Map.of("zh-CN", zh, "en-US", en));
+  /** Config DTO for {@code invoice.my_wallet@1}. */
+  public static class MyWalletConfig {
+    @Order(0)
+    @Schema(title = "展示同事共享票数")
+    public boolean showSharedCount = true;
+
+    @Order(1)
+    @Schema(title = "显示一键上传入口")
+    public boolean showQuickUpload = true;
   }
 
-  private static Map<String, Object> mapOf(final Object... keyValues) {
-    Map<String, Object> map = new LinkedHashMap<>();
-    for (int i = 0; i + 1 < keyValues.length; i += 2) {
-      map.put(String.valueOf(keyValues[i]), keyValues[i + 1]);
+  /** Declarative spec for {@code invoice.my_wallet@1}. */
+  @PortalWidget(
+      type = WIDGET_MY_WALLET,
+      version = "1",
+      category = WidgetCategory.EXTENSION,
+      title = "我的票夹快捷卡",
+      titleEn = "My Invoice Wallet",
+      description = "展示个人待报销发票剩余额度、同事共享票据数量，并支持一键上传或跳转票夹",
+      descriptionEn =
+          "Shows available reimbursement invoice quota, shared colleague invoices, and quick upload",
+      icon = "FileTextOutlined",
+      order = 10,
+      defaultSpan = 8,
+      defaultMinHeight = 220,
+      mobileVisible = true,
+      mobileMode = MobileDisplayMode.COMPACT,
+      configurable = true,
+      allowMultiple = false,
+      builtin = false,
+      scopes = {"TENANT"},
+      clients = {ClientType.WEB, ClientType.MOBILE},
+      requiredAuthorities = {"invoice.wallet.view"},
+      pluginId = PLUGIN_ID,
+      remoteComponent = "mf://invoice/PortalWalletWidget",
+      dataEndpoint = "/invoice/wallet",
+      configClass = MyWalletConfig.class)
+  public static final class MyWalletWidget implements PortalWidgetSpec<MyWalletConfig> {}
+
+  /** Config DTO for {@code invoice.risk_alerts@1}. */
+  public static class RiskAlertsConfig {
+    @Order(0)
+    @Schema(title = "展示工单条数(1-10)", minimum = "1", maximum = "10")
+    public int limit = 5;
+  }
+
+  /** Declarative spec for {@code invoice.risk_alerts@1}. */
+  @PortalWidget(
+      type = WIDGET_RISK_ALERTS,
+      version = "1",
+      category = WidgetCategory.EXTENSION,
+      title = "发票风险预警卡",
+      titleEn = "Invoice Risk Alerts",
+      description = "实时汇聚红冲、作废、抬头不符与疑似重复发票风险工单，点击直接钻取至发票风险中心",
+      descriptionEn =
+          "Surfaces open red-flush, voided, buyer mismatch, and duplicate invoice alerts",
+      icon = "AlertOutlined",
+      order = 11,
+      defaultSpan = 8,
+      defaultMinHeight = 240,
+      mobileVisible = true,
+      mobileMode = MobileDisplayMode.COMPACT,
+      configurable = true,
+      allowMultiple = false,
+      builtin = false,
+      defaultRefreshIntervalSeconds = 60,
+      scopes = {"TENANT"},
+      clients = {ClientType.WEB, ClientType.MOBILE},
+      requiredAuthorities = {"invoice.risks.view"},
+      pluginId = PLUGIN_ID,
+      remoteComponent = "mf://invoice/PortalRiskAlertsWidget",
+      dataEndpoint = "/invoice/risks",
+      configClass = RiskAlertsConfig.class)
+  public static final class RiskAlertsWidget implements PortalWidgetSpec<RiskAlertsConfig> {
+    @Override
+    public void validateConfig(
+        final PortalWidgetInstance instance, final RiskAlertsConfig config) {
+      Object rawLimit = instance.config().get("limit");
+      if (rawLimit instanceof Number number) {
+        int limit = number.intValue();
+        if (limit < 1 || limit > 10) {
+          throw new PortalException(
+              400,
+              "PORTAL_WIDGET_INVALID_LIMIT",
+              "portal.error.widgetInvalidLimit",
+              "发票风险预警卡展示条数须在 1 到 10 之间");
+        }
+      }
     }
-    return Map.copyOf(map);
   }
 }

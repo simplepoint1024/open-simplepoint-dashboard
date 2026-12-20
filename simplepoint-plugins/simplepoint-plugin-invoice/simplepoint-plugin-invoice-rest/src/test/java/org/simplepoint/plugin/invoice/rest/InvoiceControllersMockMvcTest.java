@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -54,6 +55,7 @@ import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceCategory;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceComplianceAnalyticsView;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceComplianceReport;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceEntityView;
+import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceFilePayload;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoicePatrolExecutionResult;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoicePatrolScheduleView;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceTaxAnalyticsView;
@@ -228,6 +230,41 @@ class InvoiceControllersMockMvcTest {
 
     mockMvc.perform(delete("/invoice/inv-1/shares/g-1")).andExpect(status().isOk());
     verify(walletService).revokeShare("inv-1", "g-1");
+
+    when(walletService.loadInvoiceFile("inv-1"))
+        .thenReturn(
+            new InvoiceFilePayload(
+                "receipt.pdf",
+                "application/pdf",
+                4L,
+                "%PDF".getBytes(StandardCharsets.UTF_8),
+                true));
+    mockMvc
+        .perform(get("/invoice/wallet/inv-1/file"))
+        .andExpect(status().isOk())
+        .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+        .andExpect(header().string("Cache-Control", containsString("no-store")))
+        .andExpect(header().string("Content-Disposition", containsString("inline")))
+        .andExpect(content().contentType("application/pdf"));
+
+    mockMvc
+        .perform(get("/invoice/wallet/inv-1/file").param("download", "true"))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Content-Disposition", containsString("attachment")));
+
+    when(walletService.loadInvoiceFile("inv-xml"))
+        .thenReturn(
+            new InvoiceFilePayload(
+                "invoice.xml",
+                "application/xml",
+                11L,
+                "<EInvoice/>".getBytes(StandardCharsets.UTF_8),
+                false));
+    mockMvc
+        .perform(get("/invoice/wallet/inv-xml/file"))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Content-Disposition", containsString("attachment")))
+        .andExpect(header().string("X-Content-Type-Options", "nosniff"));
   }
 
   @Test
@@ -504,15 +541,10 @@ class InvoiceControllersMockMvcTest {
     for (String path :
         List.of(
             "/invoice/wallet/schema",
-            "/invoice/wallet/page/schema",
             "/invoice/pool/schema",
-            "/invoice/pool/page/schema",
             "/invoice/risks/schema",
-            "/invoice/risks/page/schema",
             "/invoice/entities/schema",
-            "/invoice/entities/page/schema",
-            "/invoice/providers/schema",
-            "/invoice/providers/page/schema")) {
+            "/invoice/providers/schema")) {
       mockMvc
           .perform(get(path))
           .andExpect(status().isOk())

@@ -7,7 +7,7 @@ const contract = defineResource({
   backendModule: 'simplepoint-service-common',
   backendController: 'PackageController',
   contextPath: '/common',
-  paths: ['/packages', '/platform/packages'],
+  paths: ['/platform/packages'],
   entity: 'Package',
   i18nNamespaces: ['packages'],
 });

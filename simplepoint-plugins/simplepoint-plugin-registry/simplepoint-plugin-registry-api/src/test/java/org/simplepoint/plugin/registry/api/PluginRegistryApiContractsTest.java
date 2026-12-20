@@ -3,6 +3,7 @@ package org.simplepoint.plugin.registry.api;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -38,6 +39,7 @@ class PluginRegistryApiContractsTest {
     assertNotNull(contract);
     assertEquals("plugin.registry", contract.name());
     assertEquals("1", contract.version());
+    assertEquals(PluginRegistryErrorDecoder.class, contract.errorDecoder());
 
     for (Method method : PluginRegistryPort.class.getDeclaredMethods()) {
       RemoteOperation op = method.getAnnotation(RemoteOperation.class);
@@ -116,6 +118,29 @@ class PluginRegistryApiContractsTest {
     assertEquals(409, ex.httpStatus());
     assertEquals("PLUGIN_CONFLICT", ex.code());
     assertEquals("plugin.error.conflict", ex.messageKey());
+
+    PluginRegistryErrorDecoder decoder = new PluginRegistryErrorDecoder();
+    PluginRegistryException decoded = decoder.decode(ex.remoteErrorCode(), ex.getMessage());
+    assertNotNull(decoded);
+    assertEquals(409, decoded.httpStatus());
+    assertEquals("PLUGIN_CONFLICT", decoded.code());
+    assertEquals("plugin.error.conflict", decoded.messageKey());
+    assertEquals("conflict", decoded.getMessage());
+    PluginRegistryException fallbackEncoded =
+        new PluginRegistryException(400, null, null, "bad");
+    PluginRegistryException fallbackDecoded =
+        decoder.decode(fallbackEncoded.remoteErrorCode(), "bad");
+    assertNotNull(fallbackDecoded);
+    assertEquals("PLUGIN_ERROR", fallbackDecoded.code());
+    assertEquals("plugin.error.unknown", fallbackDecoded.messageKey());
+    assertNull(decoder.decode(null, "m"));
+    assertNull(decoder.decode("OTHER:409:A:B", "m"));
+    assertNull(decoder.decode("PLUGIN_REGISTRY:409:ONLY_TWO", "m"));
+    assertNull(decoder.decode("PLUGIN_REGISTRY:abc:CODE:key", "m"));
+    assertNull(decoder.decode("PLUGIN_REGISTRY:200:CODE:key", "m"));
+    assertNull(decoder.decode("PLUGIN_REGISTRY:700:CODE:key", "m"));
+    assertNull(decoder.decode("PLUGIN_REGISTRY:409: :key", "m"));
+    assertNull(decoder.decode("PLUGIN_REGISTRY:409:CODE: ", "m"));
 
     RegisterRemotePluginRequest legacyRemote =
         new RegisterRemotePluginRequest(

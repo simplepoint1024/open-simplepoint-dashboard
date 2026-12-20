@@ -54,5 +54,9 @@
   "users.description.website": "The user's personal website URL",
   "users.title.zoneinfo": "Time Zone",
   "users.description.zoneinfo": "The user's preferred time zone, e.g. Asia/Shanghai",
-  "users.button.config.role": "Configure Roles"
+  "users.button.config.role": "Configure Roles",
+  "users.gender.MALE": "Male",
+  "users.gender.FEMALE": "Female",
+  "users.gender.OTHER": "Other",
+  "users.gender.UNKNOWN": "Unknown"
 }

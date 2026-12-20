@@ -69,7 +69,44 @@ public interface RoleResourceConfigurationService {
           boolean granted,
       String revision,
       PolicySlot dataPermission,
-      PolicySlot fieldPermission) {}
+      PolicySlot fieldPermission,
+      String permissionPolicyMode) {
+    /** Backward-compatible constructor defaulting to STANDARD permission policy mode. */
+    public Row(
+        String id,
+        String code,
+        String label,
+        String type,
+        String path,
+        String parentId,
+        String icon,
+        boolean hasChildren,
+        boolean hasNavigationChildren,
+        String description,
+        boolean grantable,
+        boolean granted,
+        String revision,
+        PolicySlot dataPermission,
+        PolicySlot fieldPermission) {
+      this(
+          id,
+          code,
+          label,
+          type,
+          path,
+          parentId,
+          icon,
+          hasChildren,
+          hasNavigationChildren,
+          description,
+          grantable,
+          granted,
+          revision,
+          dataPermission,
+          fieldPermission,
+          org.simplepoint.security.entity.PermissionPolicyMode.STANDARD.name());
+    }
+  }
 
   /** Explicit changes only: an omitted resource is never revoked. */
   record Change(

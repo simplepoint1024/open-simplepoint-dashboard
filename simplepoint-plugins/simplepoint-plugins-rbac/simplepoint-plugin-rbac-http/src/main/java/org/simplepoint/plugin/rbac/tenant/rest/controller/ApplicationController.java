@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
  * ApplicationController is a REST controller that handles HTTP requests related to applications.
  */
 @RestController
-@RequestMapping({"/applications", "/platform/applications"})
+@RequestMapping("/platform/applications")
 @Tag(name = "应用管理", description = "用于管理租户下的应用")
 public class ApplicationController extends BaseController<ApplicationService, Application, String> {
 

@@ -3,9 +3,13 @@ package org.simplepoint.plugin.notification.service.impl;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
+import org.simplepoint.api.schema.ReferenceLabel;
+import org.simplepoint.core.jackson.FieldPermissionPolicy;
 import org.simplepoint.core.query.FilterCondition;
 import org.simplepoint.core.query.InvalidQueryException;
 import org.simplepoint.core.query.QueryCapabilities;
@@ -20,7 +24,13 @@ import org.simplepoint.plugin.notification.api.service.MobilePushOpsService;
 import org.simplepoint.plugin.notification.api.vo.MobilePushModels.AdminMobileDeviceView;
 import org.simplepoint.plugin.notification.api.vo.MobilePushModels.MobilePushOutboxView;
 import org.simplepoint.plugin.notification.api.vo.MobilePushModels.MobilePushPage;
+import org.simplepoint.plugin.rbac.tenant.api.service.AuditIdentityDirectory;
+import org.simplepoint.plugin.rbac.tenant.api.vo.GlobalAuditIdentityLabels;
+import org.simplepoint.plugin.rbac.tenant.api.vo.GlobalAuditIdentityRequest;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -36,17 +46,28 @@ public class MobilePushOpsServiceImpl implements MobilePushOpsService {
 
   private final MobilePushDeviceRepository deviceRepository;
   private final MobilePushOutboxRepository outboxRepository;
+  private final AuditIdentityDirectory identityDirectory;
 
-  /** Creates the mobile push operations service. */
+  /** Creates the mobile push operations service without identity label enrichment. */
   public MobilePushOpsServiceImpl(
       final MobilePushDeviceRepository deviceRepository,
       final MobilePushOutboxRepository outboxRepository) {
+    this(deviceRepository, outboxRepository, null);
+  }
+
+  /** Creates the mobile push operations service. */
+  @Autowired
+  public MobilePushOpsServiceImpl(
+      final MobilePushDeviceRepository deviceRepository,
+      final MobilePushOutboxRepository outboxRepository,
+      final ObjectProvider<AuditIdentityDirectory> identityDirectoryProvider) {
     this.deviceRepository = deviceRepository;
     this.outboxRepository = outboxRepository;
+    this.identityDirectory =
+        identityDirectoryProvider == null ? null : identityDirectoryProvider.getIfAvailable();
   }
 
   @Override
-  @Transactional(readOnly = true)
   public MobilePushPage<AdminMobileDeviceView> listDevices(
       final String userId, final Boolean activeOnly, final int page, final int size) {
     int safePage = Math.max(0, page);
@@ -57,22 +78,24 @@ public class MobilePushOpsServiceImpl implements MobilePushOpsService {
             Boolean.TRUE.equals(activeOnly) ? Boolean.TRUE : null,
             PageRequest.of(safePage, safeSize));
     return new MobilePushPage<>(
-        result.getContent().stream().map(MobilePushOpsServiceImpl::toDeviceView).toList(),
+        enrichDeviceViews(result.getContent()),
         result.getTotalElements(),
         safePage,
         safeSize);
   }
 
   @Override
-  @Transactional(readOnly = true)
   public Page<AdminMobileDeviceView> queryDevicesPage(
       final Map<String, String> filters, final Pageable pageable) {
     Pageable safePageable = normalizeAndValidatePage(AdminMobileDeviceView.class, pageable);
     Map<String, String> safeFilters =
         sanitizeAndValidateFilters(AdminMobileDeviceView.class, filters);
-    return deviceRepository
-        .limitScoped(safeFilters, ACTIVE_ONLY_SCOPE, safePageable)
-        .map(MobilePushOpsServiceImpl::toDeviceView);
+    Page<MobilePushDevice> result =
+        deviceRepository.limitScoped(safeFilters, ACTIVE_ONLY_SCOPE, safePageable);
+    return new PageImpl<>(
+        enrichDeviceViews(result.getContent()),
+        result.getPageable(),
+        result.getTotalElements());
   }
 
   @Override
@@ -89,11 +112,10 @@ public class MobilePushOpsServiceImpl implements MobilePushOpsService {
       device.setLastSeenAt(Instant.now());
       device = deviceRepository.save(device);
     }
-    return toDeviceView(device);
+    return toDeviceView(device, null);
   }
 
   @Override
-  @Transactional(readOnly = true)
   public MobilePushPage<MobilePushOutboxView> listOutbox(
       final MobilePushOutboxStatus status,
       final String userId,
@@ -106,22 +128,24 @@ public class MobilePushOpsServiceImpl implements MobilePushOpsService {
         outboxRepository.findPage(
             status, trimToNull(userId), trimToNull(source), PageRequest.of(safePage, safeSize));
     return new MobilePushPage<>(
-        result.getContent().stream().map(MobilePushOpsServiceImpl::toOutboxView).toList(),
+        enrichOutboxViews(result.getContent()),
         result.getTotalElements(),
         safePage,
         safeSize);
   }
 
   @Override
-  @Transactional(readOnly = true)
   public Page<MobilePushOutboxView> queryOutboxPage(
       final Map<String, String> filters, final Pageable pageable) {
     Pageable safePageable = normalizeAndValidatePage(MobilePushOutboxView.class, pageable);
     Map<String, String> safeFilters =
         sanitizeAndValidateFilters(MobilePushOutboxView.class, filters);
-    return outboxRepository
-        .limitScoped(safeFilters, ACTIVE_ONLY_SCOPE, safePageable)
-        .map(MobilePushOpsServiceImpl::toOutboxView);
+    Page<MobilePushOutbox> result =
+        outboxRepository.limitScoped(safeFilters, ACTIVE_ONLY_SCOPE, safePageable);
+    return new PageImpl<>(
+        enrichOutboxViews(result.getContent()),
+        result.getPageable(),
+        result.getTotalElements());
   }
 
   @Override
@@ -140,7 +164,7 @@ public class MobilePushOpsServiceImpl implements MobilePushOpsService {
     entry.setAttempts(0);
     entry.setNextAttemptAt(Instant.now());
     entry.setLastError(null);
-    return toOutboxView(outboxRepository.save(entry));
+    return toOutboxView(outboxRepository.save(entry), null);
   }
 
   private static Pageable normalizeAndValidatePage(
@@ -213,7 +237,110 @@ public class MobilePushOpsServiceImpl implements MobilePushOpsService {
     QueryCapabilities.require(modelClass, node.field(), node.op(), false);
   }
 
-  private static AdminMobileDeviceView toDeviceView(final MobilePushDevice device) {
+  private List<AdminMobileDeviceView> enrichDeviceViews(final List<MobilePushDevice> rows) {
+    if (rows == null || rows.isEmpty()) {
+      return List.of();
+    }
+    boolean userVisible = visible(AdminMobileDeviceView.class, "userId");
+    GlobalAuditIdentityLabels labels = GlobalAuditIdentityLabels.EMPTY;
+    if (identityDirectory != null && userVisible) {
+      Set<String> userIds = new LinkedHashSet<>();
+      for (MobilePushDevice row : rows) {
+        addIfValid(userIds, row.getUserId());
+      }
+      labels = resolveSafely(userIds, Set.of());
+    }
+    GlobalAuditIdentityLabels resolved = labels;
+    return rows.stream()
+        .map(
+            row -> {
+              Map<String, ReferenceLabel> displayLabels = null;
+              if (userVisible && validId(row.getUserId())) {
+                displayLabels =
+                    Map.of(
+                        "userId",
+                        ReferenceLabel.of(row.getUserId(), resolved.users().get(row.getUserId())));
+              }
+              return toDeviceView(row, displayLabels);
+            })
+        .toList();
+  }
+
+  private List<MobilePushOutboxView> enrichOutboxViews(final List<MobilePushOutbox> rows) {
+    if (rows == null || rows.isEmpty()) {
+      return List.of();
+    }
+    boolean userVisible = visible(MobilePushOutboxView.class, "userId");
+    boolean tenantVisible = visible(MobilePushOutboxView.class, "tenantId");
+    GlobalAuditIdentityLabels labels = GlobalAuditIdentityLabels.EMPTY;
+    if (identityDirectory != null && (userVisible || tenantVisible)) {
+      Set<String> userIds = new LinkedHashSet<>();
+      Set<String> tenantIds = new LinkedHashSet<>();
+      for (MobilePushOutbox row : rows) {
+        if (userVisible) {
+          addIfValid(userIds, row.getUserId());
+        }
+        if (tenantVisible) {
+          addIfValid(tenantIds, row.getTenantId());
+        }
+      }
+      labels = resolveSafely(userIds, tenantIds);
+    }
+    GlobalAuditIdentityLabels resolved = labels;
+    return rows.stream()
+        .map(
+            row -> {
+              Map<String, ReferenceLabel> map = new LinkedHashMap<>();
+              if (userVisible && validId(row.getUserId())) {
+                map.put(
+                    "userId",
+                    ReferenceLabel.of(row.getUserId(), resolved.users().get(row.getUserId())));
+              }
+              if (tenantVisible && validId(row.getTenantId())) {
+                map.put(
+                    "tenantId",
+                    ReferenceLabel.of(
+                        row.getTenantId(), resolved.tenants().get(row.getTenantId())));
+              }
+              return toOutboxView(row, map.isEmpty() ? null : map);
+            })
+        .toList();
+  }
+
+  private GlobalAuditIdentityLabels resolveSafely(
+      final Set<String> userIds, final Set<String> tenantIds) {
+    if (identityDirectory == null || (userIds.isEmpty() && tenantIds.isEmpty())) {
+      return GlobalAuditIdentityLabels.EMPTY;
+    }
+    try {
+      return identityDirectory.resolveGlobal(
+          new GlobalAuditIdentityRequest(userIds, tenantIds, Set.of(), Set.of()));
+    } catch (RuntimeException ignored) {
+      return GlobalAuditIdentityLabels.EMPTY;
+    }
+  }
+
+  private static boolean visible(final Class<?> modelClass, final String field) {
+    String access = FieldPermissionPolicy.access(modelClass, field);
+    return !FieldPermissionPolicy.hidden(access) && !"MASKED".equals(access);
+  }
+
+  private static boolean validId(final String value) {
+    return value != null
+        && !value.isBlank()
+        && value.codePointCount(0, value.length()) <= 64
+        && value.equals(value.strip())
+        && !"***".equals(value);
+  }
+
+  private static void addIfValid(final Set<String> target, final String value) {
+    if (validId(value) && target.size() < 100) {
+      target.add(value);
+    }
+  }
+
+  private static AdminMobileDeviceView toDeviceView(
+      final MobilePushDevice device, final Map<String, ReferenceLabel> displayLabels) {
     return new AdminMobileDeviceView(
         device.getId(),
         device.getUserId(),
@@ -226,10 +353,12 @@ public class MobilePushOpsServiceImpl implements MobilePushOpsService {
         device.getLocale(),
         device.isActive(),
         device.getLastSeenAt(),
-        device.getCreatedAt());
+        device.getCreatedAt(),
+        displayLabels);
   }
 
-  private static MobilePushOutboxView toOutboxView(final MobilePushOutbox entry) {
+  private static MobilePushOutboxView toOutboxView(
+      final MobilePushOutbox entry, final Map<String, ReferenceLabel> displayLabels) {
     return new MobilePushOutboxView(
         entry.getId(),
         entry.getUserId(),
@@ -243,7 +372,8 @@ public class MobilePushOpsServiceImpl implements MobilePushOpsService {
         entry.getNextAttemptAt(),
         entry.getSentAt(),
         entry.getLastError(),
-        entry.getCreatedAt());
+        entry.getCreatedAt(),
+        displayLabels);
   }
 
   private static String trimToNull(final String value) {

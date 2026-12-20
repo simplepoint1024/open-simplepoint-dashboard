@@ -115,7 +115,7 @@ class WorkflowOaActionsTest extends WorkflowEngineFixture {
             .getResultList();
     assertThat(notices).anySatisfy(n -> assertThat(n.getTitle()).contains("转交"));
 
-    authorize("bob", "tenant", false, List.of("workflow.tasks.complete", "workflow.tasks.view"));
+    authorize("bob", "tenant", false, List.of("workflow.tasks.complete", "workflow.tasks.handle"));
     var done =
         transaction.execute(
             status -> service.complete(taskId, new CompleteTaskCommand(Map.of(), "已审批")));
@@ -138,7 +138,7 @@ class WorkflowOaActionsTest extends WorkflowEngineFixture {
     assertThat(actionsFor(instance.id(), "DELEGATED")).hasSize(1);
 
     // Helper cannot directly reject/kill the instance while delegated
-    authorize("helper", "tenant", false, List.of("workflow.tasks.complete", "workflow.tasks.view"));
+    authorize("helper", "tenant", false, List.of("workflow.tasks.complete", "workflow.tasks.handle"));
     assertThatThrownBy(
             () -> transaction.execute(status -> service.reject(taskId, "尝试驳回")))
         .isInstanceOf(WorkflowException.class)
@@ -157,7 +157,7 @@ class WorkflowOaActionsTest extends WorkflowEngineFixture {
     assertThat(taskAfterResolve.getAssignee()).isEqualTo("actor");
 
     // Original owner completes -> instance finishes cleanly
-    authorize("actor", "tenant", false, List.of("workflow.tasks.complete", "workflow.tasks.view"));
+    authorize("actor", "tenant", false, List.of("workflow.tasks.complete", "workflow.tasks.handle"));
     var finished =
         transaction.execute(
             status -> service.complete(taskId, new CompleteTaskCommand(Map.of(), "同意")));
@@ -175,12 +175,12 @@ class WorkflowOaActionsTest extends WorkflowEngineFixture {
             service.addCc(instance.id(), new AddCcCommand(List.of("cc1", "cc2", "cc1"), "请知悉")));
     assertThat(actionsFor(instance.id(), "ADDED_CC")).hasSize(1);
 
-    authorize("cc1", "tenant", false, List.of("workflow.instances.started.view"));
+    authorize("cc1", "tenant", false, List.of("workflow.instances.participate"));
     var copied = transaction.execute(status -> service.copiedInstances(null, 0, 20));
     assertThat(copied.content()).extracting(ProcessInstanceSummary::id).contains(instance.id());
 
     // Starter reminds current approver
-    authorize("actor", "tenant", false, List.of("workflow.instances.started.view"));
+    authorize("actor", "tenant", false, List.of("workflow.instances.participate"));
     var result =
         transaction.execute(
             status -> service.remind(instance.id(), new RemindInstanceCommand("客户催单，请优先处理")));
@@ -234,7 +234,7 @@ class WorkflowOaActionsTest extends WorkflowEngineFixture {
     assertThat(actionsFor(instance.id(), "AUTO_DELEGATED")).hasSize(1);
 
     // Proxy can directly approve and complete the instance
-    authorize("proxy", "tenant", false, List.of("workflow.tasks.complete", "workflow.tasks.view"));
+    authorize("proxy", "tenant", false, List.of("workflow.tasks.complete", "workflow.tasks.handle"));
     var finished =
         transaction.execute(
             status -> service.complete(task.getId(), new CompleteTaskCommand(Map.of(), "代理批准")));

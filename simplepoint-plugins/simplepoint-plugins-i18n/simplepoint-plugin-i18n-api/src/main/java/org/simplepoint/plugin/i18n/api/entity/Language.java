@@ -12,11 +12,13 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import org.simplepoint.api.schema.DictionaryField;
 import org.simplepoint.core.annotation.ButtonDeclaration;
 import org.simplepoint.core.annotation.ButtonDeclarations;
 import org.simplepoint.core.base.entity.impl.BaseEntityImpl;
 import org.simplepoint.core.constants.Icons;
 import org.simplepoint.core.constants.PublicButtonKeys;
+import org.simplepoint.plugin.i18n.api.constants.I18nDictionaryCodes;
 import org.springframework.core.annotation.Order;
 
 /**
@@ -140,6 +142,7 @@ public class Language extends BaseEntityImpl<String> {
   /**
    * The text direction of the language (e.g., "LTR" for left-to-right, "RTL" for right-to-left).
    */
+  @DictionaryField(I18nDictionaryCodes.LANGUAGE_DIRECTION)
   @Schema(
       title = "i18n:languages.title.textDirection",
       description = "i18n:languages.description.textDirection",

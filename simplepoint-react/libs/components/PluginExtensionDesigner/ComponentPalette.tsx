@@ -1,9 +1,8 @@
 import {useDraggable} from '@dnd-kit/core';
-import {CSS} from '@dnd-kit/utilities';
-import TableActions from '../Table/Actions';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
-import {HolderOutlined, createIcon} from '@simplepoint/shared/types/icon';
-import {Card, Space, Tag, Typography, theme} from 'antd';
+import {createIcon} from '@simplepoint/shared/types/icon';
+import {Tag, Tooltip, Typography, theme} from 'antd';
+import {useEffect, useRef} from 'react';
 import {PALETTE_TEMPLATES, type PaletteTemplateDescriptor, type PaletteTemplateId} from './types';
 
 export interface ComponentPaletteProps {
@@ -22,65 +21,81 @@ function DraggablePaletteCard({
 }) {
   const {t} = useI18n();
   const {token} = theme.useToken();
-  const {attributes, listeners, setNodeRef, setActivatorNodeRef, transform, isDragging} = useDraggable({
+  const {attributes, listeners, setNodeRef, isDragging} = useDraggable({
     id: `palette:${template.id}`,
     disabled,
     data: {kind: 'palette', templateId: template.id},
   });
+  const draggedRef = useRef(false);
+  useEffect(() => {
+    if (isDragging) {
+      draggedRef.current = true;
+      return;
+    }
+    if (!draggedRef.current) return;
+    const timer = setTimeout(() => {
+      draggedRef.current = false;
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [isDragging]);
 
   return (
     <div
-      ref={setNodeRef}
       data-testid={`palette-template-${template.id}`}
       style={{
-        transform: CSS.Translate.toString(transform),
-        opacity: isDragging ? 0.55 : 1,
-        transition: isDragging ? undefined : 'box-shadow 150ms ease, border-color 150ms ease',
+        display: 'flex',
+        minWidth: 0,
+        opacity: isDragging ? 0.45 : 1,
       }}
     >
-      <Card
-        size="small"
-        hoverable={!disabled}
-        styles={{body: {padding: '10px 12px'}}}
-        style={{
-          borderColor: isDragging ? token.colorPrimary : token.colorBorderSecondary,
-          cursor: disabled ? 'not-allowed' : 'pointer',
-        }}
-        onClick={() => {
-          if (!disabled) {
-            onAddTemplate(template.id);
-          }
-        }}
-      >
-        <div style={{display: 'flex', alignItems: 'flex-start', gap: 10}}>
+      <Tooltip title={template.subtitle} placement="right" mouseEnterDelay={0.4}>
+        <button
+          ref={setNodeRef}
+          type="button"
+          disabled={disabled}
+          aria-label={`${template.title} - ${t('plugins.designer.addToCanvas', '添加到画布')}`}
+          {...attributes}
+          {...listeners}
+          onClick={() => {
+            if (draggedRef.current) {
+              draggedRef.current = false;
+              return;
+            }
+            if (!disabled) {
+              onAddTemplate(template.id);
+            }
+          }}
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            width: '100%',
+            minWidth: 0,
+            padding: '12px 8px',
+            borderRadius: token.borderRadius,
+            border: `1px solid ${isDragging ? token.colorPrimary : token.colorBorderSecondary}`,
+            background: token.colorFillQuaternary,
+            color: token.colorText,
+            font: 'inherit',
+            cursor: disabled ? 'not-allowed' : 'grab',
+            touchAction: 'none',
+            userSelect: 'none',
+            opacity: disabled ? 0.55 : 1,
+            transition: 'border-color 150ms ease, background-color 150ms ease',
+          }}
+        >
           <span
-            ref={setActivatorNodeRef}
-            {...attributes}
-            {...listeners}
-            aria-label={`${t('plugins.designer.dragTemplate', '拖拽模板到画布')} ${template.title}`}
-            onClick={(event) => event.stopPropagation()}
+            aria-hidden="true"
             style={{
-              cursor: disabled ? 'not-allowed' : 'grab',
-              touchAction: 'none',
-              color: token.colorTextTertiary,
-              padding: '2px 2px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              flexShrink: 0,
-            }}
-          >
-            <HolderOutlined />
-          </span>
-
-          <div
-            style={{
-              width: 32,
-              height: 32,
+              width: 34,
+              height: 34,
               borderRadius: token.borderRadius,
               background: token.colorPrimaryBg,
               border: `1px solid ${token.colorPrimaryBorder}`,
               color: token.colorPrimary,
-              display: 'flex',
+              display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
               fontSize: 16,
@@ -88,40 +103,27 @@ function DraggablePaletteCard({
             }}
           >
             {createIcon(template.icon)}
-          </div>
-
-          <div style={{flex: 1, minWidth: 0}}>
-            <Space size={6} wrap style={{marginBottom: 2}}>
-              <Typography.Text strong style={{fontSize: 13}}>
-                {template.title}
-              </Typography.Text>
-              <Tag color={template.color} style={{marginInlineEnd: 0, fontSize: 11}}>
-                {template.badge}
-              </Tag>
-            </Space>
-            <Typography.Paragraph type="secondary" style={{marginBottom: 6, fontSize: 12, lineHeight: 1.4}}>
-              {template.subtitle}
-            </Typography.Paragraph>
-            <div onClick={(event) => event.stopPropagation()}>
-              <TableActions
-                appearance="row"
-                selectedKeys={[]}
-                selectedRows={[]}
-                buttons={[
-                  {
-                    key: `add-${template.id}`,
-                    sort: 1,
-                    icon: 'PlusOutlined',
-                    text: t('plugins.designer.addToCanvas', '添加到画布'),
-                    disabled,
-                    onClick: () => onAddTemplate(template.id),
-                  },
-                ]}
-              />
-            </div>
-          </div>
-        </div>
-      </Card>
+          </span>
+          <span
+            title={template.title}
+            style={{
+              maxWidth: '100%',
+              fontSize: 12,
+              fontWeight: 500,
+              lineHeight: 1.3,
+              textAlign: 'center',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {template.title}
+          </span>
+          <Tag color={template.color} style={{marginInlineEnd: 0, fontSize: 10, lineHeight: '16px'}}>
+            {template.badge}
+          </Tag>
+        </button>
+      </Tooltip>
     </div>
   );
 }
@@ -160,7 +162,13 @@ export default function ComponentPalette({disabled, onAddTemplate}: ComponentPal
       </div>
 
       <div style={{flex: 1, minHeight: 0, overflow: 'auto', padding: 12}}>
-        <Space orientation="vertical" size={10} style={{width: '100%'}}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+            gap: 8,
+          }}
+        >
           {PALETTE_TEMPLATES.map((template) => (
             <DraggablePaletteCard
               key={template.id}
@@ -169,7 +177,7 @@ export default function ComponentPalette({disabled, onAddTemplate}: ComponentPal
               onAddTemplate={onAddTemplate}
             />
           ))}
-        </Space>
+        </div>
       </div>
     </div>
   );

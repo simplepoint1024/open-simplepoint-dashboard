@@ -29,5 +29,16 @@
   "dna.federation.queryAudits.page.button.replay": "在 SQL 控制台复现",
   "dna.federation.queryAudits.page.drawer.title": "SQL 执行审计详情",
   "dna.federation.queryAudits.page.success.copied": "已复制到剪贴板",
-  "dna.federation.queryAudits.title.policyCode": "查询策略"
+  "dna.federation.queryAudits.title.policyCode": "查询策略",
+  "dna.queryAudit.status.SUCCESS": "成功",
+  "dna.queryAudit.status.SUCCEEDED": "成功",
+  "dna.queryAudit.status.FAILED": "失败",
+  "dna.queryAudit.status.REJECTED": "已拦截",
+  "dna.assetType.TABLE": "数据表",
+  "dna.assetType.VIEW": "视图",
+  "dna.assetType.SCHEMA": "模式空间",
+  "dna.assetType.DATASET": "数据集",
+  "dna.assetType.MODEL": "业务模型",
+  "dna.catalogType.VIRTUAL": "虚拟目录",
+  "dna.catalogType.DATA_SOURCE": "数据源直连目录"
 }

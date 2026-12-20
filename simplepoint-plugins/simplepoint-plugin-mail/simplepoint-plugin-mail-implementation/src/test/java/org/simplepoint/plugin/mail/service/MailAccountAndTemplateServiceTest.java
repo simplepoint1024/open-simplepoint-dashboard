@@ -228,8 +228,9 @@ class MailAccountAndTemplateServiceTest {
     assertEquals(1, platformOptions.size());
     assertEquals("primary", platformOptions.get(0).code());
 
-    // TENANT user with mail.send permission can list enabled options.
-    setTenantActor("tenant-a", "u-a", AuthorizationActorRole.TENANT_MEMBER, Set.of("mail.send"));
+    // TENANT user with mail.messages.send permission can list enabled options.
+    setTenantActor(
+        "tenant-a", "u-a", AuthorizationActorRole.TENANT_MEMBER, Set.of("mail.messages.send"));
     assertEquals(1, accountService.listAccountOptions().size());
 
     // TENANT member without mail permissions is denied.
@@ -696,13 +697,20 @@ class MailAccountAndTemplateServiceTest {
     setTenantActor("tenant-a", "admin-a", AuthorizationActorRole.TENANT_ADMIN, Set.of());
     assertEquals(Map.of("view", true, "manage", true), templateService.capabilities());
 
-    // Delegated member with mail.manage alias can manage templates
-    setTenantActor("tenant-a", "mgr-a", AuthorizationActorRole.TENANT_MEMBER, Set.of("mail.manage"));
+    // Delegated member with mail.templates.manage can manage templates
+    setTenantActor(
+        "tenant-a",
+        "mgr-a",
+        AuthorizationActorRole.TENANT_MEMBER,
+        Set.of("mail.templates.manage"));
     assertEquals(Map.of("view", true, "manage", true), templateService.capabilities());
 
-    // Delegated member with mail.management.view or mail.templates.view is read-only
+    // Delegated member with mail.templates.view is read-only
     setTenantActor(
-        "tenant-a", "viewer-a", AuthorizationActorRole.TENANT_MEMBER, Set.of("mail.management.view"));
+        "tenant-a",
+        "viewer-a",
+        AuthorizationActorRole.TENANT_MEMBER,
+        Set.of("mail.templates.view"));
     assertEquals(Map.of("view", true, "manage", false), templateService.capabilities());
 
     // Cross-tenant isolation on queryPage

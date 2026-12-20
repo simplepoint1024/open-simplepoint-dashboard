@@ -1,15 +1,22 @@
 package org.simplepoint.plugin.notification.api.vo;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.extensions.Extension;
 import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import org.simplepoint.api.schema.DictionaryField;
+import org.simplepoint.api.schema.ReferenceLabel;
+import org.simplepoint.api.schema.ReferenceLabelField;
 import org.simplepoint.core.annotation.ButtonDeclaration;
 import org.simplepoint.core.annotation.ButtonDeclarations;
 import org.simplepoint.core.query.QueryField;
 import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.core.query.TableQuery;
+import org.simplepoint.plugin.notification.api.constants.NotificationDictionaryCodes;
 import org.simplepoint.plugin.notification.api.model.MobilePlatform;
 import org.simplepoint.plugin.notification.api.model.MobilePushChannel;
 import org.simplepoint.plugin.notification.api.model.MobilePushOutboxStatus;
@@ -78,6 +85,7 @@ public final class MobilePushModels {
       @Schema(hidden = true, accessMode = Schema.AccessMode.READ_ONLY)
       String id,
       @Order(0)
+      @ReferenceLabelField
       @Schema(
           title = "i18n:notifications.mobile.device.userId",
           accessMode = Schema.AccessMode.READ_ONLY,
@@ -94,6 +102,7 @@ public final class MobilePushModels {
               properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       String deviceId,
       @Order(2)
+      @DictionaryField(NotificationDictionaryCodes.MOBILE_PLATFORM)
       @Schema(
           title = "i18n:notifications.mobile.device.platform",
           accessMode = Schema.AccessMode.READ_ONLY,
@@ -103,6 +112,7 @@ public final class MobilePushModels {
               properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       MobilePlatform platform,
       @Order(3)
+      @DictionaryField(NotificationDictionaryCodes.MOBILE_CHANNEL)
       @Schema(
           title = "i18n:notifications.mobile.device.channel",
           accessMode = Schema.AccessMode.READ_ONLY,
@@ -129,7 +139,7 @@ public final class MobilePushModels {
       String appVersion,
       @Order(6)
       @Schema(
-          title = "系统版本",
+          title = "i18n:notifications.mobile.device.osVersion",
           accessMode = Schema.AccessMode.READ_ONLY,
           extensions = @Extension(
               name = "x-ui",
@@ -168,9 +178,13 @@ public final class MobilePushModels {
           extensions = @Extension(
               name = "x-ui",
               properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
-      Instant createdAt
+      Instant createdAt,
+      @Schema(hidden = true, accessMode = Schema.AccessMode.READ_ONLY)
+      @JsonProperty("$displayLabels")
+      @JsonInclude(JsonInclude.Include.NON_EMPTY)
+      Map<String, ReferenceLabel> displayLabels
   ) {
-    /** Backward-compatible constructor omitting {@code createdAt}. */
+    /** Backward-compatible constructor omitting {@code createdAt} and {@code displayLabels}. */
     public AdminMobileDeviceView(
         final String id,
         final String userId,
@@ -195,6 +209,37 @@ public final class MobilePushModels {
           locale,
           active,
           lastSeenAt,
+          null,
+          null);
+    }
+
+    /** Backward-compatible constructor omitting {@code displayLabels}. */
+    public AdminMobileDeviceView(
+        final String id,
+        final String userId,
+        final String deviceId,
+        final MobilePlatform platform,
+        final MobilePushChannel pushChannel,
+        final String tokenPreview,
+        final String appVersion,
+        final String osVersion,
+        final String locale,
+        final boolean active,
+        final Instant lastSeenAt,
+        final Instant createdAt) {
+      this(
+          id,
+          userId,
+          deviceId,
+          platform,
+          pushChannel,
+          tokenPreview,
+          appVersion,
+          osVersion,
+          locale,
+          active,
+          lastSeenAt,
+          createdAt,
           null);
     }
   }
@@ -231,6 +276,7 @@ public final class MobilePushModels {
       @Schema(hidden = true, accessMode = Schema.AccessMode.READ_ONLY)
       String id,
       @Order(4)
+      @ReferenceLabelField
       @Schema(
           title = "i18n:notifications.mobile.outbox.userId",
           accessMode = Schema.AccessMode.READ_ONLY,
@@ -239,11 +285,13 @@ public final class MobilePushModels {
               properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       String userId,
       @Order(5)
+      @ReferenceLabelField
       @Schema(
           title = "i18n:label.tenant",
           accessMode = Schema.AccessMode.READ_ONLY)
       String tenantId,
       @Order(3)
+      @DictionaryField(NotificationDictionaryCodes.MOBILE_OUTBOX_SOURCE)
       @Schema(
           title = "i18n:notifications.mobile.outbox.source",
           accessMode = Schema.AccessMode.READ_ONLY,
@@ -252,6 +300,7 @@ public final class MobilePushModels {
               properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
       String source,
       @Order(2)
+      @DictionaryField(NotificationDictionaryCodes.PRIORITY)
       @Schema(
           title = "i18n:notifications.title.priority",
           accessMode = Schema.AccessMode.READ_ONLY,
@@ -274,6 +323,7 @@ public final class MobilePushModels {
           accessMode = Schema.AccessMode.READ_ONLY)
       String routePath,
       @Order(1)
+      @DictionaryField(NotificationDictionaryCodes.MOBILE_OUTBOX_STATUS)
       @Schema(
           title = "i18n:notifications.mobile.outbox.status",
           accessMode = Schema.AccessMode.READ_ONLY,
@@ -292,7 +342,7 @@ public final class MobilePushModels {
       int attempts,
       @Order(8)
       @Schema(
-          title = "下次重试时间",
+          title = "i18n:notifications.mobile.outbox.nextAttemptAt",
           format = "date-time",
           accessMode = Schema.AccessMode.READ_ONLY,
           extensions = @Extension(
@@ -301,7 +351,7 @@ public final class MobilePushModels {
       Instant nextAttemptAt,
       @Order(9)
       @Schema(
-          title = "送达时间",
+          title = "i18n:notifications.mobile.outbox.sentAt",
           format = "date-time",
           accessMode = Schema.AccessMode.READ_ONLY,
           extensions = @Extension(
@@ -324,8 +374,44 @@ public final class MobilePushModels {
           extensions = @Extension(
               name = "x-ui",
               properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
-      Instant createdAt
-  ) {}
+      Instant createdAt,
+      @Schema(hidden = true, accessMode = Schema.AccessMode.READ_ONLY)
+      @JsonProperty("$displayLabels")
+      @JsonInclude(JsonInclude.Include.NON_EMPTY)
+      Map<String, ReferenceLabel> displayLabels
+  ) {
+    /** Backward-compatible constructor omitting {@code displayLabels}. */
+    public MobilePushOutboxView(
+        final String id,
+        final String userId,
+        final String tenantId,
+        final String source,
+        final NotificationPriority priority,
+        final String sanitizedTitle,
+        final String routePath,
+        final MobilePushOutboxStatus status,
+        final int attempts,
+        final Instant nextAttemptAt,
+        final Instant sentAt,
+        final String lastError,
+        final Instant createdAt) {
+      this(
+          id,
+          userId,
+          tenantId,
+          source,
+          priority,
+          sanitizedTitle,
+          routePath,
+          status,
+          attempts,
+          nextAttemptAt,
+          sentAt,
+          lastError,
+          createdAt,
+          null);
+    }
+  }
 
   /** Stable paginated envelope for mobile push ops listings. */
   public record MobilePushPage<T>(

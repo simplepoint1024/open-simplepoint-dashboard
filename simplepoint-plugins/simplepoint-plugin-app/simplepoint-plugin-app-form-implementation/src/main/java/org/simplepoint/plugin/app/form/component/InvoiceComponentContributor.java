@@ -43,6 +43,11 @@ public final class InvoiceComponentContributor implements FormComponentContribut
     properties.put("grossAmountFieldId", optionalString("grossAmountFieldId", null));
     properties.put("expenseBookAmountFieldId", optionalString("expenseBookAmountFieldId", null));
     properties.put("deductibleTaxFieldId", optionalString("deductibleTaxFieldId", null));
+    properties.put("detailTargetId", optionalString("detailTargetId", null));
+    properties.put("detailDateFieldId", optionalString("detailDateFieldId", null));
+    properties.put("detailInvoiceNoFieldId", optionalString("detailInvoiceNoFieldId", null));
+    properties.put("detailAmountFieldId", optionalString("detailAmountFieldId", null));
+    properties.put("detailDescriptionFieldId", optionalString("detailDescriptionFieldId", null));
     properties.put("budgetBasisOverride", optionalString("budgetBasisOverride", "INHERIT_TENANT"));
     properties.put(
         "requireVerifiedOverride", optionalString("requireVerifiedOverride", "INHERIT_TENANT"));
@@ -78,6 +83,11 @@ public final class InvoiceComponentContributor implements FormComponentContribut
     validateOptionalFieldId(grossAmountFieldId(node), "grossAmountFieldId");
     validateOptionalFieldId(expenseBookAmountFieldId(node), "expenseBookAmountFieldId");
     validateOptionalFieldId(deductibleTaxFieldId(node), "deductibleTaxFieldId");
+    validateOptionalFieldId(detailTargetId(node), "detailTargetId");
+    validateOptionalFieldId(detailDateFieldId(node), "detailDateFieldId");
+    validateOptionalFieldId(detailInvoiceNoFieldId(node), "detailInvoiceNoFieldId");
+    validateOptionalFieldId(detailAmountFieldId(node), "detailAmountFieldId");
+    validateOptionalFieldId(detailDescriptionFieldId(node), "detailDescriptionFieldId");
   }
 
   /**
@@ -179,6 +189,31 @@ public final class InvoiceComponentContributor implements FormComponentContribut
   /** Returns the optional sibling fieldId bound to deductible VAT total auto-fill. */
   public static String deductibleTaxFieldId(final FormComponentDefinition node) {
     return nullableStringProperty(node, "deductibleTaxFieldId");
+  }
+
+  /** Returns the optional target detailId for one-click invoice-to-detail-rows generation. */
+  public static String detailTargetId(final FormComponentDefinition node) {
+    return nullableStringProperty(node, "detailTargetId");
+  }
+
+  /** Returns the optional detail date fieldId populated when generating detail rows from invoices. */
+  public static String detailDateFieldId(final FormComponentDefinition node) {
+    return nullableStringProperty(node, "detailDateFieldId");
+  }
+
+  /** Returns the optional detail invoice-number fieldId populated when generating detail rows. */
+  public static String detailInvoiceNoFieldId(final FormComponentDefinition node) {
+    return nullableStringProperty(node, "detailInvoiceNoFieldId");
+  }
+
+  /** Returns the optional detail amount fieldId populated when generating detail rows. */
+  public static String detailAmountFieldId(final FormComponentDefinition node) {
+    return nullableStringProperty(node, "detailAmountFieldId");
+  }
+
+  /** Returns the optional detail description fieldId populated when generating detail rows. */
+  public static String detailDescriptionFieldId(final FormComponentDefinition node) {
+    return nullableStringProperty(node, "detailDescriptionFieldId");
   }
 
   private static boolean booleanProperty(

@@ -16,6 +16,7 @@ import org.simplepoint.plugin.ai.knowledge.api.entity.AiKnowledgeDocument;
 import org.simplepoint.plugin.ai.knowledge.api.error.AiKnowledgeValidationException;
 import org.simplepoint.plugin.ai.knowledge.api.service.AiKnowledgeBaseService;
 import org.simplepoint.plugin.ai.knowledge.api.service.AiKnowledgeDocumentService;
+import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeChunkView;
 import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeRetrievalRequest;
 import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeTextDocumentRequest;
 import org.slf4j.Logger;
@@ -183,6 +184,43 @@ public class AiKnowledgeBaseController
     return accepted(() -> documentService.addText(knowledgeBaseId, request));
   }
 
+  /** Reads full document detail including extracted text. */
+  @GetMapping("/{knowledgeBaseId}/documents/{documentId}")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('ai.workbench.knowledge-bases.documents')")
+  @Operation(summary = "查看知识库文档详情与提取文本")
+  public Response<?> documentDetail(
+      @PathVariable("knowledgeBaseId") final String knowledgeBaseId,
+      @PathVariable("documentId") final String documentId) {
+    return invoke(() -> documentService.detail(knowledgeBaseId, documentId));
+  }
+
+  /** Pages indexed chunks belonging to a document. */
+  @GetMapping("/{knowledgeBaseId}/documents/{documentId}/chunks")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('ai.workbench.knowledge-bases.documents')")
+  @Operation(summary = "分页查看知识库文档分块")
+  public Response<Page<AiKnowledgeChunkView>> documentChunks(
+      @PathVariable("knowledgeBaseId") final String knowledgeBaseId,
+      @PathVariable("documentId") final String documentId,
+      final Pageable pageable) {
+    return Response.limit(
+        documentService.listChunks(knowledgeBaseId, documentId, pageable),
+        AiKnowledgeChunkView.class);
+  }
+
+  /** Updates a text/markdown document and enqueues reindexing. */
+  @PutMapping("/{knowledgeBaseId}/documents/{documentId}/text")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('ai.workbench.knowledge-bases.documents')")
+  @Operation(summary = "编辑文本文档并提交重建索引任务")
+  public Response<?> updateText(
+      @PathVariable("knowledgeBaseId") final String knowledgeBaseId,
+      @PathVariable("documentId") final String documentId,
+      @RequestBody final AiKnowledgeTextDocumentRequest request) {
+    return accepted(() -> documentService.updateText(knowledgeBaseId, documentId, request));
+  }
+
   /** Enqueues a new index generation for one document. */
   @PostMapping("/{knowledgeBaseId}/documents/{documentId}/reindex")
   @PreAuthorize(
@@ -192,6 +230,16 @@ public class AiKnowledgeBaseController
       @PathVariable("knowledgeBaseId") final String knowledgeBaseId,
       @PathVariable("documentId") final String documentId) {
     return accepted(() -> documentService.reindex(knowledgeBaseId, documentId));
+  }
+
+  /** Enqueues reindexing for all failed documents in the knowledge base. */
+  @PostMapping("/{knowledgeBaseId}/documents/reindex-failed")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('ai.workbench.knowledge-bases.documents')")
+  @Operation(summary = "批量重试知识库中失败文档的索引任务")
+  public Response<?> reindexFailed(
+      @PathVariable("knowledgeBaseId") final String knowledgeBaseId) {
+    return accepted(() -> documentService.reindexFailed(knowledgeBaseId));
   }
 
   /** Deletes source documents and their chunks. */

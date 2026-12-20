@@ -32,9 +32,9 @@ public class WorkflowOverviewQueries {
     // In TENANT scope AuthorizationContext.asAuthorities() never grants ROLE_Administrator;
     // align capability flags with the exact resource authorities enforced by the inbox/matter APIs.
     var context = AuthorizationContextHolder.getContext();
-    boolean canViewTodos = context.hasResource(WorkflowResourceCodes.TASKS_VIEW);
+    boolean canViewTodos = context.hasResource(WorkflowResourceCodes.TASKS_HANDLE);
     boolean canViewMatters =
-        context.hasResource(WorkflowResourceCodes.INSTANCES_STARTED_VIEW)
+        context.hasResource(WorkflowResourceCodes.INSTANCES_PARTICIPATE)
             || context.hasResource(WorkflowResourceCodes.INSTANCES_VIEW);
     var todos =
         canViewTodos

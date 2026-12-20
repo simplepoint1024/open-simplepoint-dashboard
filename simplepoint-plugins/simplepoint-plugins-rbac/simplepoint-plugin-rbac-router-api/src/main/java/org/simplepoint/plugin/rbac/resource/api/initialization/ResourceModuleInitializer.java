@@ -84,8 +84,13 @@ public final class ResourceModuleInitializer implements ModuleInitializer {
     var queue = new ArrayDeque<>(resources);
     while (!queue.isEmpty()) {
       var resource = queue.removeFirst();
-      var descriptor = entries.get(resource.getCode());
-      resource.setPermissionMetadata(descriptor == null ? null : descriptor.toJson());
+      if (resource.getPermissionPolicyMode()
+          == org.simplepoint.security.entity.PermissionPolicyMode.ACCESS_ONLY) {
+        resource.setPermissionMetadata(null);
+      } else {
+        var descriptor = entries.get(resource.getCode());
+        resource.setPermissionMetadata(descriptor == null ? null : descriptor.toJson());
+      }
       if (resource.getChildren() != null) {
         queue.addAll(resource.getChildren());
       }

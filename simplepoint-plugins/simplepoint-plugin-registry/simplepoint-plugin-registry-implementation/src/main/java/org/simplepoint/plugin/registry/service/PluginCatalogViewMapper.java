@@ -150,7 +150,8 @@ class PluginCatalogViewMapper {
         activation == null ? null : activation.getActivatedAt(),
         activation == null ? null : activation.getSuspendedAt(),
         activation == null ? null : activation.getUninstalledAt(),
-        activation == null ? catalog.getUpdatedBy() : activation.getUpdatedBy());
+        activation == null ? catalog.getUpdatedBy() : activation.getUpdatedBy(),
+        activation == null ? null : activation.getResourceCode());
   }
 
   PluginLifecycleAuditView toAuditView(final PluginLifecycleAuditEntity entity) {

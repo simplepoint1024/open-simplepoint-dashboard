@@ -50,8 +50,6 @@ import org.simplepoint.core.AuthorizationScopeGuards;
 import org.simplepoint.core.RequestContextHolder;
 import org.simplepoint.core.ResourceDataScope;
 import org.simplepoint.core.ResourcePolicyContext;
-import org.simplepoint.core.permission.PermissionModelDescriptor;
-import org.simplepoint.core.permission.PermissionPageDescriptor;
 import org.simplepoint.plugin.app.form.api.ApplicationWorkbenchResources;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
@@ -102,8 +100,6 @@ import org.simplepoint.plugin.app.form.entity.ApplicationAnalyticsNavStateEntity
 import org.simplepoint.plugin.app.form.entity.WorkspaceApplicationPage;
 import org.simplepoint.plugin.app.form.service.PublishedApplicationFormResolver.PublishedApplicationForm;
 import org.simplepoint.plugin.dna.runtime.api.record.RecordPermissionModel;
-import org.simplepoint.plugin.dna.runtime.api.record.RecordSystemField;
-import org.simplepoint.plugin.dna.runtime.api.schema.LogicalFieldType;
 import org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationCommand;
 import org.simplepoint.plugin.rbac.tenant.api.model.ManagedNavigationDirectoryPage;
 import org.simplepoint.plugin.rbac.tenant.api.model.ManagedTenantResourceCommand;
@@ -135,23 +131,6 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
   private static final int MAX_NAV_DEPTH = 4;
   static final String ANALYTICS_NAV_ROOT_KEY = "analytics:root";
   static final String ANALYTICS_NAV_ROOT_CODE = "app.analytics.nav.root";
-  static final String ANALYTICS_DASHBOARD_MODEL_KEY = "analytics.dashboard";
-  private static final List<String> EQUALITY_OPS =
-      List.of("equals", "not:equals", "in", "not:in", "is:null", "is:not:null");
-  private static final List<String> COMPARABLE_OPS =
-      List.of(
-          "equals",
-          "not:equals",
-          "in",
-          "not:in",
-          "is:null",
-          "is:not:null",
-          "between",
-          "not:between",
-          "than:greater",
-          "than:less",
-          "than:equal:greater",
-          "than:equal:less");
   private static final Set<FormFieldType> NUMERIC_TYPES =
       Set.of(FormFieldType.INT32, FormFieldType.INT64, FormFieldType.DECIMAL);
   private static final Set<FormFieldType> TEMPORAL_TYPES =
@@ -417,11 +396,10 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
     if (managedResources != null) {
       ManagedTenantResourceView prepared = prepareManagedDashboardResource(entity);
       ManagedTenantResourceView activated =
-          managedResources.activateWithPermissions(
+          managedResources.activateGeneration(
               actor.tenantId(),
               prepared.managedKey(),
-              nextGen,
-              buildDashboardPermissionDescriptor());
+              nextGen);
       entity.setResourceId(activated.id());
       entity.setResourceCode(activated.resourceCode());
       entity.setManagedKey(activated.managedKey());
@@ -712,10 +690,9 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
                   definition,
                   appNames);
             });
-    ResourceDataScope dashboardScope = resolveDashboardDataScope(snapshot.resourceCode());
     List<WidgetResult> results =
         evaluateWidgets(
-            snapshot.definition().widgets(), snapshot.appNames(), preset, dashboardScope);
+            snapshot.definition().widgets(), snapshot.appNames(), preset, null);
     return new DashboardEvaluationView(
         snapshot.id(),
         snapshot.code(),
@@ -2467,8 +2444,7 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
       return false;
     }
     if (entity.getResourceCode() != null && !entity.getResourceCode().isBlank()) {
-      return grantedResources.contains(entity.getResourceCode())
-          || grantedResources.contains(entity.getResourceCode() + ".view");
+      return grantedResources.contains(entity.getResourceCode());
     }
     return grantedResources.contains(ApplicationWorkbenchResources.ANALYTICS_VIEW);
   }
@@ -2486,18 +2462,6 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
           ApplicationFormErrorCode.RESOURCE_ACCESS_DENIED,
           "Current account is not authorized to view this analytics dashboard");
     }
-  }
-
-  private @Nullable ResourceDataScope resolveDashboardDataScope(
-      final @Nullable String dashboardResourceCode) {
-    if (dashboardResourceCode == null || dashboardResourceCode.isBlank()) {
-      return null;
-    }
-    var authorization = AuthorizationContextHolder.getContext();
-    if (authorization == null || authorization.getResourceDataScopes() == null) {
-      return null;
-    }
-    return authorization.getResourceDataScopes().get(dashboardResourceCode);
   }
 
   private ManagedTenantResourceView prepareManagedDashboardResource(
@@ -2582,69 +2546,10 @@ public class ApplicationAnalyticsServiceImpl implements ApplicationAnalyticsServ
                 entity.getDescription(),
                 null,
                 navRevision == null ? null : ANALYTICS_NAV_ROOT_KEY,
-                navRevision));
+                navRevision,
+                org.simplepoint.security.entity.PermissionPolicyMode.ACCESS_ONLY));
 
-    managedResources.prepare(
-        new ManagedTenantResourceCommand(
-            tenantId,
-            managedKey + ":view",
-            code + ".view",
-            "查看驾驶舱",
-            ResourceType.ACTION,
-            managedKey,
-            null,
-            null,
-            null,
-            "EyeOutlined",
-            10,
-            null,
-            new LocalizedText(
-                "查看驾驶舱", "zh-CN", Map.of("zh-CN", "查看驾驶舱", "en-US", "View Dashboard")),
-            null,
-            null));
-    managedResources.prepare(
-        new ManagedTenantResourceCommand(
-            tenantId,
-            managedKey + ":drill",
-            code + ".drill",
-            "钻取明细",
-            ResourceType.ACTION,
-            managedKey,
-            null,
-            null,
-            null,
-            "NodeIndexOutlined",
-            20,
-            null,
-            new LocalizedText(
-                "钻取明细", "zh-CN", Map.of("zh-CN", "钻取明细", "en-US", "Drill Down")),
-            null,
-            null));
     return page;
-  }
-
-  static PermissionPageDescriptor buildDashboardPermissionDescriptor() {
-    Map<String, PermissionModelDescriptor.Field> properties = new LinkedHashMap<>();
-    for (var base : RecordSystemField.values()) {
-      boolean temporal = base.type() == LogicalFieldType.DATETIME;
-      properties.put(
-          base.storageCode(),
-          new PermissionModelDescriptor.Field(
-              temporal ? "java.time.Instant" : "java.lang.String",
-              base.title(),
-              temporal ? COMPARABLE_OPS : EQUALITY_OPS,
-              List.of(),
-              true));
-    }
-    var model =
-        new PermissionModelDescriptor(
-            ANALYTICS_DASHBOARD_MODEL_KEY,
-            true,
-            false,
-            "created_by",
-            "created_org_dept_id",
-            properties);
-    return new PermissionPageDescriptor(List.of(model));
   }
 
   private AnalyticsNavigationView buildNavigationView(String tenantId) {

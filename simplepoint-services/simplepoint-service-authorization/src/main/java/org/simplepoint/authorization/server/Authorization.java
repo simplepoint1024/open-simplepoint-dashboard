@@ -8,27 +8,34 @@
 
 package org.simplepoint.authorization.server;
 
-import com.simplepoint.service.router.annotation.EnableServiceRouter;
-import org.simplepoint.boot.starter.Boot;
-import org.simplepoint.data.jpa.base.repository.EnableRepository;
+import org.simplepoint.core.ApplicationContextProvider;
+import org.simplepoint.core.security.SpringBeanDetailsProviderService;
+import org.simplepoint.data.jpa.composition.EnableModulePersistence;
+import org.simplepoint.platform.composition.spring.EnablePlatformModules;
+import org.simplepoint.security.authentication.AuthenticationSecretCipher;
+import org.simplepoint.security.core.configuration.SecurityAutoConfiguration;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 
-/**
- * The main entry point for the Simplepoint application.
- * This class is annotated with @Boot and @EnableRepository to configure
- * the application and enable repository-related features, including JPA repositories.
- */
-@Boot
-@EnableRepository
-@EnableServiceRouter(basePackages = "org.simplepoint")
+/** Modular authorization server host selecting the authorization HTTP and domain closure. */
+@SpringBootApplication(scanBasePackageClasses = Authorization.class)
+@EnablePlatformModules({"authorization-http"})
+@EnableModulePersistence
+@EnableMethodSecurity
+@EnableCaching
+@Import({
+  SecurityAutoConfiguration.class,
+  AuthenticationSecretCipher.class,
+  ApplicationContextProvider.class,
+  SpringBeanDetailsProviderService.class
+})
 public class Authorization {
 
-  /**
-   * The main method that starts the Simplepoint application.
-   * This method delegates to the Application.run() method to bootstrap the application.
-   *
-   * @param args the command-line arguments passed during application startup
-   */
-  public static void main(String[] args) {
-    org.simplepoint.boot.starter.Application.run(Authorization.class, args);
+  /** Starts the modular authorization server. */
+  public static void main(final String[] args) {
+    SpringApplication.run(Authorization.class, args);
   }
 }

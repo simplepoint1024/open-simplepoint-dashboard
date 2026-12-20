@@ -1,11 +1,13 @@
 import {get, post} from '@simplepoint/shared/api/methods';
 import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
 import {formatTemporal} from '@simplepoint/shared/format/temporal';
+import {useAvailablePaths} from '@simplepoint/shared/page/hooks';
 import {createIcon} from '@simplepoint/shared/types/icon';
 import {Alert, App, Avatar, Carousel, Empty, Input, Skeleton, Space, Tag, Typography} from 'antd';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import StatusTag, {type StatusTone} from '../StatusTag';
 import TableActions from '../Table/Actions';
+import {openGlobalAiCopilot} from '../AiCopilot/pageContext';
 import PortalWidgetFrame from './PortalWidgetFrame';
 import {resolvePortalText} from './model';
 import type {
@@ -45,6 +47,7 @@ export function AiAssistantEntryWidget({instance, context}: PortalWidgetRenderer
   const placeholder =
     String(instance.config?.placeholder ?? '').trim() ||
     context.t('portal.widget.aiPlaceholder', '向企业 AI 助理提问制度规范、经营指标或业务协助...');
+  const agentCode = String(instance.config?.agentCode ?? 'global-copilot').trim() || 'global-copilot';
   const knowledgeBaseId = String(instance.config?.knowledgeBaseId ?? '').trim();
   const quickPrompts = Array.isArray(instance.config?.quickPrompts)
     ? (instance.config.quickPrompts as string[]).map(p => String(p ?? '').trim()).filter(Boolean).slice(0, 8)
@@ -53,10 +56,18 @@ export function AiAssistantEntryWidget({instance, context}: PortalWidgetRenderer
   const [prompt, setPrompt] = useState('');
   const [knowledgeBases, setKnowledgeBases] = useState<Array<{id: string; name: string}>>([]);
 
+  const canReadKnowledgeBases = useMemo(
+    () => context.routes.some(route => route.path === '/ai/workbench/knowledge-bases'),
+    [context.routes],
+  );
+
   useEffect(() => {
-    if (context.designMode) return;
+    if (context.designMode || !canReadKnowledgeBases) {
+      setKnowledgeBases([]);
+      return;
+    }
     const controller = new AbortController();
-    get<{content?: Array<{id: string; name: string}>}>('/ai/knowledge-bases', {page: 0, size: 6}, {
+    get<{content?: Array<{id: string; name: string}>}>('/ai/workbench/knowledge-bases', {page: 0, size: 6}, {
       signal: controller.signal,
       notifyOnError: false,
     })
@@ -69,17 +80,21 @@ export function AiAssistantEntryWidget({instance, context}: PortalWidgetRenderer
         // Optional module: silently degrade if user lacks AI KB view permission.
       });
     return () => controller.abort();
-  }, [context.designMode, context.tenantId]);
+  }, [canReadKnowledgeBases, context.designMode, context.tenantId]);
 
   const launchAi = (question?: string, kbId?: string) => {
     if (context.designMode) return;
-    const params = new URLSearchParams();
     const q = (question ?? prompt).trim();
-    if (q) params.set('prompt', q);
-    const targetKb = kbId || knowledgeBaseId;
-    if (targetKb) params.set('knowledgeBaseId', targetKb);
-    const suffix = params.toString();
-    context.navigate(suffix ? `/ai?${suffix}` : '/ai');
+    const targetKb = kbId || knowledgeBaseId || undefined;
+    openGlobalAiCopilot({
+      agentCode,
+      prompt: q || undefined,
+      knowledgeBaseId: targetKb,
+      autoSend: Boolean(q),
+    });
+    if (!question && q) {
+      setPrompt('');
+    }
   };
 
   return (
@@ -169,15 +184,87 @@ export function AiAssistantEntryWidget({instance, context}: PortalWidgetRenderer
  */
 export function BannerCarouselPortalWidget({instance, context}: PortalWidgetRendererProps) {
   const title = resolvePortalText(instance.titleLocalization, instance.title, context.locale);
+  const shellPaths = useAvailablePaths();
+  const authorizedPaths = useMemo(() => {
+    const merged = new Set<string>();
+    for (const r of context.routes ?? []) {
+      if (r?.path) merged.add(r.path);
+    }
+    if (shellPaths) {
+      for (const p of shellPaths) merged.add(p);
+    }
+    return merged.size > 0 ? merged : null;
+  }, [context.routes, shellPaths]);
+
+  const canOpenSlideUrl = useCallback(
+    (linkUrl?: string | null) => {
+      if (!isSafeLink(linkUrl)) return false;
+      const trimmed = linkUrl!.trim();
+      if (!trimmed.startsWith('/') || !authorizedPaths) return true;
+      const cleanPath = trimmed.split(/[?#]/)[0];
+      if (cleanPath === '/' || cleanPath === '/home' || cleanPath === '/dashboard') return true;
+      if (authorizedPaths.has(cleanPath)) return true;
+      for (const allowed of authorizedPaths) {
+        if (allowed.length > 1 && cleanPath.startsWith(`${allowed}/`)) return true;
+      }
+      return false;
+    },
+    [authorizedPaths],
+  );
+
+  const sourceMode = String(instance.config?.sourceMode ?? 'STATIC').toUpperCase();
+  const maxDynamicItems = Math.max(1, Math.min(10, Number(instance.config?.maxDynamicItems ?? 5) || 5));
   const autoplaySeconds = Math.max(0, Number(instance.config?.autoplaySeconds ?? 6) || 0);
   const height = Math.max(120, Math.min(480, Number(instance.config?.height ?? 200) || 200));
+  const [dynamicSlides, setDynamicSlides] = useState<PortalBannerSlide[]>([]);
+
+  useEffect(() => {
+    if (context.designMode || sourceMode === 'STATIC') {
+      setDynamicSlides([]);
+      return;
+    }
+    const ctrl = new AbortController();
+    get<
+      Array<{
+        id: string;
+        title: string;
+        subtitle?: string | null;
+        imageUrl?: string | null;
+        linkUrl?: string | null;
+        tone?: string | null;
+      }>
+    >(
+      '/common/content/portal-feed/banners',
+      {sourceMode, limit: maxDynamicItems},
+      {signal: ctrl.signal, notifyOnError: false},
+    )
+      .then(res => {
+        if (!ctrl.signal.aborted && Array.isArray(res)) {
+          setDynamicSlides(
+            res.map(item => ({
+              slideId: item.id,
+              title: item.title,
+              subtitle: item.subtitle ?? undefined,
+              imageUrl: item.imageUrl ?? undefined,
+              linkUrl: item.linkUrl ?? undefined,
+              tone: item.tone ?? 'PRIMARY',
+            })),
+          );
+        }
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [context.designMode, context.tenantId, maxDynamicItems, sourceMode]);
+
   const rawSlides = Array.isArray(instance.config?.slides)
     ? (instance.config.slides as PortalBannerSlide[])
     : [];
-  const slides = useMemo(
-    () => (context.designMode ? rawSlides : rawSlides.filter(isSlideActiveNow)),
-    [rawSlides, context.designMode],
-  );
+  const slides = useMemo(() => {
+    if (sourceMode !== 'STATIC' && dynamicSlides.length > 0) {
+      return dynamicSlides;
+    }
+    return context.designMode ? rawSlides : rawSlides.filter(isSlideActiveNow);
+  }, [rawSlides, dynamicSlides, sourceMode, context.designMode]);
 
   const gradientForTone = (tone?: string) => {
     switch (String(tone ?? 'PRIMARY').toUpperCase()) {
@@ -193,7 +280,7 @@ export function BannerCarouselPortalWidget({instance, context}: PortalWidgetRend
   };
 
   const handleOpenSlide = (slide: PortalBannerSlide) => {
-    if (context.designMode || !isSafeLink(slide.linkUrl)) return;
+    if (context.designMode || !canOpenSlideUrl(slide.linkUrl)) return;
     const url = slide.linkUrl!.trim();
     if (url.startsWith('/')) {
       context.navigate(url);
@@ -220,7 +307,7 @@ export function BannerCarouselPortalWidget({instance, context}: PortalWidgetRend
           const sTitle = resolvePortalText(slide.titleLocalization, slide.title, context.locale);
           const sSub = resolvePortalText(slide.subtitleLocalization, slide.subtitle, context.locale);
           const hasImage = isSafeLink(slide.imageUrl);
-          const clickable = !context.designMode && isSafeLink(slide.linkUrl);
+          const clickable = !context.designMode && canOpenSlideUrl(slide.linkUrl);
           return (
             <div key={slide.slideId || idx}>
               <div
@@ -515,7 +602,7 @@ export function TeamDirectoryPortalWidget({instance, context}: PortalWidgetRende
           sort: 1,
           icon: 'ExportOutlined',
           text: context.t('portal.widget.openContacts', '通讯录'),
-          onClick: () => context.navigate('/contacts'),
+          onClick: () => context.navigate('/contacts/directory'),
         },
       ]}
     >
@@ -610,7 +697,7 @@ export function FeaturedDocsPortalWidget({instance, context}: PortalWidgetRender
       {items.length === 0 ? (
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description={context.t('portal.widget.docsEmpty', '请在属性面板上传企业制度文件或常用模板')}
+          description={context.t('portal.widget.docsEmpty', '请在属性面板引用对象存储中的共享文件或模板')}
         />
       ) : (
         <div className="sp-portal-list">
@@ -664,9 +751,13 @@ export function FeaturedDocsPortalWidget({instance, context}: PortalWidgetRender
  */
 export function OpsAdminHealthWidget({instance, context}: PortalWidgetRendererProps) {
   const title = resolvePortalText(instance.titleLocalization, instance.title, context.locale);
-  const showScheduler = instance.config?.showScheduler !== false;
-  const showErrors = instance.config?.showErrors !== false;
-  const showWorkflow = instance.config?.showWorkflow !== false;
+  const routePaths = useMemo(() => new Set(context.routes.map(route => route.path)), [context.routes]);
+  const showScheduler = instance.config?.showScheduler !== false && routePaths.has('/scheduler/jobs');
+  const showErrors =
+    context.tenantId === '__system__' && instance.config?.showErrors !== false && routePaths.has('/monitoring/error-log');
+  const showWorkflow =
+    instance.config?.showWorkflow !== false &&
+    (routePaths.has('/my/todos') || routePaths.has('/workflow/definitions') || routePaths.has('/workflow/instances'));
 
   interface OpsSnapshot {
     jobsTotal: number | null;
@@ -724,10 +815,10 @@ export function OpsAdminHealthWidget({instance, context}: PortalWidgetRendererPr
       ? [{key: 'jobs', label: context.t('portal.widget.opsJobs', '调度任务'), value: snapshot?.jobsTotal ?? null, tone: 'processing' as StatusTone, route: '/scheduler/jobs'}]
       : []),
     ...(showErrors
-      ? [{key: 'errors', label: context.t('portal.widget.opsErrors', '异常日志'), value: snapshot?.errorsTotal ?? null, tone: ((snapshot?.errorsTotal ?? 0) > 0 ? 'warning' : 'success') as StatusTone, route: '/auditing/error-logs'}]
+      ? [{key: 'errors', label: context.t('portal.widget.opsErrors', '异常日志'), value: snapshot?.errorsTotal ?? null, tone: ((snapshot?.errorsTotal ?? 0) > 0 ? 'warning' : 'success') as StatusTone, route: '/monitoring/error-log'}]
       : []),
     ...(showWorkflow
-      ? [{key: 'wf', label: context.t('portal.widget.opsWorkflow', '待办流程'), value: snapshot?.pendingWorkflows ?? null, tone: 'neutral' as StatusTone, route: '/workflow/tasks'}]
+      ? [{key: 'wf', label: context.t('portal.widget.opsWorkflow', '待办流程'), value: snapshot?.pendingWorkflows ?? null, tone: 'neutral' as StatusTone, route: '/my/todos'}]
       : []),
   ];
 
@@ -814,23 +905,24 @@ export function TrustedEmbedPortalWidget({instance, context}: PortalWidgetRender
   const allowForms = Boolean(instance.config?.allowForms);
   const allowPopups = instance.config?.allowPopups !== false;
 
+  const t = context.t;
   const validated = useMemo(() => {
-    if (!url) return {ok: false as const, reason: context.t('portal.widget.embedEmpty', '请在属性面板配置受信任 HTTPS 地址与白名单域名')};
+    if (!url) return {ok: false as const, reason: t('portal.widget.embedEmpty', '请在属性面板配置受信任 HTTPS 地址与白名单域名')};
     try {
       const parsed = new URL(url);
       if (parsed.protocol !== 'https:') {
-        return {ok: false as const, reason: context.t('portal.error.embedHttpsRequired', '仅允许 HTTPS 协议地址')};
+        return {ok: false as const, reason: t('portal.error.embedHttpsRequired', '仅允许 HTTPS 协议地址')};
       }
       const host = parsed.hostname.toLowerCase();
       const matched = allowedHosts.some(allowed => host === allowed || host.endsWith(`.${allowed}`));
       if (!matched) {
-        return {ok: false as const, reason: context.t('portal.error.embedHostNotAllowed', '目标域名不在受信任白名单内')};
+        return {ok: false as const, reason: t('portal.error.embedHostNotAllowed', '目标域名不在受信任白名单内')};
       }
       return {ok: true as const, href: parsed.toString(), host};
     } catch {
-      return {ok: false as const, reason: context.t('portal.error.embedInvalidUrl', '嵌入地址格式无效')};
+      return {ok: false as const, reason: t('portal.error.embedInvalidUrl', '嵌入地址格式无效')};
     }
-  }, [url, allowedHosts, context]);
+  }, [url, allowedHosts, t]);
 
   const sandboxTokens = ['allow-scripts', 'allow-same-origin'];
   if (allowForms) sandboxTokens.push('allow-forms');

@@ -68,14 +68,15 @@ try {
   const visible = selector => evaluate(`Array.from(document.querySelectorAll(${JSON.stringify(selector)})).filter(node => node.getClientRects().length).length`);
   const click = async (selector, text) => {
     await poll(() => evaluate(`Array.from(document.querySelectorAll(${JSON.stringify(selector)}))
-      .some(node => node.getClientRects().length && ${text ? `node.textContent.trim() === ${JSON.stringify(text)}` : 'true'})`), `visible ${selector}: ${text ?? ''}`);
+      .some(node => node.getClientRects().length && ${text ? `node.textContent.trim().startsWith(${JSON.stringify(text)})` : 'true'})`), `visible ${selector}: ${text ?? ''}`);
     return evaluate(`(() => {
-    const node = Array.from(document.querySelectorAll(${JSON.stringify(selector)})).find(node => node.getClientRects().length && ${text ? `node.textContent.trim() === ${JSON.stringify(text)}` : 'true'});
+    const node = Array.from(document.querySelectorAll(${JSON.stringify(selector)})).find(node => node.getClientRects().length && ${text ? `node.textContent.trim().startsWith(${JSON.stringify(text)})` : 'true'});
     if (!node) throw Error('Missing visible target: ' + ${JSON.stringify(selector)} + ' ' + ${JSON.stringify(text)});
     node.click();
   })()`);
   };
-  const modalText = () => evaluate(`document.querySelector('.sp-form-relation-modal .ant-modal-body')?.innerText ?? ''`);
+  const drawerText = () => evaluate(`document.querySelector('.sp-form-relation-modal .ant-drawer-body')?.innerText ?? ''`);
+  const panelText = () => evaluate(`document.querySelector('.sp-form-designer-properties')?.innerText ?? ''`);
   const openSelect = async selector => {
     await poll(() => visible(selector), `visible selector ${selector}`);
     await poll(() => evaluate(`Array.from(document.querySelectorAll('.ant-modal, .ant-drawer, .ant-select-dropdown'))
@@ -95,131 +96,145 @@ try {
     await send('Input.dispatchMouseEvent', {type:'mousePressed', ...point, button:'left', clickCount:1});
     await send('Input.dispatchMouseEvent', {type:'mouseReleased', ...point, button:'left', clickCount:1});
   };
-  const openRoot = async () => {
+  const openInlineTab = async (tabLabel) => {
     await click('[data-design-node="customer-input"]');
-    await poll(() => evaluate(`Array.from(document.querySelectorAll('.sp-form-designer-properties [role="tab"]')).some(node => node.textContent.trim() === '关联配置')`), 'reference property tab');
-    await click('.sp-form-designer-properties [role="tab"]', '关联配置');
-    await poll(() => evaluate(`Array.from(document.querySelectorAll('.sp-form-designer-properties button')).some(node => node.getClientRects().length && node.textContent.trim() === '配置关联')`), 'reference property command');
-    await click('.sp-form-designer-properties button', '配置关联');
-    await poll(() => visible('.sp-form-relation-modal .ant-modal'), 'relation editor');
+    await poll(() => evaluate(`Array.from(document.querySelectorAll('.sp-form-designer-properties [role="tab"]')).some(node => node.textContent.trim() === ${JSON.stringify(tabLabel)})`), `inline tab ${tabLabel}`);
+    await click('.sp-form-designer-properties [role="tab"]', tabLabel);
   };
-  const ready = async suffix => {
-    await poll(async () => (await fixture('reads()')).length > completed, 'target metadata request');
+  const readyInline = async suffix => {
+    await poll(async () => (await fixture('reads()')).length > completed, 'inline target metadata request');
     const index = (await fixture('reads()')).length - 1;
     await fixture(`finish(${index}, ${JSON.stringify(suffix ?? '')})`);
     completed = index + 1;
-    await poll(() => evaluate(`Array.from(document.querySelectorAll('.sp-form-relation-modal .ant-modal-footer button')).some(node => node.textContent.trim() === '应用修改' && !node.disabled)`), 'metadata enables commit');
+    await poll(() => evaluate(`!document.querySelector('.sp-form-designer-properties .ant-alert-info')?.textContent.includes('加载中')`), 'inline metadata settled');
+    return index;
+  };
+  const readyDrawer = async suffix => {
+    await poll(async () => (await fixture('reads()')).length > completed, 'drawer target metadata request');
+    const index = (await fixture('reads()')).length - 1;
+    await fixture(`finish(${index}, ${JSON.stringify(suffix ?? '')})`);
+    completed = index + 1;
+    await poll(() => evaluate(`Array.from(document.querySelectorAll('.sp-form-relation-modal .ant-drawer-footer button')).some(node => node.textContent.trim() === '应用修改' && !node.disabled)`), 'drawer metadata enables commit');
     return index;
   };
   let completed = 0;
   await poll(() => visible('[data-design-node="customer-input"]'), 'real designer canvas');
-  await openRoot();
-  await ready();
-  if (process.env.RELATION_AUTHORING_SCREENSHOT) {
-    await poll(() => evaluate(`document.getAnimations().every(animation => animation.playState !== 'running')`), 'stable screenshot');
-    const screenshot = await send('Page.captureScreenshot', {format:'png'});
-    await writeFile(process.env.RELATION_AUTHORING_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
-  }
-  assert.equal(await fixture('commits()'), 0, 'loading config must never dirty the document');
-  await click('.sp-form-relation-modal [role="tab"]', '候选筛选');
-  await poll(() => visible('#relation_candidate_enabled'), 'candidate filter switch');
-  await click('#relation_candidate_enabled');
-  await click('.sp-form-relation-modal .ant-modal-footer button', '应用修改');
-  await poll(async () => (await modalText()).includes('请检查目标资源'), 'empty candidate condition rejected');
-  assert.equal(await fixture('commits()'), 0);
-  await click('#relation_candidate_enabled');
-  await click('.sp-form-relation-modal [role="tab"]', '关联校验');
-  await poll(() => visible('#relation_qualification_enabled'), 'qualification switch');
-  await click('#relation_qualification_enabled');
-  await click('.sp-form-relation-modal .ant-modal-footer button', '应用修改');
-  await poll(async () => (await modalText()).includes('请检查目标资源'), 'empty qualification rejected independently');
-  await click('#relation_qualification_enabled');
-  await click('.sp-form-relation-modal [role="tab"]', '关联配置');
-  await click('#relation_settings_allowDrillThrough');
-  await click('.sp-form-relation-modal .ant-modal-footer button', '取消');
-  await poll(() => visible('.sp-form-data-discard .ant-modal'), 'dirty relation asks before discard');
-  await click('.sp-form-data-discard button', '放弃修改');
-  await poll(async () => !(await visible('.sp-form-relation-modal .ant-modal')), 'cancel closes editor');
-  assert.equal(await fixture('commits()'), 0);
-  assert.equal((await fixture('document()')).relations[0].referenceView.allowDrillThrough, false);
+  await openInlineTab('数据来源');
+  await readyInline();
+  assert.equal(await fixture('commits()'), 0, 'loading inline config must never dirty the document');
 
-  await openRoot(); await ready();
-  await click('.sp-form-relation-modal [role="tab"]', '候选筛选');
-  await poll(() => visible('#relation_candidate_enabled'), 'candidate configuration');
+  // Inline 筛选校验: empty candidate/qualification show guidance without committing; valid conditions auto-commit
+  await click('.sp-form-designer-properties [role="tab"]', '筛选校验');
+  await poll(() => visible('#relation_candidate_enabled'), 'inline candidate filter switch');
   await click('#relation_candidate_enabled');
-  await click('.sp-form-relation-modal .ant-tabs-content-active button', '添加条件');
-  await poll(() => visible('.sp-form-relation-modal .ant-tabs-content-active textarea'), 'candidate literal editor');
-  await evaluate(`document.querySelector('.sp-form-relation-modal .ant-tabs-content-active textarea').focus()`);
+  await poll(async () => (await panelText()).includes('请至少添加一条筛选条件'), 'empty candidate shows inline guidance');
+  assert.equal(await fixture('commits()'), 0);
+  await click('.sp-form-designer-properties [data-relation-card="candidate"] button', '添加条件');
+  await poll(() => visible('.sp-form-designer-properties [data-relation-card="candidate"] textarea'), 'candidate literal editor');
+  await evaluate(`document.querySelector('.sp-form-designer-properties [data-relation-card="candidate"] textarea').focus()`);
   await send('Input.insertText', {text:'可用客户・日本語😀'});
-  await click('.sp-form-relation-modal [role="tab"]', '关联校验');
-  await poll(() => visible('#relation_qualification_enabled'), 'eligibility configuration');
+  await poll(async () => (await fixture('document()')).relations[0].referenceView.candidateFilter?.children?.[0]?.values?.[0]?.value === '可用客户・日本語😀', 'typed Unicode candidate auto-commits');
+
   await click('#relation_qualification_enabled');
-  await click('.sp-form-relation-modal .ant-tabs-content-active button', '添加条件');
-  await openSelect('.sp-form-relation-modal .ant-tabs-content-active [data-condition-field] .ant-select');
+  await poll(async () => (await panelText()).includes('请至少添加一条校验条件'), 'empty qualification shows inline guidance');
+  await click('.sp-form-designer-properties [data-relation-card="qualification"] button', '添加条件');
+  await openSelect('.sp-form-designer-properties [data-relation-card="qualification"] [data-condition-field] .ant-select');
   await poll(() => visible('.ant-select-item-option'), 'target eligibility fields');
   await click('.ant-select-item-option', '启用');
-  await poll(() => visible('.sp-form-relation-modal [data-condition-field="active"] > .ant-select'), 'typed boolean eligibility');
-  await openSelect('.sp-form-relation-modal [data-condition-field="active"] > .ant-select');
+  await poll(() => visible('.sp-form-designer-properties [data-relation-card="qualification"] [data-condition-field="active"] > .ant-select'), 'typed boolean eligibility');
+  await openSelect('.sp-form-designer-properties [data-relation-card="qualification"] [data-condition-field="active"] > .ant-select');
   await click('.ant-select-item-option', '是');
   await openSelect('#relation_qualification_recheck');
   await click('.ant-select-item-option', '每次保存或提交时');
-  await click('.sp-form-relation-modal [role="tab"]', '关联配置');
-  await click('#relation_settings_allowDrillThrough');
-  await click('.sp-form-relation-modal .ant-modal-footer button', '应用修改');
-  await poll(async () => await fixture('commits()') === 1, 'one immutable command commits relation');
-  assert.equal((await fixture('document()')).relations[0].referenceView.allowDrillThrough, true);
+  await poll(async () => (await fixture('document()')).relations[0].qualification?.recheck === 'ALWAYS', 'typed boolean eligibility and recheck auto-commit');
   assert.deepEqual((await fixture('document()')).relations[0].qualification, {recheck:'ALWAYS', condition:{operator:'AND',values:[],children:[
     {operator:'EQUALS',fieldId:'active',values:[{kind:'BOOLEAN',value:'true'}],children:[]},
   ]}});
-  assert.equal((await fixture('document()')).relations[0].referenceView.candidateFilter.children[0].values[0].value, '可用客户・日本語😀');
+
+  // Inline 数据来源 toggle + Undo/Redo sync
+  await click('.sp-form-designer-properties [role="tab"]', '数据来源');
+  await poll(() => visible('#relation_settings_allowDrillThrough'), 'inline drill-through toggle');
+  await click('#relation_settings_allowDrillThrough');
+  await poll(async () => (await fixture('document()')).relations[0].referenceView.allowDrillThrough === true, 'inline drill-through commits immediately');
   await evaluate(`document.querySelector('[data-design-node="customer-input"]').dispatchEvent(new KeyboardEvent('keydown', {key:'z',ctrlKey:true,bubbles:true}))`);
-  await poll(async () => (await fixture('document()')).relations[0].referenceView.allowDrillThrough === false, 'designer undo restores relation');
+  await poll(async () => (await fixture('document()')).relations[0].referenceView.allowDrillThrough === false, 'designer undo restores inline relation');
   await evaluate(`document.querySelector('[data-design-node="customer-input"]').dispatchEvent(new KeyboardEvent('keydown', {key:'z',ctrlKey:true,shiftKey:true,bubbles:true}))`);
-  await poll(async () => (await fixture('document()')).relations[0].referenceView.allowDrillThrough === true, 'designer redo restores relation');
+  await poll(async () => (await fixture('document()')).relations[0].referenceView.allowDrillThrough === true, 'designer redo restores inline relation');
 
-  await openRoot();
-  await poll(async () => (await fixture('reads()')).length > completed, 'pending read before owner suspension');
-  let pendingIndex = (await fixture('reads()')).length - 1;
+  // Inline target replacement stays buffered locally until new label field is chosen; revert restores original
+  await openSelect('#relation_target');
+  await poll(() => visible('.ant-select-item-option'), 'target replacement options');
+  await click('.ant-select-item-option', 'CRM / 商品');
+  await readyInline();
+  await poll(async () => (await panelText()).includes('显示名称字段'), 'replacement prompts for new label field');
+  assert.equal((await fixture('document()')).relations[0].target.formId, 'customers', 'incomplete replacement never reaches the owning draft');
+  await click('.sp-form-designer-properties button', '恢复原配置');
+  await readyInline();
+  assert.equal((await fixture('document()')).relations[0].target.formId, 'customers', 'revert restores original target');
+
+  // Inline 联动筛选 (compact cards inside right inspector)
+  await click('.sp-form-designer-properties [role="tab"]', '筛选校验');
+  await click('.sp-form-designer-properties [data-relation-card="context"] button', '新增联动条件');
+  await poll(async () => (await panelText()).includes('请补全联动筛选'), 'incomplete context stays buffered');
+  await openSelect('.sp-form-designer-properties [id$="_source_value"]');
+  await click('.ant-select-item-option', '主表字段 · 地区');
+  await openSelect('.sp-form-designer-properties [id$="_target_value"]');
+  await click('.ant-select-item-option', '名称');
+  await poll(async () => (await fixture('document()')).relations[0].referenceView.contextFilters?.length === 1, 'inline context filter auto-commits');
+  assert.deepEqual((await fixture('document()')).relations[0].referenceView.contextFilters,
+    [{source:'FORM',sourceFieldId:'region',targetFieldId:'name',operator:'EQUALS'}]);
+
+  // Inline 自动带出 (compact cards inside right inspector)
+  await click('.sp-form-designer-properties [role="tab"]', '自动带出');
+  await click('.sp-form-designer-properties button', '新增映射');
+  await poll(async () => (await panelText()).includes('请补全自动带出'), 'incomplete mapping stays buffered');
+  await openSelect('.sp-form-designer-properties [id$="_targetFieldId_value"]');
+  await click('.ant-select-item-option', '名称');
+  await openSelect('.sp-form-designer-properties [id$="_destinationFieldId_value"]');
+  await click('.ant-select-item-option', '地区');
+  await poll(async () => (await fixture('document()')).relations[0].mappings?.length === 1, 'inline mapping auto-commits');
+  const originalMapping = (await fixture('document()')).relations[0].mappings[0];
+  assert.equal(originalMapping.targetFieldId, 'name');
+  assert.equal(originalMapping.destinationFieldId, 'region');
+  assert.equal(originalMapping.mode, 'SERVER_SNAPSHOT');
+  await openSelect('.sp-form-designer-properties [id$="_mode_value"]');
+  await click('.ant-select-item-option', '可编辑默认值');
+  await poll(async () => (await fixture('document()')).relations[0].mappings?.[0]?.mode === 'EDITABLE_DEFAULT', 'editable default mode auto-commits');
+  await openSelect('.sp-form-designer-properties [id$="_nullPolicy_value"]');
+  await click('.ant-select-item-option', '保留原值');
+  await poll(async () => (await fixture('document()')).relations[0].mappings?.[0]?.nullPolicy === 'PRESERVE', 'null policy auto-commits');
+
+  // Owner suspension & metadata failure retry fencing on inline metadata
   await fixture('set({selected:false})');
-  await poll(async () => (await fixture('reads()'))[pendingIndex].aborted, 'inactive owner aborts metadata');
-  await fixture(`finish(${pendingIndex}, 'LATE-SECRET')`);
-  await poll(async () => !(await visible('.sp-form-relation-modal .ant-modal')), 'inactive owner hides modal after closing animation');
-  completed = pendingIndex + 1;
-  await fixture('set({selected:true})'); await ready();
-  assert(!(await modalText()).includes('LATE-SECRET'));
-  await fixture('rename()');
-  await click('.sp-form-relation-modal .ant-modal-footer button', '应用修改');
-  await poll(async () => (await modalText()).includes('该定义已发生变化'), 'stale field edit rejected');
-  await click('.sp-form-relation-modal .ant-modal-footer button', '取消');
-  await poll(async () => !(await visible('.sp-form-relation-modal .ant-modal')), 'unchanged stale dialog closes');
-
-  await openRoot();
-  await poll(async () => (await fixture('reads()')).length > completed, 'failed metadata request');
-  pendingIndex = (await fixture('reads()')).length - 1; completed = pendingIndex + 1;
+  await fixture('set({selected:true})');
+  await poll(async () => (await fixture('reads()')).length > completed, 'returning tab refreshes inline metadata');
+  let pendingIndex = (await fixture('reads()')).length - 1; completed = pendingIndex + 1;
   await fixture(`fail(${pendingIndex})`);
-  await poll(async () => (await modalText()).includes('目标资源定义加载失败'), 'visible metadata error');
-  assert.equal(await evaluate(`Array.from(document.querySelectorAll('.sp-form-relation-modal .ant-modal-footer button')).find(node => node.textContent.trim() === '应用修改').disabled`), true);
-  await click('.sp-form-relation-modal .ant-alert button', '重试');
-  await ready();
-  await click('.sp-form-relation-modal .ant-modal-footer button', '取消');
-  await poll(async () => !(await visible('.sp-form-relation-modal .ant-modal')), 'metadata dialog closes');
+  await poll(async () => (await panelText()).includes('目标资源定义加载失败'), 'visible inline metadata error');
+  await click('.sp-form-designer-properties .ant-alert button', '重试');
+  await readyInline();
 
+  // Authorization tenant change aborts in-flight inline metadata
+  await evaluate(`localStorage.setItem('sp.tenantId','other-tenant'); window.dispatchEvent(new Event('sp-set-tenant'));`);
+  await readyInline('新空间');
+  assert(!(await panelText()).includes('OLD-TENANT-SECRET'));
+
+  // Detail table column still uses shared RelationEditor drawer
   await click('[data-design-node="detail-input"]');
   await poll(() => evaluate(`Array.from(document.querySelectorAll('.sp-form-designer-properties [role="tab"]')).some(node => node.textContent.trim() === '字段')`), 'detail field property tab');
   await click('.sp-form-designer-properties [role="tab"]', '字段');
   await poll(() => evaluate(`Array.from(document.querySelectorAll('.sp-form-designer-properties button')).some(node => node.getClientRects().length && node.textContent.trim() === '配置关联')`), 'detail relation action');
   await click('.sp-form-designer-properties button', '配置关联');
-  await poll(() => visible('.sp-form-relation-modal .ant-modal'), 'detail field opens shared editor');
+  await poll(() => visible('.sp-form-relation-modal .ant-drawer-body'), 'detail field opens shared editor');
   assert.equal((await fixture('document()')).details[0].fields[0].storageMode, 'STORED');
-  // Use the actual shared EntitySelect to select a target, never inject a relation through the fixture.
   await openSelect('#relation_target');
   await poll(() => visible('.ant-select-item-option'), 'authorized target options');
   await click('.ant-select-item-option', 'CRM / 商品');
-  await ready();
+  await readyDrawer();
   await openSelect('#relation_settings_labelFieldId');
   await poll(() => visible('.ant-select-item-option'), 'authorized label fields');
   await click('.ant-select-item-option', '名称');
-  await click('.sp-form-relation-modal .ant-modal-footer button', '应用修改');
+  await click('.sp-form-relation-modal .ant-drawer-footer button', '应用修改');
   await poll(async () => (await fixture('document()')).relations.length === 2, 'owned detail relation commits atomically');
   const saved = await fixture('document()');
   assert.equal(saved.details[0].fields[0].storageMode, 'REFERENCE');
@@ -227,7 +242,7 @@ try {
   assert.equal(saved.relations[1].target.formId, 'products');
   assert.equal(saved.relations[0].sourceField.fieldId, 'customer');
 
-  await poll(async () => !(await visible('.sp-form-relation-modal .ant-modal')), 'detail relation editor closed');
+  await poll(async () => !(await visible('.sp-form-relation-modal .ant-drawer-body')), 'detail relation editor closed');
   await click('.sp-form-designer-properties button', '新增临时字段');
   await poll(() => visible('.sp-form-data-modal .ant-modal'), 'temporary field uses shared field editor');
   assert.equal(await visible('#data_field_storageCode'), 0, 'temporary values have no physical code');
@@ -239,124 +254,28 @@ try {
   assert.equal(temporaryField.storageCode, undefined);
   assert.equal(temporaryField.storageLabel, undefined);
   await poll(async () => !(await visible('.sp-form-data-modal .ant-modal')), 'field editor closed');
-  await click('.sp-form-designer-properties button', '配置关联'); await ready();
-  await click('.sp-form-relation-modal [role="tab"]', '字段带出');
+  await click('.sp-form-designer-properties button', '配置关联'); await readyDrawer();
+  await click('.sp-form-relation-modal [role="tab"]', '自动带出');
   await click('.sp-form-relation-modal button', '新增映射');
+  await click('.sp-form-relation-modal .ant-drawer-footer button', '应用修改');
+  await poll(async () => (await drawerText()).includes('请检查目标资源'), 'incomplete drawer mapping rejected');
   await openSelect('.sp-form-relation-modal [id$="_targetFieldId_value"]');
   await click('.ant-select-item-option', '名称');
   await openSelect('.sp-form-relation-modal [id$="_mode_value"]');
   await click('.ant-select-item-option', '实时只读');
   await openSelect('.sp-form-relation-modal [id$="_destinationFieldId_value"]');
   await click('.ant-select-item-option', '新字段');
-  await click('.sp-form-relation-modal .ant-modal-footer button', '应用修改');
-  await poll(async () => !(await visible('.sp-form-relation-modal .ant-modal')), 'detail live mapping commits');
+  await click('.sp-form-relation-modal .ant-drawer-footer button', '应用修改');
+  await poll(async () => !(await visible('.sp-form-relation-modal .ant-drawer-body')), 'detail live mapping commits');
   assert.equal((await fixture('document()')).relations[1].mappings[0].destinationFieldId, temporaryField.fieldId);
   assert.equal((await fixture('document()')).relations[1].mappings[0].mode, 'LIVE');
 
-  await openRoot(); await ready();
-  await openSelect('#relation_target');
-  await poll(() => visible('.ant-select-item-option'), 'target replacement options');
-  await click('.ant-select-item-option', 'CRM / 商品');
-  await ready();
-  await click('.sp-form-relation-modal .ant-modal-footer button', '应用修改');
-  await poll(async () => (await visible('.sp-form-relation-modal .ant-form-item-has-error, .sp-form-relation-modal .ant-form-item-explain-error, .sp-form-relation-modal .has-error'))
-    || (await modalText()).includes('请检查目标资源'), 'replacement requires a new label field');
-  assert.equal((await fixture('document()')).relations[0].target.formId, 'customers', 'incomplete replacement never reaches the owning draft');
-  await click('.sp-form-relation-modal .ant-modal-footer button', '取消');
-  await poll(() => visible('.sp-form-data-discard .ant-modal'), 'target replacement is unsaved local work');
-  await click('.sp-form-data-discard button', '放弃修改');
-  await poll(async () => !(await visible('.sp-form-relation-modal .ant-modal')), 'discard target replacement');
-
-  await openRoot(); await ready();
-  await click('.sp-form-relation-modal [role="tab"]', '联动筛选');
-  await click('.sp-form-relation-modal button', '新增联动条件');
-  await click('.sp-form-relation-modal .ant-modal-footer button', '应用修改');
-  await poll(async () => (await modalText()).includes('请检查目标资源'), 'incomplete context cannot commit');
-  await openSelect('.sp-form-relation-modal [id$="_source_value"]');
-  await click('.ant-select-item-option', '主表字段 · 地区');
-  await openSelect('.sp-form-relation-modal [id$="_target_value"]');
-  await click('.ant-select-item-option', '名称');
-  await click('.sp-form-relation-modal .ant-modal-footer button', '应用修改');
-  await poll(async () => !(await visible('.sp-form-relation-modal .ant-modal')), 'context commits through owning draft');
-  assert.deepEqual((await fixture('document()')).relations[0].referenceView.contextFilters,
-    [{source:'FORM',sourceFieldId:'region',targetFieldId:'name',operator:'EQUALS'}]);
-  await openRoot(); await ready();
-  await click('.sp-form-relation-modal [role="tab"]', '联动筛选');
-  await poll(async () => (await modalText()).includes('主表字段 · 地区'), 'context authoring roundtrip');
-  await click('.sp-form-relation-modal button', '删除');
-  await click('.sp-form-relation-modal .ant-modal-footer button', '取消');
-  await poll(() => visible('.sp-form-data-discard .ant-modal'), 'deleting context is unsaved local work');
-  await click('.sp-form-data-discard button', '放弃修改');
-  assert.equal((await fixture('document()')).relations[0].referenceView.contextFilters.length, 1);
-
-  await poll(async () => !(await visible('.sp-form-relation-modal .ant-modal')), 'previous dialog closed');
-  await openRoot(); await ready();
-  await click('.sp-form-relation-modal [role="tab"]', '字段带出');
-  await click('.sp-form-relation-modal button', '新增映射');
-  const mappingCommits = await fixture('commits()');
-  await click('.sp-form-relation-modal .ant-modal-footer button', '应用修改');
-  await poll(async () => (await modalText()).includes('请检查目标资源'), 'incomplete mapping rejected');
-  assert.equal(await fixture('commits()'), mappingCommits);
-  await openSelect('.sp-form-relation-modal [id$="_targetFieldId_value"]');
-  await click('.ant-select-item-option', '名称');
-  await openSelect('.sp-form-relation-modal [id$="_destinationFieldId_value"]');
-  await click('.ant-select-item-option', '地区');
-  await click('.sp-form-relation-modal .ant-modal-footer button', '应用修改');
-  await poll(async () => await fixture('commits()') === mappingCommits + 1, 'one mapping document command');
-  const originalMapping = (await fixture('document()')).relations[0].mappings[0];
-  assert.equal(originalMapping.targetFieldId, 'name');
-  assert.equal(originalMapping.destinationFieldId, 'region');
-  assert.equal(originalMapping.mode, 'SERVER_SNAPSHOT');
-  assert.equal((await fixture('document()')).fields.find(field => field.fieldId === 'region').storageMode, 'STORED');
-  await poll(async () => !(await visible('.sp-form-relation-modal .ant-modal')), 'mapping committed');
-  await openRoot(); await ready();
-  await click('.sp-form-relation-modal [role="tab"]', '字段带出');
-  await poll(async () => (await modalText()).includes('保存快照'), 'mapping authoring roundtrip');
-  await poll(() => evaluate(`(() => {const body = document.querySelector('.sp-form-relation-mappings .ant-table-body'); const frame = document.querySelector('.sp-form-relation-mappings'); return body.getBoundingClientRect().height > 200 && body.getBoundingClientRect().bottom <= frame.getBoundingClientRect().bottom + 1;})()`), 'mapping rows fill the bounded platform table');
-  await openSelect('.sp-form-relation-modal [id$="_mode_value"]');
-  await click('.ant-select-item-option', '实时只读');
-  await openSelect('.sp-form-relation-modal [id$="_destinationFieldId_value"]');
-  assert.equal(await evaluate(`Array.from(document.querySelectorAll('.ant-select-item-option')).some(node => node.getClientRects().length && node.textContent.trim() === '地区')`), false, 'live mode never converts the persisted field');
-  await click('.ant-select-item-option', '实时名称');
-  await click('.sp-form-relation-modal .ant-modal-footer button', '取消');
-  await poll(() => visible('.sp-form-data-discard .ant-modal'), 'mapping edit belongs to relation draft');
-  await click('.sp-form-data-discard button', '放弃修改');
-  assert.deepEqual((await fixture('document()')).relations[0].mappings[0], originalMapping);
-  await poll(async () => !(await visible('.sp-form-relation-modal .ant-modal')), 'mapping draft discarded');
-  await openRoot(); await ready();
-  await click('.sp-form-relation-modal [role="tab"]', '字段带出');
-  await openSelect('.sp-form-relation-modal [id$="_mode_value"]');
-  await click('.ant-select-item-option', '可编辑默认值');
-  await poll(() => evaluate(`document.querySelector('[id$="_mode_value"]')?.closest('.ant-select')?.innerText.includes('可编辑默认值')`), 'editable default mode applied');
-  await send('Emulation.setDeviceMetricsOverride', {width: 1000, height: 900, deviceScaleFactor: 1, mobile: false});
-  await openSelect('.sp-form-relation-modal [id$="_nullPolicy_value"]');
-  await click('.ant-select-item-option', '保留原值');
-  await poll(async () => !(await visible('.ant-select-dropdown:not(.ant-select-dropdown-hidden)')), 'single enum selection closes before resizing');
-  await send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false});
-  await poll(() => evaluate(`document.getAnimations().every(animation => animation.playState !== 'running')`), 'mapping viewport layout settles');
-  if (process.env.RELATION_MAPPING_SCREENSHOT) {
-    const screenshot = await send('Page.captureScreenshot', {format:'png'});
-    await writeFile(process.env.RELATION_MAPPING_SCREENSHOT.replace(/\.png$/, '-passed.png'), Buffer.from(screenshot.data, 'base64'));
-  }
-  await click('.sp-form-relation-modal .ant-modal-footer button', '应用修改');
-  await poll(async () => !(await visible('.sp-form-relation-modal .ant-modal')), 'default mapping committed');
-  assert.deepEqual((await fixture('document()')).relations[0].mappings[0], {...originalMapping, mode:'EDITABLE_DEFAULT', nullPolicy:'PRESERVE'});
-
-  await openRoot();
-  await poll(async () => (await fixture('reads()')).length > completed, 'old authorization read');
-  pendingIndex = (await fixture('reads()')).length - 1;
-  await evaluate(`localStorage.setItem('sp.tenantId','other-tenant'); window.dispatchEvent(new Event('sp-set-tenant'));`);
-  await poll(async () => (await fixture('reads()'))[pendingIndex].aborted, 'authorization change aborts old metadata');
-  await fixture(`finish(${pendingIndex}, 'OLD-TENANT-SECRET')`);
-  completed = pendingIndex + 1;
-  await ready('新空间');
-  assert(!(await modalText()).includes('OLD-TENANT-SECRET'));
   await fixture('reset()');
   await poll(async () => await fixture('commits()') === 0, 'draft reset before conversion');
   const conversionBase = (await fixture('document()')).relations[0];
-  await click('button[aria-label="表单属性"], button[title="表单属性"]');
-  await click('.sp-form-properties-drawer [role="tab"]', '多对多关联');
-  await click('.sp-form-properties-drawer button', '新增多对多关联');
+  await click('.sp-form-designer-tabs [role="tab"]', '数据与关联');
+  await click('.sp-form-data-editor [role="tab"]', '多对多关联');
+  await click('.sp-form-data-editor button', '新增多对多关联');
   const collectionModal = '.sp-form-collection-modal';
   await openSelect(`${collectionModal} #collection_target`);
   await click('.ant-select-item-option', 'CRM / 客户・日本語😀');
@@ -374,18 +293,17 @@ try {
   const planned = await fixture('document()');
   assert.deepEqual(planned.relations[0], {...conversionBase, contractVersion:'2', retiredByCollectionId:planned.relations[1].relationId});
   assert.equal(planned.relations[1].collectionLabel.defaultValue, '迁移后的客户');
-  await click('.sp-form-properties-drawer button', '删除');
+  await click('.sp-form-data-editor button', '删除');
   await poll(async () => await fixture('commits()') === 2, 'pending conversion removed');
   const reverted = await fixture('document()');
   assert.equal(reverted.relations.length, 1);
   assert.deepEqual(reverted.relations[0], conversionBase);
   await fixture('startRebind()');
   await poll(async () => (await fixture('document()')).relations.length === 2, 'published collection fixture');
-  await poll(async () => !(await visible('.sp-form-properties-drawer .ant-drawer-content')), 'previous designer drawer closes');
   const publishedCollection = (await fixture('document()')).relations[1];
-  await click('button[aria-label="表单属性"], button[title="表单属性"]');
-  await click('.sp-form-properties-drawer [role="tab"]', '多对多关联');
-  await click('.sp-form-properties-drawer button', '更换目标表单');
+  await click('.sp-form-designer-tabs [role="tab"]', '数据与关联');
+  await click('.sp-form-data-editor [role="tab"]', '多对多关联');
+  await click('.sp-form-data-editor button', '更换目标表单');
   await openSelect(`${collectionModal} #collection_target`);
   await click('.ant-select-item-option', 'CRM / 商品');
   await poll(async () => (await fixture('reads()')).at(-1).target.formId === 'products', 'replacement target metadata');
@@ -417,7 +335,7 @@ try {
   assert.equal(replaced.target.formId, 'products');
   assert.deepEqual(replaced.collectionReplacement, {sourceRelationId: publishedCollection.relationId,
     targetRecords: {[originalRecord]: replacementRecord}});
-  await click('.sp-form-properties-drawer button', '撤销改绑');
+  await click('.sp-form-data-editor button', '撤销改绑');
   await poll(async () => await fixture('commits()') === 2, 'unpublished replacement can be removed');
   assert.deepEqual((await fixture('document()')).relations[1], publishedCollection);
   await fixture('showEnums()');

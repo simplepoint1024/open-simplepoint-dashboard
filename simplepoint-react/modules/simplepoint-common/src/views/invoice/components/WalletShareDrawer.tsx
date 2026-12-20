@@ -1,5 +1,6 @@
 import type {RJSFSchema} from '@rjsf/utils';
 import DataTable, {type ColumnsType} from '@simplepoint/components/DataTable';
+import ReferenceLabel from '@simplepoint/components/ReferenceLabel';
 import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import type {SFormHandle} from '@simplepoint/components/SForm';
 import SForm from '@simplepoint/components/SForm/Lazy';
@@ -114,8 +115,20 @@ export default function WalletShareDrawer({
         title: t('invoice.share.col.target', '共享对象'),
         dataIndex: 'grantTargetName',
         key: 'grantTargetName',
-        render: (_, grant) =>
-          grant.grantTargetName || grant.grantTargetId || t('invoice.share.poolDefaultTarget', '企业公共收票池'),
+        render: (_, grant) => {
+          if (grant.grantTargetType === 'TENANT_POOL') {
+            return grant.grantTargetName || t('invoice.share.poolDefaultTarget', '企业公共收票池');
+          }
+          if (grant.grantTargetId) {
+            return (
+              <ReferenceLabel
+                value={grant.grantTargetId}
+                projection={{id: grant.grantTargetId, label: grant.grantTargetName || null}}
+              />
+            );
+          }
+          return grant.grantTargetName || '—';
+        },
       },
       {
         title: t('invoice.share.col.maxShareGross', '可用上限'),

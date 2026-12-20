@@ -36,7 +36,6 @@ public class ModularWorkflowEngineConfiguration {
         beans.getBean(binding.dataSource(), DataSource.class),
         beans.getBean(binding.transactionManager(), PlatformTransactionManager.class),
         environment,
-        customizers,
-        false);
+        customizers);
   }
 }

@@ -4,7 +4,6 @@ import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.binder.MeterBinder;
 import java.util.List;
 import org.simplepoint.events.api.EventPublisher;
-import org.simplepoint.events.rabbit.EventInfrastructureConfiguration;
 import org.simplepoint.events.rabbit.EventInfrastructureProperties;
 import org.simplepoint.platform.composition.ModuleCompositionException;
 import org.simplepoint.platform.composition.ModulePlan;
@@ -25,9 +24,7 @@ import org.springframework.context.annotation.Scope;
 import org.springframework.core.env.Environment;
 
 /** Automatically assembles selected module channels instead of a host-wide event publisher. */
-@AutoConfiguration(
-    after = RabbitAutoConfiguration.class,
-    before = EventInfrastructureConfiguration.class)
+@AutoConfiguration(after = RabbitAutoConfiguration.class)
 @ConditionalOnBean(ModulePlan.class)
 @EnableConfigurationProperties({ModuleEventProperties.class, EventInfrastructureProperties.class})
 public class ModuleEventAutoConfiguration {

@@ -1,5 +1,8 @@
+import type {RJSFSchema} from '@rjsf/utils';
 import type {AnalyticsTargetPage, DashboardView} from '../DashboardDesigner/types';
 import LocalizedText, {type LanguageOption} from '../LocalizedText';
+import MarkdownEditor from '../MarkdownEditor';
+import SForm from '../SForm';
 import TableActions from '../Table/Actions';
 import {
   Alert,
@@ -498,13 +501,16 @@ export default function WidgetPropertyPanel({
                       />
                     </div>
                     <div className="sp-portal-prop-field">
-                      <span className="sp-portal-prop-label">公告 Markdown 正文（禁止原始 HTML）</span>
-                      <Input.TextArea
-                        rows={8}
+                      <span className="sp-portal-prop-label">Markdown 正文（支持原文 / 即时预览 / 预览切换）</span>
+                      <MarkdownEditor
+                        defaultMode="source"
+                        minHeight={220}
+                        maxHeight={340}
+                        compactPreview
                         disabled={disabled}
                         value={typeof widget.config?.content === 'string' ? widget.config.content : ''}
-                        placeholder="支持 # 标题、- 列表、**加粗**、> 引用、[链接](/path)"
-                        onChange={e => updateConfig({content: e.target.value})}
+                        placeholder="支持 # 标题、表格、代码块、**加粗**、> 引用、[链接](/path)"
+                        onChange={content => updateConfig({content})}
                       />
                     </div>
                   </>
@@ -650,11 +656,39 @@ export default function WidgetPropertyPanel({
                   'platform.welcome',
                   'platform.quick-links',
                 ].includes(widget.widgetType) &&
-                  !V2_CONFIGURABLE_WIDGET_TYPES.has(widget.widgetType) && (
-                    <Typography.Text type="secondary" style={{fontSize: 12}}>
-                      此组件采用平台标准自适应数据源，无需额外手动绑定参数。
-                    </Typography.Text>
-                  )}
+                  !V2_CONFIGURABLE_WIDGET_TYPES.has(widget.widgetType) &&
+                  (() => {
+                    const schema = definition?.configSchema as RJSFSchema | undefined;
+                    const propsObj =
+                      schema &&
+                      typeof schema === 'object' &&
+                      schema.properties &&
+                      typeof schema.properties === 'object'
+                        ? (schema.properties as Record<string, unknown>)
+                        : null;
+                    if (propsObj && Object.keys(propsObj).length > 0) {
+                      return (
+                        <SForm
+                          schema={schema!}
+                          formData={widget.config ?? {}}
+                          disabled={disabled}
+                          hideSubmit
+                          onChange={evt => {
+                            if (evt.formData && typeof evt.formData === 'object') {
+                              onUpdate(widget.instanceId, {
+                                config: evt.formData as Record<string, unknown>,
+                              });
+                            }
+                          }}
+                        />
+                      );
+                    }
+                    return (
+                      <Typography.Text type="secondary" style={{fontSize: 12}}>
+                        {t('portal.designer.autoSchemaEmpty', '此组件采用平台标准自适应数据源，无需额外手动绑定参数。')}
+                      </Typography.Text>
+                    );
+                  })()}
               </div>
             ),
           },

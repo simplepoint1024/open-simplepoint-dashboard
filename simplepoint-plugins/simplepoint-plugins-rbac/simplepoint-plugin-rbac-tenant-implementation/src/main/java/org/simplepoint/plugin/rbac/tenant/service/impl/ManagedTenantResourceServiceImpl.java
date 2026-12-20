@@ -25,6 +25,7 @@ import org.simplepoint.plugin.rbac.tenant.api.model.ManagedTenantResourceView;
 import org.simplepoint.plugin.rbac.tenant.api.service.ManagedTenantResourceService;
 import org.simplepoint.plugin.rbac.tenant.api.service.ResourceAuthorizationVersionService;
 import org.simplepoint.remoting.RemoteProvider;
+import org.simplepoint.security.entity.PermissionPolicyMode;
 import org.simplepoint.security.entity.ResourceType;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -435,6 +436,10 @@ public class ManagedTenantResourceServiceImpl implements ManagedTenantResourceSe
             "Localized resource rename requires its complete metadata");
       }
       refreshPresentation(existing, host, declaration);
+      existing.setPermissionPolicyMode(declaration.permissionPolicyMode());
+      if (declaration.permissionPolicyMode() == PermissionPolicyMode.ACCESS_ONLY) {
+        existing.setPermissionMetadata(null);
+      }
       if (command.nameLocalization() != null) {
         existing.setNameLocalization(
             org.simplepoint.api.locale.LocalizedTexts.validate(
@@ -458,6 +463,10 @@ public class ManagedTenantResourceServiceImpl implements ManagedTenantResourceSe
     resource.setPath(declaration.path());
     resource.setEnabled(false);
     resource.setGrantable(isGrantable(declaration.type()));
+    resource.setPermissionPolicyMode(declaration.permissionPolicyMode());
+    if (declaration.permissionPolicyMode() == PermissionPolicyMode.ACCESS_ONLY) {
+      resource.setPermissionMetadata(null);
+    }
     resource.setLocalModified(false);
     resource.setManualDisabled(false);
     refreshPresentation(resource, host, declaration);
@@ -633,6 +642,11 @@ public class ManagedTenantResourceServiceImpl implements ManagedTenantResourceSe
       long generation,
       org.simplepoint.core.permission.PermissionPageDescriptor permissions) {
     if (permissions != null) {
+      if (resource.getPermissionPolicyMode() == PermissionPolicyMode.ACCESS_ONLY) {
+        throw failure(
+            ManagedTenantResourceErrorCode.INVALID_REQUEST,
+            "Access-only resources do not support data or field permission descriptors");
+      }
       if (resource.getType() != ResourceType.PAGE
           || permissions.models().isEmpty()
           || permissions.models().size() > 21
@@ -1032,6 +1046,10 @@ public class ManagedTenantResourceServiceImpl implements ManagedTenantResourceSe
           ManagedTenantResourceErrorCode.INVALID_REQUEST,
           "Managed actions and features require a managed parent");
     }
+    PermissionPolicyMode policyMode =
+        command.permissionPolicyMode() == null
+            ? PermissionPolicyMode.STANDARD
+            : command.permissionPolicyMode();
     return new Declaration(
         tenantId,
         managedKey,
@@ -1044,7 +1062,8 @@ public class ManagedTenantResourceServiceImpl implements ManagedTenantResourceSe
         path,
         icon,
         command.sort(),
-        description);
+        description,
+        policyMode);
   }
 
   private TenantResource resolveParent(final String owner, final Declaration declaration) {
@@ -1055,6 +1074,12 @@ public class ManagedTenantResourceServiceImpl implements ManagedTenantResourceSe
         throw failure(
             ManagedTenantResourceErrorCode.PARENT_NOT_FOUND,
             "Managed parent does not exist or cannot contain this resource");
+      }
+      if (declaration.type() == ResourceType.ACTION
+          && parent.getPermissionPolicyMode() == PermissionPolicyMode.ACCESS_ONLY) {
+        throw failure(
+            ManagedTenantResourceErrorCode.INVALID_REQUEST,
+            "Access-only resources cannot own action children");
       }
       return parent;
     }
@@ -1069,6 +1094,12 @@ public class ManagedTenantResourceServiceImpl implements ManagedTenantResourceSe
       throw failure(
           ManagedTenantResourceErrorCode.PARENT_NOT_FOUND,
           "Tenant platform parent does not exist or cannot contain this resource");
+    }
+    if (declaration.type() == ResourceType.ACTION
+        && parent.getPermissionPolicyMode() == PermissionPolicyMode.ACCESS_ONLY) {
+      throw failure(
+          ManagedTenantResourceErrorCode.INVALID_REQUEST,
+          "Access-only resources cannot own action children");
     }
     return parent;
   }
@@ -1099,8 +1130,14 @@ public class ManagedTenantResourceServiceImpl implements ManagedTenantResourceSe
   }
 
   private static boolean validParent(final ResourceType parent, final ResourceType child) {
-    if (child == ResourceType.ACTION || child == ResourceType.FEATURE) {
+    if (child == ResourceType.ACTION) {
       return parent == ResourceType.PAGE || parent == ResourceType.FEATURE;
+    }
+    if (child == ResourceType.FEATURE) {
+      return parent == ResourceType.GROUP
+          || parent == ResourceType.MODULE
+          || parent == ResourceType.PAGE
+          || parent == ResourceType.FEATURE;
     }
     return parent == ResourceType.GROUP || parent == ResourceType.MODULE;
   }
@@ -1287,5 +1324,6 @@ public class ManagedTenantResourceServiceImpl implements ManagedTenantResourceSe
       String path,
       String icon,
       Integer sort,
-      String description) {}
+      String description,
+      PermissionPolicyMode permissionPolicyMode) {}
 }

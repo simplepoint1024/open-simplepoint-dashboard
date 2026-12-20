@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.Set;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import org.simplepoint.security.entity.PermissionPolicyMode;
 import org.simplepoint.security.entity.ResourceType;
 
 /** Tenant-owned catalog entry. Platform entries retain the exact platform resource ID. */
@@ -87,6 +88,13 @@ public class TenantResource {
   @Schema(hidden = true, accessMode = Schema.AccessMode.READ_ONLY)
   @Column(name = "permission_metadata", columnDefinition = "TEXT")
   private String permissionMetadata;
+
+  /** Authorization policy mode governing whether field/data/action policies are allowed. */
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+  @Schema(accessMode = Schema.AccessMode.READ_ONLY)
+  @Enumerated(EnumType.STRING)
+  @Column(name = "permission_policy_mode", length = 24, nullable = false)
+  private PermissionPolicyMode permissionPolicyMode = PermissionPolicyMode.STANDARD;
 
   /** Monotonic publication fence; formal offline cannot be undone by an old activation. */
   @Schema(accessMode = Schema.AccessMode.READ_ONLY)

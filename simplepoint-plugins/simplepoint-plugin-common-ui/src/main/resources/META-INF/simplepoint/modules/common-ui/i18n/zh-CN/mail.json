@@ -121,5 +121,18 @@
   "mail.perm.messagesView": "查看发送记录",
   "mail.perm.messagesSend": "发送与重发邮件",
   "mail.perm.templatesView": "查看邮件模板",
-  "mail.perm.templatesManage": "维护邮件模板"
+  "mail.perm.templatesManage": "维护邮件模板",
+  "mail.securityMode.STARTTLS": "STARTTLS",
+  "mail.securityMode.SSL": "SSL/TLS",
+  "mail.securityMode.NONE": "不加密",
+  "mail.testStatus.SUCCESS": "成功",
+  "mail.testStatus.FAILED": "失败",
+  "mail.category.AUTH": "认证登录",
+  "mail.category.SECURITY": "安全告警",
+  "mail.category.NOTIFICATION": "消息通知",
+  "mail.category.WORKFLOW": "流程审批",
+  "mail.category.CUSTOM": "自定义",
+  "mail.status.CANCELLED": "已取消",
+  "mail.sendSource.SYSTEM": "系统触发",
+  "mail.sendSource.MANUAL": "手动发送"
 }

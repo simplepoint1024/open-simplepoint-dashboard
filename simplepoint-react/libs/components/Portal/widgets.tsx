@@ -1,5 +1,6 @@
 import {get, post} from '@simplepoint/shared/api/methods';
 import {formatTemporal} from '@simplepoint/shared/format/temporal';
+import {useAvailablePaths} from '@simplepoint/shared/page/hooks';
 import {createIcon} from '@simplepoint/shared/types/icon';
 import {Alert, Card, Descriptions, Empty, Segmented, Space, Spin, Tag, Typography} from 'antd';
 import {lazy, Suspense, useCallback, useEffect, useMemo, useState} from 'react';
@@ -7,7 +8,13 @@ import AnalyticsWidgetCard from '../DashboardDesigner/WidgetCard';
 import {TONE_COLOR} from '../DashboardDesigner/charts';
 import type {DashboardEvaluationView, DateRangePreset, Tone} from '../DashboardDesigner/types';
 import DataTable, {type ColumnsType} from '../DataTable';
+import {formatInvoiceFieldSummary} from '../FormComponents/Invoice/model';
+import {ReferenceActionsScope} from '../FormComponents/Reference/NavigationContext';
+import {ReferenceRuntimeContext} from '../FormComponents/Reference/RuntimeContext';
+import FormReferenceValue from '../FormComponents/Reference/Value';
 import type {ApplicationFormRuntimeView} from '../FormRuntime/contracts';
+import {collectFormSpecialFieldIds, formatAttachmentSummary} from '../FormRuntime/referenceColumns';
+import {useRecordReferences} from '../FormRuntime/useRecordReferences';
 import ResourceDrawer from '../ResourceDrawer';
 import StatusTag from '../StatusTag';
 import TableActions from '../Table/Actions';
@@ -34,6 +41,25 @@ import {
   TeamDirectoryPortalWidget,
   TrustedEmbedPortalWidget,
 } from './widgetsCollab';
+import {
+  AiQuotaUsageWidget,
+  AuditingErrorAlertsWidget,
+  DnaHealthSummaryWidget,
+  MailDeliveryOverviewWidget,
+  PluginsStatusSummaryWidget,
+  SchedulerJobSummaryWidget,
+  StandaloneLocalContextPortalWidget,
+  StandaloneNotificationsPortalWidget,
+  StorageQuotaSummaryWidget,
+} from './widgetsGovernance';
+import {registerAiPortalWidgets} from './widgetsAi';
+import {registerContentPortalWidgets} from './widgetsContent';
+import {
+  InfraConfigChangesWidget,
+  InfraMqOverviewWidget,
+  InfraServiceHealthWidget,
+  InfraServiceRoutesWidget,
+} from './widgetsInfra';
 
 const RecordTable = lazy(() => import('../FormRuntime/RecordTable'));
 
@@ -139,8 +165,42 @@ export function MarkdownPortalWidget({instance, context}: PortalWidgetRendererPr
   );
 }
 
+function isAuthorizedInternalLink(
+  url: string,
+  authorizedPaths: ReadonlySet<string> | null,
+): boolean {
+  if (!url.startsWith('/') || !authorizedPaths || authorizedPaths.size === 0) {
+    return true;
+  }
+  const cleanPath = url.split(/[?#]/)[0];
+  if (cleanPath === '/' || cleanPath === '/home' || cleanPath === '/dashboard') {
+    return true;
+  }
+  if (authorizedPaths.has(cleanPath)) {
+    return true;
+  }
+  for (const allowed of authorizedPaths) {
+    if (allowed.length > 1 && cleanPath.startsWith(`${allowed}/`)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function QuickLinksPortalWidget({instance, context}: PortalWidgetRendererProps) {
   const title = resolvePortalText(instance.titleLocalization, instance.title, context.locale);
+  const shellPaths = useAvailablePaths();
+  const authorizedPaths = useMemo(() => {
+    const merged = new Set<string>();
+    for (const r of context.routes ?? []) {
+      if (r?.path) merged.add(r.path);
+    }
+    if (shellPaths) {
+      for (const p of shellPaths) merged.add(p);
+    }
+    return merged.size > 0 ? merged : null;
+  }, [context.routes, shellPaths]);
+
   const items = useMemo(() => {
     const raw = instance.config?.items;
     if (!Array.isArray(raw)) return [] as PortalQuickLinkItem[];
@@ -149,9 +209,10 @@ export function QuickLinksPortalWidget({instance, context}: PortalWidgetRenderer
         Boolean(item) &&
         typeof item === 'object' &&
         typeof (item as PortalQuickLinkItem).url === 'string' &&
-        isSafeLink((item as PortalQuickLinkItem).url),
+        isSafeLink((item as PortalQuickLinkItem).url) &&
+        (context.designMode || isAuthorizedInternalLink((item as PortalQuickLinkItem).url.trim(), authorizedPaths)),
     );
-  }, [instance.config?.items]);
+  }, [instance.config?.items, context.designMode, authorizedPaths]);
 
   return (
     <Card
@@ -347,7 +408,7 @@ export function AttendanceQuickPunchPortalWidget({instance, context}: PortalWidg
                 sort: 0,
                 icon: 'ExportOutlined',
                 text: context.t('menu.attendance', '进入考勤'),
-                onClick: () => context.navigate('/attendance'),
+                onClick: () => context.navigate('/attendance/my'),
               },
             ]}
           />
@@ -436,6 +497,12 @@ export function AnalyticsPortalWidget({instance, context}: PortalWidgetRendererP
   const [evaluation, setEvaluation] = useState<DashboardEvaluationView | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const noAccessLabel = context.t('portal.widget.noAccess', '当前账号无权查看该驾驶舱');
+  const canAccessDashboard = useMemo(() => {
+    if (!dashboardId || context.designMode || context.routes.length === 0) return true;
+    const expected = `/app/analytics/view/${dashboardId}`;
+    return context.routes.some((r) => (r.path || '').replace(/\/+$/, '') === expected);
+  }, [dashboardId, context.designMode, context.routes]);
 
   useEffect(() => {
     setDateRange(defaultDateRange);
@@ -443,7 +510,7 @@ export function AnalyticsPortalWidget({instance, context}: PortalWidgetRendererP
 
   const loadEvaluation = useCallback(
     (signal?: AbortSignal) => {
-      if (!dashboardId) return;
+      if (!dashboardId || !canAccessDashboard) return;
       setLoading(true);
       setError(null);
       post<DashboardEvaluationView>(
@@ -456,27 +523,26 @@ export function AnalyticsPortalWidget({instance, context}: PortalWidgetRendererP
         })
         .catch((err) => {
           if (!signal?.aborted) {
-            setError(
-              err instanceof Error ? err.message : context.t('portal.widget.noAccess', '当前账号无权查看该驾驶舱'),
-            );
+            setError(err instanceof Error ? err.message : noAccessLabel);
           }
         })
         .finally(() => {
           if (!signal?.aborted) setLoading(false);
         });
     },
-    [dashboardId, dateRange, context],
+    [dashboardId, dateRange, canAccessDashboard, noAccessLabel],
   );
 
   useEffect(() => {
-    if (!dashboardId) {
+    if (!dashboardId || !canAccessDashboard) {
       setEvaluation(null);
+      setError(null);
       return;
     }
     const controller = new AbortController();
     loadEvaluation(controller.signal);
     return () => controller.abort();
-  }, [dashboardId, dateRange, context.tenantId, loadEvaluation]);
+  }, [dashboardId, dateRange, context.tenantId, canAccessDashboard, loadEvaluation]);
 
   const displayedWidgets = useMemo(() => {
     const all = evaluation?.widgets ?? [];
@@ -551,6 +617,8 @@ export function AnalyticsPortalWidget({instance, context}: PortalWidgetRendererP
           image={Empty.PRESENTED_IMAGE_SIMPLE}
           description={context.t('portal.widget.analyticsEmpty', '请在属性面板选择要嵌入的经营分析驾驶舱')}
         />
+      ) : !canAccessDashboard ? (
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={noAccessLabel} />
       ) : (
         <Spin spinning={loading}>
           {error ? (
@@ -626,10 +694,18 @@ export function FormListPortalWidget({instance, context}: PortalWidgetRendererPr
   const [error, setError] = useState<string | null>(null);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
   const [detailRecordId, setDetailRecordId] = useState<string | null>(null);
+  const noAccessLabel = context.t('portal.widget.noAccess', '当前账号无权查看该业务数据');
+  const actionsLabel = context.t('common.actions', '操作');
+  const viewDetailLabel = context.t('portal.action.viewDetail', '详情');
+  const canAccessPage = useMemo(() => {
+    if (!applicationId || !pageId || context.designMode || context.routes.length === 0) return true;
+    const expected = `/app/runtime/${applicationId}/${pageId}`;
+    return context.routes.some((r) => (r.path || '').replace(/\/+$/, '') === expected);
+  }, [applicationId, pageId, context.designMode, context.routes]);
 
   const load = useCallback(
     (signal?: AbortSignal) => {
-      if (!applicationId || !pageId) return;
+      if (!applicationId || !pageId || !canAccessPage) return;
       setLoading(true);
       setError(null);
       const filter = compilePortalPresetFilters(presetFilters);
@@ -654,27 +730,33 @@ export function FormListPortalWidget({instance, context}: PortalWidgetRendererPr
         })
         .catch((err) => {
           if (!signal?.aborted) {
-            setError(
-              err instanceof Error ? err.message : context.t('portal.widget.noAccess', '当前账号无权查看该业务数据'),
-            );
+            setError(err instanceof Error ? err.message : noAccessLabel);
           }
         })
         .finally(() => {
           if (!signal?.aborted) setLoading(false);
         });
     },
-    [applicationId, pageId, limit, configuredFields, presetFilters, sortField, sortDirection, context],
+    [applicationId, pageId, limit, configuredFields, presetFilters, sortField, sortDirection, canAccessPage, noAccessLabel],
   );
 
   useEffect(() => {
-    if (!applicationId || !pageId) {
+    if (!applicationId || !pageId || !canAccessPage) {
       setPageData(null);
+      setError(null);
       return;
     }
     const controller = new AbortController();
     load(controller.signal);
     return () => controller.abort();
-  }, [applicationId, pageId, limit, context.tenantId, load]);
+  }, [applicationId, pageId, limit, context.tenantId, canAccessPage, load]);
+
+  const fullDescriptor =
+    meta?.document && meta?.applicationId && meta?.pageId ? (meta as ApplicationFormRuntimeView) : null;
+  const referenceSources = useRecordReferences(
+    {applicationId, pageId, formId: meta?.formId ?? '', formVersion: meta?.formVersion ?? 0},
+    instance.instanceId,
+  );
 
   const rows = useMemo(() => {
     return (pageData?.records ?? []).map((rec, idx) => ({
@@ -688,6 +770,8 @@ export function FormListPortalWidget({instance, context}: PortalWidgetRendererPr
     const docFields = meta?.document?.fields ?? [];
     const fieldSource = docFields.length > 0 ? docFields : (meta?.fields ?? []);
     const fieldLabelMap = new Map(fieldSource.map((f) => [f.fieldId, f.label]));
+    const docFieldMap = new Map(docFields.map((f) => [f.fieldId, f]));
+    const {invoiceIds, attachmentIds} = collectFormSpecialFieldIds(meta?.document);
     const keys = configuredFields.length > 0 ? configuredFields : fieldSource.map((f) => f.fieldId).slice(0, 4);
     const inferredKeys =
       keys.length > 0
@@ -697,26 +781,42 @@ export function FormListPortalWidget({instance, context}: PortalWidgetRendererPr
               .filter((k) => !k.startsWith('_'))
               .slice(0, 4)
           : [];
-    const baseCols: ColumnsType<Record<string, unknown>> = inferredKeys.map((fieldId) => ({
-      key: fieldId,
-      dataIndex: fieldId,
-      title: fieldLabelMap.get(fieldId) || fieldId,
-      ellipsis: true,
-      render: (value: unknown, record: Record<string, unknown>) => {
-        const labels = record._valueLabels as Record<string, {label?: string}> | undefined;
-        if (labels?.[fieldId]?.label) return labels[fieldId].label;
-        if (value == null || value === '') return '—';
-        if (typeof value === 'object') {
-          const obj = value as Record<string, unknown>;
-          return String(obj.label ?? obj.name ?? obj.title ?? obj.value ?? JSON.stringify(value));
-        }
-        return String(value);
-      },
-    }));
+    const baseCols: ColumnsType<Record<string, unknown>> = inferredKeys.map((fieldId) => {
+      const docField = docFieldMap.get(fieldId);
+      return {
+        key: fieldId,
+        dataIndex: fieldId,
+        title: fieldLabelMap.get(fieldId) || fieldId,
+        ellipsis: true,
+        render: (value: unknown, record: Record<string, unknown>) => {
+          if (docField?.reference && fullDescriptor) {
+            return (
+              <ReferenceActionsScope disabled>
+                <FormReferenceValue value={value} relationId={docField.reference.relationId} presentation="label" />
+              </ReferenceActionsScope>
+            );
+          }
+          const labels = record._valueLabels as Record<string, {label?: string}> | undefined;
+          if (labels?.[fieldId]?.label) return labels[fieldId].label;
+          if (value == null || value === '') return '—';
+          if (docField?.choices?.length) {
+            const matched = docField.choices.find((c) => c.value === String(value));
+            if (matched) return resolvePortalText(matched.labelLocalization, matched.label, context.locale);
+          }
+          if (invoiceIds.has(fieldId)) return formatInvoiceFieldSummary(value);
+          if (attachmentIds.has(fieldId)) return formatAttachmentSummary(value);
+          if (typeof value === 'object') {
+            const obj = value as Record<string, unknown>;
+            return String(obj.label ?? obj.name ?? obj.title ?? obj.value ?? JSON.stringify(value));
+          }
+          return String(value);
+        },
+      };
+    });
     if (enableDetailDrawer && !context.designMode && meta?.document) {
       baseCols.push({
         key: '_actions',
-        title: context.t('common.actions', '操作'),
+        title: actionsLabel,
         width: 84,
         render: (_: unknown, record: Record<string, unknown>) => (
           <TableActions
@@ -728,7 +828,7 @@ export function FormListPortalWidget({instance, context}: PortalWidgetRendererPr
                 key: 'view',
                 sort: 0,
                 icon: 'EyeOutlined',
-                text: context.t('portal.action.viewDetail', '详情'),
+                text: viewDetailLabel,
                 onClick: () => setDetailRecordId(String(record._recordId)),
               },
             ]}
@@ -737,10 +837,7 @@ export function FormListPortalWidget({instance, context}: PortalWidgetRendererPr
       });
     }
     return baseCols;
-  }, [meta, configuredFields, rows, enableDetailDrawer, context]);
-
-  const fullDescriptor =
-    meta?.document && meta?.applicationId && meta?.pageId ? (meta as ApplicationFormRuntimeView) : null;
+  }, [meta, configuredFields, rows, enableDetailDrawer, fullDescriptor, context.designMode, context.locale, actionsLabel, viewDetailLabel]);
 
   return (
     <PortalWidgetFrame
@@ -772,29 +869,33 @@ export function FormListPortalWidget({instance, context}: PortalWidgetRendererPr
           image={Empty.PRESENTED_IMAGE_SIMPLE}
           description={context.t('portal.widget.formListEmpty', '请在属性面板选择已发布的业务表单页面')}
         />
+      ) : !canAccessPage ? (
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={noAccessLabel} />
       ) : error ? (
         <Alert type="warning" showIcon title={error} />
       ) : (
-        <DataTable<Record<string, unknown>>
-          rowKey="_recordId"
-          size="small"
-          loading={loading}
-          columns={columns}
-          dataSource={rows}
-          settings={false}
-          pagination={false}
-          selectable={false}
-          defaultOrder="provided"
-          scroll={{x: 'max-content', y: 240}}
-          onRow={
-            enableDetailDrawer && !context.designMode && fullDescriptor
-              ? (record) => ({
-                  onClick: () => setDetailRecordId(String(record._recordId)),
-                  style: {cursor: 'pointer'},
-                })
-              : undefined
-          }
-        />
+        <ReferenceRuntimeContext.Provider value={fullDescriptor ? referenceSources : undefined}>
+          <DataTable<Record<string, unknown>>
+            rowKey="_recordId"
+            size="small"
+            loading={loading}
+            columns={columns}
+            dataSource={rows}
+            settings={false}
+            pagination={false}
+            selectable={false}
+            defaultOrder="provided"
+            scroll={{x: 'max-content', y: 240}}
+            onRow={
+              enableDetailDrawer && !context.designMode && fullDescriptor
+                ? (record) => ({
+                    onClick: () => setDetailRecordId(String(record._recordId)),
+                    style: {cursor: 'pointer'},
+                  })
+                : undefined
+            }
+          />
+        </ReferenceRuntimeContext.Provider>
       )}
       {fullDescriptor && (
         <ResourceDrawer
@@ -850,6 +951,7 @@ export function ensureBuiltinPortalWidgetsRegistered() {
   registerPortalWidget('platform.welcome', WelcomePortalWidget);
   registerPortalWidget('platform.section', SectionPortalWidget);
   registerPortalWidget('content.markdown', MarkdownPortalWidget);
+  registerContentPortalWidgets();
   registerPortalWidget('platform.quick-links', QuickLinksPortalWidget);
   registerPortalWidget('platform.quick-apps', QuickAppsPortalWidget);
   registerPortalWidget('attendance.quick-punch', AttendanceQuickPunchPortalWidget);
@@ -861,11 +963,23 @@ export function ensureBuiltinPortalWidgetsRegistered() {
   registerPortalWidget('workflow.approval-center', WorkflowApprovalCenterWidget);
   registerPortalWidget('layout.tabs', TabContainerPortalWidget);
   registerPortalWidget('ai.assistant-entry', AiAssistantEntryWidget);
+  registerAiPortalWidgets();
   registerPortalWidget('content.banner-carousel', BannerCarouselPortalWidget);
   registerPortalWidget('personal.schedule-agenda', ScheduleAgendaPortalWidget);
   registerPortalWidget('contacts.team-directory', TeamDirectoryPortalWidget);
   registerPortalWidget('storage.featured-docs', FeaturedDocsPortalWidget);
   registerPortalWidget('ops.admin-health', OpsAdminHealthWidget);
+  registerPortalWidget('scheduler.job-summary', SchedulerJobSummaryWidget);
+  registerPortalWidget('auditing.error-alerts', AuditingErrorAlertsWidget);
+  registerPortalWidget('mail.delivery-overview', MailDeliveryOverviewWidget);
+  registerPortalWidget('ai.quota-usage', AiQuotaUsageWidget);
+  registerPortalWidget('dna.health-summary', DnaHealthSummaryWidget);
+  registerPortalWidget('plugins.status-summary', PluginsStatusSummaryWidget);
+  registerPortalWidget('storage.quota-summary', StorageQuotaSummaryWidget);
+  registerPortalWidget('infra.service-health', InfraServiceHealthWidget);
+  registerPortalWidget('infra.service-routes', InfraServiceRoutesWidget);
+  registerPortalWidget('infra.mq-overview', InfraMqOverviewWidget);
+  registerPortalWidget('infra.config-changes', InfraConfigChangesWidget);
   registerPortalWidget('extension.trusted-embed', TrustedEmbedPortalWidget);
   registerPortalWidget('invoice.my_wallet', InvoiceMyWalletPortalWidget);
   registerPortalWidget('invoice.my_wallet@1', InvoiceMyWalletPortalWidget);
@@ -878,18 +992,6 @@ export function ensureBuiltinPortalWidgetsRegistered() {
       hint={props.context.t('portal.preview.overview', '运行时展示当前登录人的待处理审批、发起事项与个人待办')}
     />
   ));
-  registerPortalWidget('personal.notifications', (props) => (
-    <DesignerPlaceholderWidget
-      {...props}
-      icon="BellOutlined"
-      hint={props.context.t('portal.preview.notifications', '运行时展示实时未读消息收件箱与公告列表')}
-    />
-  ));
-  registerPortalWidget('platform.local-context', (props) => (
-    <DesignerPlaceholderWidget
-      {...props}
-      icon="CalendarOutlined"
-      hint={props.context.t('portal.preview.localContext', '运行时展示企业工作日历、节假日状态与当前时区时钟')}
-    />
-  ));
+  registerPortalWidget('personal.notifications', StandaloneNotificationsPortalWidget);
+  registerPortalWidget('platform.local-context', StandaloneLocalContextPortalWidget);
 }

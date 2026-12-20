@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -22,10 +23,14 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.simplepoint.api.numbering.SerialNumberRule;
+import org.simplepoint.core.AuthorizationContext;
+import org.simplepoint.core.RequestContextHolder;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormDocument;
 import org.simplepoint.plugin.app.form.api.model.FormComponentDefinition;
+import org.simplepoint.plugin.app.form.api.model.FormDetailDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldType;
 import org.simplepoint.plugin.app.form.api.model.FormRecordState;
@@ -41,8 +46,10 @@ import org.simplepoint.plugin.invoice.api.InvoiceErrorCode;
 import org.simplepoint.plugin.invoice.api.InvoiceException;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.AllocationStatus;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.AllocationView;
+import org.simplepoint.plugin.invoice.api.model.InvoiceModels.BindSourceRecordCommand;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.BudgetBasis;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceComplianceReport;
+import org.simplepoint.plugin.invoice.api.model.InvoiceModels.ReconcileAllocationsCommand;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.ReserveAllocationsCommand;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.ReserveAllocationsReceipt;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.RuleAction;
@@ -52,6 +59,9 @@ import org.simplepoint.plugin.invoice.api.service.InvoiceAllocationPort;
 import org.simplepoint.plugin.registry.api.service.PluginRegistryPort;
 import org.simplepoint.plugin.workflow.api.event.WorkflowSubmissionEvents;
 import org.simplepoint.plugin.workflow.api.event.WorkflowSubmissionEvents.Outcome;
+import org.simplepoint.security.entity.User;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 class InvoiceComponentAndLifecycleTest {
 
@@ -251,6 +261,8 @@ class InvoiceComponentAndLifecycleTest {
                 coordinator.reserveBeforeSubmit(
                     form, "user-1", "rec-1", "op-1", FormRecordState.SUBMITTED, values));
     assertEquals(ApplicationFormErrorCode.RECORD_OPERATION_REJECTED, rejected.errorCode());
+    assertEquals("invoice.error.quotaExceeded", rejected.messageKey());
+    assertEquals("剩余额度不足", rejected.getMessage());
   }
 
   @Test
@@ -484,6 +496,515 @@ class InvoiceComponentAndLifecycleTest {
         ArgumentCaptor.forClass(SettleAllocationsCommand.class);
     verify(port, times(1)).releaseAllocations(captor.capture());
     assertEquals("rec-fresh", captor.getValue().sourceRecordId());
+  }
+
+  @Test
+  void contributorValidatesDetailFillMappingProperties() {
+    InvoiceComponentContributor contributor = new InvoiceComponentContributor();
+    FormComponentDefinition valid =
+        invoiceComponent(
+            Map.of(
+                "detailTargetId", new FormValue(FormValueKind.STRING, "expenseItems"),
+                "detailDateFieldId", new FormValue(FormValueKind.STRING, "expenseDate"),
+                "detailInvoiceNoFieldId", new FormValue(FormValueKind.STRING, "invoiceNo"),
+                "detailAmountFieldId", new FormValue(FormValueKind.STRING, "lineAmount"),
+                "detailDescriptionFieldId", new FormValue(FormValueKind.STRING, "expenseDesc")));
+    contributor.validate(valid);
+    assertEquals("expenseItems", InvoiceComponentContributor.detailTargetId(valid));
+    assertEquals("expenseDate", InvoiceComponentContributor.detailDateFieldId(valid));
+    assertEquals("invoiceNo", InvoiceComponentContributor.detailInvoiceNoFieldId(valid));
+    assertEquals("lineAmount", InvoiceComponentContributor.detailAmountFieldId(valid));
+    assertEquals("expenseDesc", InvoiceComponentContributor.detailDescriptionFieldId(valid));
+
+    FormComponentDefinition badDetailTarget =
+        invoiceComponent(
+            Map.of("detailTargetId", new FormValue(FormValueKind.STRING, "invalid field!")));
+    assertThrows(ApplicationFormException.class, () -> contributor.validate(badDetailTarget));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void detailTableInvoiceReserveAutofillExtractAndMergeWorkEndToEnd() {
+    PluginRegistryPort registry = mock(PluginRegistryPort.class);
+    InvoiceAllocationPort port = mock(InvoiceAllocationPort.class);
+    when(registry.isPluginActiveForTenant("tenant-1", "com.simplepoint.invoice")).thenReturn(true);
+
+    ReserveAllocationsReceipt receipt =
+        new ReserveAllocationsReceipt(
+            "idem-detail",
+            false,
+            List.of(
+                new AllocationView(
+                    "alloc-row-1",
+                    "tenant-1",
+                    "inv-row-1",
+                    null,
+                    "idem-detail:0",
+                    SplitMode.FULL,
+                    "app-fin",
+                    "form-exp",
+                    "op:op-detail-1",
+                    "expenseItems:row-0",
+                    null,
+                    "user-1",
+                    null,
+                    null,
+                    new BigDecimal("636.00"),
+                    new BigDecimal("600.00"),
+                    new BigDecimal("36.00"),
+                    true,
+                    new BigDecimal("36.00"),
+                    BudgetBasis.EXCL_DEDUCTIBLE_TAX,
+                    new BigDecimal("600.00"),
+                    AllocationStatus.RESERVED,
+                    null,
+                    Instant.now(),
+                    Instant.now())),
+            new BigDecimal("636.00"),
+            new BigDecimal("600.00"),
+            new BigDecimal("36.00"),
+            new BigDecimal("36.00"),
+            new BigDecimal("600.00"),
+            Map.of("schemaVersion", 1, "grossTotal", "636.00"));
+    when(port.reserveAllocations(any())).thenReturn(receipt);
+
+    FormComponentDefinition detailInvoiceNode =
+        new FormComponentDefinition(
+            "cmp-detail-inv",
+            InvoiceComponentContributor.INVOICE_TYPE,
+            "1",
+            "rowInvoice",
+            24,
+            "行发票",
+            null,
+            null,
+            null,
+            false,
+            Map.of(
+                "grossAmountFieldId", new FormValue(FormValueKind.STRING, "lineAmount"),
+                "deductibleTaxFieldId", new FormValue(FormValueKind.STRING, "lineTax")),
+            List.of());
+    FormComponentDefinition detailContainer =
+        new FormComponentDefinition(
+            "cmp-detail-table",
+            "data.detail",
+            "1",
+            null,
+            24,
+            "费用明细",
+            null,
+            null,
+            null,
+            false,
+            Map.of("detailId", new FormValue(FormValueKind.STRING, "expenseItems")),
+            List.of(detailInvoiceNode));
+    ApplicationFormDocument doc =
+        new ApplicationFormDocument(
+            "1.0",
+            List.of(),
+            List.of(),
+            List.of(
+                new FormSceneDefinition(
+                    "main",
+                    "main",
+                    "主表单",
+                    FormSceneType.MAIN,
+                    null,
+                    new FormComponentDefinition(
+                        "root",
+                        "layout.form",
+                        "1",
+                        null,
+                        24,
+                        "主表单",
+                        null,
+                        null,
+                        null,
+                        false,
+                        Map.of(),
+                        List.of(detailContainer)))),
+            List.of(),
+            List.of(
+                new FormDetailDefinition(
+                    "expenseItems", "expense_items", "费用明细", List.of(), List.of())));
+    final PublishedApplicationForm form =
+        new PublishedApplicationForm(
+            "tenant-1",
+            "app-fin",
+            "page-exp",
+            "费用报销",
+            "form-exp",
+            "费用报销单",
+            1,
+            "app.fin.exp",
+            "model-exp",
+            1,
+            "checksum-1",
+            doc,
+            1,
+            1L,
+            List.of());
+
+    assertTrue(FormInvoiceLifecycleCoordinator.hasInvoiceComponent(doc));
+    assertTrue(FormInvoiceLifecycleCoordinator.hasDetailInvoiceComponent(doc));
+
+    Map<String, Object> submittedValues =
+        Map.of(
+            "expenseItems",
+            List.of(
+                Map.of(
+                    "values",
+                    Map.of(
+                        "rowInvoice",
+                        Map.of(
+                            "allocations",
+                            List.of(Map.of("invoiceId", "inv-row-1", "splitMode", "FULL")))))));
+    assertTrue(
+        FormInvoiceLifecycleCoordinator.hasInvoicePayload(
+            doc, FormRecordState.SUBMITTED, submittedValues));
+
+    FormInvoiceLifecycleCoordinator coordinator =
+        new FormInvoiceLifecycleCoordinator(registry, port, mapper);
+    var res =
+        coordinator.reserveBeforeSubmit(
+            form, "user-1", null, "op-detail-1", FormRecordState.SUBMITTED, submittedValues);
+    assertTrue(res.hasReservations());
+
+    ArgumentCaptor<ReserveAllocationsCommand> captor =
+        ArgumentCaptor.forClass(ReserveAllocationsCommand.class);
+    verify(port).reserveAllocations(captor.capture());
+    assertEquals("expenseItems:row-0", captor.getValue().sourceDetailRowId());
+
+    List<Map<String, Object>> patchedRows =
+        (List<Map<String, Object>>) res.effectiveValues().get("expenseItems");
+    Map<String, Object> patchedRowValues =
+        (Map<String, Object>) patchedRows.get(0).get("values");
+    assertEquals("636", patchedRowValues.get("lineAmount"));
+    assertEquals("36", patchedRowValues.get("lineTax"));
+    assertEquals(
+        List.of("op:op-detail-1"),
+        coordinator.extractPersistedSourceRecordIds(doc, res.effectiveValues()));
+    assertEquals(
+        List.of("alloc-row-1"),
+        FormInvoiceLifecycleCoordinator.extractPersistedAllocationIds(
+            doc, res.effectiveValues(), mapper));
+
+    Map<String, Object> merged =
+        FormInvoiceLifecycleCoordinator.mergeCommittedInvoiceValues(
+            doc, submittedValues, res.effectiveValues());
+    List<Map<String, Object>> mergedRows = (List<Map<String, Object>>) merged.get("expenseItems");
+    Map<String, Object> mergedRowValues = (Map<String, Object>) mergedRows.get(0).get("values");
+    assertEquals("636", mergedRowValues.get("lineAmount"));
+    assertEquals("36", mergedRowValues.get("lineTax"));
+  }
+
+  @Test
+  void reconcileBeforeUpdateAndBindAfterCommitPropagateTraceabilityMetadata() {
+    PluginRegistryPort registry = mock(PluginRegistryPort.class);
+    InvoiceAllocationPort port = mock(InvoiceAllocationPort.class);
+    when(registry.isPluginActiveForTenant("tenant-1", "com.simplepoint.invoice")).thenReturn(true);
+
+    ReserveAllocationsReceipt reconcileReceipt =
+        new ReserveAllocationsReceipt(
+            "idem-rec",
+            false,
+            List.of(
+                new AllocationView(
+                    "alloc-swapped",
+                    "tenant-1",
+                    "inv-2",
+                    null,
+                    "idem-rec:0",
+                    SplitMode.FULL,
+                    "app-fin",
+                    "form-exp",
+                    "rec-100",
+                    null,
+                    null,
+                    "user-1",
+                    null,
+                    null,
+                    new BigDecimal("424.00"),
+                    new BigDecimal("400.00"),
+                    new BigDecimal("24.00"),
+                    true,
+                    new BigDecimal("24.00"),
+                    BudgetBasis.EXCL_DEDUCTIBLE_TAX,
+                    new BigDecimal("400.00"),
+                    AllocationStatus.RESERVED,
+                    null,
+                    Instant.now(),
+                    Instant.now(),
+                    "page-exp",
+                    "EXP-2026-0099",
+                    "客户差旅报销",
+                    "张三")),
+            new BigDecimal("424.00"),
+            new BigDecimal("400.00"),
+            new BigDecimal("24.00"),
+            new BigDecimal("24.00"),
+            new BigDecimal("400.00"),
+            Map.of("schemaVersion", 1, "grossTotal", "424.00"));
+    when(port.reconcileAllocations(any())).thenReturn(reconcileReceipt);
+
+    AuthorizationContext authCtx = new AuthorizationContext();
+    authCtx.setUserId("user-1");
+    authCtx.setAttributes(Map.of("X-Tenant-Id", "tenant-1", "X-User-Display-Name", "张三"));
+    RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, authCtx);
+    try {
+      ApplicationFormDocument doc =
+          new ApplicationFormDocument(
+              "1.0",
+              List.of(
+                  new FormFieldDefinition(
+                      "claimNo",
+                      "claim_no",
+                      "单号",
+                      "单号",
+                      FormFieldType.STRING,
+                      FormStorageMode.STORED,
+                      false,
+                      false,
+                      64,
+                      null,
+                      null,
+                      null,
+                      List.of(),
+                      null,
+                      null,
+                      null,
+                      null,
+                      null,
+                      new SerialNumberRule(
+                          1, SerialNumberRule.Mode.SNOWFLAKE, null, null, null, null)),
+                  new FormFieldDefinition(
+                      "claimTitle",
+                      "claim_title",
+                      "事由",
+                      "事由",
+                      FormFieldType.STRING,
+                      FormStorageMode.STORED,
+                      false,
+                      false,
+                      200,
+                      null,
+                      null,
+                      null,
+                      List.of()),
+                  new FormFieldDefinition(
+                      "invoice_bundle",
+                      "invoice_bundle",
+                      "关联发票",
+                      "关联发票",
+                      FormFieldType.JSON,
+                      FormStorageMode.STORED,
+                      false,
+                      false,
+                      null,
+                      null,
+                      null,
+                      null,
+                      List.of())),
+              List.of(),
+              List.of(
+                  new FormSceneDefinition(
+                      "main",
+                      "main",
+                      "主表单",
+                      FormSceneType.MAIN,
+                      null,
+                      new FormComponentDefinition(
+                          "root",
+                          "layout.form",
+                          "1",
+                          null,
+                          24,
+                          "主表单",
+                          null,
+                          null,
+                          null,
+                          false,
+                          Map.of(),
+                          List.of(
+                              invoiceComponent(
+                                  Map.of(
+                                      "grossAmountFieldId",
+                                      new FormValue(FormValueKind.STRING, "gross_total"))))))),
+              List.of());
+      PublishedApplicationForm form =
+          new PublishedApplicationForm(
+              "tenant-1",
+              "app-fin",
+              "page-exp",
+              "费用报销",
+              "form-exp",
+              "费用报销单",
+              1,
+              "app.fin.exp",
+              "model-exp",
+              1,
+              "checksum-1",
+              doc,
+              1,
+              1L,
+              List.of());
+
+      FormInvoiceLifecycleCoordinator coordinator =
+          new FormInvoiceLifecycleCoordinator(registry, port, mapper);
+      Map<String, Object> currentValues =
+          Map.of(
+              "claimNo", "EXP-2026-0099",
+              "claimTitle", "客户差旅报销",
+              "invoice_bundle", "{\"sourceRecordId\":\"op:sub-old\",\"allocationIds\":[\"alloc-old\"]}");
+      Map<String, Object> incomingValues =
+          Map.of(
+              "claimNo", "EXP-2026-0099",
+              "claimTitle", "客户差旅报销",
+              "invoice_bundle",
+              Map.of("allocations", List.of(Map.of("invoiceId", "inv-2", "splitMode", "FULL"))));
+
+      var reconciled =
+          coordinator.reconcileBeforeUpdate(
+              form,
+              "user-1",
+              "rec-100",
+              "op-edit-1",
+              FormRecordState.SUBMITTED,
+              FormRecordState.SUBMITTED,
+              currentValues,
+              incomingValues);
+      assertTrue(reconciled.hasReservations());
+      assertEquals("424", reconciled.effectiveValues().get("gross_total"));
+
+      ArgumentCaptor<ReconcileAllocationsCommand> recCaptor =
+          ArgumentCaptor.forClass(ReconcileAllocationsCommand.class);
+      verify(port).reconcileAllocations(recCaptor.capture());
+      assertEquals("page-exp", recCaptor.getValue().sourcePageId());
+      assertEquals("rec-100", recCaptor.getValue().sourceRecordId());
+      assertEquals(List.of("op:sub-old"), recCaptor.getValue().previousSourceRecordIds());
+      assertEquals("EXP-2026-0099", recCaptor.getValue().sourceBillNo());
+      assertEquals("客户差旅报销", recCaptor.getValue().sourceTitle());
+      assertEquals("张三", recCaptor.getValue().claimantDisplayName());
+
+      // Post-commit bindSourceRecord stamps real recordId, pageId, billNo, title, claimantDisplayName
+      var prevReservation =
+          new FormInvoiceLifecycleCoordinator.ReservationContext(
+              reconciled.effectiveValues(),
+              List.of(
+                  new FormInvoiceLifecycleCoordinator.ReservedHandle(
+                      "tenant-1",
+                      "user-1",
+                      "op:sub-new",
+                      "invoice_bundle",
+                      false,
+                      List.of("alloc-swapped"))));
+      coordinator.bindAfterCommit(
+          form, "user-1", "rec-100", reconciled.effectiveValues(), prevReservation);
+      ArgumentCaptor<BindSourceRecordCommand> bindCaptor =
+          ArgumentCaptor.forClass(BindSourceRecordCommand.class);
+      verify(port).bindSourceRecord(bindCaptor.capture());
+      assertEquals("op:sub-new", bindCaptor.getValue().previousSourceRecordId());
+      assertEquals("rec-100", bindCaptor.getValue().sourceRecordId());
+      assertEquals("page-exp", bindCaptor.getValue().sourcePageId());
+      assertEquals("EXP-2026-0099", bindCaptor.getValue().sourceBillNo());
+      assertEquals("客户差旅报销", bindCaptor.getValue().sourceTitle());
+      assertEquals("张三", bindCaptor.getValue().claimantDisplayName());
+      assertEquals(List.of("alloc-swapped"), bindCaptor.getValue().allocationIds());
+    } finally {
+      RequestContextHolder.clearContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY);
+    }
+  }
+
+  @Test
+  void partialSubmittedUpdateOmittingInvoiceFieldPreservesAllocationsAndStripsStaleTargetsOnlyOnSwap() {
+    PluginRegistryPort registry = mock(PluginRegistryPort.class);
+    InvoiceAllocationPort port = mock(InvoiceAllocationPort.class);
+    when(registry.isPluginActiveForTenant("tenant-1", "com.simplepoint.invoice")).thenReturn(true);
+
+    PublishedApplicationForm form =
+        publishedForm(
+            invoiceComponent(
+                Map.of(
+                    "grossAmountFieldId", new FormValue(FormValueKind.STRING, "invoiceGrossTotal"),
+                    "deductibleTaxFieldId", new FormValue(FormValueKind.STRING, "invoiceTax"))));
+    FormInvoiceLifecycleCoordinator coordinator =
+        new FormInvoiceLifecycleCoordinator(registry, port, new ObjectMapper());
+
+    Map<String, Object> existingValues =
+        Map.of(
+            "invoice_bundle",
+            "{\"allocations\":[{\"invoiceId\":\"inv-1\",\"allocationId\":\"alloc-1\"}]}",
+            "invoiceGrossTotal",
+            "636.00",
+            "invoiceTax",
+            "36.00");
+
+    // 1. Workflow writeback (e.g. mark_approved) sends partial update omitting invoice_bundle
+    Map<String, Object> partialPatch = Map.of("approvalStatus", "APPROVED");
+    FormInvoiceLifecycleCoordinator.ReservationContext partialCtx =
+        coordinator.reconcileBeforeUpdate(
+            form,
+            "user-1",
+            "rec-100",
+            "op-approve-writeback",
+            FormRecordState.SUBMITTED,
+            FormRecordState.SUBMITTED,
+            existingValues,
+            partialPatch);
+    assertFalse(partialCtx.hasReservations());
+    verify(port, never()).reconcileAllocations(any());
+
+    // stripStaleAutoFillTargetsForUpdate keeps currentValues intact for partial patch
+    assertSame(
+        existingValues,
+        coordinator.stripStaleAutoFillTargetsForUpdate(
+            form.document(), existingValues, partialPatch, FormRecordState.SUBMITTED));
+
+    // 2. Explicit swap updating invoice_bundle while omitting invoiceGrossTotal strips stale target
+    Map<String, Object> swapWithoutGross =
+        Map.of(
+            "payableAmount",
+            "424.00",
+            "invoice_bundle",
+            "{\"allocations\":[{\"invoiceId\":\"inv-2\",\"allocatedGross\":\"424.00\"}]}");
+    Map<String, Object> sanitized =
+        coordinator.stripStaleAutoFillTargetsForUpdate(
+            form.document(), existingValues, swapWithoutGross, FormRecordState.SUBMITTED);
+    assertFalse(sanitized.containsKey("invoiceGrossTotal"));
+    assertFalse(sanitized.containsKey("invoiceTax"));
+    assertTrue(sanitized.containsKey("invoice_bundle"));
+
+    // 3. SecurityContext User nickname takes priority over bare UUID username during bindAfterCommit
+    User user = new User();
+    user.setId("c26e1624-b2bc-40af-afd6-9989d06d5241");
+    user.setNickname("超级管理员");
+    user.setEmail("admin@example.com");
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            UsernamePasswordAuthenticationToken.authenticated(user, null, List.of()));
+    try {
+      coordinator.bindAfterCommit(
+          form,
+          user.getId(),
+          "rec-100",
+          Map.of("expenseSubject", "财务差旅报销"),
+          new FormInvoiceLifecycleCoordinator.ReservationContext(
+              Map.of(),
+              List.of(
+                  new FormInvoiceLifecycleCoordinator.ReservedHandle(
+                      "tenant-1",
+                      user.getId(),
+                      "op:bind-user-name",
+                      "invoice_bundle",
+                      false,
+                      List.of("alloc-1")))));
+      ArgumentCaptor<BindSourceRecordCommand> captor =
+          ArgumentCaptor.forClass(BindSourceRecordCommand.class);
+      verify(port).bindSourceRecord(captor.capture());
+      assertEquals("超级管理员", captor.getValue().claimantDisplayName());
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
   }
 
   private static FormComponentDefinition invoiceComponent(final Map<String, FormValue> props) {

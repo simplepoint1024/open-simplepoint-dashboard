@@ -198,11 +198,11 @@ abstract class WorkflowEngineFixture {
             org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.DEFINITIONS_OFFLINE,
             org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes
                 .DEFINITIONS_COPY_VERSION,
-            org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.TASKS_VIEW,
+            org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.TASKS_HANDLE,
             org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.TASKS_CLAIM,
             org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.TASKS_COMPLETE,
             org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes
-                .INSTANCES_STARTED_VIEW,
+                .INSTANCES_PARTICIPATE,
             org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.INSTANCES_VIEW,
             org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.INSTANCES_START,
             org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.INSTANCES_CANCEL,
@@ -342,11 +342,11 @@ abstract class WorkflowEngineFixture {
           org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.DEFINITIONS_OFFLINE,
           org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes
               .DEFINITIONS_COPY_VERSION,
-          org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.TASKS_VIEW,
+          org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.TASKS_HANDLE,
           org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.TASKS_CLAIM,
           org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.TASKS_COMPLETE,
           org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes
-              .INSTANCES_STARTED_VIEW,
+              .INSTANCES_PARTICIPATE,
           org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.INSTANCES_VIEW,
           org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.INSTANCES_START,
           org.simplepoint.plugin.workflow.api.constants.WorkflowResourceCodes.INSTANCES_CANCEL,

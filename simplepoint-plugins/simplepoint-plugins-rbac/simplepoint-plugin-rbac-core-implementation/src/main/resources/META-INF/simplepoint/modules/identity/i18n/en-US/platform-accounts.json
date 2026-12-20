@@ -44,5 +44,13 @@
   "platform-accounts.revision": "Revision",
   "platform-accounts.menu.accounts": "Platform accounts",
   "platform-accounts.menu.audit": "Platform account audit",
-  "platform-accounts.title": "Platform account management"
+  "platform-accounts.title": "Platform account management",
+  "platform-accounts.role.PLATFORM_ADMIN": "Platform Admin",
+  "platform-accounts.role.ACCOUNT_ADMIN": "Account Admin",
+  "platform-accounts.role.AUDITOR": "Auditor",
+  "platform-accounts.auditAction.ACCOUNT_CREATED": "Account Created",
+  "platform-accounts.auditAction.ACCOUNT_UPDATED": "Account Updated",
+  "platform-accounts.auditAction.PLATFORM_IDENTITY_CHANGED": "Platform Identity Changed",
+  "platform-accounts.auditAction.SYSTEM_IDENTITY_CHANGED": "System Identity Changed",
+  "platform-accounts.auditAction.STEP_UP_REJECTED": "Step-Up Rejected"
 }

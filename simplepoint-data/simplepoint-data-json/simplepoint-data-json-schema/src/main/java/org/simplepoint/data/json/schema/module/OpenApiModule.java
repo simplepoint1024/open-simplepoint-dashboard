@@ -12,6 +12,7 @@ import jakarta.persistence.Column;
 import java.math.BigDecimal;
 import java.time.Instant;
 import org.simplepoint.api.schema.DictionaryField;
+import org.simplepoint.api.schema.ReferenceLabelField;
 import org.simplepoint.api.schema.SchemaConstraints;
 import org.simplepoint.api.schema.UploadField;
 import org.springframework.core.annotation.Order;
@@ -94,9 +95,17 @@ public class OpenApiModule implements Module {
                 applyDecimalField(attributes, field.getAnnotation(Column.class), schema);
               }
 
-              DictionaryField dictionaryField = field.getAnnotation(DictionaryField.class);
+              DictionaryField dictionaryField =
+                  field.getAnnotationConsideringFieldAndGetterIfSupported(DictionaryField.class);
               if (dictionaryField != null && !dictionaryField.value().isBlank()) {
                 applyDictionaryField(attributes, dictionaryField.value());
+              }
+
+              ReferenceLabelField referenceLabelField =
+                  field.getAnnotationConsideringFieldAndGetterIfSupported(
+                      ReferenceLabelField.class);
+              if (referenceLabelField != null && !referenceLabelField.value().isBlank()) {
+                attributes.put("x-reference-labels", referenceLabelField.value().trim());
               }
 
               UploadField uploadField = field.getAnnotation(UploadField.class);

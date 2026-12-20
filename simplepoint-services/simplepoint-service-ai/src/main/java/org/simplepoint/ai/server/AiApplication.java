@@ -8,30 +8,35 @@
 
 package org.simplepoint.ai.server;
 
-import com.simplepoint.service.router.annotation.EnableServiceRouter;
-import org.simplepoint.boot.starter.Boot;
-import org.simplepoint.data.jpa.base.repository.EnableRepository;
+import org.simplepoint.core.ApplicationContextProvider;
+import org.simplepoint.core.security.SpringBeanDetailsProviderService;
+import org.simplepoint.data.jpa.composition.EnableModulePersistence;
+import org.simplepoint.platform.composition.spring.EnablePlatformModules;
+import org.simplepoint.security.core.configuration.SecurityAutoConfiguration;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.web.config.EnableSpringDataWebSupport;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 
-/**
- * Main entry point for the SimplePoint AI service.
- */
-@Boot
+/** Modular AI platform service selecting ai-http and its domain closure. */
+@SpringBootApplication(scanBasePackageClasses = AiApplication.class)
+@EnablePlatformModules({"ai-http"})
+@EnableModulePersistence
 @EnableCaching
-@EnableRepository
 @EnableMethodSecurity
-@EnableServiceRouter(basePackages = "org.simplepoint")
-@EnableSpringDataWebSupport(pageSerializationMode = EnableSpringDataWebSupport.PageSerializationMode.VIA_DTO)
+@Import({
+  SecurityAutoConfiguration.class,
+  ApplicationContextProvider.class,
+  SpringBeanDetailsProviderService.class
+})
+@EnableSpringDataWebSupport(
+    pageSerializationMode = EnableSpringDataWebSupport.PageSerializationMode.VIA_DTO)
 public class AiApplication {
 
-  /**
-   * Starts the AI service.
-   *
-   * @param args command-line arguments
-   */
-  public static void main(String[] args) {
-    org.simplepoint.boot.starter.Application.run(AiApplication.class, args);
+  /** Starts the modular AI service. */
+  public static void main(final String[] args) {
+    SpringApplication.run(AiApplication.class, args);
   }
 }

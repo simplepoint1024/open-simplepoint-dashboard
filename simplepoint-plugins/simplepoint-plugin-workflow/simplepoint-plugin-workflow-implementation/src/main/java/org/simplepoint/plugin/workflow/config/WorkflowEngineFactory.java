@@ -12,7 +12,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.env.Environment;
 import org.springframework.transaction.PlatformTransactionManager;
 
-/** Shared engine construction; legacy initialization is an explicit compatibility option. */
+/** Shared workflow engine construction enforcing modular storage and policy isolation. */
 public final class WorkflowEngineFactory {
   private WorkflowEngineFactory() {}
 
@@ -21,13 +21,11 @@ public final class WorkflowEngineFactory {
       DataSource source,
       PlatformTransactionManager manager,
       Environment environment,
-      ObjectProvider<WorkflowEngineCustomizer> customizers,
-      boolean allowLegacyInitialization)
+      ObjectProvider<WorkflowEngineCustomizer> customizers)
       throws SQLException {
     verifyEngineVersion();
     String schemaUpdate = environment.getProperty("flowable.database-schema-update", "false");
-    if (!("false".equals(schemaUpdate)
-            || (allowLegacyInitialization && "true".equals(schemaUpdate)))
+    if (!"false".equals(schemaUpdate)
         || environment.getProperty("flowable.check-process-definitions", Boolean.class, false)) {
       throw failure("WORKFLOW_RUNTIME_INSTALLATION_FORBIDDEN");
     }

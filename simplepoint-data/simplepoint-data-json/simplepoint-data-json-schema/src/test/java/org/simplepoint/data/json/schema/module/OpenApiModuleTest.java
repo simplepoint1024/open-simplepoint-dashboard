@@ -15,6 +15,7 @@ import jakarta.persistence.Column;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 import org.simplepoint.api.schema.DictionaryField;
+import org.simplepoint.api.schema.ReferenceLabelField;
 import org.simplepoint.api.schema.UploadField;
 
 class OpenApiModuleTest {
@@ -78,6 +79,23 @@ class OpenApiModuleTest {
     assertEquals("account.status", status.path("x-ui").path("dictCode").asText());
     assertEquals("checkboxes", status.path("x-ui").path("widget").asText());
     assertEquals(true, status.path("x-ui").path("x-list-visible").asBoolean());
+  }
+
+  @Test
+  void referenceLabelFieldEmitsDisplayLabelContainerMetadata() {
+    SchemaGeneratorConfigBuilder config =
+        new SchemaGeneratorConfigBuilder(
+            new ObjectMapper(), SchemaVersion.DRAFT_7, OptionPreset.PLAIN_JSON);
+    config.with(new OpenApiModule());
+
+    ObjectNode schema =
+        new SchemaGenerator(config.build()).generateSchema(ReferenceLabelEntity.class);
+    assertEquals(
+        "$displayLabels",
+        schema.path("properties").path("actorId").path("x-reference-labels").asText());
+    assertEquals(
+        "$customLabels",
+        schema.path("properties").path("tenantId").path("x-reference-labels").asText());
   }
 
   @Test
@@ -172,5 +190,12 @@ class OpenApiModuleTest {
         accept = "application/pdf,.docx",
         maxSizeMb = 20)
     public String document;
+  }
+
+  static class ReferenceLabelEntity {
+    @ReferenceLabelField public String actorId;
+
+    @ReferenceLabelField("$customLabels")
+    public String tenantId;
   }
 }

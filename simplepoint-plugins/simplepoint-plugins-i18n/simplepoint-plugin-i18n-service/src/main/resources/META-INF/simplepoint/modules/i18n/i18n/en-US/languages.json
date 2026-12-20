@@ -14,5 +14,7 @@
   "languages.title.nameNative": "Native Name",
   "languages.description.nameNative": "Name of the language in its own script",
   "languages.title.textDirection": "Text Direction",
-  "languages.description.textDirection": "Reading direction of the script (LTR/RTL)"
+  "languages.description.textDirection": "Reading direction of the script (LTR/RTL)",
+  "i18n.textDirection.LTR": "Left-to-Right (LTR)",
+  "i18n.textDirection.RTL": "Right-to-Left (RTL)"
 }

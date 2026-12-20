@@ -332,7 +332,7 @@ class ManagedTenantResourceServiceImplTest {
     session.persist(revoked);
     session.flush();
     service.refreshPermissions(tenant.getId(), "page:page-1", 3, metadata());
-    var root =
+    final var root =
         session.find(
             TenantResource.class,
             new org.simplepoint.plugin.rbac.tenant.api.entity.TenantResourceKey(
@@ -383,7 +383,7 @@ class ManagedTenantResourceServiceImplTest {
     assertThatThrownBy(
             () -> service.refreshPermissions(tenant.getId(), "page:page-1", 3, metadata()))
         .isInstanceOf(ManagedTenantResourceException.class);
-    var root =
+    final var root =
         session.find(
             TenantResource.class,
             new org.simplepoint.plugin.rbac.tenant.api.entity.TenantResourceKey(
@@ -685,6 +685,86 @@ class ManagedTenantResourceServiceImplTest {
         "PlusOutlined",
         10,
         null);
+  }
+
+  @Test
+  void accessOnlyResourcesRejectPermissionsAndActionChildrenAndSupportPluginFeatures() {
+    when(callers.requireOwner()).thenReturn("plugin");
+    final var root =
+        service.prepare(
+            new ManagedTenantResourceCommand(
+                tenant.getId(),
+                "plugin:root",
+                "plugin.root",
+                "Plugins",
+                ResourceType.GROUP,
+                null,
+                null,
+                null,
+                null,
+                "AppstoreOutlined",
+                90,
+                null,
+                null,
+                null,
+                null,
+                org.simplepoint.security.entity.PermissionPolicyMode.ACCESS_ONLY));
+    service.activate(tenant.getId(), "plugin:root");
+    var feature =
+        service.prepare(
+            new ManagedTenantResourceCommand(
+                tenant.getId(),
+                "plugin:com.simplepoint.invoice",
+                "plugin.com.simplepoint.invoice",
+                "Invoice Plugin",
+                ResourceType.FEATURE,
+                "plugin:root",
+                null,
+                null,
+                null,
+                "ApiOutlined",
+                100,
+                "Invoice management",
+                null,
+                null,
+                null,
+                org.simplepoint.security.entity.PermissionPolicyMode.ACCESS_ONLY));
+    assertThat(service.activateGeneration(tenant.getId(), feature.managedKey(), 1).enabled())
+        .isTrue();
+    var stored =
+        session.find(
+            TenantResource.class,
+            new org.simplepoint.plugin.rbac.tenant.api.entity.TenantResourceKey(
+                tenant.getId(), feature.id()));
+    assertThat(stored.getOrigin())
+        .isEqualTo(org.simplepoint.plugin.rbac.tenant.api.entity.TenantResourceOrigin.PLUGIN);
+    assertThat(stored.getPermissionPolicyMode())
+        .isEqualTo(org.simplepoint.security.entity.PermissionPolicyMode.ACCESS_ONLY);
+    assertThat(stored.getPermissionMetadata()).isNull();
+    assertThat(root.type()).isEqualTo(ResourceType.GROUP);
+
+    assertThatThrownBy(
+            () ->
+                service.prepare(
+                    new ManagedTenantResourceCommand(
+                        tenant.getId(),
+                        "plugin:com.simplepoint.invoice:edit",
+                        "plugin.com.simplepoint.invoice.edit",
+                        "Edit",
+                        ResourceType.ACTION,
+                        "plugin:com.simplepoint.invoice",
+                        null,
+                        null,
+                        null,
+                        null,
+                        10,
+                        null)))
+        .isInstanceOf(ManagedTenantResourceException.class);
+    assertThatThrownBy(
+            () ->
+                service.activateWithPermissions(
+                    tenant.getId(), "plugin:com.simplepoint.invoice", 2, metadata()))
+        .isInstanceOf(ManagedTenantResourceException.class);
   }
 
   private TenantResource platform(

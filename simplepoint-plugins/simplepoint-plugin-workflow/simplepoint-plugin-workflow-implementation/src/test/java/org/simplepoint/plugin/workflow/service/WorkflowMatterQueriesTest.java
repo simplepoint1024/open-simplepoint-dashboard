@@ -93,7 +93,7 @@ class WorkflowMatterQueriesTest extends WorkflowDirectoryFixture {
     assertThat(transaction.execute(status ->
         matters.query("started", true, Map.of(), PageRequest.of(0, 50))).totalElements()).isEqualTo(1);
     assertThat(rows("all").totalElements()).isEqualTo(1);
-    authorize("reviewer", "tenant", false, List.of("workflow.instances.started.view"));
+    authorize("reviewer", "tenant", false, List.of("workflow.instances.participate"));
     assertThat(rows("started").content()).isEmpty();
     assertThat(rows("copied").content())
         .singleElement()
@@ -137,7 +137,7 @@ class WorkflowMatterQueriesTest extends WorkflowDirectoryFixture {
   @Test
   void ordinaryStarterCanWithdrawButCannotCancelWithoutTheSeparateAuthority() {
     var instance = start(publish("${initiator}", null), "Authority");
-    authorize("actor", "tenant", false, List.of("workflow.instances.started.view"));
+    authorize("actor", "tenant", false, List.of("workflow.instances.participate"));
     assertThat(rows("started").content())
         .singleElement()
         .satisfies(

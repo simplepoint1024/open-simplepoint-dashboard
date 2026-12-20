@@ -163,7 +163,7 @@ class PortalPersonalOverlayTest {
   }
 
   @Test
-  void allowsPerPortalGranularCustomizeAuthorityWithoutGlobalRuntimeCustomize() {
+  void requiresGlobalRuntimeCustomizeAndDoesNotHonorLegacyPerPortalCustomizeSuffix() {
     harness.setOwnerActor();
     PortalDefinitionView portal =
         harness.createAndPublish(
@@ -175,18 +175,36 @@ class PortalPersonalOverlayTest {
                 widget("w_welcome", "platform.welcome", true),
                 widget("w_notes", "personal.notifications", false)));
 
-    // Employee lacks global portal.runtime.customize, but has <resourceCode>.customize!
+    // Published portals are ACCESS_ONLY without .customize action children; legacy <code >.customize
+    // alone does not grant customization without global portal.runtime.customize.
     harness.setTenantActor(
         "fin-emp",
         AuthorizationActorRole.TENANT_MEMBER,
         List.of("Employee"),
-        Set.of("portal.runtime.view", portal.resourceCode() + ".customize"),
+        Set.of("portal.runtime.view", portal.resourceCode(), portal.resourceCode() + ".customize"),
         "org-hq");
 
-    ActivePortalBundleView bundle = service.activePortal(ClientType.WEB, null);
-    assertFalse(bundle.capabilities().runtimeCustomize());
-    assertTrue(bundle.canCustomize());
+    ActivePortalBundleView withoutGlobal = service.activePortal(ClientType.WEB, null);
+    assertFalse(withoutGlobal.capabilities().runtimeCustomize());
+    assertFalse(withoutGlobal.canCustomize());
+    assertThrows(
+        PortalException.class,
+        () ->
+            service.savePersonalOverlay(
+                portal.id(),
+                new SavePersonalOverlayCommand(List.of("w_notes"), null, null, null, null, null)));
 
+    // Granting portal.runtime.customize allows personal overlay customization.
+    harness.setTenantActor(
+        "fin-emp",
+        AuthorizationActorRole.TENANT_MEMBER,
+        List.of("Employee"),
+        Set.of("portal.runtime.view", portal.resourceCode(), "portal.runtime.customize"),
+        "org-hq");
+
+    ActivePortalBundleView withGlobal = service.activePortal(ClientType.WEB, null);
+    assertTrue(withGlobal.capabilities().runtimeCustomize());
+    assertTrue(withGlobal.canCustomize());
     PortalPersonalOverlayView saved =
         service.savePersonalOverlay(
             portal.id(),
@@ -250,7 +268,7 @@ class PortalPersonalOverlayTest {
                 service.savePersonalOverlay(
                     PortalModels.FALLBACK_PORTAL_ID,
                     new SavePersonalOverlayCommand(
-                        List.of("w_notifications"), null, null, null, null, null)));
+                        List.of("w_agenda"), null, null, null, null, null)));
     assertEquals(403, deniedFallback.httpStatus());
     assertEquals("portal.error.customizeForbidden", deniedFallback.messageKey());
 
@@ -265,15 +283,15 @@ class PortalPersonalOverlayTest {
         service.savePersonalOverlay(
             PortalModels.FALLBACK_PORTAL_ID,
             new SavePersonalOverlayCommand(
-                List.of("w_welcome", "w_notifications"), null, null, null, null, null));
-    // w_welcome is locked in fallback doc so only w_notifications is hidden!
-    assertEquals(List.of("w_notifications"), fallbackOverlay.hiddenInstanceIds());
+                List.of("w_welcome", "w_agenda"), null, null, null, null, null));
+    // w_welcome is locked in fallback doc so only w_agenda is hidden!
+    assertEquals(List.of("w_agenda"), fallbackOverlay.hiddenInstanceIds());
 
     ActivePortalBundleView fallbackActive = service.activePortal(ClientType.WEB, null);
     assertTrue(fallbackActive.fallback());
     assertTrue(
         fallbackActive.effectiveDocument().widgets().stream()
-            .noneMatch(w -> "w_notifications".equals(w.instanceId())));
+            .noneMatch(w -> "w_agenda".equals(w.instanceId())));
 
     service.resetPersonalOverlay(PortalModels.FALLBACK_PORTAL_ID);
     verify(harness.repository)
@@ -290,8 +308,8 @@ class PortalPersonalOverlayTest {
     PortalPersonalOverlayView personalFallback =
         service.savePersonalOverlay(
             PortalModels.FALLBACK_PORTAL_ID,
-            new SavePersonalOverlayCommand(List.of("w_attendance"), null, null, null, null, null));
-    assertEquals(List.of("w_attendance"), personalFallback.hiddenInstanceIds());
+            new SavePersonalOverlayCommand(List.of("w_notifications"), null, null, null, null, null));
+    assertEquals(List.of("w_notifications"), personalFallback.hiddenInstanceIds());
 
     PortalException personalNonFallback =
         assertThrows(

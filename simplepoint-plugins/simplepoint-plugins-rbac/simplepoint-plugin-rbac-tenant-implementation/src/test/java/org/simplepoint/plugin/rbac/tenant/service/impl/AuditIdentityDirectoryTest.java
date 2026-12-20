@@ -21,6 +21,7 @@ import org.simplepoint.plugin.rbac.tenant.api.entity.Organization;
 import org.simplepoint.plugin.rbac.tenant.api.entity.Tenant;
 import org.simplepoint.plugin.rbac.tenant.api.entity.TenantUserRelevance;
 import org.simplepoint.plugin.rbac.tenant.api.vo.AuditIdentityRequest;
+import org.simplepoint.plugin.rbac.tenant.api.vo.GlobalAuditIdentityRequest;
 import org.simplepoint.security.entity.Role;
 import org.simplepoint.security.entity.User;
 import org.springframework.security.authentication.TestingAuthenticationToken;
@@ -278,6 +279,41 @@ class AuditIdentityDirectoryTest {
                     new AuditIdentityRequest("a", false, Set.of(), Set.of(), Set.of("bulk"))))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("result limit");
+  }
+
+  @Test
+  void resolveGlobalReturnsCrossScopeLabelsAndBuiltInSystemMarkers() {
+    em.getTransaction().begin();
+    role("role-g1", "a", "admin", "空间管理员");
+    em.getTransaction().commit();
+    em.clear();
+
+    var result =
+        directory.resolveGlobal(
+            new GlobalAuditIdentityRequest(
+                Set.of("member", "outsider", "__system__", "__platform__", "deleted", "missing"),
+                Set.of("a", "b", "__system__", "__platform__", "missing"),
+                Set.of("dept-a", "dept-b", "missing"),
+                Set.of("role-g1", "missing")));
+
+    assertThat(result.users())
+        .containsEntry("member", "员工・山田😀")
+        .containsEntry("outsider", "Other tenant")
+        .containsEntry("deleted", "Deleted user")
+        .containsEntry("__system__", "系统")
+        .containsEntry("__platform__", "平台")
+        .doesNotContainKey("missing");
+    assertThat(result.tenants())
+        .containsEntry("a", "研发工作空间")
+        .containsEntry("b", "Other workspace")
+        .containsEntry("__system__", "系统工作台")
+        .containsEntry("__platform__", "平台工作台")
+        .doesNotContainKey("missing");
+    assertThat(result.departments())
+        .containsEntry("dept-a", "研发部")
+        .containsEntry("dept-b", "Other department")
+        .doesNotContainKey("missing");
+    assertThat(result.roles()).containsExactlyEntriesOf(Map.of("role-g1", "空间管理员"));
   }
 
   private Role role(String id, String tenant, String authority, String name) {

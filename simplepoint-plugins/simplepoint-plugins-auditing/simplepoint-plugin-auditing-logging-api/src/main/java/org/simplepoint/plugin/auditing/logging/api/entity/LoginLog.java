@@ -8,6 +8,8 @@
 
 package org.simplepoint.plugin.auditing.logging.api.entity;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.extensions.Extension;
 import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -16,12 +18,18 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.time.Instant;
+import java.util.Map;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import org.simplepoint.api.schema.DictionaryField;
+import org.simplepoint.api.schema.ReferenceLabel;
+import org.simplepoint.api.schema.ReferenceLabelField;
 import org.simplepoint.core.base.entity.impl.BaseEntityImpl;
+import org.simplepoint.plugin.auditing.logging.api.constants.AuditingDictionaryCodes;
 import org.springframework.core.annotation.Order;
 
 /**
@@ -67,6 +75,7 @@ public class LoginLog extends BaseEntityImpl<String> {
   private Instant loginAt;
 
   @Order(2)
+  @DictionaryField(AuditingDictionaryCodes.LOGIN_STATUS)
   @Schema(
       title = "登录状态",
       maxLength = 16,
@@ -80,6 +89,7 @@ public class LoginLog extends BaseEntityImpl<String> {
   private String status;
 
   @Order(3)
+  @DictionaryField(AuditingDictionaryCodes.LOGIN_TYPE)
   @Schema(
       title = "登录方式",
       maxLength = 32,
@@ -123,8 +133,9 @@ public class LoginLog extends BaseEntityImpl<String> {
   private String userId;
 
   @Order(6)
+  @ReferenceLabelField
   @Schema(
-      title = "租户ID",
+      title = "所属租户",
       maxLength = 64,
       extensions = {
           @Extension(name = "x-ui", properties = {
@@ -201,4 +212,10 @@ public class LoginLog extends BaseEntityImpl<String> {
   )
   @Column(name = "failure_reason", length = 512)
   private String failureReason;
+
+  @Transient
+  @JsonProperty("$displayLabels")
+  @JsonInclude(JsonInclude.Include.NON_EMPTY)
+  @Schema(hidden = true, accessMode = Schema.AccessMode.READ_ONLY)
+  private Map<String, ReferenceLabel> displayLabels;
 }

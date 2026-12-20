@@ -1,5 +1,7 @@
 package org.simplepoint.plugin.dna.federation.api.entity;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.extensions.Extension;
 import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -7,12 +9,18 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.time.Instant;
+import java.util.Map;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import org.simplepoint.api.schema.DictionaryField;
+import org.simplepoint.api.schema.ReferenceLabel;
+import org.simplepoint.api.schema.ReferenceLabelField;
 import org.simplepoint.core.base.entity.impl.BaseEntityImpl;
+import org.simplepoint.plugin.dna.federation.api.constants.DnaDictionaryCodes;
 import org.springframework.core.annotation.Order;
 
 /**
@@ -71,6 +79,7 @@ public class FederationQueryAudit extends BaseEntityImpl<String> {
   private String viewCode;
 
   @Order(2)
+  @DictionaryField(DnaDictionaryCodes.QUERY_AUDIT_STATUS)
   @Schema(
       title = "i18n:dna.federation.queryAudits.title.status",
       description = "i18n:dna.federation.queryAudits.description.status",
@@ -127,6 +136,7 @@ public class FederationQueryAudit extends BaseEntityImpl<String> {
   private Long resultRows;
 
   @Order(6)
+  @ReferenceLabelField
   @Schema(
       title = "i18n:dna.federation.queryAudits.title.executedBy",
       description = "i18n:dna.federation.queryAudits.description.executedBy",
@@ -171,4 +181,10 @@ public class FederationQueryAudit extends BaseEntityImpl<String> {
   )
   @Column(length = 4000)
   private String errorMessage;
+
+  @Transient
+  @Schema(hidden = true, accessMode = Schema.AccessMode.READ_ONLY)
+  @JsonProperty("$displayLabels")
+  @JsonInclude(JsonInclude.Include.NON_EMPTY)
+  private Map<String, ReferenceLabel> displayLabels;
 }

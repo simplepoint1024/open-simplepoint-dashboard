@@ -26,6 +26,7 @@ import {menuSyncIdentity} from '@/store/routes/identity';
 import {aboutMeItem, HeaderLogo, HeaderSearchBar, RoleSwitcherTop, TenantSwitcherTop, WorkspaceTools, toolsSwitcherGroupItem} from "@/layouts/navigation-bar/top-bar.tsx";
 import {useI18n} from "@/layouts/i18n/useI18n.ts";
 import MenuSearchModal from "@/layouts/navigation-bar/menu-search-modal.tsx";
+import {GlobalAiCopilotDrawer} from './GlobalAiCopilot';
 import {TabPanels} from './TabPanels';
 import {NavigationGuardContext} from './NavigationGuard';
 import {closeTargets} from './tabCache';
@@ -33,14 +34,8 @@ import {useReleaseUpdate} from './useReleaseUpdate';
 import {useResponsiveSider} from './useResponsiveSider';
 import {useCurrentTenantProfile, useCurrentTenants} from '@/fetches/tenants.ts';
 import {getTenantId} from '@/store/tenant.ts';
-import {
-  DASHBOARD_PATH,
-  migrateLegacyAiWorkspacePath,
-  migrateLegacyAiWorkspaceTabs,
-  resolveLegacyAiWorkspaceTarget,
-} from '@/components/legacyAiWorkspace';
-import {isWorkflowEntryLocation, migrateWorkflowLocation, migrateWorkflowTabs, resolveWorkflowTargets} from '@/components/legacyWorkflow';
 
+const DASHBOARD_PATH = '/dashboard';
 const {Header, Content, Footer, Sider} = Layout;
 const MAX_VISIBLE_TABS = 10;
 const CURRENT_YEAR = new Date().getFullYear();
@@ -208,11 +203,6 @@ const NavigateBar: React.FC<{
   const routeData = useMemo(() => data ?? [], [data]);
   // 统一拍平叶子菜单，供后续映射复用
   const leafNodes = useMemo(() => flattenRoutes(routeData), [routeData]);
-  const legacyAiWorkspaceTarget = useMemo(
-    () => resolveLegacyAiWorkspaceTarget(routeData),
-    [routeData],
-  );
-  const workflowTargets = useMemo(() => resolveWorkflowTargets(routeData), [routeData]);
 
   // 补充：对未在菜单中的内部路由，提供固定的名称与图标
   const extraTabs = useMemo(() => ([
@@ -356,21 +346,20 @@ const NavigateBar: React.FC<{
         location: route === '/' ? DASHBOARD_PATH : preserved,
       };
     });
-    const out = migrateWorkflowTabs(migrateLegacyAiWorkspaceTabs(
-      normalized,
-      legacyAiWorkspaceTarget,
-      routesReady,
-    ), workflowTargets, routesReady).map(tab => ({...tab, label: getTabLabel(tab.key)}));
-    const dashboardTab = getDashboardTab();
-    const filtered = out.filter(t => t.key !== DASHBOARD_PATH);
-    return [dashboardTab, ...filtered];
-  }, [getDashboardTab, getTabLabel, legacyAiWorkspaceTarget, workflowTargets, routesReady]);
+    const seen = new Set<string>();
+    const out: NavigationTab[] = [];
+    for (const tab of normalized) {
+      if (tab.key === DASHBOARD_PATH || seen.has(tab.key)) continue;
+      seen.add(tab.key);
+      out.push({...tab, label: getTabLabel(tab.key)});
+    }
+    return [getDashboardTab(), ...out];
+  }, [getDashboardTab, getTabLabel]);
 
   // 普通查询仍复用资源页签；显式版本化视图身份独立保留，不能替换来源编辑器。
   const getCurrentLocation = useCallback(
-    () => migrateWorkflowLocation(`${migrateLegacyAiWorkspacePath(normalizeRoutePath(location.pathname || '/'),
-      legacyAiWorkspaceTarget, routesReady)}${location.search || ''}${location.hash || ''}`, workflowTargets, routesReady),
-    [legacyAiWorkspaceTarget, workflowTargets, routesReady, location.pathname, location.hash, location.search],
+    () => `${normalizeRoutePath(location.pathname || '/')}${location.search || ''}${location.hash || ''}`,
+    [location.pathname, location.hash, location.search],
   );
   const getCurrentPath = useCallback(() => pageTabIdentity(getCurrentLocation()), [getCurrentLocation]);
 
@@ -436,12 +425,12 @@ const NavigateBar: React.FC<{
     const exists = tabs.some(t => t.key === current);
     const menuEntry = leafNodes.some(route => route.path === normalizeRoutePath(current) && !route.disabled);
     const shellEntry = extraTabs.some(tab => tab.path === requested);
-    if (!exists && !shellEntry && !menuEntry && !isWorkflowEntryLocation(getCurrentLocation(), workflowTargets)) {
+    if (!exists && !shellEntry && !menuEntry) {
       const target = tabs[0]?.key || DASHBOARD_PATH;
       if (target && target !== current) void navigate(target, {replace: true});
     }
     initialSynced.current = true;
-  }, [tabs, getCurrentPath, getCurrentLocation, workflowTargets, leafNodes, extraTabs, location.pathname, navigate, routesReady]);
+  }, [tabs, getCurrentPath, getCurrentLocation, leafNodes, extraTabs, location.pathname, navigate, routesReady]);
 
   // 菜单变化时，用最新映射更新已有标签文字，并保持 dashboard 固定首位
   useEffect(() => {
@@ -770,10 +759,16 @@ const NavigateBar: React.FC<{
     <Layout className={`nb-root ${resolvedMode === 'dark' ? 'theme-dark' : 'theme-light'}`} style={{ minHeight: '100vh' }}>
       <Header className="nb-header">
         <div className="nb-brand-tools" style={workspaceStyle && !narrow ? {width: collapsed ? undefined : siderWidth} : undefined}>
-          {workspaceStyle && <Button type="text" className="nb-menu-toggle" aria-label={navigationLabel}
-            title={navigationLabel} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}
-            icon={createIcon('MenuOutlined')}/>}
           <HeaderLogo navigate={navigate}/>
+          <Button
+            type="text"
+            className="nb-menu-toggle"
+            aria-label={collapsed ? t('nav.expand', '展开菜单') : t('nav.collapse', '收起菜单')}
+            title={collapsed ? t('nav.expand', '展开菜单') : t('nav.collapse', '收起菜单')}
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed(!collapsed)}
+            icon={collapsed ? <MenuUnfoldOutlined/> : <MenuFoldOutlined/>}
+          />
         </div>
         {workspaceStyle && search}
         <div className="nb-header-context">
@@ -798,15 +793,6 @@ const NavigateBar: React.FC<{
           {sideMenu}
         </Drawer> : <Sider width={collapsed ? 80 : siderWidth} trigger={null} collapsible collapsed={collapsed} style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
           {sideMenu}
-          {!workspaceStyle && <Button
-            type="text"
-            icon={collapsed ? <MenuUnfoldOutlined/> : <MenuFoldOutlined/>}
-            onClick={() => setCollapsed(!collapsed)}
-            className="nb-sider-toggle"
-            style={collapsed ? {justifyContent: 'center', padding: '0'} : undefined}
-          >
-            {!collapsed && <span>{t('nav.collapse', '收起')}</span>}
-          </Button>}
           {!collapsed && (
             <div className="nb-sider-resize-handle" onMouseDown={onResizeHandleMouseDown} />
           )}
@@ -850,6 +836,7 @@ const NavigateBar: React.FC<{
         onNavigate={onSearchNavigate}
         t={t}
       />
+      <GlobalAiCopilotDrawer navigate={navigatePath} />
       {updateAvailable && <Alert
         style={{position: 'fixed', right: 24, bottom: 24, zIndex: 1100, maxWidth: 'calc(100vw - 48px)'}}
         type="info" showIcon closable title={t('nav.updateAvailable', '有新版本可用')}

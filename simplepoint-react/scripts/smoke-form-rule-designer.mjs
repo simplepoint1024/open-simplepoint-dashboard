@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 export async function smokeFormRuleDesigner({root, action, clickText, clickReady, fill, poll, evaluate, save, draft, textField, addressField, countField}) {
   const area = root + ' .sp-form-rule-editor';
-  const modal = '.sp-form-rule-modal:not([style*="display: none"]) .ant-modal';
+  const modal = '.sp-form-rule-modal.ant-drawer-open';
   const tree = modal + ' .sp-form-rule-condition';
   const select = async (selector, text) => {
     await poll(() => evaluate(`!!document.querySelector('${selector}')`), 'rule select ready');
@@ -28,16 +28,16 @@ export async function smokeFormRuleDesigner({root, action, clickText, clickReady
     }; visit(scene.root, scene.name);
   }
   const apply = async () => {
-    await clickText(modal + ' .ant-modal-footer button', '应用修改');
+    await clickText(modal + ' .ant-drawer-footer button', '应用修改');
     await poll(() => evaluate(`!document.querySelector('${modal}')`), 'rule applied'); await save();
   };
-  await clickText(root + ' .sp-form-designer .ant-tabs-tab', '交互规则');
+  await clickText(root + ' .sp-form-designer-tabs .ant-tabs-tab', '规则与自动化');
   await clickText(area + ' button', '新增规则');
   await select(modal + ' #form_rule_effect', '条件成立时隐藏，否则显示');
   await select(modal + ' #form_rule_targetComponentId', targetLabel);
   await leafSelect(0, 0, `${textField.label} (${textField.storageCode})`);
   await leafSelect(0, 1, '等于');
-  await clickText(modal + ' .ant-modal-footer button', '应用修改');
+  await clickText(modal + ' .ant-drawer-footer button', '应用修改');
   await poll(() => evaluate(`document.querySelector('${modal} .ant-alert-error')?.textContent.includes('条件值')`), 'incomplete rule is not applied');
   assert.equal(draft().document.rules.length, 0);
   await fill(`${tree} [data-condition-field="${textField.fieldId}"] textarea`, '隐藏地址');
@@ -62,12 +62,12 @@ export async function smokeFormRuleDesigner({root, action, clickText, clickReady
   await clickText(`${area} [data-row-key="${first.ruleId}"] button`, '下移'); await save();
   assert.deepEqual(draft().document.rules.map(rule => rule.ruleId), [second.ruleId, first.ruleId]);
   await clickText(`${area} [data-row-key="${second.ruleId}"] button`, '移除规则');
-  await clickText(modal + ' .ant-modal-footer button', '移除规则');
+  await clickText(modal + ' .ant-drawer-footer button', '移除规则');
   await poll(() => evaluate(`!document.querySelector('${modal}')`), 'rule removed'); await save();
   assert.equal(draft().document.rules.length, 1);
   await action('撤销'); await save();
   assert.deepEqual(draft().document.rules.map(rule => rule.ruleId), [second.ruleId, first.ruleId]);
-  await clickReady(root + ' .sp-form-designer-toolbar button[aria-label="预览"]');
+  await clickText(root + ' .sp-form-designer-toolbar button', '预览');
   const preview = '.sp-form-designer-preview:not([style*="display: none"]) .ant-modal';
   const dialog = '.sp-form-runtime-dialog:not([style*="display: none"]) .ant-modal';
   await poll(() => evaluate(`!!document.querySelector('${preview} #form_main_${textField.fieldId}')`), 'preview input is mounted');
@@ -82,6 +82,6 @@ export async function smokeFormRuleDesigner({root, action, clickText, clickReady
   await clickText(preview + ' button', '打开弹窗');
   await poll(() => evaluate(`!!document.querySelector('${dialog} #form_${sceneId}_${addressField.fieldId}')`), 'false condition restores the field');
   await clickText(dialog + ' button', '取消'); await clickReady(preview + ' .ant-modal-close');
-  await clickText(root + ' .sp-form-designer .ant-tabs-tab', '表单设计');
+  await clickText(root + ' .sp-form-designer-tabs .ant-tabs-tab', '画布设计');
   console.log('PASS: platform condition tree, exact rule literals, compound NOT preservation, precedence, remove/undo and cross-scene preview');
 }

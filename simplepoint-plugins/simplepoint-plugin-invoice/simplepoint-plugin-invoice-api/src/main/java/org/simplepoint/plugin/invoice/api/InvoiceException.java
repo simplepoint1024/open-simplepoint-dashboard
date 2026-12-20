@@ -3,13 +3,14 @@ package org.simplepoint.plugin.invoice.api;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.simplepoint.remoting.RemoteBusinessException;
 
 /**
  * Typed domain exception for invoice management operations carrying an HTTP status, a stable
  * machine-readable error code, a namespaced {@code invoice.error.*} i18n message key, and optional
  * structured diagnostic details.
  */
-public class InvoiceException extends RuntimeException {
+public class InvoiceException extends RemoteBusinessException {
 
   private final int httpStatus;
   private final String code;
@@ -153,5 +154,10 @@ public class InvoiceException extends RuntimeException {
   /** Returns optional immutable diagnostic details attached to this error. */
   public Map<String, Object> details() {
     return details;
+  }
+
+  @Override
+  public String remoteErrorCode() {
+    return InvoiceErrorDecoder.PREFIX + code;
   }
 }

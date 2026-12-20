@@ -359,7 +359,7 @@ export function createExtensionFromTemplate(templateId: PaletteTemplateId, seque
           actionRoute: '/common/plugins/center',
           summaryText: '实时汇总当前工作空间业务处理进度',
           items: [
-            {id: nextDesignerId('pi'), label: '待审批单据', value: '12', route: '/workflow/tasks'},
+            {id: nextDesignerId('pi'), label: '待审批单据', value: '12', route: '/my/todos'},
             {id: nextDesignerId('pi'), label: '本月已办结', value: '148', route: '/workflow/history'},
           ],
         },

@@ -19,9 +19,14 @@ import org.springframework.context.annotation.Configuration;
       "org.simplepoint.plugin.ai.catalog.rest",
       "org.simplepoint.plugin.ai.knowledge.rest",
       "org.simplepoint.plugin.ai.mcp.rest",
-      "org.simplepoint.plugin.ai.runtime.rest"
+      "org.simplepoint.plugin.ai.runtime.rest",
+      "org.simplepoint.plugin.ai.agent.rest"
     },
-    requires = {@ModuleDependency(id = "ai-catalog"), @ModuleDependency(id = "ai-knowledge")},
+    requires = {
+      @ModuleDependency(id = "ai-catalog"),
+      @ModuleDependency(id = "ai-knowledge"),
+      @ModuleDependency(id = "ai-agent")
+    },
     initializers = {
       ModuleAuthorizationInitializer.class,
       ResourceModuleInitializer.class,

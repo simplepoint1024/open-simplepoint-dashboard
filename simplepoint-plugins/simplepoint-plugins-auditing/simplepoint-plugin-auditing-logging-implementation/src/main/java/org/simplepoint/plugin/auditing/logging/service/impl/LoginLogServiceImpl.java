@@ -15,6 +15,8 @@ import org.simplepoint.core.base.service.impl.BaseServiceImpl;
 import org.simplepoint.plugin.auditing.logging.api.entity.LoginLog;
 import org.simplepoint.plugin.auditing.logging.api.repository.LoginLogRepository;
 import org.simplepoint.plugin.auditing.logging.api.service.LoginLogService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -24,6 +26,8 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class LoginLogServiceImpl extends BaseServiceImpl<LoginLogRepository, LoginLog, String> implements LoginLogService {
+
+  private final AuditingIdentityLabelEnricher labelEnricher;
 
   /**
    * Creates the service with the repository and details provider required by the base service.
@@ -35,7 +39,19 @@ public class LoginLogServiceImpl extends BaseServiceImpl<LoginLogRepository, Log
       final LoginLogRepository repository,
       final DetailsProviderService detailsProviderService
   ) {
+    this(repository, detailsProviderService, null);
+  }
+
+  /** Creates the service with optional cross-scope identity display-label enrichment. */
+  @Autowired
+  public LoginLogServiceImpl(
+      final LoginLogRepository repository,
+      final DetailsProviderService detailsProviderService,
+      final ObjectProvider<AuditingIdentityLabelEnricher> labelEnricherProvider
+  ) {
     super(repository, detailsProviderService);
+    this.labelEnricher =
+        labelEnricherProvider == null ? null : labelEnricherProvider.getIfAvailable();
   }
 
   @Override
@@ -54,6 +70,10 @@ public class LoginLogServiceImpl extends BaseServiceImpl<LoginLogRepository, Log
     // still provide an explicit tenantId filter, but the active UI context must not hide
     // platform events.
     normalizedAttributes.put("deletedAt", "is:null");
-    return super.limit(normalizedAttributes, pageable);
+    Page<S> page = super.limit(normalizedAttributes, pageable);
+    if (labelEnricher != null) {
+      labelEnricher.enrichLoginLogs(page.getContent());
+    }
+    return page;
   }
 }

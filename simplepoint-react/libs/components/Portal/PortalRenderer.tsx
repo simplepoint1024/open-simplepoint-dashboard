@@ -180,9 +180,9 @@ export default function PortalRenderer({
     });
   };
 
-  const canSwitch = (bundle.capabilities?.runtimeSwitch ?? true) && availablePortals.length > 1;
-  const canCustomize = Boolean(bundle.canCustomize) && (bundle.capabilities?.runtimeCustomize ?? true);
-  const canReset = canCustomize && (bundle.capabilities?.runtimeReset ?? true);
+  const canSwitch = Boolean(bundle.capabilities?.runtimeSwitch) && availablePortals.length > 1;
+  const canCustomize = Boolean(bundle.canCustomize) && Boolean(bundle.capabilities?.runtimeCustomize);
+  const canReset = canCustomize && Boolean(bundle.capabilities?.runtimeReset);
   const canManage = Boolean((bundle.capabilities?.manageView ?? bundle.canManage) && onOpenManage);
   const hasAnyDockAction = canSwitch || canCustomize || canManage;
 

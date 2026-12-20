@@ -87,11 +87,15 @@ export function runtimeFormModel(
     if (renderer.kind === 'detail') {
       const detail = document.details?.find(item => item.detailId === component.properties.detailId?.value);
       if (!detail || properties[detail.detailId]) throw new Error('Missing or repeated detail binding');
-      properties[detail.detailId] = {...detailSchema(detail, options.recordState, options.enforceRequired !== false), title: component.label || detail.label};
+      properties[detail.detailId] = {
+        ...detailSchema(detail, options.recordState, options.enforceRequired !== false, component.children),
+        title: component.label || detail.label,
+      };
       state.disabled ||= Boolean(options.readOnly);
       uiSchema[detail.detailId] = {'ui:field': 'DetailRows', 'ui:disabled': state.disabled,
         'ui:readonly': state.disabled, 'ui:options': {detail, recordState: options.recordState, readOnly: state.disabled,
-          showRowIdentifier: component.properties.showRowIdentifier?.value === 'true'}};
+          showRowIdentifier: component.properties.showRowIdentifier?.value === 'true',
+          detailComponents: component.children}};
       uiOrder.push(detail.detailId);
       if (!state.disabled) editableFieldIds.push(detail.detailId);
       return {...base, kind: 'field', fieldId: detail.detailId};

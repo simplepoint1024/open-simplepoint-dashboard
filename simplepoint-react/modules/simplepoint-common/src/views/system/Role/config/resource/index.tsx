@@ -316,6 +316,19 @@ function ResourceEditor({roleId, disabled = false, canInteract, onStateChange, o
                 onToggle={toggleMany} displayName={displayName} icon={resourceIcon}/>}
             </div>}
           </section>
+          {selectedRow.permissionPolicyMode === 'ACCESS_ONLY' ? (
+            <section className="role-resource-setting">
+              <span className="role-resource-section-title">
+                {t('roles.resourceConfig.accessOnlyTitle', '访问策略')}
+              </span>
+              <Typography.Text type="secondary">
+                {t(
+                  'roles.resourceConfig.accessOnlyHint',
+                  '该资源为仅访问控制（插件、门户或驾驶舱），仅控制进入或使用权限，不配置数据范围、字段权限或操作子权限。',
+                )}
+              </Typography.Text>
+            </section>
+          ) : <>
           <section className="role-resource-setting"><span className="role-resource-section-title">{t('roles.resourceConfig.dataScope', '数据权限')}</span>
             {selectedRow.dataPermission.supported === true ? <>
               <Typography.Text type="secondary">{t('roles.resourceConfig.dataRuleHint', '选择已创建的数据范围规则；不选择则沿用角色默认范围。')}</Typography.Text>
@@ -334,6 +347,7 @@ function ResourceEditor({roleId, disabled = false, canInteract, onStateChange, o
                 onChange={value => {if (mayEdit()) stage(setResourcePolicy(draftRef.current, selectedRow, 'field', value ?? null));}}/>
             </> : <Typography.Text type="secondary">{t('roles.resourceConfig.fieldUnsupported', '此页面尚未接入字段权限执行链路。')}</Typography.Text>}
           </section>
+          </>}
           </div>
         </> : <Empty description={t('roles.resourceConfig.selectTreeResource', '从左侧选择资源，在右侧配置授权及权限范围')}/>}
       </aside>

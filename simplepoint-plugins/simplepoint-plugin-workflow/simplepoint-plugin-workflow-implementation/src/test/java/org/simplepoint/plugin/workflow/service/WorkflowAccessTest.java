@@ -29,7 +29,7 @@ class WorkflowAccessTest {
     context.setResources(List.of());
     RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
 
-    assertThat(WorkflowAccess.allowed(WorkflowResourceCodes.TASKS_VIEW)).isFalse();
+    assertThat(WorkflowAccess.allowed(WorkflowResourceCodes.TASKS_HANDLE)).isFalse();
     assertThat(WorkflowAccess.canViewPersonalMatters()).isFalse();
   }
 
@@ -40,10 +40,10 @@ class WorkflowAccessTest {
     context.setScopeType(AuthorizationScopeType.TENANT);
     context.setIsAdministrator(true);
     context.setAttributes(Map.of("X-Tenant-Id", "tenant-1"));
-    context.setResources(List.of(WorkflowResourceCodes.TASKS_VIEW));
+    context.setResources(List.of(WorkflowResourceCodes.TASKS_HANDLE));
     RequestContextHolder.setContext(RequestContextHolder.AUTHORIZATION_CONTEXT_KEY, context);
 
-    assertThat(WorkflowAccess.allowed(WorkflowResourceCodes.TASKS_VIEW)).isTrue();
+    assertThat(WorkflowAccess.allowed(WorkflowResourceCodes.TASKS_HANDLE)).isTrue();
     assertThat(WorkflowAccess.canViewPersonalMatters()).isFalse();
   }
 }

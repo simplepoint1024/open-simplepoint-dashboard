@@ -1,6 +1,8 @@
 package org.simplepoint.plugin.invoice.api.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.extensions.Extension;
 import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -12,6 +14,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import org.simplepoint.api.schema.DictionaryField;
+import org.simplepoint.api.schema.ReferenceLabel;
+import org.simplepoint.api.schema.ReferenceLabelField;
 import org.simplepoint.core.annotation.ButtonDeclaration;
 import org.simplepoint.core.annotation.ButtonDeclarations;
 import org.simplepoint.core.constants.Icons;
@@ -20,6 +25,7 @@ import org.simplepoint.core.enums.ButtonVariantTypes;
 import org.simplepoint.core.query.QueryField;
 import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.core.query.TableQuery;
+import org.simplepoint.plugin.invoice.api.constants.InvoiceDictionaryCodes;
 import org.springframework.core.annotation.Order;
 
 /**
@@ -328,6 +334,7 @@ public final class InvoiceModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
           String taxNo,
       @Order(4)
+          @DictionaryField(InvoiceDictionaryCodes.TAXPAYER_TYPE)
           @Schema(
               title = "i18n:invoice.entities.taxpayerType",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -337,6 +344,7 @@ public final class InvoiceModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
           TaxpayerType taxpayerType,
       @Order(5)
+          @DictionaryField(InvoiceDictionaryCodes.BUDGET_BASIS)
           @Schema(
               title = "i18n:invoice.entities.defaultBudgetBasis",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -680,6 +688,7 @@ public final class InvoiceModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
           String dedupKey,
       @Order(4)
+          @DictionaryField(InvoiceDictionaryCodes.CATEGORY)
           @Schema(
               title = "i18n:invoice.field.invoiceCategory",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -858,6 +867,7 @@ public final class InvoiceModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
           BigDecimal availableTax,
       @Order(11)
+          @DictionaryField(InvoiceDictionaryCodes.USAGE_STATUS)
           @Schema(
               title = "i18n:invoice.field.usageStatus",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -867,6 +877,7 @@ public final class InvoiceModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
           InvoiceUsageStatus usageStatus,
       @Order(12)
+          @DictionaryField(InvoiceDictionaryCodes.VERIFY_STATUS)
           @Schema(
               title = "i18n:invoice.field.verifyStatus",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -885,6 +896,7 @@ public final class InvoiceModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
           Instant lastVerifiedAt,
       @Order(13)
+          @DictionaryField(InvoiceDictionaryCodes.OWNERSHIP_SCOPE)
           @Schema(
               title = "i18n:invoice.field.ownershipScope",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -1366,6 +1378,10 @@ public final class InvoiceModels {
    * @param reason optional latest transition reason
    * @param createdAt creation timestamp
    * @param updatedAt last update timestamp
+   * @param sourcePageId optional source published page id for traceability drill-through
+   * @param sourceBillNo optional human-readable business document serial number (e.g. EXP-2026120001)
+   * @param sourceTitle optional business document summary title
+   * @param claimantDisplayName optional human-readable claimant display name
    */
   public record AllocationView(
       String id,
@@ -1392,7 +1408,71 @@ public final class InvoiceModels {
       AllocationStatus allocationStatus,
       String reason,
       Instant createdAt,
-      Instant updatedAt) {}
+      Instant updatedAt,
+      @Nullable String sourcePageId,
+      @Nullable String sourceBillNo,
+      @Nullable String sourceTitle,
+      @Nullable String claimantDisplayName) {
+
+    /** Backward-compatible constructor omitting optional traceability presentation metadata. */
+    public AllocationView(
+        final String id,
+        final String tenantId,
+        final String invoiceId,
+        final String invoiceLineId,
+        final String idempotencyKey,
+        final SplitMode splitMode,
+        final String sourceAppId,
+        final String sourceFormId,
+        final String sourceRecordId,
+        final String sourceDetailRowId,
+        final String workflowInstanceId,
+        final String claimantUserId,
+        final String expenseSubjectCode,
+        final String budgetLedgerId,
+        final BigDecimal allocatedGross,
+        final BigDecimal allocatedNet,
+        final BigDecimal allocatedTax,
+        final boolean taxDeductible,
+        final BigDecimal deductibleTaxAmount,
+        final BudgetBasis budgetBasis,
+        final BigDecimal expenseBookAmount,
+        final AllocationStatus allocationStatus,
+        final String reason,
+        final Instant createdAt,
+        final Instant updatedAt) {
+      this(
+          id,
+          tenantId,
+          invoiceId,
+          invoiceLineId,
+          idempotencyKey,
+          splitMode,
+          sourceAppId,
+          sourceFormId,
+          sourceRecordId,
+          sourceDetailRowId,
+          workflowInstanceId,
+          claimantUserId,
+          expenseSubjectCode,
+          budgetLedgerId,
+          allocatedGross,
+          allocatedNet,
+          allocatedTax,
+          taxDeductible,
+          deductibleTaxAmount,
+          budgetBasis,
+          expenseBookAmount,
+          allocationStatus,
+          reason,
+          createdAt,
+          updatedAt,
+          null,
+          null,
+          null,
+          null);
+    }
+  }
 
   /**
    * Receipt returned after atomically reserving invoice quotas, including a self-contained
@@ -1445,6 +1525,116 @@ public final class InvoiceModels {
       String sourceRecordId,
       String workflowInstanceId,
       String reason) {}
+
+  /**
+   * Idempotent post-commit command binding the authoritative persisted business record identifier,
+   * published page identifier, human-readable bill number, title, and claimant display name onto
+   * previously created invoice allocations so traceability drawers drill straight back to the form.
+   *
+   * @param tenantId owning tenant identifier
+   * @param actorId acting user identifier
+   * @param allocationIds optional explicit allocation identifiers created during pre-reservation
+   * @param previousSourceRecordId provisional reservation key (e.g. {@code op:<uuid>})
+   * @param sourceRecordId authoritative committed DNA record identifier
+   * @param sourcePageId published low-code page identifier
+   * @param sourceBillNo optional generated business bill number (e.g. {@code EXP-2026120001})
+   * @param sourceTitle optional human-readable record title
+   * @param claimantDisplayName optional human-readable claimant display name
+   */
+  @JsonIgnoreProperties(ignoreUnknown = true)
+  public record BindSourceRecordCommand(
+      String tenantId,
+      String actorId,
+      List<String> allocationIds,
+      String previousSourceRecordId,
+      String sourceRecordId,
+      @Nullable String sourcePageId,
+      @Nullable String sourceBillNo,
+      @Nullable String sourceTitle,
+      @Nullable String claimantDisplayName) {
+
+    /** Defensively copies allocation identifiers. */
+    public BindSourceRecordCommand {
+      allocationIds = immutableList(allocationIds);
+    }
+  }
+
+  /**
+   * Atomic, deadlock-free reconciliation command updating active {@code RESERVED} invoice
+   * allocations when an existing business record is edited (releasing removed/changed reservations
+   * and reserving replacements in one locked transaction while blocking edits to {@code CONSUMED}
+   * allocations).
+   *
+   * @param tenantId owning tenant identifier
+   * @param actorId acting user identifier
+   * @param idempotencyKey globally unique command idempotency key within the tenant
+   * @param sourceAppId source application id
+   * @param sourceFormId source form id
+   * @param sourcePageId optional source page id
+   * @param sourceRecordId authoritative business record id
+   * @param previousSourceRecordIds optional historical source keys (e.g. {@code op:<uuid>})
+   * @param sourceBillNo optional business bill number
+   * @param sourceTitle optional business record title
+   * @param claimantDisplayName optional human-readable claimant display name
+   * @param sourceDetailRowId optional detail row identifier (null for parent-level reconciliation)
+   * @param workflowInstanceId optional workflow instance id
+   * @param budgetBasisOverride optional component-level budget basis override
+   * @param requireVerifiedOverride optional component-level verification policy override
+   * @param items desired allocation entries after the edit (empty releases all active reservations)
+   */
+  @JsonIgnoreProperties(ignoreUnknown = true)
+  public record ReconcileAllocationsCommand(
+      String tenantId,
+      String actorId,
+      String idempotencyKey,
+      String sourceAppId,
+      String sourceFormId,
+      @Nullable String sourcePageId,
+      String sourceRecordId,
+      List<String> previousSourceRecordIds,
+      @Nullable String sourceBillNo,
+      @Nullable String sourceTitle,
+      @Nullable String claimantDisplayName,
+      @Nullable String sourceDetailRowId,
+      @Nullable String workflowInstanceId,
+      @Nullable BudgetBasis budgetBasisOverride,
+      @Nullable RuleAction requireVerifiedOverride,
+      List<AllocationLineRequest> items) {
+
+    /** Defensively copies lists. */
+    public ReconcileAllocationsCommand {
+      previousSourceRecordIds = immutableList(previousSourceRecordIds);
+      items = immutableList(items);
+    }
+  }
+
+  /**
+   * Authorized binary payload of an original uploaded invoice document for safe preview or download.
+   *
+   * @param fileName sanitized filename
+   * @param contentType normalized safe MIME content type
+   * @param fileSize byte length
+   * @param contentBytes raw bytes (defensively copied)
+   * @param inlinePreviewable whether the content type is safe for inline browser preview
+   */
+  public record InvoiceFilePayload(
+      String fileName,
+      String contentType,
+      long fileSize,
+      byte[] contentBytes,
+      boolean inlinePreviewable) {
+
+    /** Defensively copies binary bytes. */
+    public InvoiceFilePayload {
+      contentBytes = contentBytes == null ? new byte[0] : contentBytes.clone();
+    }
+
+    /** Returns a defensive copy of the binary bytes. */
+    @Override
+    public byte[] contentBytes() {
+      return contentBytes.clone();
+    }
+  }
 
   /**
    * Immutable audit ledger event recorded for every allocation transition.
@@ -1652,6 +1842,7 @@ public final class InvoiceModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
           String id,
       @Order(6)
+          @DictionaryField(InvoiceDictionaryCodes.PROVIDER_SCOPE)
           @Schema(
               title = "i18n:invoice.providers.scopeType",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -1669,6 +1860,7 @@ public final class InvoiceModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
           String tenantId,
       @Order(4)
+          @DictionaryField(InvoiceDictionaryCodes.PROVIDER_CATEGORY)
           @Schema(
               title = "i18n:invoice.providers.category",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -1696,6 +1888,7 @@ public final class InvoiceModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
           String name,
       @Order(5)
+          @DictionaryField(InvoiceDictionaryCodes.PROVIDER_TYPE)
           @Schema(
               title = "i18n:invoice.providers.providerType",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -2071,6 +2264,7 @@ public final class InvoiceModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
           String invoiceId,
       @Order(3)
+          @DictionaryField(InvoiceDictionaryCodes.RISK_TYPE)
           @Schema(
               title = "i18n:invoice.risks.alertType",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -2080,6 +2274,7 @@ public final class InvoiceModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
           RiskAlertType alertType,
       @Order(2)
+          @DictionaryField(InvoiceDictionaryCodes.RISK_SEVERITY)
           @Schema(
               title = "i18n:invoice.risks.severity",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -2089,6 +2284,7 @@ public final class InvoiceModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "true")))
           String severity,
       @Order(5)
+          @DictionaryField(InvoiceDictionaryCodes.RISK_STATUS)
           @Schema(
               title = "i18n:invoice.risks.status",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -2147,6 +2343,7 @@ public final class InvoiceModels {
                       properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
           String resolutionNote,
       @Order(7)
+          @ReferenceLabelField
           @Schema(
               title = "i18n:invoice.risks.resolvedBy",
               accessMode = Schema.AccessMode.READ_ONLY,
@@ -2181,12 +2378,56 @@ public final class InvoiceModels {
                   @Extension(
                       name = "x-ui",
                       properties = @ExtensionProperty(name = "x-list-visible", value = "false")))
-          Instant updatedAt) {
+          Instant updatedAt,
+      @Schema(hidden = true, accessMode = Schema.AccessMode.READ_ONLY)
+          @JsonProperty("$displayLabels")
+          @JsonInclude(JsonInclude.Include.NON_EMPTY)
+          Map<String, ReferenceLabel> displayLabels) {
 
     /** Defensively copies affected id lists. */
     public RiskAlertView {
       affectedRecordIds = immutableList(affectedRecordIds);
       affectedAllocationIds = immutableList(affectedAllocationIds);
+      displayLabels =
+          displayLabels == null || displayLabels.isEmpty() ? null : immutableNullableMap(displayLabels);
+    }
+
+    /** Backward-compatible constructor omitting {@code displayLabels}. */
+    public RiskAlertView(
+        final String id,
+        final String tenantId,
+        final String invoiceId,
+        final RiskAlertType alertType,
+        final String severity,
+        final RiskAlertStatus status,
+        final String title,
+        final String description,
+        final String relatedInvoiceId,
+        final List<String> affectedRecordIds,
+        final List<String> affectedAllocationIds,
+        final String resolutionNote,
+        final String resolvedBy,
+        final Instant resolvedAt,
+        final Instant createdAt,
+        final Instant updatedAt) {
+      this(
+          id,
+          tenantId,
+          invoiceId,
+          alertType,
+          severity,
+          status,
+          title,
+          description,
+          relatedInvoiceId,
+          affectedRecordIds,
+          affectedAllocationIds,
+          resolutionNote,
+          resolvedBy,
+          resolvedAt,
+          createdAt,
+          updatedAt,
+          null);
     }
   }
 

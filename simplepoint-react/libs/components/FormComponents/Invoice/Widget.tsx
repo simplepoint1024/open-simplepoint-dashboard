@@ -1,14 +1,16 @@
 import type {WidgetProps} from '@rjsf/utils';
+import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
+import {get} from '@simplepoint/shared/api/methods';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {usePageSelected} from '@simplepoint/shared/page/hooks';
 import {FileTextOutlined} from '@simplepoint/shared/types/icon';
-import {Card, Space, Tag, theme, Typography} from 'antd';
+import {App, Card, Space, Tag, Typography, theme} from 'antd';
 import {useCallback, useContext, useMemo, useState} from 'react';
 import StatusTag from '../../StatusTag';
 import TableActions from '../../Table/Actions';
-import InvoicePickerModal from './PickerModal';
-import TraceabilityDrawer from './TraceabilityDrawer';
+import InvoiceFilePreviewDrawer from './FilePreviewDrawer';
 import {
+  buildDetailRowsFromAllocations,
   buildInvoiceFieldValue,
   formatInvoiceCategoryLabel,
   formatInvoiceMoney,
@@ -23,19 +25,25 @@ import {
   serializeInvoiceFieldValue,
   toCents,
 } from './model';
-import {InvoiceSiblingUpdateContext} from './siblingContext';
+import InvoicePickerModal from './PickerModal';
+import {InvoiceSiblingUpdateContext, type InvoiceSiblingUpdater} from './siblingContext';
+import TraceabilityDrawer from './TraceabilityDrawer';
 
 /**
  * Zero-friction runtime invoice picker & splitter widget for field.invoice@1.
- * Works identically in parent forms and detail rows, and degrades to crisp read-only
- * embedded snapshots when read-only or when the invoice plugin is uninstalled.
+ * Works identically in parent forms and detail rows, atomically updates auto-fill sibling fields
+ * without RJSF stale-state overwrites, supports in-place split adjustment, original file preview,
+ * one-click detail-row generation, and degrades cleanly to read-only snapshots.
  */
-export default function InvoiceWidget({value, disabled, readonly, options, registry, onChange}: WidgetProps) {
+export default function InvoiceWidget({id, name, value, disabled, readonly, options, registry, onChange}: WidgetProps) {
   const {t} = useI18n();
+  const {message} = App.useApp();
   const {token} = theme.useToken();
   const pageSelected = usePageSelected();
   const siblingContext = useContext(InvoiceSiblingUpdateContext);
+  const formContextUpdater = registry?.formContext as InvoiceSiblingUpdater | undefined;
 
+  const fieldId = name?.trim() || (typeof id === 'string' ? id.split('_').pop() : undefined);
   const compProps = (options?.componentProperties ?? undefined) as
     | Record<string, {kind?: string; value?: string | null} | undefined>
     | undefined;
@@ -47,13 +55,16 @@ export default function InvoiceWidget({value, disabled, readonly, options, regis
   const totals = parsed?.totals;
 
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [editingInvoice, setEditingInvoice] = useState<InvoiceRecordView | null>(null);
+  const [loadingInvoiceId, setLoadingInvoiceId] = useState<string | null>(null);
+  const [previewTarget, setPreviewTarget] = useState<{invoiceId: string; title: string} | null>(null);
   const [traceTarget, setTraceTarget] = useState<{
     invoiceId: string;
     snapshot?: InvoiceFieldSnapshot | null;
   } | null>(null);
 
-  const applyAutoFill = useCallback(
-    (nextAllocations: readonly InvoiceAllocationSnapshotItem[]) => {
+  const buildSiblingPatch = useCallback(
+    (nextAllocations: readonly InvoiceAllocationSnapshotItem[]): Record<string, unknown> => {
       const nextVal = buildInvoiceFieldValue(nextAllocations);
       const patch: Record<string, unknown> = {};
       if (config.grossAmountFieldId) {
@@ -65,45 +76,103 @@ export default function InvoiceWidget({value, disabled, readonly, options, regis
       if (config.deductibleTaxFieldId) {
         patch[config.deductibleTaxFieldId] = nextAllocations.length > 0 ? nextVal.totals.deductibleTaxTotal : null;
       }
-      if (Object.keys(patch).length === 0) return;
-      const updater =
-        siblingContext.updateSiblingFields ??
-        (registry?.formContext as {updateSiblingFields?: (p: Record<string, unknown>) => void} | undefined)
-          ?.updateSiblingFields;
-      updater?.(patch);
+      return patch;
     },
-    [
-      config.grossAmountFieldId,
-      config.expenseBookAmountFieldId,
-      config.deductibleTaxFieldId,
-      siblingContext,
-      registry?.formContext,
-    ],
+    [config.grossAmountFieldId, config.expenseBookAmountFieldId, config.deductibleTaxFieldId],
   );
 
   const commitAllocations = useCallback(
     (nextAllocations: readonly InvoiceAllocationSnapshotItem[]) => {
       const nextValue = nextAllocations.length > 0 ? buildInvoiceFieldValue(nextAllocations) : null;
-      onChange(serializeInvoiceFieldValue(nextValue));
-      applyAutoFill(nextAllocations);
+      const serialized = serializeInvoiceFieldValue(nextValue);
+      const patch = buildSiblingPatch(nextAllocations);
+      const atomicUpdater = siblingContext.updateFieldAndSiblings ?? formContextUpdater?.updateFieldAndSiblings;
+      if (fieldId && atomicUpdater && Object.keys(patch).length > 0) {
+        atomicUpdater(fieldId, serialized, patch);
+        return;
+      }
+      onChange(serialized);
+      if (Object.keys(patch).length > 0) {
+        const legacyUpdater = siblingContext.updateSiblingFields ?? formContextUpdater?.updateSiblingFields;
+        legacyUpdater?.(patch);
+      }
     },
-    [onChange, applyAutoFill],
+    [
+      fieldId,
+      buildSiblingPatch,
+      siblingContext.updateFieldAndSiblings,
+      siblingContext.updateSiblingFields,
+      formContextUpdater?.updateFieldAndSiblings,
+      formContextUpdater?.updateSiblingFields,
+      onChange,
+    ],
   );
 
   const handleConfirmInvoice = useCallback(
-    (selectedInvoice: InvoiceRecordView, newItems: InvoiceAllocationSnapshotItem[]) => {
+    (selectedInvoice: InvoiceRecordView, newItems: InvoiceAllocationSnapshotItem[], opts?: {keepOpen?: boolean}) => {
       const filteredExisting = config.allowMultiple
         ? allocations.filter((item) => item.invoiceId !== selectedInvoice.id)
         : [];
       commitAllocations([...filteredExisting, ...newItems]);
-      setPickerOpen(false);
+      setEditingInvoice(null);
+      if (!opts?.keepOpen) {
+        setPickerOpen(false);
+      } else {
+        message.success(
+          t('invoice.widget.addedAndContinue', '已关联 {name}，可继续选择下一张发票', {
+            name: selectedInvoice.sellerName || selectedInvoice.invoiceNo,
+          }),
+        );
+      }
     },
-    [allocations, commitAllocations, config.allowMultiple],
+    [allocations, commitAllocations, config.allowMultiple, message, t],
+  );
+
+  const handleEditSplit = useCallback(
+    async (invoiceId: string) => {
+      if (isReadOnly || loadingInvoiceId) return;
+      setLoadingInvoiceId(invoiceId);
+      try {
+        const detail = await get<InvoiceRecordView>(
+          `/common/invoice/wallet/${encodeURIComponent(invoiceId)}`,
+          undefined,
+          {
+            notifyOnError: false,
+          },
+        );
+        setEditingInvoice(detail);
+        setPickerOpen(true);
+      } catch (cause) {
+        message.error(resolveApiErrorMessage(cause, t('invoice.widget.loadInvoiceFailed', '加载发票详情失败')));
+      } finally {
+        setLoadingInvoiceId(null);
+      }
+    },
+    [isReadOnly, loadingInvoiceId, message, t],
   );
 
   const handleRemoveItem = (indexToRemove: number) => {
     if (isReadOnly) return;
     commitAllocations(allocations.filter((_, idx) => idx !== indexToRemove));
+  };
+
+  const detailAppender = siblingContext.appendDetailRows ?? formContextUpdater?.appendDetailRows;
+  const canGenerateDetailRows = Boolean(
+    !isReadOnly && config.detailTargetId && detailAppender && allocations.length > 0,
+  );
+
+  const handleGenerateDetailRows = () => {
+    if (!config.detailTargetId || !detailAppender) return;
+    const rows = buildDetailRowsFromAllocations(allocations, config);
+    if (rows.length === 0) return;
+    const added = detailAppender(config.detailTargetId, rows);
+    if (added > 0) {
+      message.success(
+        t('invoice.widget.generatedDetailRows', '已根据关联发票生成 {count} 条费用明细行', {count: added}),
+      );
+    } else {
+      message.warning(t('invoice.widget.detailRowsLimitReached', '明细行数已达上限，无法继续自动生成'));
+    }
   };
 
   return (
@@ -142,7 +211,10 @@ export default function InvoiceWidget({value, disabled, readonly, options, regis
                     type: 'primary',
                     icon: 'PlusOutlined',
                     text: t('invoice.widget.addInvoice', '添加 / 选择发票'),
-                    onClick: () => setPickerOpen(true),
+                    onClick: () => {
+                      setEditingInvoice(null);
+                      setPickerOpen(true);
+                    },
                   },
                 ]}
               />
@@ -154,6 +226,7 @@ export default function InvoiceWidget({value, disabled, readonly, options, regis
               const verifyStatus = getVerifyStatusPresentation(item.snapshot.verifyStatus);
               const buyerLamp = getBuyerLampFromStatus(item.snapshot.buyerMatchStatus);
               const reuseLamp = getReuseLamp(Boolean(item.snapshot.sharedMultiClaim), item.splitMode);
+              const displayTitle = item.snapshot.sellerName || item.snapshot.invoiceNo || item.invoiceId;
               return (
                 <Card
                   key={`${item.invoiceId}:${item.invoiceLineId ?? 'all'}:${idx}`}
@@ -172,9 +245,7 @@ export default function InvoiceWidget({value, disabled, readonly, options, regis
                     <Space orientation="vertical" size={4} style={{flex: 1, minWidth: 220}}>
                       <Space wrap size={6}>
                         <FileTextOutlined style={{color: token.colorPrimary}} />
-                        <Typography.Text strong>
-                          {item.snapshot.sellerName || item.snapshot.invoiceNo || item.invoiceId}
-                        </Typography.Text>
+                        <Typography.Text strong>{displayTitle}</Typography.Text>
                         <Tag>{formatInvoiceCategoryLabel(item.snapshot.invoiceCategory)}</Tag>
                         <StatusTag label={verifyStatus.label} tone={verifyStatus.tone} />
                         <Tag color={buyerLamp.color}>{buyerLamp.label}</Tag>
@@ -212,8 +283,15 @@ export default function InvoiceWidget({value, disabled, readonly, options, regis
                       selectedRows={[item]}
                       buttons={[
                         {
-                          key: 'trace',
+                          key: 'previewFile',
                           sort: 0,
+                          icon: 'EyeOutlined',
+                          text: t('invoice.widget.viewOriginal', '查看原票'),
+                          onClick: () => setPreviewTarget({invoiceId: item.invoiceId, title: displayTitle}),
+                        },
+                        {
+                          key: 'trace',
+                          sort: 1,
                           icon: 'BranchesOutlined',
                           text: t('invoice.widget.trace', '整票去向溯源'),
                           onClick: () => setTraceTarget({invoiceId: item.invoiceId, snapshot: item.snapshot}),
@@ -221,8 +299,16 @@ export default function InvoiceWidget({value, disabled, readonly, options, regis
                         ...(!isReadOnly
                           ? [
                               {
+                                key: 'adjustSplit',
+                                sort: 2,
+                                icon: 'EditOutlined',
+                                text: t('invoice.widget.adjustSplit', '调整分摊'),
+                                disabled: loadingInvoiceId === item.invoiceId,
+                                onClick: () => void handleEditSplit(item.invoiceId),
+                              },
+                              {
                                 key: 'remove',
-                                sort: 1,
+                                sort: 3,
                                 danger: true,
                                 icon: 'DeleteOutlined',
                                 text: t('action.remove', '移除'),
@@ -271,15 +357,29 @@ export default function InvoiceWidget({value, disabled, readonly, options, regis
                   selectedKeys={[]}
                   selectedRows={[]}
                   buttons={[
+                    ...(canGenerateDetailRows
+                      ? [
+                          {
+                            key: 'generateDetails',
+                            sort: 0,
+                            icon: 'FileAddOutlined',
+                            text: t('invoice.widget.generateDetailRows', '按发票生成明细'),
+                            onClick: handleGenerateDetailRows,
+                          },
+                        ]
+                      : []),
                     {
                       key: 'addMore',
-                      sort: 0,
+                      sort: 1,
                       type: 'primary',
                       icon: 'PlusOutlined',
                       text: config.allowMultiple
                         ? t('invoice.widget.addInvoice', '添加 / 选择发票')
                         : t('invoice.widget.replaceInvoice', '更换发票'),
-                      onClick: () => setPickerOpen(true),
+                      onClick: () => {
+                        setEditingInvoice(null);
+                        setPickerOpen(true);
+                      },
                     },
                   ]}
                 />
@@ -292,8 +392,20 @@ export default function InvoiceWidget({value, disabled, readonly, options, regis
       <InvoicePickerModal
         open={pickerOpen}
         config={config}
-        onClose={() => setPickerOpen(false)}
+        existingAllocations={allocations}
+        initialInvoice={editingInvoice}
+        onClose={() => {
+          setPickerOpen(false);
+          setEditingInvoice(null);
+        }}
         onConfirm={handleConfirmInvoice}
+      />
+
+      <InvoiceFilePreviewDrawer
+        open={Boolean(previewTarget)}
+        invoiceId={previewTarget?.invoiceId}
+        title={previewTarget?.title}
+        onClose={() => setPreviewTarget(null)}
       />
 
       <TraceabilityDrawer

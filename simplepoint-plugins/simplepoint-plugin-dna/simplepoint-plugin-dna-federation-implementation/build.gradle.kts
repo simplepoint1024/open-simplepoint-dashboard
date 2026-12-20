@@ -2,6 +2,7 @@ dependencies {
     runtimeOnly(project(":simplepoint-plugins:simplepoint-plugin-dna:simplepoint-plugin-dna-core-implementation"))
 
     implementation(project(":simplepoint-platform:simplepoint-platform-composition"))
+    implementation(project(":simplepoint-platform:simplepoint-platform-dictionary-registration"))
 
     implementation(project(":simplepoint-data:simplepoint-data-jpa"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-dna:simplepoint-plugin-dna-federation-api"))

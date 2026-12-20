@@ -374,6 +374,14 @@ final class TenantResourceReadQuery {
     selected.removeIf(
         id -> !valid.contains(id) || managedOnly && edges.get(id).managedOwner() == null);
     if (navigation) {
+      selected.removeIf(
+          id -> {
+            Edge edge = edges.get(id);
+            return edge == null
+                || (edge.type() != ResourceType.GROUP
+                    && edge.type() != ResourceType.MODULE
+                    && edge.type() != ResourceType.PAGE);
+          });
       var targets =
           selected.stream().map(edges::get).map(Edge::target).filter(Objects::nonNull).toList();
       selected.removeAll(targets);

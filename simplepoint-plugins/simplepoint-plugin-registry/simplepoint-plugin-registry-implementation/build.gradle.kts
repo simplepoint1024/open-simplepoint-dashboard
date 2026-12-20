@@ -2,6 +2,7 @@ dependencies {
     implementation(project(":simplepoint-data:simplepoint-data-jpa"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-registry:simplepoint-plugin-registry-api"))
     implementation(project(":simplepoint-plugins:simplepoint-plugins-storage:simplepoint-plugin-storage-api"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugins-rbac:simplepoint-plugin-rbac-tenant-api"))
     implementation("org.springframework:spring-tx")
     implementation("org.springframework:spring-web")
     testImplementation("org.springframework.boot:spring-boot-starter-test")

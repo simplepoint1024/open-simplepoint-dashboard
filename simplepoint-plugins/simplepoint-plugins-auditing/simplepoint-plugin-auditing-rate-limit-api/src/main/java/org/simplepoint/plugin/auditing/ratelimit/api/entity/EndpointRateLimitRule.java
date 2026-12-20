@@ -20,6 +20,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import org.simplepoint.api.schema.DictionaryField;
 import org.simplepoint.core.annotation.ButtonDeclaration;
 import org.simplepoint.core.annotation.ButtonDeclarations;
 import org.simplepoint.core.base.entity.impl.BaseEntityImpl;
@@ -141,6 +142,7 @@ public class EndpointRateLimitRule extends BaseEntityImpl<String> {
   private String pathPattern;
 
   @Order(3)
+  @DictionaryField("auditing.ratelimit.httpMethod")
   @Schema(
       title = "HTTP 方法",
       description = "留空表示匹配所有方法，否则按 GET、POST 等方法名匹配",
@@ -169,6 +171,7 @@ public class EndpointRateLimitRule extends BaseEntityImpl<String> {
   private Integer sort = 0;
 
   @Order(5)
+  @DictionaryField("auditing.ratelimit.keyStrategy")
   @Schema(
       title = "限流键策略",
       description = "支持 GLOBAL、CLIENT_IP、USER_ID、TENANT_ID",

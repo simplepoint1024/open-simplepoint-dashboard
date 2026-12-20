@@ -8,7 +8,9 @@ import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import org.simplepoint.api.schema.DictionaryField;
 import org.simplepoint.core.query.TablePagination;
+import org.simplepoint.plugin.personal.api.constants.PersonalDictionaryCodes;
 
 /** Durable personal inbox entry with an idempotent business-source identity. */
 @Data
@@ -43,6 +45,7 @@ public class PersonalMessage extends OwnedRecord {
 
   private int priority;
 
+  @DictionaryField(PersonalDictionaryCodes.INBOX_SOURCE)
   @Column(nullable = false, length = 64)
   private String source;
 

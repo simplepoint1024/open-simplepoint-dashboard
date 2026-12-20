@@ -24,8 +24,8 @@ final class WorkflowServiceSupport {
   private WorkflowServiceSupport() {}
 
   static void requireRuntimeView() {
-    if (!WorkflowAccess.allowed(WorkflowResourceCodes.TASKS_VIEW)
-        && !WorkflowAccess.allowed(WorkflowResourceCodes.INSTANCES_STARTED_VIEW)
+    if (!WorkflowAccess.allowed(WorkflowResourceCodes.TASKS_HANDLE)
+        && !WorkflowAccess.allowed(WorkflowResourceCodes.INSTANCES_PARTICIPATE)
         && !WorkflowAccess.allowed(WorkflowResourceCodes.INSTANCES_VIEW)) {
       throw forbidden("当前用户没有流程查看权限");
     }

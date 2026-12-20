@@ -1,3 +1,4 @@
+en-US/ai-agent.json
 en-US/ai-api-keys.json
 en-US/ai-billing.json
 en-US/ai-catalog.json
@@ -9,6 +10,7 @@ en-US/ai-model-debug.json
 en-US/ai-models.json
 en-US/ai-providers.json
 en-US/ai-runtime.json
+zh-CN/ai-agent.json
 zh-CN/ai-api-keys.json
 zh-CN/ai-billing.json
 zh-CN/ai-catalog.json

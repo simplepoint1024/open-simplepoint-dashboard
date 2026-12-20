@@ -43,22 +43,7 @@ public class I18nAutoRegistrationInitializer {
 
   private static final String I18N_COUNTRIES_PATH = "/i18n/countries/";
 
-  private static final String I18N_MODULE_MESSAGES_PATH = "/META-INF/simplepoint/i18n/";
-
-  private org.springframework.beans.factory.ObjectProvider<
-          org.simplepoint.platform.composition.ModulePlan>
-      modulePlan;
-
-  /**
-   * Keeps historical bootstrap repair scoped when this provider is selected into a modular host.
-   */
-  @org.springframework.beans.factory.annotation.Autowired
-  public void setModulePlan(
-      org.springframework.beans.factory.ObjectProvider<
-              org.simplepoint.platform.composition.ModulePlan>
-          modulePlan) {
-    this.modulePlan = modulePlan;
-  }
+  private static final String I18N_MODULE_MESSAGES_PATH = "/META-INF/simplepoint/modules/i18n/i18n/";
 
   /**
    * Registers a bootstrap contribution for base i18n data.
@@ -168,11 +153,8 @@ public class I18nAutoRegistrationInitializer {
 
   private Map<String, Map<String, Map<String, String>>> loadMessages() throws Exception {
     Map<String, Map<String, Map<String, String>>> messages =
-        modulePlan != null && modulePlan.getIfAvailable() != null
-            ? org.simplepoint.plugin.i18n.api.initialization.I18nModuleInitializer.readDeclarations(
-                "i18n", getClass().getClassLoader())
-            : org.simplepoint.plugin.i18n.api.initialization.I18nDeclarationRegistration
-                .readLegacyDeclarations();
+        org.simplepoint.plugin.i18n.api.initialization.I18nModuleInitializer.readDeclarations(
+            "i18n", getClass().getClassLoader());
     verifyMessages(messages);
     return messages;
   }

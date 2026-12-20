@@ -26,6 +26,7 @@ export interface RoleResourceRow {
   revision: string;
   dataPermission: ResourcePolicySlot;
   fieldPermission: ResourcePolicySlot;
+  permissionPolicyMode?: 'STANDARD' | 'ACCESS_ONLY';
 }
 
 export interface RoleResourceChange {

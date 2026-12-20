@@ -195,6 +195,49 @@ export default function SceneForm(props: SceneFormProps) {
     },
     [selected, disabled, readOnly, submitting, document, onChange],
   );
+  const updateFieldAndSiblings = useCallback(
+    (fieldId: string, fieldValue: unknown, siblingPatch: Record<string, unknown>) => {
+      if (!selected || disabled || readOnly || submitting || actionLock.current) return;
+      const next = deriveFormTotals(document, {
+        ...latestValueRef.current,
+        [fieldId]: fieldValue,
+        ...siblingPatch,
+      });
+      latestValueRef.current = next;
+      onChange?.(next, {dirty: true});
+    },
+    [selected, disabled, readOnly, submitting, document, onChange],
+  );
+  const appendDetailRows = useCallback(
+    (detailId: string, rowsToAppend: Array<Record<string, unknown>>) => {
+      if (!selected || disabled || readOnly || submitting || actionLock.current) return 0;
+      const detailDef = document.details?.find((item) => item.detailId === detailId);
+      if (!detailDef || rowsToAppend.length === 0) return 0;
+      const existingRaw = latestValueRef.current[detailId];
+      const existingRows = Array.isArray(existingRaw) ? [...existingRaw] : [];
+      const remainingCapacity = Math.max(0, 40 - existingRows.length);
+      if (remainingCapacity <= 0) return 0;
+      const validFieldIds = new Set(detailDef.fields.map((field) => field.fieldId));
+      const added = rowsToAppend.slice(0, remainingCapacity).map((rowValues) => {
+        const filteredValues: Record<string, unknown> = {};
+        for (const [key, val] of Object.entries(rowValues)) {
+          if (validFieldIds.has(key) && val !== undefined && val !== null && val !== '') {
+            filteredValues[key] = val;
+          }
+        }
+        return {clientId: crypto.randomUUID(), values: filteredValues};
+      });
+      if (added.length === 0) return 0;
+      const next = deriveFormTotals(document, {
+        ...latestValueRef.current,
+        [detailId]: [...existingRows, ...added],
+      });
+      latestValueRef.current = next;
+      onChange?.(next, {dirty: true});
+      return added.length;
+    },
+    [selected, disabled, readOnly, submitting, document, onChange],
+  );
   const bindForm = useCallback(
     (handle: SFormHandle | null) => {
       localForm.current = handle;
@@ -383,7 +426,7 @@ export default function SceneForm(props: SceneFormProps) {
           onButtonEvents={{refreshLive: live.refresh}}
         />
       )}
-      <InvoiceSiblingUpdateContext.Provider value={{updateSiblingFields}}>
+      <InvoiceSiblingUpdateContext.Provider value={{updateSiblingFields, updateFieldAndSiblings, appendDetailRows}}>
         <ReferenceInputContext.Provider value={{fields: displayValues}}>
           <SForm
             customValidate={(data, errors) => {
@@ -432,6 +475,8 @@ export default function SceneForm(props: SceneFormProps) {
               wrapperCol: {flex: '1 1 0'},
               descriptionLocation: 'tooltip',
               updateSiblingFields,
+              updateFieldAndSiblings,
+              appendDetailRows,
               runtimeLayout: {
                 layout: model.layout,
                 renderAction: (action: RuntimeFormAction) => renderActions([action]),
@@ -440,7 +485,9 @@ export default function SceneForm(props: SceneFormProps) {
             }}
             onChange={(event, id) => {
               if (selected && !disabled && !readOnly && !submitting && !actionLock.current) {
-                onChange?.(deriveFormTotals(document, mergeInput(event.formData ?? {})), {dirty: id !== undefined});
+                const next = deriveFormTotals(document, mergeInput(event.formData ?? {}));
+                latestValueRef.current = next;
+                onChange?.(next, {dirty: id !== undefined});
               }
             }}
             onError={(errors) => {

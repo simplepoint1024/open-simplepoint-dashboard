@@ -8,11 +8,13 @@ import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import org.simplepoint.api.schema.ReferenceLabel;
 import org.simplepoint.core.query.InvalidQueryException;
 import org.simplepoint.core.query.QueryCapabilities;
 import org.simplepoint.core.query.TablePagination;
@@ -21,6 +23,7 @@ import org.simplepoint.plugin.rbac.core.api.pojo.vo.PlatformAccountView;
 import org.simplepoint.security.entity.PlatformRole;
 import org.simplepoint.security.entity.PlatformSecurityAudit;
 import org.simplepoint.security.entity.User;
+import org.simplepoint.security.identity.UserDisplayName;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -179,10 +182,57 @@ final class PlatformAccountQueries {
             .setFirstResult((int) pageable.getOffset())
             .setMaxResults(pageable.getPageSize())
             .getResultList();
+    enrichAuditDisplayLabels(rows);
     var count = cb.createQuery(Long.class);
     var countRoot = count.from(PlatformSecurityAudit.class);
     count.select(cb.count(countRoot)).where(compiled.predicate(cb, auditFields(countRoot)));
     return new PageImpl<>(rows, pageable, em.createQuery(count).getSingleResult());
+  }
+
+  private void enrichAuditDisplayLabels(final List<PlatformSecurityAudit> rows) {
+    if (rows == null || rows.isEmpty()) {
+      return;
+    }
+    Set<String> userIds = new HashSet<>();
+    for (PlatformSecurityAudit row : rows) {
+      if (row.getActorId() != null && !row.getActorId().isBlank()) {
+        userIds.add(row.getActorId());
+      }
+      if (row.getTargetId() != null && !row.getTargetId().isBlank()) {
+        userIds.add(row.getTargetId());
+      }
+    }
+    if (userIds.isEmpty()) {
+      return;
+    }
+    Map<String, String> names = new HashMap<>();
+    List<String> idList = new ArrayList<>(userIds);
+    for (int offset = 0; offset < idList.size(); offset += 100) {
+      List<String> batch = idList.subList(offset, Math.min(offset + 100, idList.size()));
+      for (Object[] tuple :
+          em.createQuery(
+                  "select u.id, " + UserDisplayName.HQL + " from User u where u.id in :ids",
+                  Object[].class)
+              .setParameter("ids", batch)
+              .getResultList()) {
+        String label = UserDisplayName.text((String) tuple[1]);
+        if (label != null) {
+          names.put((String) tuple[0], label);
+        }
+      }
+    }
+    for (PlatformSecurityAudit row : rows) {
+      Map<String, ReferenceLabel> labels = new LinkedHashMap<>();
+      if (row.getActorId() != null && !row.getActorId().isBlank()) {
+        labels.put("actorId", ReferenceLabel.of(row.getActorId(), names.get(row.getActorId())));
+      }
+      if (row.getTargetId() != null && !row.getTargetId().isBlank()) {
+        labels.put("targetId", ReferenceLabel.of(row.getTargetId(), names.get(row.getTargetId())));
+      }
+      if (!labels.isEmpty()) {
+        row.setDisplayLabels(labels);
+      }
+    }
   }
 
   private Map<String, Expression<?>> auditFields(Root<PlatformSecurityAudit> root) {

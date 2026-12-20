@@ -9,7 +9,6 @@ import userEvent from '@testing-library/user-event';
 import {App as AntApp, ConfigProvider} from 'antd';
 import type {ReactElement, ReactNode} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import MailManagementWrapper from '../MailManagement';
 import MailMessagesPage from './index';
 import {
   buildPreviewRequest,
@@ -298,9 +297,7 @@ describe('MailMessagesPage', () => {
     restoreI18n();
   });
 
-  it('mounts pure SimpleTable without eager stats/templates/accounts calls and keeps MailManagement wrapper compatible', async () => {
-    expect(MailManagementWrapper).toBe(MailMessagesPage);
-
+  it('mounts pure SimpleTable without eager stats/templates/accounts calls', async () => {
     renderView(<MailMessagesPage />);
 
     expect(await screen.findByText('Verify your email')).toBeInTheDocument();

@@ -1,6 +1,7 @@
 package org.simplepoint.plugin.registry.api.service;
 
 import java.util.List;
+import org.simplepoint.plugin.registry.api.PluginRegistryErrorDecoder;
 import org.simplepoint.plugin.registry.api.model.PluginRegistryModels.ExtensionType;
 import org.simplepoint.plugin.registry.api.model.PluginRegistryModels.PluginExtensionView;
 import org.simplepoint.plugin.registry.api.model.PluginRegistryModels.PluginRemoteManifestView;
@@ -13,7 +14,10 @@ import org.simplepoint.remoting.RemoteOperation;
  * Analytics cockpit, AI/MCP gateway, and mobile discovery) to query tenant-active plugins and
  * extensions without accessing plugin-registry persistence tables directly.
  */
-@RemoteContract(name = "plugin.registry", version = "1")
+@RemoteContract(
+    name = "plugin.registry",
+    version = "1",
+    errorDecoder = PluginRegistryErrorDecoder.class)
 public interface PluginRegistryPort {
 
   /**

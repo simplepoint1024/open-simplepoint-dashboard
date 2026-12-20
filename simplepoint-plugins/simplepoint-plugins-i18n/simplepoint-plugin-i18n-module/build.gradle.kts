@@ -1,5 +1,6 @@
 dependencies {
     implementation(project(":simplepoint-platform:simplepoint-platform-bootstrap"))
+    implementation(project(":simplepoint-platform:simplepoint-platform-dictionary-registration"))
     implementation(project(":simplepoint-core"))
     implementation(project(":simplepoint-platform:simplepoint-platform-composition"))
 

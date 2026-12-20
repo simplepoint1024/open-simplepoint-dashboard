@@ -8,6 +8,8 @@
 
 package org.simplepoint.plugin.auditing.logging.api.entity;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.extensions.Extension;
 import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -16,12 +18,18 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.time.Instant;
+import java.util.Map;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import org.simplepoint.api.schema.DictionaryField;
+import org.simplepoint.api.schema.ReferenceLabel;
+import org.simplepoint.api.schema.ReferenceLabelField;
 import org.simplepoint.core.base.entity.impl.BaseEntityImpl;
+import org.simplepoint.plugin.auditing.logging.api.constants.AuditingDictionaryCodes;
 import org.springframework.core.annotation.Order;
 
 /**
@@ -71,6 +79,7 @@ public class ResourceGrantLog extends BaseEntityImpl<String> {
   private Instant changedAt;
 
   @Order(2)
+  @DictionaryField(AuditingDictionaryCodes.GRANT_CHANGE_TYPE)
   @Schema(
       title = "变更类型",
       maxLength = 64,
@@ -84,6 +93,7 @@ public class ResourceGrantLog extends BaseEntityImpl<String> {
   private String changeType;
 
   @Order(3)
+  @DictionaryField(AuditingDictionaryCodes.GRANT_ACTION)
   @Schema(
       title = "操作类型",
       maxLength = 32,
@@ -97,6 +107,7 @@ public class ResourceGrantLog extends BaseEntityImpl<String> {
   private String action;
 
   @Order(4)
+  @DictionaryField(AuditingDictionaryCodes.GRANT_SUBJECT_TYPE)
   @Schema(
       title = "主体类型",
       maxLength = 32,
@@ -110,12 +121,13 @@ public class ResourceGrantLog extends BaseEntityImpl<String> {
   private String subjectType;
 
   @Order(5)
+  @ReferenceLabelField
   @Schema(
       title = "主体标识",
       maxLength = 128,
       extensions = {
           @Extension(name = "x-ui", properties = {
-              @ExtensionProperty(name = "x-list-visible", value = "true")
+              @ExtensionProperty(name = "x-list-visible", value = "false")
           })
       }
   )
@@ -136,6 +148,7 @@ public class ResourceGrantLog extends BaseEntityImpl<String> {
   private String subjectLabel;
 
   @Order(7)
+  @DictionaryField(AuditingDictionaryCodes.GRANT_TARGET_TYPE)
   @Schema(
       title = "目标类型",
       maxLength = 32,
@@ -174,6 +187,7 @@ public class ResourceGrantLog extends BaseEntityImpl<String> {
   private Integer targetCount;
 
   @Order(10)
+  @ReferenceLabelField
   @Schema(
       title = "操作人",
       maxLength = 128,
@@ -187,8 +201,9 @@ public class ResourceGrantLog extends BaseEntityImpl<String> {
   private String operatorId;
 
   @Order(11)
+  @ReferenceLabelField
   @Schema(
-      title = "租户ID",
+      title = "所属租户",
       maxLength = 64,
       extensions = {
           @Extension(name = "x-ui", properties = {
@@ -219,4 +234,10 @@ public class ResourceGrantLog extends BaseEntityImpl<String> {
   )
   @Column(length = 1024)
   private String description;
+
+  @Transient
+  @JsonProperty("$displayLabels")
+  @JsonInclude(JsonInclude.Include.NON_EMPTY)
+  @Schema(hidden = true, accessMode = Schema.AccessMode.READ_ONLY)
+  private Map<String, ReferenceLabel> displayLabels;
 }

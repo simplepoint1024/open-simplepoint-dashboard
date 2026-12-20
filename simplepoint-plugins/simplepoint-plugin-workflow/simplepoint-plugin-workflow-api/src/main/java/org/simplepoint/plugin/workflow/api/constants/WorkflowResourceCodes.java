@@ -10,10 +10,10 @@ public final class WorkflowResourceCodes {
   public static final String DEFINITIONS_DELETE = "workflow.definitions.delete";
   public static final String DEFINITIONS_OFFLINE = "workflow.definitions.offline";
   public static final String DEFINITIONS_COPY_VERSION = "workflow.definitions.copy-version";
-  public static final String TASKS_VIEW = "workflow.tasks.view";
+  public static final String TASKS_HANDLE = "workflow.tasks.handle";
   public static final String TASKS_CLAIM = "workflow.tasks.claim";
   public static final String TASKS_COMPLETE = "workflow.tasks.complete";
-  public static final String INSTANCES_STARTED_VIEW = "workflow.instances.started.view";
+  public static final String INSTANCES_PARTICIPATE = "workflow.instances.participate";
   public static final String INSTANCES_VIEW = "workflow.instances.view";
   public static final String INSTANCES_START = "workflow.instances.start";
   public static final String INSTANCES_CANCEL = "workflow.instances.cancel";

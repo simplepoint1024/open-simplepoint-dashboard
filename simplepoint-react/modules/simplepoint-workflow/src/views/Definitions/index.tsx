@@ -30,7 +30,7 @@ import {
   type VersionSummary,
   type VersionDetail,
   workflowApi,
-} from '../../api';
+} from '@simplepoint/shared/workflow/api';
 import '../styles.css';
 import {useMutationScope} from '../useMutationScope';
 

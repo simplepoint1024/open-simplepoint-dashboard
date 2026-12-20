@@ -1,3 +1,7 @@
+import groovy.json.JsonSlurper
+import org.gradle.api.tasks.SourceSetContainer
+import org.gradle.language.jvm.tasks.ProcessResources
+
 plugins {
     application
 }
@@ -7,8 +11,7 @@ application {
 }
 
 val frontendRoot = rootProject.file("simplepoint-react")
-val frontendAiDir = frontendRoot.resolve("modules/simplepoint-ai")
-val frontendAiDistDir = frontendAiDir.resolve("dist")
+val frontendAiDistDir = frontendRoot.resolve("modules/simplepoint-ai/dist/mf")
 configure<SourceSetContainer> {
     named("main") {
         resources.exclude("static/**")
@@ -19,57 +22,39 @@ tasks.named<ProcessResources>("processResources") {
     if (!providers.gradleProperty("simplepoint.frontend.skip").map(String::toBoolean).getOrElse(false)) {
         dependsOn(rootProject.tasks.named("buildAiFrontend"))
         from(frontendAiDistDir) {
-            into("static")
+            exclude("@mf-types/**", "@mf-types.zip", "@mf-types.d.ts", "mf-stats.json", "**/*.LICENSE.txt")
+            into(provider {
+                val document = JsonSlurper().parse(frontendAiDistDir.resolve("mf-manifest.json")) as Map<*, *>
+                val metadata = document["metaData"] as Map<*, *>
+                val path = metadata["publicPath"] as String
+                check(Regex("/[a-z][a-z0-9-]*/mf/").matches(path)) { "Invalid module frontend mount: simplepoint-ai" }
+                "static" + path.trimEnd('/')
+            })
         }
     }
 }
 
 dependencies {
-    implementation(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-http"))
-    implementation(project(":simplepoint-core"))
-    implementation("org.springframework:spring-webmvc")
-    implementation("jakarta.servlet:jakarta.servlet-api")
-    implementation("org.springframework.security:spring-security-config")
-    implementation("org.springframework.security:spring-security-web")
-    implementation(libs.swagger.annotations)
-    testImplementation("org.springframework.boot:spring-boot-starter-test")
-
-    implementation(project(":simplepoint-boot:simplepoint-boot-starter"))
-    implementation(project(":simplepoint-boot:simplepoint-boot-config-consul-starter"))
-
-    implementation("org.springframework.boot:spring-boot-starter-actuator")
-    implementation("org.springframework.boot:spring-boot-starter-web")
-
+    implementation(project(":simplepoint-platform:simplepoint-platform-composition-spring"))
+    implementation(project(":simplepoint-platform:simplepoint-platform-http-servlet"))
+    implementation(project(":simplepoint-data:simplepoint-data-jpa-composition"))
     implementation(project(":simplepoint-data:simplepoint-data-cp"))
-    implementation(project(":simplepoint-data:simplepoint-data-jpa"))
+    implementation(project(":simplepoint-data:simplepoint-data-json:simplepoint-data-json-schema"))
+    implementation(project(":simplepoint-boot:simplepoint-boot-config-consul-starter"))
+    implementation(project(":simplepoint-service-router:simplepoint-service-router-consul"))
+    implementation(project(":simplepoint-cache:simplepoint-cache-redis"))
     implementation(project(":simplepoint-security:simplepoint-security-core"))
     implementation(project(":simplepoint-security:simplepoint-security-servlet"))
     implementation(project(":simplepoint-security:simplepoint-security-oauth2-resource"))
-    implementation(project(":simplepoint-cache:simplepoint-cache-redis"))
-
-    implementation(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-core-api"))
-    implementation(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-core-implementation"))
-    implementation(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-catalog-api"))
-    implementation(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-catalog-implementation"))
-    implementation(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-knowledge-api"))
-    implementation(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-knowledge-implementation"))
-    implementation(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-mcp-api"))
-    implementation(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-mcp-implementation"))
-    implementation(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-runtime-api"))
-    implementation(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-runtime-implementation"))
-
-    // Register AI routes and i18n bundles with the platform services.
-    implementation(project(":simplepoint-plugins:simplepoint-plugins-rbac:simplepoint-plugin-rbac-router-api"))
-    implementation(project(":simplepoint-plugins:simplepoint-plugins-i18n:simplepoint-plugin-i18n-api"))
-
-    implementation(project(":simplepoint-service-router:simplepoint-service-router-core"))
-    implementation(project(":simplepoint-service-router:simplepoint-service-router-consul"))
-    implementation(project(":simplepoint-data:simplepoint-data-json:simplepoint-data-json-schema"))
-
-    // Forward WARN/ERROR events to the centralized auditing service.
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-ai:simplepoint-plugin-ai-http"))
     implementation(project(":simplepoint-plugins:simplepoint-plugins-auditing:simplepoint-plugin-auditing-logging-monitor"))
 
+    implementation(libs.swagger.annotations)
+    implementation("org.springframework.boot:spring-boot-starter-actuator")
+    implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui")
+
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testRuntimeOnly("com.h2database:h2")
 }

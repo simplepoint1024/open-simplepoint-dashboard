@@ -8,6 +8,8 @@
 
 package org.simplepoint.plugin.auditing.logging.api.entity;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.extensions.Extension;
 import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -16,12 +18,18 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.time.Instant;
+import java.util.Map;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import org.simplepoint.api.schema.DictionaryField;
+import org.simplepoint.api.schema.ReferenceLabel;
+import org.simplepoint.api.schema.ReferenceLabelField;
 import org.simplepoint.core.base.entity.impl.BaseEntityImpl;
+import org.simplepoint.plugin.auditing.logging.api.constants.AuditingDictionaryCodes;
 import org.springframework.core.annotation.Order;
 
 /**
@@ -71,6 +79,7 @@ public class ErrorLog extends BaseEntityImpl<String> {
   private Instant occurredAt;
 
   @Order(2)
+  @DictionaryField(AuditingDictionaryCodes.ERROR_LEVEL)
   @Schema(
       title = "日志级别",
       maxLength = 16,
@@ -157,8 +166,9 @@ public class ErrorLog extends BaseEntityImpl<String> {
   private String stackTrace;
 
   @Order(8)
+  @ReferenceLabelField
   @Schema(
-      title = "租户ID",
+      title = "所属租户",
       maxLength = 64,
       extensions = {
           @Extension(name = "x-ui", properties = {
@@ -174,8 +184,9 @@ public class ErrorLog extends BaseEntityImpl<String> {
   private String contextId;
 
   @Order(9)
+  @ReferenceLabelField
   @Schema(
-      title = "用户ID",
+      title = "操作用户",
       maxLength = 128,
       extensions = {
           @Extension(name = "x-ui", properties = {
@@ -211,4 +222,10 @@ public class ErrorLog extends BaseEntityImpl<String> {
   )
   @Column(name = "client_ip", length = 64)
   private String clientIp;
+
+  @Transient
+  @JsonProperty("$displayLabels")
+  @JsonInclude(JsonInclude.Include.NON_EMPTY)
+  @Schema(hidden = true, accessMode = Schema.AccessMode.READ_ONLY)
+  private Map<String, ReferenceLabel> displayLabels;
 }

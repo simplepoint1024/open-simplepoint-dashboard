@@ -13,7 +13,7 @@ public final class NotificationDictionaries implements DictionaryDefinitions {
       new DictionaryContribution(
           "notification",
           "system-notification-dictionaries",
-          "1",
+          "2",
           310,
           List.of(
               new DictionaryDeclaration(
@@ -77,7 +77,91 @@ public final class NotificationDictionaries implements DictionaryDefinitions {
                       new DictionaryItemDeclaration(
                           "PUBLISHED", "已发布", "notifications.status.PUBLISHED", "通知状态：已发布", 20),
                       new DictionaryItemDeclaration(
-                          "REVOKED", "已撤回", "notifications.status.REVOKED", "通知状态：已撤回", 30)))));
+                          "REVOKED", "已撤回", "notifications.status.REVOKED", "通知状态：已撤回", 30))),
+              new DictionaryDeclaration(
+                  NotificationDictionaryCodes.MOBILE_PLATFORM,
+                  "移动推送平台",
+                  "移动推送设备的终端系统平台",
+                  64,
+                  List.of(
+                      new DictionaryItemDeclaration(
+                          "ANDROID", "Android", "notifications.mobile.platform.ANDROID", "Android", 10),
+                      new DictionaryItemDeclaration(
+                          "IOS", "iOS", "notifications.mobile.platform.IOS", "iOS", 20))),
+              new DictionaryDeclaration(
+                  NotificationDictionaryCodes.MOBILE_CHANNEL,
+                  "移动推送通道",
+                  "移动推送设备的消息投递通道",
+                  65,
+                  List.of(
+                      new DictionaryItemDeclaration(
+                          "APNS", "Apple APNs", "notifications.mobile.channel.APNS", "Apple APNs", 10),
+                      new DictionaryItemDeclaration(
+                          "FCM", "Firebase FCM", "notifications.mobile.channel.FCM", "Firebase FCM", 20),
+                      new DictionaryItemDeclaration(
+                          "HMS", "华为 HMS", "notifications.mobile.channel.HMS", "华为 HMS", 30),
+                      new DictionaryItemDeclaration(
+                          "XIAOMI", "小米推送", "notifications.mobile.channel.XIAOMI", "小米推送", 40),
+                      new DictionaryItemDeclaration(
+                          "OPPO", "OPPO 推送", "notifications.mobile.channel.OPPO", "OPPO 推送", 50),
+                      new DictionaryItemDeclaration(
+                          "VIVO", "vivo 推送", "notifications.mobile.channel.VIVO", "vivo 推送", 60),
+                      new DictionaryItemDeclaration(
+                          "HONOR", "荣耀推送", "notifications.mobile.channel.HONOR", "荣耀推送", 70),
+                      new DictionaryItemDeclaration(
+                          "SSE", "站内 SSE", "notifications.mobile.channel.SSE", "站内 SSE", 80))),
+              new DictionaryDeclaration(
+                  NotificationDictionaryCodes.MOBILE_OUTBOX_STATUS,
+                  "推送队列状态",
+                  "移动推送出站队列记录的投递状态",
+                  66,
+                  List.of(
+                      new DictionaryItemDeclaration(
+                          "PENDING", "待发送", "notifications.mobile.outbox.status.PENDING", "待发送", 10),
+                      new DictionaryItemDeclaration(
+                          "RETRY", "待重试", "notifications.mobile.outbox.status.RETRY", "待重试", 20),
+                      new DictionaryItemDeclaration(
+                          "SENT", "已发送", "notifications.mobile.outbox.status.SENT", "已发送", 30),
+                      new DictionaryItemDeclaration(
+                          "DEAD", "死信失败", "notifications.mobile.outbox.status.DEAD", "死信失败", 40))),
+              new DictionaryDeclaration(
+                  NotificationDictionaryCodes.MOBILE_OUTBOX_SOURCE,
+                  "推送消息来源",
+                  "移动推送出站队列的业务触发来源",
+                  67,
+                  List.of(
+                      new DictionaryItemDeclaration(
+                          "NOTIFICATION",
+                          "系统通知",
+                          "notifications.mobile.outbox.source.NOTIFICATION",
+                          "系统通知",
+                          10),
+                      new DictionaryItemDeclaration(
+                          "WORKFLOW",
+                          "流程审批",
+                          "notifications.mobile.outbox.source.WORKFLOW",
+                          "流程审批",
+                          20),
+                      new DictionaryItemDeclaration(
+                          "ATTENDANCE",
+                          "考勤打卡",
+                          "notifications.mobile.outbox.source.ATTENDANCE",
+                          "考勤打卡",
+                          30),
+                      new DictionaryItemDeclaration(
+                          "MAIL", "企业邮件", "notifications.mobile.outbox.source.MAIL", "企业邮件", 40),
+                      new DictionaryItemDeclaration(
+                          "INVOICE",
+                          "发票管理",
+                          "notifications.mobile.outbox.source.INVOICE",
+                          "发票管理",
+                          50),
+                      new DictionaryItemDeclaration(
+                          "SYSTEM",
+                          "平台系统",
+                          "notifications.mobile.outbox.source.SYSTEM",
+                          "平台系统",
+                          60)))));
 
   /** Public metadata constructor for module planning. */
   public NotificationDictionaries() {}

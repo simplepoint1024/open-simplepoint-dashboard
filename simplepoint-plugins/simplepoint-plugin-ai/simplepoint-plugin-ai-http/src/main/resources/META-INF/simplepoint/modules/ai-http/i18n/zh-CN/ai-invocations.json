@@ -45,5 +45,19 @@
   "ai.invocations.title.tenantId": "租户 ID",
   "ai.invocations.title.totalTokens": "总 Token",
   "ai.invocations.title.totalCost": "总费用",
-  "ai.invocations.title.userId": "调用用户"
+  "ai.invocations.title.userId": "调用用户",
+  "ai.providerType.OPENAI": "OpenAI",
+  "ai.providerType.ANTHROPIC": "Anthropic",
+  "ai.providerType.OPENAI_COMPATIBLE": "OpenAI 兼容接口",
+  "ai.operation.GENERATION": "文本生成",
+  "ai.operation.EMBEDDING": "向量嵌入",
+  "ai.operation.RERANK": "结果重排",
+  "ai.invocationStatus.RUNNING": "执行中",
+  "ai.invocationStatus.SUCCEEDED": "成功",
+  "ai.invocationStatus.FAILED": "失败",
+  "ai.invocationStatus.CANCELLED": "已取消",
+  "ai.billingStatus.UNPRICED": "未定价",
+  "ai.billingStatus.PENDING": "待结算",
+  "ai.billingStatus.CALCULATED": "已计费",
+  "ai.billingStatus.NOT_CHARGED": "未扣费"
 }

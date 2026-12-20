@@ -99,7 +99,7 @@ export default function AttendanceDrawers({
           ? `${t('attendance.action.editGroup', '编辑考勤组')} · ${mode.editing.name}`
           : t('attendance.action.newGroup', '新建考勤组');
       case 'rosterCell':
-        return `调整排班 · ${mode.row.userName || mode.row.userId} · ${mode.cell.workDate}`;
+        return `调整排班 · ${mode.row.userName || t('common.referenceUnavailable', '名称不可用')} · ${mode.cell.workDate}`;
       case 'batchRoster':
         return `${t('attendance.action.batchRoster', '批量排班')} · ${mode.yearMonth}`;
       case 'unlock':
@@ -229,8 +229,16 @@ export default function AttendanceDrawers({
           },
           wifiSsid: {type: 'string', title: '企业 Wi-Fi 名称（可选）'},
           wifiBssidHash: {type: 'string', title: 'Wi-Fi BSSID SHA-256 哈希（可选）'},
-          departmentIdsText: {type: 'string', title: '适用部门 ID（逗号分隔，可选）'},
-          memberUserIdsText: {type: 'string', title: '指定成员用户 ID（逗号分隔，可选）'},
+          departmentIds: {
+            type: 'array',
+            title: '适用部门（可选）',
+            items: {type: 'string'},
+          },
+          memberUserIds: {
+            type: 'array',
+            title: '指定成员（可选）',
+            items: {type: 'string'},
+          },
           reminderBeforeMinutes: {
             type: 'integer',
             title: '班前提醒（分钟）',
@@ -277,7 +285,7 @@ export default function AttendanceDrawers({
               {const: ALL_USERS_SCOPE, title: `当前视图全部人员 (${mode.rows.length} 人)`},
               ...mode.rows.map(r => ({
                 const: r.userId,
-                title: `${r.userName || r.userId}${r.orgName ? ` (${r.orgName})` : ''}`,
+                title: `${r.userName || t('common.referenceUnavailable', '名称不可用')}${r.orgName ? ` (${r.orgName})` : ''}`,
               })),
             ],
           },
@@ -320,7 +328,7 @@ export default function AttendanceDrawers({
       type: 'object',
       required: ['userId', 'adjustmentType', 'startDate'],
       properties: {
-        userId: {type: 'string', title: '员工用户 ID'},
+        userId: {type: 'string', title: '员工'},
         adjustmentType: {
           type: 'string',
           title: '调整类型',
@@ -339,7 +347,21 @@ export default function AttendanceDrawers({
         effectiveTime: {type: 'string', title: '补卡时间 (HH:mm，补卡类型填写)'},
         durationDays: {type: 'number', title: '请假/出差天数（可选）'},
         durationHours: {type: 'number', title: '加班时长（小时，可选）'},
-        leaveType: {type: 'string', title: '假别编码（如 ANNUAL / SICK / COMP_OFF）'},
+        leaveType: {
+          type: 'string',
+          title: '假别类型（请假时选择）',
+          oneOf: [
+            {const: 'ANNUAL', title: '年假'},
+            {const: 'SICK', title: '病假'},
+            {const: 'PERSONAL', title: '事假'},
+            {const: 'COMP_OFF', title: '调休假'},
+            {const: 'MARRIAGE', title: '婚假'},
+            {const: 'MATERNITY', title: '产假'},
+            {const: 'PATERNITY', title: '陪产假'},
+            {const: 'BEREAVEMENT', title: '丧假'},
+            {const: 'OTHER', title: '其他假别'},
+          ],
+        },
         remark: {type: 'string', title: '说明备注', maxLength: 200},
       },
     };
@@ -411,8 +433,8 @@ export default function AttendanceDrawers({
         siteRadiusMeters: firstSite?.radiusMeters ?? 300,
         wifiSsid: firstWifi?.ssid ?? '',
         wifiBssidHash: firstWifi?.bssidHash ?? '',
-        departmentIdsText: (g.departmentIds ?? []).join(', '),
-        memberUserIdsText: (g.memberUserIds ?? []).join(', '),
+        departmentIds: g.departmentIds ?? [],
+        memberUserIds: g.memberUserIds ?? [],
         reminderBeforeMinutes: g.reminderBeforeMinutes ?? 10,
         reminderAfterMinutes: g.reminderAfterMinutes ?? 15,
       };
@@ -525,6 +547,18 @@ export default function AttendanceDrawers({
             hideSubmit
             i18nNamespaces={['attendance', 'common']}
             schema={schema}
+            uiSchema={
+              mode.kind === 'group'
+                ? {
+                    departmentIds: {'ui:widget': 'OrgTreeMultiSelect'},
+                    memberUserIds: {'ui:widget': 'UserSelect', 'ui:options': {directory: 'tenant', multiple: true}},
+                  }
+                : mode.kind === 'adjustment'
+                  ? {
+                      userId: {'ui:widget': 'UserSelect', 'ui:options': {directory: 'tenant'}},
+                    }
+                  : undefined
+            }
             formData={draft ?? initialFormData}
             disabled={submitting || !selected}
             onChange={event => {

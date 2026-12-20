@@ -127,13 +127,13 @@ class WorkflowHttpCompositionTest {
               var policy = new AuthorizationContext();
               policy.setScopeType(AuthorizationScopeType.TENANT);
               policy.setIsAdministrator(false);
-              policy.setResources(Set.of("workflow.tasks.view"));
+              policy.setResources(Set.of("workflow.tasks.handle"));
               SecurityContextHolder.getContext()
                   .setAuthentication(
                       new UsernamePasswordAuthenticationToken(
                           "reader",
                           null,
-                          List.of(new SimpleGrantedAuthority("workflow.tasks.view"))));
+                          List.of(new SimpleGrantedAuthority("workflow.tasks.handle"))));
               var mvc = MockMvcBuilders.webAppContextSetup(context).build();
               mvc.perform(
                       get("/workflow/inbox/pending")

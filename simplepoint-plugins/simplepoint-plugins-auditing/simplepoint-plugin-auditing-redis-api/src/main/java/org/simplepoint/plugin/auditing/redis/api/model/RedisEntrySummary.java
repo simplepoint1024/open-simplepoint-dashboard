@@ -11,6 +11,7 @@ package org.simplepoint.plugin.auditing.redis.api.model;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.simplepoint.api.schema.DictionaryField;
 
 /** Redis entry summary for list pages. */
 @Data
@@ -18,6 +19,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class RedisEntrySummary {
   private String key;
+  @DictionaryField("auditing.redis.type")
   private RedisEntryType type;
   private Long ttlSeconds;
 

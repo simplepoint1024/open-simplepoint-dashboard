@@ -30,7 +30,7 @@ class WorkflowSpaRouteConfigTest {
 
   @Test
   void servesDocumentsButLeavesRemoteAssetsAndApisToGateway() {
-    client.get().uri("/workflow/tasks").accept(MediaType.TEXT_HTML).exchange()
+    client.get().uri("/workflow/management").accept(MediaType.TEXT_HTML).exchange()
         .expectStatus().isOk().expectBody(String.class)
         .value(body -> assertThat(body).isEqualTo("<html>workflow</html>"));
 

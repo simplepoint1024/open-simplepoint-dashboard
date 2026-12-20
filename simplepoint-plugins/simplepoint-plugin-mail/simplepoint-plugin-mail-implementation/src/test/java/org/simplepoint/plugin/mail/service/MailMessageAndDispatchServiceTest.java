@@ -622,15 +622,16 @@ class MailMessageAndDispatchServiceTest {
     assertEquals(1, sysOnly.getTotalElements());
     assertEquals("System Alert", sysOnly.getContent().get(0).subject());
 
-    // Capabilities reflect elevated owners/admins, mail.manage alias, and read-only viewers
+    // Capabilities reflect elevated owners/admins, send permission, and read-only viewers
     setTenantActor("tenant-a", "owner-a", AuthorizationActorRole.TENANT_OWNER, Set.of());
     assertEquals(Map.of("view", true, "send", true), messageService.capabilities());
     setTenantActor("tenant-a", "admin-a", AuthorizationActorRole.TENANT_ADMIN, Set.of());
     assertEquals(Map.of("view", true, "send", true), messageService.capabilities());
-    setTenantActor("tenant-a", "mgr-a", AuthorizationActorRole.TENANT_MEMBER, Set.of("mail.manage"));
+    setTenantActor(
+        "tenant-a", "mgr-a", AuthorizationActorRole.TENANT_MEMBER, Set.of("mail.messages.send"));
     assertEquals(Map.of("view", true, "send", true), messageService.capabilities());
     setTenantActor(
-        "tenant-a", "viewer-a", AuthorizationActorRole.TENANT_MEMBER, Set.of("mail.management.view"));
+        "tenant-a", "viewer-a", AuthorizationActorRole.TENANT_MEMBER, Set.of("mail.messages.view"));
     assertEquals(Map.of("view", true, "send", false), messageService.capabilities());
     setTenantActor("tenant-a", "none-a", AuthorizationActorRole.TENANT_MEMBER, Set.of());
     assertThrows(AccessDeniedException.class, () -> messageService.capabilities());

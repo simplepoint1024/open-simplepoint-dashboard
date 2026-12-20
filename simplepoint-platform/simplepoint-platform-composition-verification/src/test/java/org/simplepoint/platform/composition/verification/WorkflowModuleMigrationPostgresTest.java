@@ -245,28 +245,6 @@ class WorkflowModuleMigrationPostgresTest {
     }
   }
 
-  @Test
-  void relocatedLegacySchemaRemainsRepeatableButCannotBeSilentlyBaselined() {
-    var legacy =
-        new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
-            new org.springframework.core.io.ClassPathResource(
-                "META-INF/simplepoint/modules/workflow/db/legacy.sql"));
-    legacy.execute(source);
-    legacy.execute(source);
-    assertEquals(
-        "LEGACY_SCHEMA_ADOPTION_REQUIRED",
-        assertThrows(
-                ModuleMigrationException.class,
-                () -> migrations.migrate(plan, Map.of("default", source)))
-            .code());
-    assertEquals(
-        new java.util.TreeSet<>(workflowSchema().tables()),
-        new java.util.TreeSet<>(new JdbcTemplate(source).queryForList(
-            "select table_name from information_schema.tables where table_schema=? and table_name"
-                + " like 'simpoint_workflow_%'",
-            String.class, schema)));
-  }
-
   @org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
   @org.simplepoint.data.jpa.composition.EnableModulePersistence
   static class Persistence {}

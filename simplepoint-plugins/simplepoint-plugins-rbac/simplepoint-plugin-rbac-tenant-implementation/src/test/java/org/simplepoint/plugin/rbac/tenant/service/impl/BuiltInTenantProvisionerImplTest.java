@@ -191,4 +191,28 @@ class BuiltInTenantProvisionerImplTest {
     verify(packageAppRepo).saveAll(any());
     verify(applicationResourceRepository).saveAll(any());
   }
+
+  @Test
+  void aiPersonalResourcesAreAlsoLinkedToCoreApplicationForPersonalWorkspaces() {
+    provisioner.provisionApplicationResources(
+        "ai", Set.of("ai.assistant.view", "ai.workbench.view"), Set.of("ai.assistant.view"));
+
+    @SuppressWarnings("unchecked")
+    ArgumentCaptor<Iterable<ApplicationResourceRelevance>> captor =
+        ArgumentCaptor.forClass(Iterable.class);
+    verify(applicationResourceRepository, org.mockito.Mockito.times(2)).saveAll(captor.capture());
+    List<ApplicationResourceRelevance> saved = new ArrayList<>();
+    captor.getAllValues().forEach(items -> items.forEach(saved::add));
+    assertThat(saved)
+        .extracting(
+            ApplicationResourceRelevance::getApplicationCode,
+            ApplicationResourceRelevance::getResourceCode)
+        .containsExactlyInAnyOrder(
+            org.assertj.core.groups.Tuple.tuple(
+                BuiltInTenantCodes.AI_APPLICATION, "ai.assistant.view"),
+            org.assertj.core.groups.Tuple.tuple(
+                BuiltInTenantCodes.AI_APPLICATION, "ai.workbench.view"),
+            org.assertj.core.groups.Tuple.tuple(
+                BuiltInTenantCodes.CORE_APPLICATION, "ai.assistant.view"));
+  }
 }

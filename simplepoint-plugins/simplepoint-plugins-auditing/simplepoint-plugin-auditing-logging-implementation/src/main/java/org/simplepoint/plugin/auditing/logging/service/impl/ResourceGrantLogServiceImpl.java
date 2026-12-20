@@ -15,6 +15,8 @@ import org.simplepoint.core.base.service.impl.BaseServiceImpl;
 import org.simplepoint.plugin.auditing.logging.api.entity.ResourceGrantLog;
 import org.simplepoint.plugin.auditing.logging.api.repository.ResourceGrantLogRepository;
 import org.simplepoint.plugin.auditing.logging.api.service.ResourceGrantLogService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -26,6 +28,8 @@ import org.springframework.stereotype.Service;
 public class ResourceGrantLogServiceImpl extends BaseServiceImpl<ResourceGrantLogRepository, ResourceGrantLog, String>
     implements ResourceGrantLogService {
 
+  private final AuditingIdentityLabelEnricher labelEnricher;
+
   /**
    * Creates the service with the repository and details provider required by the base service.
    *
@@ -36,7 +40,19 @@ public class ResourceGrantLogServiceImpl extends BaseServiceImpl<ResourceGrantLo
       final ResourceGrantLogRepository repository,
       final DetailsProviderService detailsProviderService
   ) {
+    this(repository, detailsProviderService, null);
+  }
+
+  /** Creates the service with optional cross-scope identity display-label enrichment. */
+  @Autowired
+  public ResourceGrantLogServiceImpl(
+      final ResourceGrantLogRepository repository,
+      final DetailsProviderService detailsProviderService,
+      final ObjectProvider<AuditingIdentityLabelEnricher> labelEnricherProvider
+  ) {
     super(repository, detailsProviderService);
+    this.labelEnricher =
+        labelEnricherProvider == null ? null : labelEnricherProvider.getIfAvailable();
   }
 
   @Override
@@ -54,6 +70,10 @@ public class ResourceGrantLogServiceImpl extends BaseServiceImpl<ResourceGrantLo
     // system audit view, so retain an explicit tenantId filter without deriving one from
     // the currently selected workspace.
     normalizedAttributes.put("deletedAt", "is:null");
-    return super.limit(normalizedAttributes, pageable);
+    Page<S> page = super.limit(normalizedAttributes, pageable);
+    if (labelEnricher != null) {
+      labelEnricher.enrichResourceGrantLogs(page.getContent());
+    }
+    return page;
   }
 }

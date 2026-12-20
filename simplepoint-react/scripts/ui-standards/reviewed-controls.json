@@ -238,24 +238,13 @@
     {
       "file": "modules/simplepoint-host/src/layouts/navigation-bar/index.tsx",
       "component": "Button",
-      "fingerprint": "1962e98033e921dd14cb1c7c9eed2f17afc8dd6d541f9d9cc29f2fb164d68f73",
-      "reviewedAtLine": 758,
+      "fingerprint": "e538a18bf94535105b5ec227d0b5ab85da55384328f2e862a5310af3b7d98ca7",
+      "reviewedAtLine": 763,
       "category": "navigation-control",
-      "reason": "The top bar opens the shared authorized navigation tree and toggles its desktop rail or mobile navigation drawer.",
+      "reason": "The top-left brand bar sidebar collapse/expand control toggles the desktop navigation rail or mobile navigation drawer right beside the application title.",
       "evidence": [
-        "scripts/smoke-host-preferences.mjs"
-      ]
-    },
-    {
-      "file": "modules/simplepoint-host/src/layouts/navigation-bar/index.tsx",
-      "component": "Button",
-      "fingerprint": "fb418d2eded3e604b6d54a7888a9653063d42dfa34b444d25a57a366c2e14e03",
-      "reviewedAtLine": 790,
-      "category": "navigation-control",
-      "reason": "This shell control closes an overflow tab, opens the overflow-tab menu or collapses the sidebar. Tab release retains the existing workspace discard guard.",
-      "evidence": [
-        "scripts/smoke-mf.mjs",
-        "modules/simplepoint-host/src/layouts/navigation-bar/tabCache.test.mjs"
+        "scripts/smoke-host-preferences.mjs",
+        "scripts/smoke-mf.mjs"
       ]
     },
     {

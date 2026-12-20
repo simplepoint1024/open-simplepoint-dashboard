@@ -15,7 +15,13 @@ public interface PortalWidgetContributor {
 
   /**
    * Optional server-side validation hook invoked whenever a portal containing an instance of a
-   * widget contributed by this provider is created, updated, or published.
+   * widget contributed by this provider is published or validated strictly.
    */
   default void validateConfig(final PortalWidgetInstance instance) {}
+
+  /**
+   * Optional security-critical validation hook invoked on draft saves and employee personal
+   * configuration overrides (e.g., XSS sanitization, safe URLs, iframe allowlist checks).
+   */
+  default void validateDraftSecurity(final PortalWidgetInstance instance) {}
 }

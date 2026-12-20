@@ -16,7 +16,6 @@ import org.simplepoint.events.api.EventSubscription;
 import org.simplepoint.events.fixture.one.OneModule;
 import org.simplepoint.events.fixture.two.TwoModule;
 import org.simplepoint.events.jdbc.EventDispatcher;
-import org.simplepoint.events.rabbit.EventInfrastructureConfiguration;
 import org.simplepoint.events.rabbit.EventWorkers;
 import org.simplepoint.platform.composition.ModuleCatalog;
 import org.simplepoint.platform.composition.ModulePlan;
@@ -39,9 +38,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ModuleEventAssemblyTest {
   private final ApplicationContextRunner runner =
       new ApplicationContextRunner()
-          .withConfiguration(
-              AutoConfigurations.of(
-                  ModuleEventAutoConfiguration.class, EventInfrastructureConfiguration.class))
+          .withConfiguration(AutoConfigurations.of(ModuleEventAutoConfiguration.class))
           .withUserConfiguration(Storage.class)
           .withBean(
               ModulePlan.class,

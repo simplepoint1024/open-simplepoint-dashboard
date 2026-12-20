@@ -11,6 +11,7 @@ import org.simplepoint.plugin.rbac.tenant.api.error.TenantResourceSetupException
 import org.simplepoint.plugin.rbac.tenant.api.service.PersonalTenantProvisioningService;
 import org.simplepoint.plugin.rbac.tenant.api.service.ResourceAuthorizationVersionService;
 import org.simplepoint.plugin.rbac.tenant.api.service.TenantResourceProvisioningService;
+import org.simplepoint.security.identity.UserDisplayName;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,7 +36,7 @@ public class PersonalTenantProvisioningServiceImpl implements PersonalTenantProv
     if (userId == null || userId.isBlank()) {
       throw new TenantResourceSetupException(Code.TENANT_UNAVAILABLE);
     }
-    var users = em.createQuery("select u.id, u.name from User u where u.id = :id "
+    var users = em.createQuery("select u.id, " + UserDisplayName.HQL + " from User u where u.id = :id "
             + "and u.deletedAt is null", Object[].class)
         .setParameter("id", userId).setLockMode(LockModeType.PESSIMISTIC_WRITE).setMaxResults(1).getResultList();
     if (users.isEmpty()) {
@@ -53,7 +54,7 @@ public class PersonalTenantProvisioningServiceImpl implements PersonalTenantProv
     if (created) {
       tenant = new Tenant();
       tenant.setOwnerId(userId);
-      tenant.setName(workspaceName((String) users.getFirst()[1], userId));
+      tenant.setName(workspaceName(UserDisplayName.text((String) users.getFirst()[1]), userId));
       tenant.setDescription("个人租户");
       tenant.setTenantType(TenantType.PERSONAL);
       tenant.setAuthorizationVersion(0L);

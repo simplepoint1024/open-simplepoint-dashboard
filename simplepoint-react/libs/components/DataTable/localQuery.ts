@@ -18,6 +18,8 @@ export type QuerySchemaProperty = {
   format?: string;
   enum?: unknown[];
   oneOf?: Array<{const?: unknown; title?: string}>;
+  'x-dictionary-code'?: string;
+  'x-reference-labels'?: string;
   [key: string]: unknown;
 };
 export type QuerySchema = {properties: Record<string, QuerySchemaProperty>; 'x-query': QueryContract};

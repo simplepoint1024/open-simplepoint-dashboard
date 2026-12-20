@@ -31,6 +31,14 @@ const decidedVal = () => ({
   receipt: null,
   output: null,
 });
+const calcVal = (expression) => ({
+  source: 'CALCULATION',
+  constant: null,
+  snapshot: null,
+  calculation: {languageVersion: '1', expression},
+  receipt: null,
+  output: null,
+});
 const assign = (fieldId, value, mode = 'SET') => ({
   target: {detailId: null, fieldId},
   value,
@@ -270,7 +278,7 @@ export function buildNewFinanceExecutionPlans(targets) {
         constants: {
           direction: val('STRING', 'INFLOW'),
           bizType: val('STRING', 'LOAN_REPAYMENT'),
-          reconciliationStatus: val('STRING', 'RECONCILED'),
+          reconciliationStatus: val('STRING', 'UNRECONCILED'),
         },
       }),
       ...statusSteps(),
@@ -315,7 +323,7 @@ export function buildNewFinanceExecutionPlans(targets) {
         constants: {
           direction: val('STRING', 'OUTFLOW'),
           bizType: val('STRING', 'FUND_TRANSFER'),
-          reconciliationStatus: val('STRING', 'RECONCILED'),
+          reconciliationStatus: val('STRING', 'UNRECONCILED'),
         },
       }),
       receiptStep('create_tx_inflow', '自动生成内部调拨转入银行流水', trigger('STEP_SUCCEEDED', 'credit_to_account'), {
@@ -340,7 +348,7 @@ export function buildNewFinanceExecutionPlans(targets) {
         constants: {
           direction: val('STRING', 'INFLOW'),
           bizType: val('STRING', 'FUND_TRANSFER'),
-          reconciliationStatus: val('STRING', 'RECONCILED'),
+          reconciliationStatus: val('STRING', 'UNRECONCILED'),
         },
       }),
       ...statusSteps(),
@@ -464,7 +472,7 @@ export function buildNewFinanceExecutionPlans(targets) {
         constants: {
           direction: val('STRING', 'OUTFLOW'),
           bizType: val('STRING', 'TAX_PAYMENT'),
-          reconciliationStatus: val('STRING', 'RECONCILED'),
+          reconciliationStatus: val('STRING', 'UNRECONCILED'),
         },
       }),
       receiptStep('create_tax_gl_voucher', '自动生成缴税记账凭证草稿', trigger('STEP_SUCCEEDED', 'deduct_tax_bank_balance'), {
@@ -582,19 +590,20 @@ export function buildUpgradedExecutionPlan(code, existingSpec, targets) {
       }),
     );
   } else if (code === 'fin_payment_requests') {
+    const payBookAmt = calcVal('COALESCE([paymentTotal], 0) - COALESCE([invoiceDeductibleTax], 0)');
     upsert(
-      wbStep('reserve_budget_pay_on_submit', '提交付款即预占预算台账', trigger('SUBMITTED'), {
+      wbStep('reserve_budget_pay_on_submit', '提交付款即按入账口径预占预算台账', trigger('SUBMITTED'), {
         condition: notEmptyCond('budgetLedgerId'),
-        assignments: [assign('reservedAmount', snapVal('paymentTotal'), 'ADD')],
+        assignments: [assign('reservedAmount', payBookAmt, 'ADD')],
         relatedTarget: related('rel_pay_bdg', 'budgetLedgerId', targets.fin_budget_ledgers),
       }),
     );
     upsert(
-      wbStep('execute_budget_pay_on_approve', '付款通过释放预占并计入预算已执行', trigger('APPROVED'), {
+      wbStep('execute_budget_pay_on_approve', '付款通过释放预占并按入账口径计入预算已执行', trigger('APPROVED'), {
         condition: notEmptyCond('budgetLedgerId'),
         assignments: [
-          assign('reservedAmount', snapVal('paymentTotal'), 'SUBTRACT'),
-          assign('executedAmount', snapVal('paymentTotal'), 'ADD'),
+          assign('reservedAmount', payBookAmt, 'SUBTRACT'),
+          assign('executedAmount', payBookAmt, 'ADD'),
         ],
         relatedTarget: related('rel_pay_bdg', 'budgetLedgerId', targets.fin_budget_ledgers),
       }),
@@ -602,14 +611,14 @@ export function buildUpgradedExecutionPlan(code, existingSpec, targets) {
     upsert(
       wbStep('release_budget_pay_on_reject', '付款驳回释放预算预占', trigger('REJECTED'), {
         condition: notEmptyCond('budgetLedgerId'),
-        assignments: [assign('reservedAmount', snapVal('paymentTotal'), 'SUBTRACT')],
+        assignments: [assign('reservedAmount', payBookAmt, 'SUBTRACT')],
         relatedTarget: related('rel_pay_bdg', 'budgetLedgerId', targets.fin_budget_ledgers),
       }),
     );
     upsert(
       wbStep('release_budget_pay_on_withdraw', '付款撤回释放预算预占', trigger('WITHDRAWN'), {
         condition: notEmptyCond('budgetLedgerId'),
-        assignments: [assign('reservedAmount', snapVal('paymentTotal'), 'SUBTRACT')],
+        assignments: [assign('reservedAmount', payBookAmt, 'SUBTRACT')],
         relatedTarget: related('rel_pay_bdg', 'budgetLedgerId', targets.fin_budget_ledgers),
       }),
     );

@@ -1,6 +1,6 @@
 import type {ItemType} from "antd/es/menu/interface";
 import {App as AntdApp, Avatar, Button, Dropdown, Popover, MenuProps, Tooltip, Popconfirm} from "antd";
-import {AppstoreOutlined, CreditCardOutlined, DesktopOutlined, DownOutlined, EditOutlined, FontSizeOutlined, FullscreenExitOutlined, FullscreenOutlined, GithubOutlined, GlobalOutlined, HomeOutlined, LogoutOutlined, MoonOutlined, QuestionCircleOutlined, SafetyCertificateOutlined, SearchOutlined, SettingOutlined, SunOutlined, UserOutlined} from "@simplepoint/shared/types/icon";
+import {AppstoreOutlined, DesktopOutlined, DownOutlined, EditOutlined, FontSizeOutlined, FullscreenExitOutlined, FullscreenOutlined, GithubOutlined, GlobalOutlined, HomeOutlined, LogoutOutlined, MoonOutlined, QuestionCircleOutlined, SafetyCertificateOutlined, SearchOutlined, SettingOutlined, SunOutlined, UserOutlined} from "@simplepoint/shared/types/icon";
 import {useAppearance} from '@/appearance/useAppearance';
 import React, {useEffect, useRef, useState} from 'react';
 import TableActions from '@simplepoint/components/Table/Actions';
@@ -22,6 +22,7 @@ import {switchAuthorizedContext} from '@simplepoint/shared/api/contextSwitch';
 import { clearClientCaches, redirectToLogout } from '@simplepoint/shared/api/session';
 import {NotificationButton} from './NotificationButton';
 import {MobileConnectButton} from './MobileConnectButton';
+import {GlobalAiCopilotButton} from './GlobalAiCopilot';
 import {useNavigationGuard} from './NavigationGuard';
 
 // 简单的文本组件，便于在任意位置渲染 t()
@@ -638,7 +639,7 @@ export const toolsSwitcherGroupItem = (): ItemType => ({
   key: 'tools-switcher',
   style: {paddingInline: 4, minWidth: 120, textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%'},
   label: <div className="nb-tools-item">
-    <NotificationButton/><MobileConnectButton/><ExtraTools/><ThemeButton compact/><DisplayTools/>
+    <GlobalAiCopilotButton/><NotificationButton/><MobileConnectButton/><ExtraTools/><ThemeButton compact/><DisplayTools/>
   </div>,
 });
 
@@ -647,6 +648,7 @@ export const WorkspaceTools = () => {
   const [open, setOpen] = useState(false);
   const label = t('table.more', '更多操作');
   return <div className="nb-workspace-tools">
+    <GlobalAiCopilotButton/>
     <NotificationButton/>
     <MobileConnectButton/>
     <ThemeButton compact/>
@@ -691,7 +693,6 @@ export const avatarConfig = (
         label: <I18nText k='group.account' fallback='账户'/>,
         children: [
           { key: 'profile', label: <I18nText k='menu.profile' fallback='个人资料'/>, icon: <UserOutlined/>, onClick: () => navigate('/profile') },
-          { key: 'billing', label: <I18nText k='menu.billing' fallback='账单信息'/>, icon: <CreditCardOutlined/>, onClick: () => navigate('/billing'), disabled: true },
         ]
       },
       ...(tenant?.enabled ? [{

@@ -226,6 +226,60 @@ class ObjectStorageObjectServiceImplTest {
   }
 
   @Test
+  void downloadImageShouldAllowOrgTenantImageWithoutHeaderWhenUserIsMember() {
+    // Simulate AuthorizationContextServiceImpl defaulting a non-admin <img> request (no X-Tenant-Id
+    // header) to the user's personal tenant.
+    authorizationContext = tenantContext("personal-tenant");
+    TenantService tenantService = org.mockito.Mockito.mock(TenantService.class);
+    when(tenantService.getCurrentUserTenants())
+        .thenReturn(
+            Set.of(
+                new NamedTenantVo("personal-tenant", "Personal", TenantType.PERSONAL, null),
+                new NamedTenantVo("org-tenant", "Org", TenantType.ORGANIZATION, null)));
+    ObjectStorageObject obj = new ObjectStorageObject();
+    obj.setId("banner-1");
+    obj.setTenantId("org-tenant");
+    obj.setProviderCode("minio");
+    obj.setBucket("demo-bucket");
+    obj.setObjectKey("tenants/org-tenant/banner.jpg");
+    obj.setOriginalFileName("banner.jpg");
+    obj.setContentType("image/jpeg");
+    obj.setSourceServiceName("portal");
+    when(repository.findActiveById("banner-1")).thenReturn(Optional.of(obj));
+    when(driver.supports(ObjectStoragePlatformType.MINIO)).thenReturn(true);
+    when(driver.read(any(), eq("demo-bucket"), eq("tenants/org-tenant/banner.jpg"), eq("banner.jpg")))
+        .thenReturn(
+            new ObjectStorageReadResult(
+                new ByteArrayInputStream(new byte[] {1, 2, 3}), "image/jpeg", 3L, "banner.jpg"));
+    ObjectStorageObjectServiceImpl service = buildService(configuredProperties(), "app");
+    service.setTenantService(tenantService);
+
+    ObjectStorageReadResult result = service.downloadImage("banner-1");
+
+    assertEquals("image/jpeg", result.getContentType());
+  }
+
+  @Test
+  void downloadImageShouldRejectOtherTenantImageWithoutHeader() {
+    authorizationContext = new AuthorizationContext();
+    TenantService tenantService = org.mockito.Mockito.mock(TenantService.class);
+    when(tenantService.getCurrentUserTenants())
+        .thenReturn(
+            Set.of(new NamedTenantVo("org-tenant", "Org", TenantType.ORGANIZATION, null)));
+    ObjectStorageObject obj = new ObjectStorageObject();
+    obj.setId("foreign-banner");
+    obj.setTenantId("other-org-tenant");
+    obj.setContentType("image/jpeg");
+    obj.setSourceServiceName("portal");
+    when(repository.findActiveById("foreign-banner")).thenReturn(Optional.of(obj));
+    ObjectStorageObjectServiceImpl service = buildService(configuredProperties(), "app");
+    service.setTenantService(tenantService);
+
+    assertThrows(NoSuchElementException.class, () -> service.downloadImage("foreign-banner"));
+    verify(driver, never()).read(any(), any(), any(), any());
+  }
+
+  @Test
   void downloadImageShouldRejectNonAvatarFromAnotherWorkspace() {
     ObjectStorageObject obj = new ObjectStorageObject();
     obj.setId("form-image-1");

@@ -45,8 +45,10 @@ html[data-theme=dark] .sp-bootstrap-loading {
     flex-shrink: 0;
 }
 
-.nb-brand-tools { display: contents; }
+.nb-brand-tools { display: flex; align-items: center; gap: 4px; flex-shrink: 0; height: 100%; }
 .nb-brand-title { padding-inline-start: 10px; }
+.nb-menu-toggle { flex: none; width: 32px; height: 32px; padding: 0; border-radius: 6px; color: var(--nb-text-secondary, rgba(0, 0, 0, 0.55)); }
+.nb-menu-toggle:hover { color: var(--nb-text, rgba(0, 0, 0, 0.88)); background: var(--nb-hover, rgba(0, 0, 0, 0.04)); }
 
 /* 左侧 Logo 菜单 */
 .nb-top-menu-left { flex-shrink: 0; }
@@ -331,31 +333,6 @@ html[data-preset=google] .ant-popover {
     background: var(--nb-bg);
     height: 52px;
     flex-shrink: 0;
-}
-
-.nb-sider-toggle {
-    width: 100%;
-    border-radius: 0 !important;
-    border: none !important;
-    border-top: 1px solid var(--nb-border) !important;
-    height: 36px;
-    flex-shrink: 0;
-    display: flex !important;
-    align-items: center;
-    justify-content: flex-start;
-    padding: 0 16px !important;
-    margin: 0 !important;
-    background: var(--nb-bg) !important;
-    color: var(--nb-text-secondary, rgba(0,0,0,0.45)) !important;
-    font-size: 12px;
-    gap: 6px;
-    box-shadow: none !important;
-    transition: background 0.15s, color 0.15s !important;
-}
-
-.nb-sider-toggle:hover {
-    background: var(--nb-hover, rgba(0,0,0,0.04)) !important;
-    color: var(--nb-text, rgba(0,0,0,0.88)) !important;
 }
 
 /* 内层布局与内容容器 */

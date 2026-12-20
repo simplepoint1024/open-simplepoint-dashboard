@@ -109,13 +109,13 @@ class SelectedResourceScopeRegistryTest {
   }
 
   @Test
-  void legacyHostsContinueLoadingBothHistoricalAndMovedDeclarations() throws Exception {
+  void classpathFallbackLoadsModuleDeclarationsOnly() throws Exception {
     write("META-INF/simplepoint/modules/one/resources.json", document("old-one", "one.view"));
     write("META-INF/simplepoint/resources/legacy.json", document("legacy", "legacy.view"));
     try (var loader = loader(directory)) {
       var registry = new ClasspathResourceScopeRegistry(new ObjectMapper(), null, loader);
       assertTrue(registry.findScopes("one.view").isPresent());
-      assertTrue(registry.findScopes("legacy.view").isPresent());
+      assertFalse(registry.findScopes("legacy.view").isPresent());
     }
   }
 
@@ -139,7 +139,7 @@ class SelectedResourceScopeRegistryTest {
     Path validDir = Files.createDirectory(directory.resolve("valid-legacy"));
     writeAt(
         validDir,
-        "META-INF/simplepoint/resources/array.json",
+        "META-INF/simplepoint/modules/array/resources.json",
         "["
             + "{\"code\":\"\",\"type\":\"DIRECTORY\",\"children\":["
             + "  {\"code\":\"default.root\",\"type\":\"PAGE\",\"children\":["
@@ -153,12 +153,12 @@ class SelectedResourceScopeRegistryTest {
             + "]");
     writeAt(
         validDir,
-        "META-INF/simplepoint/resources/duplicate-same.json",
+        "META-INF/simplepoint/modules/duplicate-same/resources.json",
         "{\"resources\":[{\"code\":\"tenant.page\",\"type\":\"PAGE\",\"scopeType\":\"TENANT\","
             + "\"children\":[{\"code\":\"tenant.action\",\"type\":\"ACTION\"}]}]}");
     writeAt(
         validDir,
-        "META-INF/simplepoint/resources/non-array.json",
+        "META-INF/simplepoint/modules/non-array/resources.json",
         "{\"resources\":\"ignored\"}");
     try (var loader = new URLClassLoader(new URL[] {validDir.toUri().toURL()}, null)) {
       var registry = new ClasspathResourceScopeRegistry(new ObjectMapper(), null, loader);
@@ -178,7 +178,7 @@ class SelectedResourceScopeRegistryTest {
     Path invalidChildDir = Files.createDirectory(directory.resolve("invalid-child"));
     writeAt(
         invalidChildDir,
-        "META-INF/simplepoint/resources/bad-child.json",
+        "META-INF/simplepoint/modules/bad-child/resources.json",
         "[{\"code\":\"parent.tenant\",\"type\":\"PAGE\",\"scopeTypes\":[\"TENANT\"],"
             + "\"children\":[{\"code\":\"child.system\",\"type\":\"ACTION\","
             + "\"scopeTypes\":[\"SYSTEM\"]}]}]");
@@ -192,7 +192,7 @@ class SelectedResourceScopeRegistryTest {
     Path conflictScopeDir = Files.createDirectory(directory.resolve("conflict-scope"));
     writeAt(
         conflictScopeDir,
-        "META-INF/simplepoint/resources/conflict-scope.json",
+        "META-INF/simplepoint/modules/conflict-scope/resources.json",
         "[{\"code\":\"dup.code\",\"type\":\"PAGE\",\"scopeTypes\":[\"TENANT\"]},"
             + "{\"code\":\"dup.code\",\"type\":\"PAGE\",\"scopeTypes\":[\"SYSTEM\"]}]");
     try (var loader = new URLClassLoader(new URL[] {conflictScopeDir.toUri().toURL()}, null)) {
@@ -205,7 +205,7 @@ class SelectedResourceScopeRegistryTest {
     Path conflictPageDir = Files.createDirectory(directory.resolve("conflict-page"));
     writeAt(
         conflictPageDir,
-        "META-INF/simplepoint/resources/conflict-page.json",
+        "META-INF/simplepoint/modules/conflict-page/resources.json",
         "[{\"code\":\"page.one\",\"type\":\"PAGE\",\"scopeTypes\":[\"TENANT\"],"
             + "\"children\":[{\"code\":\"shared.action\",\"type\":\"ACTION\"}]},"
             + "{\"code\":\"page.two\",\"type\":\"PAGE\",\"scopeTypes\":[\"TENANT\"],"

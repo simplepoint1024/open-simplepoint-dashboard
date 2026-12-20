@@ -519,30 +519,31 @@ class PortalLifecycleAndRevisionsTest {
     assertEquals(404, crossTenant.httpStatus());
     assertTrue(service.listDefinitions(null, null, 0, 50).content().isEmpty());
 
-    // Legacy coarse "portal.manage" without granular children unlocks all manage capabilities.
+    // Page-level "portal.manage" grants read-only list view without elevating into write actions.
     harness.setTenantActor(
-        "legacy-mgr",
+        "page-viewer",
         AuthorizationActorRole.TENANT_MEMBER,
         List.of("Manager"),
         Set.of("portal.manage"),
         "org-hq");
-    PortalCapabilitiesView legacyCaps = service.capabilities();
-    assertTrue(legacyCaps.manageView());
-    assertTrue(legacyCaps.manageCreate());
-    assertTrue(legacyCaps.managePublish());
-    assertTrue(legacyCaps.manageDelete());
-    assertTrue(legacyCaps.manageNavigation());
+    PortalCapabilitiesView pageOnlyCaps = service.capabilities();
+    assertTrue(pageOnlyCaps.manageView());
+    assertFalse(pageOnlyCaps.manageCreate());
+    assertFalse(pageOnlyCaps.manageEdit());
+    assertFalse(pageOnlyCaps.managePublish());
+    assertFalse(pageOnlyCaps.manageDelete());
+    assertFalse(pageOnlyCaps.manageNavigation());
 
-    // Combining "portal.manage" with ONE granular permission ("portal.manage.view") disables wildcard!
+    // Explicit granular permissions unlock only the granted capabilities.
     harness.setTenantActor(
         "granular-viewer",
         AuthorizationActorRole.TENANT_MEMBER,
         List.of("Viewer"),
-        Set.of("portal.manage", "portal.manage.view"),
+        Set.of("portal.manage", "portal.manage.view", "portal.manage.create"),
         "org-hq");
     PortalCapabilitiesView granularCaps = service.capabilities();
     assertTrue(granularCaps.manageView());
-    assertFalse(granularCaps.manageCreate());
+    assertTrue(granularCaps.manageCreate());
     assertFalse(granularCaps.manageEdit());
     assertFalse(granularCaps.managePublish());
     assertFalse(granularCaps.manageNavigation());

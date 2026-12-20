@@ -100,7 +100,7 @@ class MailJsonAndActorEdgeCasesTest {
     assertThrows(AccessDeniedException.class, access::requireTemplateManageAccess);
 
     SecurityContextHolder.clearContext();
-    tenantMember.setResources(List.of("mail.manage"));
+    tenantMember.setResources(List.of("mail.templates.manage"));
     ActorScope fallbackNameActor = access.requireTemplateManageAccess();
     assertEquals("u-2", fallbackNameActor.operatorName());
   }

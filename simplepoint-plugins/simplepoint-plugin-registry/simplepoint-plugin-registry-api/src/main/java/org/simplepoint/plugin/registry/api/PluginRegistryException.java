@@ -1,11 +1,13 @@
 package org.simplepoint.plugin.registry.api;
 
+import org.simplepoint.remoting.RemoteBusinessException;
+
 /**
  * Typed domain exception for plugin catalog, package verification, lifecycle governance, and
  * tenant activation failures carrying a stable machine-readable code and namespaced {@code
  * plugin.error.*} i18n message key.
  */
-public class PluginRegistryException extends RuntimeException {
+public class PluginRegistryException extends RemoteBusinessException {
 
   private final int httpStatus;
   private final String code;
@@ -64,5 +66,10 @@ public class PluginRegistryException extends RuntimeException {
   /** Returns the namespaced i18n message key for client localization. */
   public String messageKey() {
     return messageKey;
+  }
+
+  @Override
+  public String remoteErrorCode() {
+    return PluginRegistryErrorDecoder.encode(httpStatus, code, messageKey);
   }
 }

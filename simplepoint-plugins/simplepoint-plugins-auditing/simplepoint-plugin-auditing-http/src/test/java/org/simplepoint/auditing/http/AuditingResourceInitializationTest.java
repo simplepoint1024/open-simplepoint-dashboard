@@ -93,7 +93,9 @@ class AuditingResourceInitializationTest {
     languageAction.run();
     ArgumentCaptor<Set<ResourceDeclaration>> declarations = ArgumentCaptor.captor();
     verify(resources).sync(eq("auditing"), declarations.capture());
-    org.junit.jupiter.api.Assertions.assertTrue(declarations.getValue().stream().anyMatch(resource -> "monitoring.view".equals(resource.getCode())));
+    org.junit.jupiter.api.Assertions.assertTrue(
+        declarations.getValue().stream()
+            .anyMatch(resource -> "error.logs.view".equals(resource.getCode())));
     assertFalse(claimed.isEmpty());
     var scopes = new ClasspathResourceScopeRegistry(new ObjectMapper(), plan, loader);
     assertEquals(claimed, scopes.snapshot().keySet());
@@ -101,9 +103,9 @@ class AuditingResourceInitializationTest {
     ArgumentCaptor<Set<org.simplepoint.plugin.i18n.api.model.NamespaceDeclaration>> namespaces =
         ArgumentCaptor.captor();
     verify(messages).register(namespaces.capture(), translated.capture());
-    assertEquals(6, namespaces.getValue().size());
+    assertEquals(7, namespaces.getValue().size());
     assertEquals(
-        2, translated.getValue().stream().map(MessageDeclaration::namespace).distinct().count());
+        4, translated.getValue().stream().map(MessageDeclaration::namespace).distinct().count());
     assertEquals(
         Set.of("en-US", "zh-CN"),
         translated.getValue().stream()

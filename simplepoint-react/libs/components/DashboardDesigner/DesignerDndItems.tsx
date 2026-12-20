@@ -1,8 +1,9 @@
 import {useDraggable} from '@dnd-kit/core';
 import {useSortable} from '@dnd-kit/sortable';
 import {CSS} from '@dnd-kit/utilities';
+import {createIcon} from '@simplepoint/shared/types/icon';
 import {Tag, Tooltip} from 'antd';
-import type {PointerEvent as ReactPointerEvent} from 'react';
+import {useEffect, useRef, type PointerEvent as ReactPointerEvent} from 'react';
 import TableActions from '../Table/Actions';
 import {CHART_TYPE_LABELS, KIND_LABELS, type WidgetPreset} from './registry';
 import {
@@ -20,6 +21,26 @@ export type DragPayload =
   | {source: 'field'; target: AnalyticsTargetPage; field: AnalyticsFieldOption}
   | {source: 'widget'; widgetId: string};
 
+function useDragClickGuard(isDragging: boolean) {
+  const draggedRef = useRef(false);
+  useEffect(() => {
+    if (isDragging) {
+      draggedRef.current = true;
+      return;
+    }
+    if (!draggedRef.current) return;
+    const timer = setTimeout(() => {
+      draggedRef.current = false;
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [isDragging]);
+  return () => {
+    if (!draggedRef.current) return false;
+    draggedRef.current = false;
+    return true;
+  };
+}
+
 export function DraggablePresetItem({
   preset,
   disabled,
@@ -34,32 +55,31 @@ export function DraggablePresetItem({
     disabled,
     data: {source: 'preset', preset} satisfies DragPayload,
   });
+  const consumeDrag = useDragClickGuard(isDragging);
   return (
     <Tooltip title={preset.description} placement="right" mouseEnterDelay={0.5}>
-      <div
-        ref={setNodeRef}
-        className={`sp-dashboard-palette-item${isDragging ? ' is-dragging' : ''}`}
-      >
-        {/* Specialized drag handle for canvas authoring; insertion button uses platform TableActions. */}
-        <span className="sp-dashboard-drag-handle" {...attributes} {...listeners} aria-label={preset.label}>
-          ⠿
-        </span>
-        <TableActions
-          selectedKeys={[]}
-          selectedRows={[]}
-          buttons={[
-            {
-              key: 'insert',
-              sort: 0,
-              text: preset.shortLabel,
-              icon: preset.icon,
-              size: 'small',
-              type: 'text',
-              disabled,
-            },
-          ]}
-          onButtonEvents={{insert: onAdd}}
-        />
+      <div className={`sp-dashboard-palette-item${isDragging ? ' is-dragging' : ''}`}>
+        {/* Specialized draggable palette card: whole tile supports press-drag to canvas and click-to-insert. */}
+        <button
+          ref={setNodeRef}
+          type="button"
+          className="sp-dashboard-palette-tile"
+          disabled={disabled}
+          aria-label={preset.label}
+          {...attributes}
+          {...listeners}
+          onClick={() => {
+            if (consumeDrag()) return;
+            if (!disabled) onAdd();
+          }}
+        >
+          <span className="sp-dashboard-palette-icon" aria-hidden="true">
+            {createIcon(preset.icon)}
+          </span>
+          <span className="sp-dashboard-palette-label" title={preset.label}>
+            {preset.shortLabel}
+          </span>
+        </button>
       </div>
     </Tooltip>
   );
@@ -74,27 +94,39 @@ export function DraggablePageHeader({
   disabled: boolean;
   onAdd: () => void;
 }) {
-  const {attributes, listeners, setNodeRef} = useDraggable({
+  const {attributes, listeners, setNodeRef, isDragging} = useDraggable({
     id: `page:${target.applicationId}:${target.pageId}`,
     disabled,
     data: {source: 'page', target} satisfies DragPayload,
   });
   return (
-    <div ref={setNodeRef} className="sp-data-page-head" onClick={e => e.stopPropagation()}>
-      <span className="sp-dashboard-drag-handle" {...attributes} {...listeners} aria-label={target.pageName}>
-        ⠿
+    <div className={`sp-data-page-head${isDragging ? ' is-dragging' : ''}`} onClick={(e) => e.stopPropagation()}>
+      <span
+        ref={setNodeRef}
+        className={`sp-data-page-drag${disabled ? ' is-disabled' : ''}`}
+        {...attributes}
+        {...listeners}
+        aria-label={target.pageName}
+      >
+        <span className="sp-dashboard-drag-handle" aria-hidden="true">
+          ⠿
+        </span>
+        <span className="sp-data-page-name" title={`${target.applicationName} / ${target.pageName}`}>
+          <strong>{target.pageName}</strong>
+          <small>{target.applicationName}</small>
+        </span>
       </span>
-      <span className="sp-data-page-name" title={`${target.applicationName} / ${target.pageName}`}>
-        <strong>{target.pageName}</strong>
-        <small>{target.applicationName}</small>
+      <span onPointerDown={(e) => e.stopPropagation()}>
+        <TableActions
+          appearance="row"
+          selectedKeys={[]}
+          selectedRows={[]}
+          buttons={[
+            {key: 'add', sort: 0, text: '', icon: 'PlusOutlined', argumentMinSize: 0, argumentMaxSize: 0, disabled},
+          ]}
+          onButtonEvents={{add: onAdd}}
+        />
       </span>
-      <TableActions
-        appearance="row"
-        selectedKeys={[]}
-        selectedRows={[]}
-        buttons={[{key: 'add', sort: 0, text: '', icon: 'PlusOutlined', argumentMinSize: 0, argumentMaxSize: 0, disabled}]}
-        onButtonEvents={{add: onAdd}}
-      />
     </div>
   );
 }
@@ -115,19 +147,30 @@ export function DraggableFieldItem({
     disabled,
     data: {source: 'field', target, field} satisfies DragPayload,
   });
+  const consumeDrag = useDragClickGuard(isDragging);
   const tagText = isTemporalField(field) ? '时间' : field.numeric ? '数值' : '维度';
   const tagColor = isTemporalField(field) ? 'purple' : field.numeric ? 'blue' : 'green';
   return (
     <div
       ref={setNodeRef}
-      className={`sp-data-field-item${isDragging ? ' is-dragging' : ''}`}
-      onClick={() => !disabled && onAdd()}
+      {...attributes}
+      {...listeners}
+      aria-label={field.label}
+      className={`sp-data-field-item${isDragging ? ' is-dragging' : ''}${disabled ? ' is-disabled' : ''}`}
+      onClick={() => {
+        if (consumeDrag()) return;
+        if (!disabled) onAdd();
+      }}
     >
-      <span className="sp-dashboard-drag-handle" {...attributes} {...listeners} aria-label={field.label}>
+      <span className="sp-dashboard-drag-handle" aria-hidden="true">
         ⠿
       </span>
-      <span className="sp-data-field-label" title={`${field.label} (${field.fieldId})`}>{field.label}</span>
-      <Tag color={tagColor} style={{marginInlineEnd: 0, fontSize: 11}}>{tagText}</Tag>
+      <span className="sp-data-field-label" title={`${field.label} (${field.fieldId})`}>
+        {field.label}
+      </span>
+      <Tag color={tagColor} style={{marginInlineEnd: 0, fontSize: 11}}>
+        {tagText}
+      </Tag>
     </div>
   );
 }
@@ -178,7 +221,7 @@ export function SortableWidgetTile({
   if (previewMode) {
     return (
       <div style={style} className="sp-dashboard-tile is-preview">
-        <AnalyticsWidgetCard widget={result} spec={widget} loading={loading} designMode/>
+        <AnalyticsWidgetCard widget={result} spec={widget} loading={loading} designMode />
       </div>
     );
   }
@@ -186,9 +229,26 @@ export function SortableWidgetTile({
   const nextWidthSpan = span < 8 ? 8 : span < 12 ? 12 : span < 16 ? 16 : span < 24 ? 24 : 6;
   const tileActions = {
     buttons: [
-      {key: 'span', sort: 0, text: `${span}/24`, icon: 'ColumnWidthOutlined', argumentMinSize: 1, argumentMaxSize: 1, disabled},
+      {
+        key: 'span',
+        sort: 0,
+        text: `${span}/24`,
+        icon: 'ColumnWidthOutlined',
+        argumentMinSize: 1,
+        argumentMaxSize: 1,
+        disabled,
+      },
       {key: 'copy', sort: 1, text: '复制', icon: 'CopyOutlined', argumentMinSize: 1, argumentMaxSize: 1, disabled},
-      {key: 'delete', sort: 2, text: '删除', icon: 'DeleteOutlined', danger: true, argumentMinSize: 1, argumentMaxSize: 1, disabled},
+      {
+        key: 'delete',
+        sort: 2,
+        text: '删除',
+        icon: 'DeleteOutlined',
+        danger: true,
+        argumentMinSize: 1,
+        argumentMaxSize: 1,
+        disabled,
+      },
     ],
     onButtonEvents: {
       span: () => onQuickSpan(nextWidthSpan),
@@ -203,31 +263,35 @@ export function SortableWidgetTile({
       style={style}
       data-widget-tile={widget.widgetId}
       className={`sp-dashboard-tile${selected ? ' is-selected' : ''}${isDragging ? ' is-dragging' : ''}${hasError ? ' has-error' : ''}`}
-      onClick={e => {
+      onClick={(e) => {
         e.stopPropagation();
         onSelect();
       }}
     >
-      <div className="sp-dashboard-tile-bar">
-        <span className="sp-dashboard-drag-handle" {...attributes} {...listeners} aria-label={`拖动 ${widget.title}`}>
+      <div
+        className={`sp-dashboard-tile-bar${!disabled ? ' is-draggable' : ''}`}
+        {...(!disabled ? attributes : undefined)}
+        {...(!disabled ? listeners : undefined)}
+        aria-label={`拖动 ${widget.title}`}
+      >
+        <span className="sp-dashboard-drag-handle" aria-hidden="true">
           ⠿
         </span>
         <Tag color={hasError ? 'red' : 'blue'} style={{marginInlineEnd: 0, fontSize: 11}}>
           {widget.chartType ? CHART_TYPE_LABELS[widget.chartType] : KIND_LABELS[widget.kind]}
         </Tag>
         <span className="sp-dashboard-tile-span-badge">{span} 列</span>
-        <div className="sp-dashboard-tile-actions" onClick={e => e.stopPropagation()}>
-          <TableActions
-            appearance="row"
-            selectedKeys={[widget.widgetId]}
-            selectedRows={[widget]}
-            {...tileActions}
-          />
+        <div
+          className="sp-dashboard-tile-actions"
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <TableActions appearance="row" selectedKeys={[widget.widgetId]} selectedRows={[widget]} {...tileActions} />
         </div>
       </div>
 
       <div className="sp-dashboard-tile-content">
-        <AnalyticsWidgetCard widget={result} spec={widget} loading={loading} designMode/>
+        <AnalyticsWidgetCard widget={result} spec={widget} loading={loading} designMode />
       </div>
 
       {/* Interactive right-edge horizontal resize handle snapping across 24 grid columns. */}

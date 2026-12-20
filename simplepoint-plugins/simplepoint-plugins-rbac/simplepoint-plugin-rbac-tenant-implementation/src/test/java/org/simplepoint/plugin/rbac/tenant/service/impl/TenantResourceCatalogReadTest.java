@@ -749,6 +749,21 @@ class TenantResourceCatalogReadTest {
     em.persist(setup);
   }
 
+  @Test
+  void orphanedChildActionNeverExposesUngrantedParentPageInNavigation() {
+    group("tenant-a", "finance-group", null);
+    platform("tenant-a", "bank-accounts-page", "finance-group", true);
+    TenantResource action = platform("tenant-a", "bank-accounts-create", "bank-accounts-page", true);
+    action.setType(ResourceType.ACTION);
+    action.setPath(null);
+    evidence();
+    assertThat(at(NOW).navigationResources(Set.of("bank-accounts-create"))).isEmpty();
+    assertThat(at(NOW).navigationResources(Set.of("bank-accounts-page", "bank-accounts-create")))
+        .extracting(TenantResource::getCode)
+        .containsExactlyInAnyOrder("finance-group", "bank-accounts-page");
+    scalarEvidence(true);
+  }
+
   private TenantResource entry(String tenant, String id, String parent) {
     var row = new TenantResource();
     row.setTenantId(tenant);

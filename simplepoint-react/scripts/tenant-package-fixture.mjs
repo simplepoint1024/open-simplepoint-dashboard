@@ -5,7 +5,7 @@ const base = '/common/tenants/current-packages';
 const schema = JSON.parse(readFileSync(new URL('./tenant-package-contracts/schema.json', import.meta.url), 'utf8'));
 const fields = Object.fromEntries(Object.entries(schema.schema.properties).map(([key, field]) => [key, {type: Array.isArray(field.type) ? field.type.find(type => type !== 'null') : field.type}]));
 export const packageRoute = {code: 'workspace.packages.view', name: '我的套餐标准测试', label: '我的套餐标准测试',
-  path: '/tenant/packages', component: 'host/TenantHome', type: 'PAGE', routeKind: 'item', scopeTypes: ['TENANT', 'PERSONAL'], grantable: true};
+  path: '/tenant/packages', component: 'host/TenantPackages', type: 'PAGE', routeKind: 'item', scopeTypes: ['TENANT', 'PERSONAL'], grantable: true};
 export function createTenantPackageFixture(workspace) {
   let active = false, fail = false, readDelay = 0;
   const rows = [

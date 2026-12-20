@@ -220,9 +220,9 @@ public class PublishedApplicationFormResolver {
   public boolean hasProcessStartAuthority(final PublishedApplicationForm form) {
     return hasResource(form.resourceCode() + ".process.start")
         && hasResource("workflow.instances.start")
-        && (hasResource("workflow.instances.started.view")
+        && (hasResource("workflow.instances.participate")
             || hasResource("workflow.instances.view")
-            || hasResource("workflow.tasks.view"));
+            || hasResource("workflow.tasks.handle"));
   }
 
   /** Resolves effective standard child actions and active workflow binding state for the current user. */

@@ -168,6 +168,7 @@ export function createFormPublicationFixture(forms, drafts) {
       }
       const data = await read(req);
       if (path === '/records/preview') return respond(await calculations.preview(data)), true;
+      if (path === '/records/summary') return respond({totalCount: records.size, fields: []}), true;
       // Lists omit child collections; editing must load the aggregate before opening the form.
       if (path === '/records/query') return respond({page: data.page, size: data.size, total: records.size,
         records: [...records.values()].map(record => ({...record, values: Object.fromEntries(

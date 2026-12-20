@@ -15,8 +15,6 @@ public enum PlatformRole {
           "dictionaries.edit",
           "dictionaries.delete",
           "dictionaries.config.item",
-          "mail.management.view",
-          "mail.manage",
           "mail.messages.view",
           "mail.messages.send",
           "mail.templates.view",
@@ -44,7 +42,26 @@ public enum PlatformRole {
           "portal.runtime.view",
           "portal.runtime.switch",
           "portal.runtime.customize",
-          "portal.runtime.reset")),
+          "portal.runtime.reset",
+          "content.announcements.view",
+          "content.announcements.create",
+          "content.announcements.edit",
+          "content.announcements.publish",
+          "content.announcements.manage",
+          "content.announcements.delete",
+          "content.policies.view",
+          "content.policies.create",
+          "content.policies.edit",
+          "content.policies.publish",
+          "content.policies.manage",
+          "content.policies.delete",
+          "content.news.view",
+          "content.news.create",
+          "content.news.edit",
+          "content.news.publish",
+          "content.news.manage",
+          "content.news.delete",
+          "ai.assistant.view")),
   ACCOUNT_ADMIN(
       Set.of(
           "platform.accounts.view",
@@ -53,14 +70,22 @@ public enum PlatformRole {
           "portal.runtime.view",
           "portal.runtime.switch",
           "portal.runtime.customize",
-          "portal.runtime.reset")),
+          "portal.runtime.reset",
+          "content.announcements.view",
+          "content.policies.view",
+          "content.news.view",
+          "ai.assistant.view")),
   AUDITOR(
       Set.of(
           "platform.audit.view",
           "portal.runtime.view",
           "portal.runtime.switch",
           "portal.runtime.customize",
-          "portal.runtime.reset"));
+          "portal.runtime.reset",
+          "content.announcements.view",
+          "content.policies.view",
+          "content.news.view",
+          "ai.assistant.view"));
 
   private final Set<String> permissions;
 

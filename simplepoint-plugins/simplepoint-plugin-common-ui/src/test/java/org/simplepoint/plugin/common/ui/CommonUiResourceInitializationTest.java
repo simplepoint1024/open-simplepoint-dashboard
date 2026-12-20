@@ -99,7 +99,8 @@ class CommonUiResourceInitializationTest {
                 "dashboard.view",
                 "storage.objects.view",
                 "personal.view",
-                "attendance.view",
+                "attendance.my.view",
+                "contacts.directory.view",
                 "portal.manage",
                 "plugins.platform.view",
                 "plugins.platform.audits.view",
@@ -108,7 +109,10 @@ class CommonUiResourceInitializationTest {
                 "invoice.entities.view",
                 "invoice.entities.manage",
                 "invoice.providers.view",
-                "invoice.providers.manage")));
+                "invoice.providers.manage",
+                "content.announcements.view",
+                "content.policies.view",
+                "content.news.view")));
     assertFalse(claimed.isEmpty());
     var scopes = new ClasspathResourceScopeRegistry(new ObjectMapper(), plan, loader);
     assertEquals(claimed, scopes.snapshot().keySet());
@@ -116,7 +120,7 @@ class CommonUiResourceInitializationTest {
     ArgumentCaptor<Set<org.simplepoint.plugin.i18n.api.model.NamespaceDeclaration>> namespaces =
         ArgumentCaptor.captor();
     verify(messages).register(namespaces.capture(), translated.capture());
-    assertEquals(15, namespaces.getValue().size());
+    assertEquals(16, namespaces.getValue().size());
     assertFalse(translated.getValue().isEmpty());
     assertEquals(
         Set.of("en-US", "zh-CN"),

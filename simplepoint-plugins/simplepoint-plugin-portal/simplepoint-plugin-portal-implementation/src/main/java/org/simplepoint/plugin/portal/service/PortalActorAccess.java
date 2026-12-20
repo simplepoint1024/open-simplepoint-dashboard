@@ -13,6 +13,7 @@ import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.core.AuthorizationScopeType;
 import org.simplepoint.plugin.portal.api.PortalException;
+import org.simplepoint.plugin.portal.api.PortalModels.AuthorityMatch;
 import org.simplepoint.plugin.portal.api.PortalModels.PortalCapabilitiesView;
 import org.simplepoint.plugin.portal.api.entity.PortalDefinitionEntity;
 import org.simplepoint.plugin.rbac.tenant.api.service.ContactsDirectory;
@@ -74,8 +75,6 @@ final class PortalActorAccess {
                 && (actor.actorRole() == AuthorizationActorRole.TENANT_OWNER
                     || isTenantOwner(actor)));
     Set<String> auth = actor.authorities();
-    // Legacy coarse "portal.manage" without granular children still allows view; granular actions
-    // check explicit codes.
     boolean hasAnyGranularManage =
         auth.contains("portal.manage.view")
             || auth.contains("portal.manage.create")
@@ -87,7 +86,6 @@ final class PortalActorAccess {
             || auth.contains("portal.manage.preview")
             || auth.contains("portal.manage.revisions")
             || auth.contains("portal.manage.navigation");
-    boolean legacyManageOnly = auth.contains("portal.manage") && !hasAnyGranularManage;
     boolean runtimeSwitch = elevated || auth.contains("portal.runtime.switch");
     boolean runtimeCustomize = elevated || auth.contains("portal.runtime.customize");
     boolean runtimeReset = elevated || auth.contains("portal.runtime.reset");
@@ -97,28 +95,24 @@ final class PortalActorAccess {
         runtimeSwitch,
         runtimeCustomize,
         runtimeReset,
-        elevated || hasAnyGranularManage || legacyManageOnly,
-        elevated || auth.contains("portal.manage.create") || legacyManageOnly,
-        elevated || auth.contains("portal.manage.edit") || legacyManageOnly,
-        elevated || auth.contains("portal.manage.publish") || legacyManageOnly,
-        elevated || auth.contains("portal.manage.archive") || legacyManageOnly,
-        elevated || auth.contains("portal.manage.delete") || legacyManageOnly,
-        elevated || auth.contains("portal.manage.duplicate") || legacyManageOnly,
-        elevated || auth.contains("portal.manage.preview") || legacyManageOnly,
-        elevated || auth.contains("portal.manage.revisions") || legacyManageOnly,
+        elevated || auth.contains("portal.manage") || hasAnyGranularManage,
+        elevated || auth.contains("portal.manage.create"),
+        elevated || auth.contains("portal.manage.edit"),
+        elevated || auth.contains("portal.manage.publish"),
+        elevated || auth.contains("portal.manage.archive"),
+        elevated || auth.contains("portal.manage.delete"),
+        elevated || auth.contains("portal.manage.duplicate"),
+        elevated || auth.contains("portal.manage.preview"),
+        elevated || auth.contains("portal.manage.revisions"),
         actor.scopeType() == AuthorizationScopeType.TENANT
-            && (elevated || auth.contains("portal.manage.navigation") || legacyManageOnly));
+            && (elevated || auth.contains("portal.manage.navigation")));
   }
 
   boolean hasPortalCustomizePermission(
       final ActorScope actor,
       final PortalDefinitionEntity portal,
       final PortalCapabilitiesView caps) {
-    if (caps.runtimeCustomize()) {
-      return true;
-    }
-    return portal.getResourceCode() != null
-        && actor.authorities().contains(portal.getResourceCode() + ".customize");
+    return caps.runtimeCustomize();
   }
 
   ActorScope requirePortalPermission(final String permissionCode) {
@@ -161,16 +155,37 @@ final class PortalActorAccess {
 
   boolean hasAllRequiredAuthorities(
       final ActorScope actor, final List<String> requiredAuthorities) {
+    return hasRequiredAuthorities(actor, requiredAuthorities, AuthorityMatch.ALL);
+  }
+
+  boolean hasRequiredAuthorities(
+      final ActorScope actor,
+      final List<String> requiredAuthorities,
+      final AuthorityMatch matchMode) {
     if (requiredAuthorities == null || requiredAuthorities.isEmpty()) {
+      return true;
+    }
+    List<String> normalized =
+        requiredAuthorities.stream()
+            .filter(auth -> auth != null && !auth.isBlank())
+            .map(String::trim)
+            .toList();
+    if (normalized.isEmpty()) {
       return true;
     }
     if (actor.isAdministrator() || actor.actorRole() == AuthorizationActorRole.TENANT_OWNER) {
       return true;
     }
-    for (String required : requiredAuthorities) {
-      if (required == null || required.isBlank()) {
-        continue;
+    AuthorityMatch effectiveMode = matchMode == null ? AuthorityMatch.ALL : matchMode;
+    if (effectiveMode == AuthorityMatch.ANY) {
+      for (String required : normalized) {
+        if (actor.authorities().contains(required)) {
+          return true;
+        }
       }
+      return false;
+    }
+    for (String required : normalized) {
       if (!actor.authorities().contains(required)) {
         return false;
       }

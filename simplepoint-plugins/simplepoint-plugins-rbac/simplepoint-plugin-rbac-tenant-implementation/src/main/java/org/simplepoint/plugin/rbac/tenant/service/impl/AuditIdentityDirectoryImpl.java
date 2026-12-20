@@ -8,6 +8,8 @@ import org.simplepoint.core.security.ServiceClientIdentity;
 import org.simplepoint.plugin.rbac.tenant.api.service.AuditIdentityDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.vo.AuditIdentityLabels;
 import org.simplepoint.plugin.rbac.tenant.api.vo.AuditIdentityRequest;
+import org.simplepoint.plugin.rbac.tenant.api.vo.GlobalAuditIdentityLabels;
+import org.simplepoint.plugin.rbac.tenant.api.vo.GlobalAuditIdentityRequest;
 import org.simplepoint.remoting.RemoteProvider;
 import org.simplepoint.security.identity.UserDisplayName;
 import org.springframework.security.access.AccessDeniedException;
@@ -126,6 +128,79 @@ public class AuditIdentityDirectoryImpl implements AuditIdentityDirectory {
         departments,
         roles,
         roleLabelsById);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public GlobalAuditIdentityLabels resolveGlobal(final GlobalAuditIdentityRequest request) {
+    if (ServiceClientIdentity.authenticatedClientId(
+            SecurityContextHolder.getContext().getAuthentication())
+        .isEmpty()) {
+      throw new AccessDeniedException(
+          "Audit identity projection requires an authenticated service client");
+    }
+    if (request == null) {
+      throw new IllegalArgumentException("Global audit identity request is required");
+    }
+    Map<String, String> users = new LinkedHashMap<>();
+    if (!request.userIds().isEmpty()) {
+      for (String uid : request.userIds()) {
+        if ("__system__".equals(uid) || "system".equalsIgnoreCase(uid)) {
+          users.put(uid, "系统");
+        } else if ("__platform__".equals(uid)) {
+          users.put(uid, "平台");
+        }
+      }
+      entities
+          .createQuery(
+              "select u.id, " + UserDisplayName.HQL + " from User u where u.id in :ids",
+              Object[].class)
+          .setParameter("ids", request.userIds())
+          .setMaxResults(100)
+          .getResultList()
+          .forEach(row -> putLabel(users, row));
+    }
+    Map<String, String> tenants = new LinkedHashMap<>();
+    if (!request.tenantIds().isEmpty()) {
+      for (String tid : request.tenantIds()) {
+        if ("__system__".equals(tid)) {
+          tenants.put(tid, "系统工作台");
+        } else if ("__platform__".equals(tid)) {
+          tenants.put(tid, "平台工作台");
+        }
+      }
+      entities
+          .createQuery(
+              "select t.id, t.name from Tenant t where t.id in :ids",
+              Object[].class)
+          .setParameter("ids", request.tenantIds())
+          .setMaxResults(100)
+          .getResultList()
+          .forEach(row -> putLabel(tenants, row));
+    }
+    Map<String, String> departments = new LinkedHashMap<>();
+    if (!request.departmentIds().isEmpty()) {
+      entities
+          .createQuery(
+              "select o.id, o.name from Organization o where o.id in :ids",
+              Object[].class)
+          .setParameter("ids", request.departmentIds())
+          .setMaxResults(100)
+          .getResultList()
+          .forEach(row -> putLabel(departments, row));
+    }
+    Map<String, String> roles = new LinkedHashMap<>();
+    if (!request.roleIds().isEmpty()) {
+      entities
+          .createQuery(
+              "select r.id, r.roleName from Role r where r.id in :ids",
+              Object[].class)
+          .setParameter("ids", request.roleIds())
+          .setMaxResults(100)
+          .getResultList()
+          .forEach(row -> putLabel(roles, row));
+    }
+    return new GlobalAuditIdentityLabels(users, tenants, departments, roles);
   }
 
   private static void putLabel(Map<String, String> labels, Object[] row) {

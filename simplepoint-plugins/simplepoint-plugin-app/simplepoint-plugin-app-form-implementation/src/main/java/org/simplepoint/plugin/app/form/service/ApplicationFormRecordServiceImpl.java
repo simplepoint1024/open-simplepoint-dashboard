@@ -677,6 +677,18 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
                     effective.state(),
                     invoiceReservation.effectiveValues(),
                     effective.referenceMappings());
+            // Re-validate aggregate constraints against server-authoritative invoice totals so
+            // direct API calls cannot bypass constraints by omitting auto-filled invoice fields.
+            if (!form.document().constraints().isEmpty()) {
+              details.validate(
+                  form,
+                  Map.of(),
+                  effective.values(),
+                  null,
+                  effective.state(),
+                  effective.referenceMappings(),
+                  serverFilled);
+            }
             intent = createIntent(form, effective);
             owned =
                 effective.referenceMappings() == null
@@ -721,6 +733,14 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
                 owned,
                 relatedScope,
                 mappedIntent);
+        if (invoiceCoordinator != null) {
+          invoiceCoordinator.bindAfterCommit(
+              form,
+              context.actorId(),
+              created.recordId(),
+              created.currentRecord() == null ? effective.values() : created.currentRecord().values(),
+              invoiceReservation);
+        }
         if (mode == CreateMode.STANDARD && automation != null) {
           automation.dispatch(form, created.currentRecord(), TriggerKind.RECORD_CREATED);
           if (effective.state() == FormRecordState.SUBMITTED) {
@@ -744,15 +764,27 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
           throw recoveryFailure;
         }
         if (recovered != null) {
-          return mutationView(
-              form,
-              mapping,
-              context,
-              recovered,
-              command.state(),
-              owned,
-              relatedScope,
-              mappedIntent);
+          var recoveredView =
+              mutationView(
+                  form,
+                  mapping,
+                  context,
+                  recovered,
+                  command.state(),
+                  owned,
+                  relatedScope,
+                  mappedIntent);
+          if (invoiceCoordinator != null) {
+            invoiceCoordinator.bindAfterCommit(
+                form,
+                context.actorId(),
+                recoveredView.recordId(),
+                recoveredView.currentRecord() == null
+                    ? effective.values()
+                    : recoveredView.currentRecord().values(),
+                invoiceReservation);
+          }
+          return recoveredView;
         }
         if (invoiceCoordinator != null && invoiceReservation != null) {
           invoiceCoordinator.compensateRelease(invoiceReservation);
@@ -1043,9 +1075,14 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
             command.state(),
             FormRecordValueProviders.forRow(
                 form.document(), null, null, command.referenceMappings()));
+        Map<String, Object> preReconcileCurrentValues =
+            invoiceCoordinator == null
+                ? current.values()
+                : invoiceCoordinator.stripStaleAutoFillTargetsForUpdate(
+                    form.document(), current.values(), command.values(), command.state());
         details.validate(
             form,
-            current.values(),
+            preReconcileCurrentValues,
             command.values(),
             current.state(),
             command.state(),
@@ -1067,16 +1104,27 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
         }
         if (invoiceCoordinator != null) {
           invoiceReservation =
-              invoiceCoordinator.reserveBeforeSubmit(
+              invoiceCoordinator.reconcileBeforeUpdate(
                   form,
                   context.actorId(),
                   recordId,
                   command.idempotencyKey(),
+                  current.state(),
                   command.state(),
+                  current.values(),
                   command.values());
           if (invoiceReservation.hasReservations()
               && invoiceReservation.effectiveValues() != command.values()) {
             var patchedValues = invoiceReservation.effectiveValues();
+            if (!form.document().constraints().isEmpty()) {
+              details.validate(
+                  form,
+                  current.values(),
+                  patchedValues,
+                  current.state(),
+                  command.state(),
+                  command.referenceMappings());
+            }
             intent =
                 new RecordUpdateCommand(
                     form.physicalModelId(),
@@ -1139,6 +1187,14 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
                 owned,
                 relatedScope,
                 mappedIntent);
+        if (invoiceCoordinator != null) {
+          invoiceCoordinator.bindAfterCommit(
+              form,
+              context.actorId(),
+              updated.recordId(),
+              updated.currentRecord() == null ? command.values() : updated.currentRecord().values(),
+              invoiceReservation);
+        }
         if (!captureSnapshot && automation != null) {
           automation.dispatchUpdated(form, current, updated.currentRecord());
           if (current.state() != FormRecordState.SUBMITTED
@@ -1155,28 +1211,35 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
           recovered = recoverResult(find, failure);
         } catch (RuntimeException recoveryFailure) {
           if (invoiceCoordinator != null && invoiceReservation != null) {
-            if (recoveryFailure instanceof DnaRuntimeException dnaEx
-                && dnaEx.errorCode() == DnaRuntimeErrorCode.RECORD_IDEMPOTENCY_CONFLICT) {
-              invoiceCoordinator.compensateNewlyReserved(invoiceReservation);
-            } else {
-              invoiceCoordinator.compensateRelease(invoiceReservation);
-            }
+            invoiceCoordinator.compensateNewlyReserved(invoiceReservation);
           }
           throw recoveryFailure;
         }
         if (recovered != null) {
-          return mutationView(
-              form,
-              mapping,
-              context,
-              recovered,
-              command.state(),
-              owned,
-              relatedScope,
-              mappedIntent);
+          var recoveredView =
+              mutationView(
+                  form,
+                  mapping,
+                  context,
+                  recovered,
+                  command.state(),
+                  owned,
+                  relatedScope,
+                  mappedIntent);
+          if (invoiceCoordinator != null) {
+            invoiceCoordinator.bindAfterCommit(
+                form,
+                context.actorId(),
+                recoveredView.recordId(),
+                recoveredView.currentRecord() == null
+                    ? command.values()
+                    : recoveredView.currentRecord().values(),
+                invoiceReservation);
+          }
+          return recoveredView;
         }
         if (invoiceCoordinator != null && invoiceReservation != null) {
-          invoiceCoordinator.compensateRelease(invoiceReservation);
+          invoiceCoordinator.compensateNewlyReserved(invoiceReservation);
         }
         throw failure;
       }
@@ -1410,6 +1473,9 @@ public class ApplicationFormRecordServiceImpl implements ApplicationFormRecordSe
       var validationContext = contexts.forResourceValidation(form.resourceCode());
       var mapping = mapping(form);
       var existing = view(queries.loadRecord(form, mapping, recordId, validationContext), mapping);
+      if (FormInvoiceLifecycleCoordinator.hasDetailInvoiceComponent(form.document())) {
+        existing = details.enrich(form, validationContext, existing);
+      }
       return invoiceCoordinator.extractPersistedSourceRecordIds(
           form.document(), existing.values());
     } catch (RuntimeException ignored) {

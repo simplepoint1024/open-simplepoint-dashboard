@@ -494,6 +494,25 @@ public class PluginPackageVerifier {
         frontendRemoteIntegrity);
   }
 
+  private static final List<String> ISOMORPHIC_EXTENSION_DESCRIPTOR_FIELDS =
+      List.of(
+          "supportedScopes",
+          "scopes",
+          "supportedClients",
+          "requiredAuthorities",
+          "authorityMatch",
+          "configSchema",
+          "defaultConfig",
+          "dataEndpoint",
+          "defaultRefreshIntervalSeconds",
+          "category",
+          "icon",
+          "defaultSpan",
+          "defaultMinHeight",
+          "order",
+          "configurable",
+          "allowMultiple");
+
   private List<ExtensionDeclaration> parseExtensions(
       final JsonNode extensionsNode, final String fallbackVersion) {
     if (extensionsNode == null || extensionsNode.isNull()) {
@@ -502,8 +521,7 @@ public class PluginPackageVerifier {
     List<ExtensionDeclaration> result = new ArrayList<>();
     if (extensionsNode.isArray()) {
       for (JsonNode item : extensionsNode) {
-        ExtensionDeclaration decl =
-            jsonSupport.mapper().convertValue(item, ExtensionDeclaration.class);
+        ExtensionDeclaration decl = parseSingleExtensionObject(item, null, fallbackVersion);
         if (decl == null || decl.extensionType() == null || decl.extensionKey() == null) {
           throw new PluginRegistryException(
               400,
@@ -528,6 +546,35 @@ public class PluginPackageVerifier {
     return result;
   }
 
+  private ExtensionDeclaration parseSingleExtensionObject(
+      final JsonNode entry,
+      final ExtensionType fallbackType,
+      final String fallbackVersion) {
+    ExtensionDeclaration parsed =
+        jsonSupport.mapper().convertValue(entry, ExtensionDeclaration.class);
+    if (parsed == null) {
+      return null;
+    }
+    Map<String, Object> mergedDescriptor = new LinkedHashMap<>(parsed.descriptor());
+    if (entry != null && entry.isObject()) {
+      for (String field : ISOMORPHIC_EXTENSION_DESCRIPTOR_FIELDS) {
+        JsonNode node = entry.get(field);
+        if (node != null && !node.isNull() && !mergedDescriptor.containsKey(field)) {
+          mergedDescriptor.put(field, jsonSupport.mapper().convertValue(node, Object.class));
+        }
+      }
+    }
+    return new ExtensionDeclaration(
+        parsed.extensionType() == null ? fallbackType : parsed.extensionType(),
+        parsed.extensionKey(),
+        parsed.version() == null ? fallbackVersion : parsed.version(),
+        parsed.title(),
+        parsed.description(),
+        parsed.requiredAuthority(),
+        parsed.remoteComponent(),
+        mergedDescriptor);
+  }
+
   private void addShorthandExtensions(
       final List<ExtensionDeclaration> target,
       final JsonNode arrayNode,
@@ -545,19 +592,9 @@ public class PluginPackageVerifier {
                   type, key, fallbackVersion, key, null, null, null, Map.of()));
         }
       } else if (entry.isObject()) {
-        ExtensionDeclaration parsed =
-            jsonSupport.mapper().convertValue(entry, ExtensionDeclaration.class);
+        ExtensionDeclaration parsed = parseSingleExtensionObject(entry, type, fallbackVersion);
         if (parsed != null && parsed.extensionKey() != null) {
-          target.add(
-              new ExtensionDeclaration(
-                  parsed.extensionType() == null ? type : parsed.extensionType(),
-                  parsed.extensionKey(),
-                  parsed.version() == null ? fallbackVersion : parsed.version(),
-                  parsed.title(),
-                  parsed.description(),
-                  parsed.requiredAuthority(),
-                  parsed.remoteComponent(),
-                  parsed.descriptor()));
+          target.add(parsed);
         }
       }
     }

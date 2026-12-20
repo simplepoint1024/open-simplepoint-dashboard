@@ -5,6 +5,9 @@ import org.simplepoint.platform.bootstrap.PlatformBootstrapModuleInitializer;
 import org.simplepoint.platform.composition.ModuleMigrations;
 import org.simplepoint.platform.composition.ModulePersistence;
 import org.simplepoint.platform.composition.PlatformModule;
+import org.simplepoint.platform.dictionary.ModuleDictionaries;
+import org.simplepoint.platform.dictionary.registration.DictionaryModuleInitializer;
+import org.simplepoint.plugin.i18n.api.initialization.I18nDictionaries;
 import org.simplepoint.plugin.i18n.api.initialization.I18nModuleInitializer;
 import org.simplepoint.plugin.i18n.api.service.I18nLanguageDirectory;
 import org.simplepoint.plugin.i18n.api.service.I18nMessageRegistrationService;
@@ -12,6 +15,7 @@ import org.simplepoint.plugin.i18n.api.service.I18nMessageRegistrationService;
 /** Declares the i18n module and its deployment-independent dependencies. */
 @ModulePersistence(entityPackages = "org.simplepoint.core.entity")
 @ModuleMigrations
+@ModuleDictionaries(I18nDictionaries.class)
 @PlatformModule(
     id = "i18n",
     packages = {
@@ -21,7 +25,11 @@ import org.simplepoint.plugin.i18n.api.service.I18nMessageRegistrationService;
       "org.simplepoint.plugin.i18n.service",
       "org.simplepoint.plugin.i18n.module"
     },
-    initializers = {PlatformBootstrapModuleInitializer.class, I18nModuleInitializer.class},
+    initializers = {
+      PlatformBootstrapModuleInitializer.class,
+      DictionaryModuleInitializer.class,
+      I18nModuleInitializer.class
+    },
     provides = {
       I18nLanguageDirectory.class,
       I18nMessageRegistrationService.class,

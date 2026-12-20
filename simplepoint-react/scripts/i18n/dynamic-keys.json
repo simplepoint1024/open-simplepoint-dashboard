@@ -826,6 +826,13 @@
       "expectedOccurrences": 1,
       "mode": "runtime",
       "reason": "Portal API error envelopes provide bounded server messageKey values with a localized fallback."
+    },
+    {
+      "file": "libs/components/DataTable/useTableQuery.tsx",
+      "expression": "text.slice(5)",
+      "expectedOccurrences": 1,
+      "mode": "runtime",
+      "reason": "Dictionary option titles hydrated from backend schemas or platform dictionary endpoints use explicit i18n:-prefixed keys."
     }
   ]
 }

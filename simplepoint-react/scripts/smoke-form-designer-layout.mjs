@@ -26,9 +26,9 @@ export async function smokeFormDesignerLayout({root, action, clickReady, clickTe
   await insert('layout.grid'); const grid = await selectedId();
   await insert('layout.group'); const group = await selectedId();
   await insert('field.text'); const first = await selectedId();
-  await fill(root + ' #design_property_columnSpan', '12');
+  await clickText(root + ' .sp-form-width-control .ant-segmented-item-label', '1/2');
   await insert('field.text'); const second = await selectedId();
-  await fill(root + ' #design_property_columnSpan', '12');
+  await clickText(root + ' .sp-form-width-control .ant-segmented-item-label', '1/2');
   const bounds = await evaluate(`(() => {
     const first=document.querySelector('${node(first)}').getBoundingClientRect(), second=document.querySelector('${node(second)}').getBoundingClientRect();
     const label=document.querySelector('${root} label[for="design_property_fieldLabelLocalization"]').getBoundingClientRect();
@@ -54,7 +54,7 @@ export async function smokeFormDesignerLayout({root, action, clickReady, clickTe
     await send('Emulation.setDeviceMetricsOverride', {...viewport, deviceScaleFactor:1,mobile:false});
     await poll(() => evaluate(`document.querySelector('${root} .sp-form-canvas-scroll').clientHeight > 100`), 'fixed-height canvas ready');
     const geometry = await evaluate(`(() => {
-      const canvas=document.querySelector('${root} .sp-form-canvas-scroll'), workspace=document.querySelector('${root} .app-form-workspace'),
+      const canvas=document.querySelector('${root} .sp-form-canvas-scroll'), workspace=document.querySelector('${root}'),
         editor=document.querySelector('${root} .sp-form-designer-workspace');
       canvas.scrollTop=canvas.scrollHeight;
       return {outerOverflow:workspace.scrollHeight-workspace.clientHeight, bottom:workspace.getBoundingClientRect().bottom,
@@ -63,16 +63,15 @@ export async function smokeFormDesignerLayout({root, action, clickReady, clickTe
         canvasWidthOverflow:canvas.scrollWidth-canvas.clientWidth, gridContained:document.querySelector('${node(grid)}').getBoundingClientRect().width<=editor.scrollWidth};
     })()`);
     const header = await evaluate(`(() => {
-      const bounds = selector => { const r = document.querySelector('${root} ' + selector).getBoundingClientRect(); return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,center:r.left+r.width/2}; };
-      return {height:bounds('.sp-form-designer-header'), scenes:bounds('.sp-form-designer-scenes'), tabs:bounds('.sp-form-designer-tabs'), identity:bounds('.app-form-editor-identity'), toolbar:bounds('.sp-form-designer-toolbar'),
-        buttons:[...document.querySelectorAll('${root} .sp-form-designer-toolbar button')].map(b=>b.getAttribute('aria-label'))};
+      const bounds = selector => { const r = document.querySelector('${root} ' + selector).getBoundingClientRect(); return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,center:r.left+r.width/2}; };
+      return {height:bounds('.sp-form-designer-header'), left:bounds('.sp-form-designer-header-left'), scenes:bounds('.sp-form-designer-scenes'), tabs:bounds('.sp-form-designer-tabs'), identity:bounds('.app-form-editor-identity'), saveStatus:bounds('.sp-form-designer-toolbar .app-form-editor-save-status'), toolbar:bounds('.sp-form-designer-toolbar')};
     })()`);
-    assert.ok(header.height.bottom-header.height.top <= 38 && header.scenes.bottom-header.scenes.top <= 38, 'both designer bars keep compact heights: ' + JSON.stringify(header));
-    assert.deepEqual(header.buttons.filter(Boolean), ['返回','预览','表单属性','结构导航','配置检查','操作'], 'one toolbar keeps return before preview and actions after editor tools');
-    assert.ok(header.tabs.right <= header.identity.left && header.identity.right <= header.toolbar.left, 'title and save status do not overlap tabs or actions');
-    assert.ok(Math.abs(header.identity.center - (header.tabs.right + header.toolbar.left) / 2) <= 2, 'title and save status are centered between tabs and actions');
-    assert.ok(header.toolbar.right <= viewport.width && header.tabs.top < header.toolbar.bottom && header.toolbar.top < header.tabs.bottom, 'tabs and actions share one bounded row');
-    assert.ok(geometry.outerOverflow <= 2 && geometry.bottom <= viewport.height, 'designer fits its page without outer vertical scrolling');
+    assert.ok(header.height.bottom-header.height.top <= 56 && header.scenes.bottom-header.scenes.top <= 48, 'both designer bars keep compact heights: ' + JSON.stringify(header));
+    assert.ok(header.identity.right <= header.tabs.left + 2 && header.tabs.right <= header.toolbar.left + 2, 'title, tabs and toolbar do not overlap');
+    assert.ok(header.saveStatus.left >= header.toolbar.left - 2 && header.saveStatus.right <= header.toolbar.right + 2, 'save status sits at left of right toolbar');
+    if (viewport.width >= 1600) assert.ok(header.left.width >= 360 && header.identity.width >= 280, 'breadcrumb header-left has generous width on desktop: ' + JSON.stringify(header));
+    assert.ok(header.toolbar.right <= viewport.width + 2 && header.tabs.top < header.toolbar.bottom && header.toolbar.top < header.tabs.bottom, 'tabs and actions share one bounded row');
+    assert.ok(geometry.outerOverflow <= 2 && geometry.bottom <= viewport.height + 2, 'designer fits its page without outer vertical scrolling');
     assert.ok(geometry.innerOverflow > 0 && geometry.innerScroll > 0, 'long forms scroll within the canvas');
     assert.ok(geometry.paletteOverflow <= 2 && geometry.canvasWidthOverflow <= 2 && geometry.gridContained, 'palette and nested fields do not overflow horizontally');
   }
@@ -82,7 +81,7 @@ export async function smokeFormDesignerLayout({root, action, clickReady, clickTe
     const screenshot=await send('Page.captureScreenshot',{format:'png'});
     await writeFile(process.env.MF_SMOKE_FORM_LAYOUT_SCREENSHOT,Buffer.from(screenshot.data,'base64'));
   }
-  await clickReady(root + ' .sp-form-designer-toolbar button[aria-label="预览"]');
+  await clickText(root + ' .sp-form-designer-toolbar button', '预览');
   const preview = '.sp-form-designer-preview:not([style*="display: none"]) .ant-modal';
   await poll(() => evaluate(`!!document.querySelector('${preview} .sp-form-runtime-field input')`), 'nested layout preview ready');
   assert.equal(await evaluate(`[...document.querySelectorAll('${preview} .sp-form-runtime-grid')].every(grid=>grid.scrollWidth<=grid.clientWidth+2)`), true,

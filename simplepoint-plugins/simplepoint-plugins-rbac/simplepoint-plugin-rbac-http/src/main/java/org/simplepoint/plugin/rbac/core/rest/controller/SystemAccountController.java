@@ -81,7 +81,27 @@ public class SystemAccountController {
                   fields.put("afterState", entry.getAfterState());
                   fields.put("reason", entry.getReason());
                   fields.put("occurredAt", entry.getOccurredAt());
-                  return FieldPermissionPolicy.project(PlatformSecurityAudit.class, fields);
+                  Map<String, Object> projected =
+                      new LinkedHashMap<>(
+                          FieldPermissionPolicy.project(PlatformSecurityAudit.class, fields));
+                  if (entry.getDisplayLabels() != null && !entry.getDisplayLabels().isEmpty()) {
+                    Map<String, Object> visibleLabels = new LinkedHashMap<>();
+                    entry
+                        .getDisplayLabels()
+                        .forEach(
+                            (key, label) -> {
+                              Object visible = projected.get(key);
+                              if (visible instanceof String text
+                                  && !"***".equals(text)
+                                  && text.equals(label.id())) {
+                                visibleLabels.put(key, label);
+                              }
+                            });
+                    if (!visibleLabels.isEmpty()) {
+                      projected.put("$displayLabels", visibleLabels);
+                    }
+                  }
+                  return projected;
                 }));
   }
 }

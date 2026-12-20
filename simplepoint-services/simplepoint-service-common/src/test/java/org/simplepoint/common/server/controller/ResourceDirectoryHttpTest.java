@@ -1082,11 +1082,11 @@ class ResourceDirectoryHttpTest {
     var resources = customNode("workspace-resources", null, "common.view", null);
     resources.setName("租户资源标准测试");
     resources.setPath("/tenant/resources");
-    resources.setComponent("host/TenantHome");
+    resources.setComponent("host/TenantResources");
     var settings = customNode("workspace-settings", null, "tenant.settings.view", null);
     settings.setName("租户设置标准测试");
     settings.setPath("/tenant/settings");
-    settings.setComponent("host/TenantHome");
+    settings.setComponent("host/TenantSettings");
     evidence();
     context =
         caller(

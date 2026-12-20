@@ -1,11 +1,13 @@
 import {
   DndContext,
+  DragOverlay,
   KeyboardSensor,
   PointerSensor,
   closestCenter,
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragStartEvent,
 } from '@dnd-kit/core';
 import {arrayMove, sortableKeyboardCoordinates} from '@dnd-kit/sortable';
 import StatusTag from '../StatusTag';
@@ -13,7 +15,7 @@ import type {TableButtonProps} from '../Table';
 import TableActions from '../Table/Actions';
 import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
-import {CodeOutlined} from '@simplepoint/shared/types/icon';
+import {CodeOutlined, createIcon} from '@simplepoint/shared/types/icon';
 import {App, Space, Tag, Typography, theme} from 'antd';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import ComponentPalette from './ComponentPalette';
@@ -21,6 +23,7 @@ import ExtensionCanvas from './ExtensionCanvas';
 import PropertyInspector, {type InspectorTabKey} from './PropertyInspector';
 import {dispatchPluginsChangedEvent, downloadLowCodePackage, previewLowCodePackage, publishLowCodePackage} from './api';
 import {
+  PALETTE_TEMPLATES,
   buildLowCodePackageRequest,
   createDefaultPackDraft,
   createExtensionFromTemplate,
@@ -65,6 +68,7 @@ export default function PluginExtensionDesigner({
   const [inspectorTab, setInspectorTab] = useState<InspectorTabKey>('extension');
   const [previewResult, setPreviewResult] = useState<LowCodeManifestPreviewResponse | null>(null);
   const [previewStale, setPreviewStale] = useState(false);
+  const [activeDragLabel, setActiveDragLabel] = useState<{icon: string; title: string} | null>(null);
 
   const [validating, setValidating] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -186,8 +190,27 @@ export default function PluginExtensionDesigner({
     [markDraftDirty],
   );
 
+  const handleCanvasDragStart = useCallback(
+    ({active}: DragStartEvent) => {
+      const activeData = active.data.current as {kind?: string; templateId?: PaletteTemplateId} | undefined;
+      if (activeData?.kind === 'palette' && activeData.templateId) {
+        const template = PALETTE_TEMPLATES.find((item) => item.id === activeData.templateId);
+        if (template) {
+          setActiveDragLabel({icon: template.icon, title: template.title});
+        }
+        return;
+      }
+      const ext = draft.extensions.find((item) => item.id === active.id);
+      if (ext) {
+        setActiveDragLabel({icon: 'HolderOutlined', title: ext.title || ext.extensionKey});
+      }
+    },
+    [draft.extensions],
+  );
+
   const handleCanvasDragEnd = useCallback(
     ({active, over}: DragEndEvent) => {
+      setActiveDragLabel(null);
       if (busy || !over) return;
       const activeData = active.data.current as {kind?: string; templateId?: PaletteTemplateId} | undefined;
       if (activeData?.kind === 'palette' && activeData.templateId) {
@@ -427,7 +450,7 @@ export default function PluginExtensionDesigner({
           flexShrink: 0,
         }}
       >
-        <Space size={10} wrap>
+        <Space size={10} wrap style={{flex: '1 1 320px', minWidth: 0}}>
           <div
             style={{
               width: 32,
@@ -443,7 +466,7 @@ export default function PluginExtensionDesigner({
           >
             <CodeOutlined />
           </div>
-          <div>
+          <div style={{minWidth: 0}}>
             <Space size={8} wrap>
               <Typography.Text strong style={{fontSize: 14}}>
                 {draft.name.trim() || t('plugins.designer.untitledPack', '未命名低代码扩展包')}
@@ -452,7 +475,6 @@ export default function PluginExtensionDesigner({
                 {scope === 'platform' ? '平台级 (Platform)' : '工作空间 (Tenant)'}
               </Tag>
               <Tag style={{marginInlineEnd: 0}}>v{draft.version || '1.0.0'}</Tag>
-              {validationStatusTag}
             </Space>
             <div>
               <Typography.Text code style={{fontSize: 11}}>
@@ -465,11 +487,20 @@ export default function PluginExtensionDesigner({
           </div>
         </Space>
 
-        <TableActions selectedKeys={[]} selectedRows={[]} buttons={topActionButtons} />
+        <div style={{display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0}}>
+          {validationStatusTag}
+          <TableActions selectedKeys={[]} selectedRows={[]} buttons={topActionButtons} />
+        </div>
       </div>
 
       {/* 3-Pane Studio Workspace */}
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleCanvasDragEnd}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragStart={handleCanvasDragStart}
+        onDragCancel={() => setActiveDragLabel(null)}
+        onDragEnd={handleCanvasDragEnd}
+      >
         <div
           style={{
             flex: 1,
@@ -504,6 +535,30 @@ export default function PluginExtensionDesigner({
             onUpdateExtension={handleUpdateExtension}
           />
         </div>
+        <DragOverlay dropAnimation={null}>
+          {activeDragLabel ? (
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '8px 14px',
+                borderRadius: token.borderRadiusLG,
+                border: `1px solid ${token.colorPrimary}`,
+                background: token.colorBgElevated,
+                boxShadow: token.boxShadowSecondary,
+                fontSize: 13,
+                fontWeight: 500,
+                pointerEvents: 'none',
+              }}
+            >
+              <span style={{color: token.colorPrimary, display: 'inline-flex'}}>
+                {createIcon(activeDragLabel.icon)}
+              </span>
+              <span>{activeDragLabel.title}</span>
+            </div>
+          ) : null}
+        </DragOverlay>
       </DndContext>
     </div>
   );

@@ -3,6 +3,7 @@ package org.simplepoint.plugin.invoice.rest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import org.simplepoint.api.security.service.DetailsProviderService;
@@ -15,6 +16,7 @@ import org.simplepoint.plugin.invoice.api.InvoiceException;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.CreateManualInvoiceRequest;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.CreateShareGrantRequest;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceCapabilitiesView;
+import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceFilePayload;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoicePageView;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceView;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoiceWalletSummaryView;
@@ -27,7 +29,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -210,6 +216,30 @@ public class InvoiceWalletController {
   @Operation(summary = "查询发票详情")
   public Response<InvoiceView> getInvoice(@PathVariable("id") final String id) {
     return Response.okay(walletService.getInvoice(id));
+  }
+
+  /**
+   * Streams the original uploaded invoice document (PDF/image inline preview or safe download)
+   * after enforcing tenant and owner/share/pool visibility rules.
+   */
+  @GetMapping("/wallet/{id}/file")
+  @Operation(summary = "预览或下载发票原件")
+  public ResponseEntity<byte[]> downloadInvoiceFile(
+      @PathVariable("id") final String id,
+      @RequestParam(name = "download", defaultValue = "false") final boolean download) {
+    InvoiceFilePayload file = walletService.loadInvoiceFile(id);
+    boolean inline = !download && file.inlinePreviewable();
+    ContentDisposition disposition =
+        (inline ? ContentDisposition.inline() : ContentDisposition.attachment())
+            .filename(file.fileName(), StandardCharsets.UTF_8)
+            .build();
+    return ResponseEntity.ok()
+        .contentType(MediaType.parseMediaType(file.contentType()))
+        .contentLength(file.fileSize())
+        .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+        .header("X-Content-Type-Options", "nosniff")
+        .cacheControl(CacheControl.noStore())
+        .body(file.contentBytes());
   }
 
   /** Updates an unused invoice owned by the current actor or tenant administrator. */

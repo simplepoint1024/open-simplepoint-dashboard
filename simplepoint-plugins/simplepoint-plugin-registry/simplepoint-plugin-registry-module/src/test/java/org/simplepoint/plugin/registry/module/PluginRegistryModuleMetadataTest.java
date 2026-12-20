@@ -11,6 +11,7 @@ import java.util.Properties;
 import org.junit.jupiter.api.Test;
 import org.simplepoint.platform.composition.ModuleMigrations;
 import org.simplepoint.platform.composition.PlatformModule;
+import org.simplepoint.plugin.rbac.tenant.api.service.ManagedTenantResourceService;
 import org.simplepoint.plugin.registry.api.service.PluginRegistryPort;
 
 class PluginRegistryModuleMetadataTest {
@@ -29,6 +30,7 @@ class PluginRegistryModuleMetadataTest {
     assertTrue(
         Arrays.asList(module.packages()).contains("org.simplepoint.plugin.registry.module"));
     assertTrue(Arrays.asList(module.provides()).contains(PluginRegistryPort.class));
+    assertTrue(Arrays.asList(module.consumes()).contains(ManagedTenantResourceService.class));
 
     ModuleMigrations migrations = PluginRegistryModule.class.getAnnotation(ModuleMigrations.class);
     assertNotNull(migrations);
@@ -58,7 +60,8 @@ class PluginRegistryModuleMetadataTest {
         manifest.getProperty("tables"));
     assertEquals("postgresql", manifest.getProperty("dialects"));
     assertEquals(
-        "V1__plugin_registry_foundation.sql,V2__plugin_registry_extension_scope.sql",
+        "V1__plugin_registry_foundation.sql,V2__plugin_registry_extension_scope.sql,"
+            + "V3__plugin_registry_resource_binding.sql",
         manifest.getProperty("migrations"));
 
     try (InputStream sqlStream =

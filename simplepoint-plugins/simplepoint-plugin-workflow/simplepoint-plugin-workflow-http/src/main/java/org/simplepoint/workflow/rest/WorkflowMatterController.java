@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 @org.simplepoint.core.permission.DomainDataAuthorization
 @RequestMapping("/matters")
 @PreAuthorize(
-    "hasRole('Administrator') or hasAnyAuthority('workflow.instances.started.view',"
+    "hasRole('Administrator') or hasAnyAuthority('workflow.instances.participate',"
         + " 'workflow.instances.view')")
 public class WorkflowMatterController {
   private final WorkflowMatterQueries queries;

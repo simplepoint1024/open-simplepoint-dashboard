@@ -28,11 +28,7 @@ import {
   updatePortalWidget,
 } from './model';
 import {PortalDesignerCanvas} from './PortalDesignerCanvas';
-import {
-  PortalDesignerDragGhost,
-  PortalDesignerPalette,
-  type PortalDesignerDragPayload,
-} from './PortalDesignerPalette';
+import {PortalDesignerDragGhost, PortalDesignerPalette, type PortalDesignerDragPayload} from './PortalDesignerPalette';
 import {PortalDesignerPreview} from './PortalDesignerPreview';
 import {PortalDesignerToolbar} from './PortalDesignerToolbar';
 import PortalRevisionDrawer from './PortalRevisionDrawer';
@@ -142,13 +138,10 @@ export default function PortalDesigner({
   const canPreview = Boolean(capabilities?.managePreview);
   const canRevisions = Boolean(capabilities?.manageRevisions);
 
-  const catalogMap = useMemo(() => new Map(catalog.map(def => [def.widgetType, def])), [catalog]);
-  const selectedWidget = useMemo(
-    () => widgets.find(w => w.instanceId === selectedId),
-    [widgets, selectedId],
-  );
+  const catalogMap = useMemo(() => new Map(catalog.map((def) => [def.widgetType, def])), [catalog]);
+  const selectedWidget = useMemo(() => widgets.find((w) => w.instanceId === selectedId), [widgets, selectedId]);
   const diagnostics = useMemo(() => diagnosePortalDocument(widgets), [widgets]);
-  const blockingErrors = useMemo(() => diagnostics.filter(d => d.severity === 'error'), [diagnostics]);
+  const blockingErrors = useMemo(() => diagnostics.filter((d) => d.severity === 'error'), [diagnostics]);
   const orgTreeData = useMemo(() => buildOrgTree(organizations), [organizations]);
   const dirty = useMemo(
     () =>
@@ -216,7 +209,7 @@ export default function PortalDesigner({
 
   const addFromDefinition = useCallback(
     (def: PortalWidgetDefinition, index?: number) => {
-      if (!def.allowMultiple && widgets.some(w => w.widgetType === def.widgetType)) {
+      if (!def.allowMultiple && widgets.some((w) => w.widgetType === def.widgetType)) {
         message.info(t('portal.error.singletonWidgetDuplicate', '该组件在单个门户中仅允许添加一次'));
         return;
       }
@@ -240,7 +233,7 @@ export default function PortalDesigner({
 
   const handleDuplicate = useCallback(
     (instanceId: string) => {
-      const target = widgets.find(w => w.instanceId === instanceId);
+      const target = widgets.find((w) => w.instanceId === instanceId);
       if (!target) return;
       try {
         const {widgets: next, duplicatedId} = duplicatePortalWidget(
@@ -288,9 +281,7 @@ export default function PortalDesigner({
 
     const overId = String(over.id);
     const dropIndex =
-      overId === 'portal-canvas-dropzone'
-        ? widgets.length
-        : widgets.findIndex(w => w.instanceId === overId);
+      overId === 'portal-canvas-dropzone' ? widgets.length : widgets.findIndex((w) => w.instanceId === overId);
 
     if (payload.source === 'widget') {
       if (overId !== 'portal-canvas-dropzone' && payload.instanceId !== overId) {
@@ -361,6 +352,7 @@ export default function PortalDesigner({
         locale={locale}
         widgetCount={widgets.length}
         blockingErrorCount={blockingErrors.length}
+        dirty={dirty}
         saving={saving}
         previewMode={previewMode}
         canUndo={canUndo}
@@ -375,7 +367,7 @@ export default function PortalDesigner({
         onUndo={undo}
         onRedo={redo}
         onTogglePreview={() => {
-          setPreviewMode(prev => !prev);
+          setPreviewMode((prev) => !prev);
           setServerPreview(null);
         }}
         onOpenRevisions={() => setRevisionsOpen(true)}
@@ -408,7 +400,7 @@ export default function PortalDesigner({
               locale={locale}
               saving={saving}
               t={t}
-              onAddWidget={def => addFromDefinition(def)}
+              onAddWidget={(def) => addFromDefinition(def)}
             />
           )}
 
@@ -435,15 +427,15 @@ export default function PortalDesigner({
               catalogMap={catalogMap}
               previewContext={previewContext}
               t={t}
-              onChangeClient={client => {
+              onChangeClient={(client) => {
                 setPreviewClient(client);
                 setServerPreview(null);
               }}
-              onChangeRoles={roles => {
+              onChangeRoles={(roles) => {
                 setPreviewRoles(roles);
                 setServerPreview(null);
               }}
-              onChangeDeptId={deptId => {
+              onChangeDeptId={(deptId) => {
                 setPreviewDeptId(deptId);
                 setServerPreview(null);
               }}
@@ -482,7 +474,7 @@ export default function PortalDesigner({
                   disabled={saving}
                   t={t}
                   onSelectWidget={setSelectedId}
-                  onToggleLock={widget => handleUpdateWidget(widget.instanceId, {locked: !widget.locked})}
+                  onToggleLock={(widget) => handleUpdateWidget(widget.instanceId, {locked: !widget.locked})}
                   onDuplicateWidget={handleDuplicate}
                   onRemoveWidget={handleRemove}
                   onResizeCommit={handleResizeCommit}
@@ -493,9 +485,7 @@ export default function PortalDesigner({
         </div>
 
         <DragOverlay dropAnimation={null}>
-          {activeDrag && (
-            <PortalDesignerDragGhost activeDrag={activeDrag} widgets={widgets} locale={locale} />
-          )}
+          {activeDrag && <PortalDesignerDragGhost activeDrag={activeDrag} widgets={widgets} locale={locale} />}
         </DragOverlay>
       </DndContext>
 
@@ -516,7 +506,7 @@ export default function PortalDesigner({
         portalName={meta.name}
         t={t}
         onClose={() => setRevisionsOpen(false)}
-        onRolledBack={updated => {
+        onRolledBack={(updated) => {
           setMeta(toPortalDesignerMeta(updated));
           resetHistory(updated.draftDocument.widgets ?? []);
           setSelectedId(updated.draftDocument.widgets?.[0]?.instanceId ?? '');

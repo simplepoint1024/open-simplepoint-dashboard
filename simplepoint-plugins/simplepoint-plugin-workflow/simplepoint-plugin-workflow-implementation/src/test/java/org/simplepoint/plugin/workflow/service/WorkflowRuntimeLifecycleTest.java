@@ -64,7 +64,7 @@ class WorkflowRuntimeLifecycleTest extends WorkflowEngineFixture {
   @Test
   void theStarterCanWithdrawWithoutHavingAdministrativeCancellationPermission() {
     var instance = start(publish("${initiator}", null));
-    authorize("actor", "tenant", false, List.of("workflow.instances.started.view"));
+    authorize("actor", "tenant", false, List.of("workflow.instances.participate"));
     var result =
         transaction.execute(
             status -> service.withdraw(instance.id(), "Change application details"));
@@ -119,7 +119,7 @@ class WorkflowRuntimeLifecycleTest extends WorkflowEngineFixture {
   void beingTheAssigneeDoesNotGrantAnAbsentApprovalOperationPermission() {
     var instance = start(publish("${initiator}", null));
     String task = taskId(instance);
-    authorize("actor", "tenant", false, List.of("workflow.tasks.view"));
+    authorize("actor", "tenant", false, List.of("workflow.tasks.handle"));
     assertForbidden(() -> service.reject(task, "No operation permission"));
     assertThat(actions("REJECTED")).isEmpty();
   }

@@ -8,7 +8,7 @@ import DataTable from '../../DataTable';
 import TableActions from '../../Table/Actions';
 import {displayOnlyProjection, displayValue} from '../../SForm/displayOnly';
 import {schemaUi} from '../../SForm/schemaUi';
-import type {FormDetailDefinition} from '../../FormRuntime/contracts';
+import type {FormComponentDefinition, FormDetailDefinition} from '../../FormRuntime/contracts';
 import type {RecordState} from '../../FormRuntime/recordTableModel';
 import {detailRowSchema} from './schema';
 import {SerialNumberText} from '../SerialNumber/Value';
@@ -43,8 +43,17 @@ export default function DetailRows({
     recordState?: RecordState;
     readOnly?: boolean;
     showRowIdentifier?: boolean;
+    detailComponents?: FormComponentDefinition[];
   };
   const detail = options.detail;
+  const detailComponentByField = new Map<string, FormComponentDefinition>();
+  const collectDetailComponents = (nodes?: FormComponentDefinition[]) => {
+    for (const node of nodes ?? []) {
+      if (node.fieldId && !detailComponentByField.has(node.fieldId)) detailComponentByField.set(node.fieldId, node);
+      if (node.children?.length) collectDetailComponents(node.children);
+    }
+  };
+  collectDetailComponents(options.detailComponents);
   const rows: Row[] = Array.isArray(formData) ? formData : [];
   // Keys are UI-only. Retain widget ownership when rows are prepended/deleted or receive server IDs.
   const keys = rows.map(
@@ -80,9 +89,14 @@ export default function DetailRows({
       return <SerialNumberText value={row.values[field.fieldId]} awaiting={!viewOnly && !row.id} />;
     const issue = errorSchema?.[index]?.values?.[field.fieldId];
     if (!viewOnly && (editing === keys[index] || issue?.__errors?.length)) {
-      const definition = detailRowSchema(detail, row.id ? options.recordState : undefined, false);
+      const definition = detailRowSchema(detail, row.id ? options.recordState : undefined, false, options.detailComponents);
       const source = definition.properties![field.fieldId] as RJSFSchema;
-      const projection = displayOnlyProjection(source, {...schemaUi(source), 'ui:label': false});
+      const matchedComp = detailComponentByField.get(field.fieldId);
+      const projection = displayOnlyProjection(source, {
+        ...schemaUi(source),
+        'ui:label': false,
+        ...(matchedComp?.properties ? {'ui:options': {componentProperties: matchedComp.properties}} : {}),
+      });
       const fieldSchema = projection.schema as RJSFSchema;
       const path = [index, 'values', field.fieldId].reduce(
         (parent, key) => toFieldPathId(key, registry.globalFormOptions, parent),
@@ -95,6 +109,14 @@ export default function DetailRows({
               write(
                 rows.map((item, rowIndex) =>
                   rowIndex === index ? {...item, values: {...item.values, ...patch}} : item,
+                ),
+              ),
+            updateFieldAndSiblings: (targetFieldId, fieldValue, patch) =>
+              write(
+                rows.map((item, rowIndex) =>
+                  rowIndex === index
+                    ? {...item, values: {...item.values, [targetFieldId]: fieldValue, ...patch}}
+                    : item,
                 ),
               ),
           }}

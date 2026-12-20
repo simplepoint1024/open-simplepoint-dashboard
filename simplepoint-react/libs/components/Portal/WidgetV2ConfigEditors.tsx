@@ -15,8 +15,12 @@ import {
   TrustedEmbedConfigEditor,
 } from './WidgetCollabConfigEditors';
 import {
+  AiAgentChatConfigEditor,
   AiAssistantConfigEditor,
   BannerCarouselConfigEditor,
+  ContentAnnouncementsConfigEditor,
+  ContentNewsFeedConfigEditor,
+  ContentPoliciesConfigEditor,
   FeaturedDocsConfigEditor,
 } from './WidgetContentConfigEditors';
 import {WidgetGovernanceEditor} from './WidgetGovernanceEditor';
@@ -121,6 +125,22 @@ export function WidgetV2ConfigEditors({
         <AiAssistantConfigEditor widget={widget} disabled={disabled} updateConfig={updateConfig} />
       )}
 
+      {widget.widgetType === 'ai.agent-chat' && (
+        <AiAgentChatConfigEditor widget={widget} disabled={disabled} updateConfig={updateConfig} />
+      )}
+
+      {widget.widgetType === 'content.announcements' && (
+        <ContentAnnouncementsConfigEditor widget={widget} disabled={disabled} updateConfig={updateConfig} />
+      )}
+
+      {widget.widgetType === 'content.policies' && (
+        <ContentPoliciesConfigEditor widget={widget} disabled={disabled} updateConfig={updateConfig} />
+      )}
+
+      {widget.widgetType === 'content.news-feed' && (
+        <ContentNewsFeedConfigEditor widget={widget} disabled={disabled} updateConfig={updateConfig} />
+      )}
+
       {widget.widgetType === 'content.banner-carousel' && (
         <BannerCarouselConfigEditor
           widget={widget}
@@ -144,9 +164,6 @@ export function WidgetV2ConfigEditors({
         <FeaturedDocsConfigEditor
           widget={widget}
           disabled={disabled}
-          uploadingKey={uploadingKey}
-          setUploadingKey={setUploadingKey}
-          triggerFileUpload={triggerFileUpload}
           updateConfig={updateConfig}
         />
       )}

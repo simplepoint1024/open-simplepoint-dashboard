@@ -124,6 +124,35 @@ class DiscoveryClientServiceDiscoveryTest {
   }
 
   @Test
+  void resolvesCapabilitiesAndMappingsAcrossChunkedConsulMetadataKeys() {
+    ServiceRouterProperties properties = new ServiceRouterProperties();
+    FakeDiscoveryClient client = new FakeDiscoveryClient(
+        Map.of(
+            "common", List.of(fakeInstance("common", Map.of(
+                "sp-router-capabilities", "first.Service:1",
+                "sp-router-capabilities-1", "security.dictionary-registration:1,second.Service:1",
+                "sp-router-mappings", "first.Service:1=common",
+                "sp-router-mappings-1", "security.dictionary-registration:1=common"
+            )))
+        )
+    );
+
+    ServiceRoute route = new DiscoveryClientServiceDiscovery(client, properties).discover(
+        new RoutedServiceMetadata(
+            "org.simplepoint.DictionaryRegistrationService",
+            "security.dictionary-registration",
+            "1",
+            3000L,
+            0,
+            "",
+            List.of()
+        )
+    ).get(0);
+
+    assertThat(route.serviceId()).isEqualTo("common");
+  }
+
+  @Test
   void fallsBackToDefaultServiceId() {
     ServiceRouterProperties properties = new ServiceRouterProperties();
     FakeDiscoveryClient client = new FakeDiscoveryClient(

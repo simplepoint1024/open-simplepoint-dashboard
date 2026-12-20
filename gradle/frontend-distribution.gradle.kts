@@ -34,14 +34,19 @@ val verifyFrontendDistribution = tasks.register("verifyFrontendDistribution") {
                 assets.forEach { requireAsset("static/$it") }
             }
             if (!hostFrontend || aggregateFrontend) {
+                val found = jar.entries().asSequence().map { it.name }
+                    .filter { Regex("static/[a-z][a-z0-9-]*/mf/mf-manifest.json").matches(it) }.toList()
                 val manifests = if (aggregateFrontend) {
-                    val found = jar.entries().asSequence().map { it.name }
-                        .filter { Regex("static/[a-z][a-z0-9-]*/mf/mf-manifest.json").matches(it) }.toList()
                     check(found.size == project.extra["aggregateFrontendExpectedRemotes"] as Int) {
                         "Aggregate distribution does not contain all selected frontend contributions"
                     }
                     found
-                } else listOf("static/mf/mf-manifest.json")
+                } else {
+                    check(found.size == 1) {
+                        "Remote service distribution must contain exactly one packaged federation manifest"
+                    }
+                    found
+                }
                 manifests.forEach { manifest ->
                 val assetRoot = manifest.removeSuffix("mf-manifest.json")
                 requireAsset(manifest)
@@ -64,10 +69,8 @@ val verifyFrontendDistribution = tasks.register("verifyFrontendDistribution") {
                 }.toSet()
                 check(assets.isNotEmpty()) { "Federation manifest declares no packaged assets" }
                 assets.forEach { requireAsset("$assetRoot$it") }
-                if (aggregateFrontend) {
-                    check(metadata["publicPath"] == "/" + assetRoot.removePrefix("static/")) {
-                        "Federation public URL differs from the packaged mount: $manifest"
-                    }
+                check(metadata["publicPath"] == "/" + assetRoot.removePrefix("static/")) {
+                    "Federation public URL differs from the packaged mount: $manifest"
                 }
                 }
             }

@@ -5,6 +5,10 @@ import {get, useData} from '@simplepoint/shared/api/methods';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 import {Alert, Button, Splitter, Tabs, theme} from 'antd';
+import {
+  useAiClientActionHandler,
+  useRegisterPageAiContext,
+} from '@simplepoint/components/AiCopilot/pageContext';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {SqlEditor, type SqlEditorRef} from './SqlEditor';
@@ -105,6 +109,39 @@ const App = () => {
 
   const {token} = theme.useToken();
   const selected = usePageSelected();
+
+  useRegisterPageAiContext(
+    {
+      domain: 'DNA',
+      route: '/dna/federation/sql-console',
+      title: t('menu.dna.federation.sqlConsole', 'SQL 控制台'),
+      catalogCode: catalogCode || null,
+      sqlText: sql || null,
+      preferredAgentCode: 'dna-copilot',
+      suggestedPrompts: [
+        '列出当前所有可用的 DNA 数据目录和联邦视图',
+        '帮我编写一条安全的只读统计 SQL 并预演结果',
+        '分析并优化当前编辑器中的 SQL 语句',
+      ],
+    },
+    selected,
+  );
+
+  useAiClientActionHandler(
+    'INSERT_DNA_SQL',
+    useCallback(
+      payload => {
+        if (typeof payload.sql === 'string' && payload.sql.trim()) {
+          setSql(payload.sql.trim());
+        }
+        if (typeof payload.catalogCode === 'string' && payload.catalogCode.trim() && !catalogCodeRef.current) {
+          setCatalogCode(payload.catalogCode.trim());
+        }
+      },
+      [catalogCodeRef, setCatalogCode, setSql],
+    ),
+    selected,
+  );
 
   const onInvalidateMetadata = useCallback(() => {
     invalidateMetadataRef.current();

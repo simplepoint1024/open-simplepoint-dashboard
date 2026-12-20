@@ -378,7 +378,7 @@ class ApplicationFormRuntimeServiceImplTest {
             "app.runtime.page.one.records.delete",
             "app.runtime.page.one.process.start",
             "workflow.instances.start",
-            "workflow.instances.started.view");
+            "workflow.instances.participate");
     authorize(fullAuthorities);
     var resolved = gatedResolver.resolve("app-a", "page-a");
 

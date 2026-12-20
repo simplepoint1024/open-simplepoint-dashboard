@@ -117,9 +117,9 @@ public class BuiltInTenantWorkspaceWriter {
         "/workspace/object-storage",
         20
     );
-    ensureApplication(AI_APPLICATION, "SimplePoint AI", "模型供应商、模型目录和知识库能力", "/ai", 30);
+    ensureApplication(AI_APPLICATION, "SimplePoint AI", "模型供应商、模型目录和知识库能力", "/ai/workbench/providers", 30);
     ensureApplication(APP_APPLICATION, "SimplePoint 应用工作台", "表单与应用管理", "/app/workbench", 40);
-    ensureApplication(WORKFLOW_APPLICATION, "SimplePoint 流程中心", "流程设计、待办和事项追踪", "/workflow/tasks", 50);
+    ensureApplication(WORKFLOW_APPLICATION, "SimplePoint 流程中心", "流程设计、待办和事项追踪", "/my/todos", 50);
     ensureApplication(SCHEDULER_APPLICATION, "SimplePoint 调度中心", "平台与租户级定时任务调度中心", "/scheduler/jobs", 60);
 
     ensurePackage(

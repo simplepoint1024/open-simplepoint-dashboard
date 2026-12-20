@@ -7,7 +7,7 @@ ARG SERVICE
 ARG HEALTH_PORT
 ARG HEALTH_PATH=/actuator/health
 RUN case "$SERVICE" in \
-      authorization|common|auditing|dna|ai|app|workflow|mcp-gateway|host) ;; \
+      authorization|common|auditing|dna|ai|app|workflow|scheduler|mcp-gateway|host) ;; \
       *) echo 'Unsupported service distribution' >&2; exit 1 ;; \
     esac \
     && case "$HEALTH_PORT" in ''|*[!0-9]*) exit 1 ;; esac \

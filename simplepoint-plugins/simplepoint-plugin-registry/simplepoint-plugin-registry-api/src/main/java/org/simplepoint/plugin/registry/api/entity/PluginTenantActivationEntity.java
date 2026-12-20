@@ -55,6 +55,18 @@ public class PluginTenantActivationEntity {
   @Column(name = "uninstalled_at")
   private Instant uninstalledAt;
 
+  @Column(name = "resource_id", length = 64)
+  private String resourceId;
+
+  @Column(name = "resource_code", length = 120)
+  private String resourceCode;
+
+  @Column(name = "managed_key", length = 160)
+  private String managedKey;
+
+  @Column(name = "lifecycle_generation", nullable = false)
+  private long lifecycleGeneration;
+
   @Column(name = "created_at", nullable = false)
   private Instant createdAt;
 
@@ -141,6 +153,38 @@ public class PluginTenantActivationEntity {
 
   public void setUninstalledAt(final Instant uninstalledAt) {
     this.uninstalledAt = uninstalledAt;
+  }
+
+  public String getResourceId() {
+    return resourceId;
+  }
+
+  public void setResourceId(final String resourceId) {
+    this.resourceId = resourceId;
+  }
+
+  public String getResourceCode() {
+    return resourceCode;
+  }
+
+  public void setResourceCode(final String resourceCode) {
+    this.resourceCode = resourceCode;
+  }
+
+  public String getManagedKey() {
+    return managedKey;
+  }
+
+  public void setManagedKey(final String managedKey) {
+    this.managedKey = managedKey;
+  }
+
+  public long getLifecycleGeneration() {
+    return lifecycleGeneration;
+  }
+
+  public void setLifecycleGeneration(final long lifecycleGeneration) {
+    this.lifecycleGeneration = lifecycleGeneration;
   }
 
   public Instant getCreatedAt() {

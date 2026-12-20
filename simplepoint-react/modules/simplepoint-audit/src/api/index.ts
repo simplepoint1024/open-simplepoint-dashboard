@@ -30,5 +30,10 @@ export default {
     baseUrl: `${contextPath}/logging/resource-grant-logs`,
     i18nNamespaces: ['monitoring-resource-grant-logs'],
     name: 'resource-grant-logs'
+  },
+  'monitoring-infra': {
+    baseUrl: `${contextPath}/infra`,
+    i18nNamespaces: ['monitoring-infra'],
+    name: 'infra'
   }
 }

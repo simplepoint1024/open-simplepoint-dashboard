@@ -19,6 +19,8 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.simplepoint.api.schema.ReferenceLabel;
+import org.simplepoint.core.jackson.FieldPermissionPolicy;
 import org.simplepoint.plugin.invoice.api.InvoiceErrorCode;
 import org.simplepoint.plugin.invoice.api.InvoiceException;
 import org.simplepoint.plugin.invoice.api.entity.InvoiceAccountingEntity;
@@ -56,9 +58,13 @@ import org.simplepoint.plugin.invoice.repository.InvoiceVerificationRepository;
 import org.simplepoint.plugin.invoice.service.InvoiceActorAccess.ActorScope;
 import org.simplepoint.plugin.invoice.service.provider.InvoiceProviderRegistry;
 import org.simplepoint.plugin.invoice.service.provider.InvoiceProviderRegistry.ResolvedVerificationProvider;
+import org.simplepoint.plugin.rbac.tenant.api.service.AuditIdentityDirectory;
+import org.simplepoint.plugin.rbac.tenant.api.vo.AuditIdentityLabels;
+import org.simplepoint.plugin.rbac.tenant.api.vo.AuditIdentityRequest;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -101,6 +107,7 @@ public class InvoiceVerificationServiceImpl
   private final InvoiceViewMapper viewMapper;
   private final InvoiceJsonSupport jsonSupport;
   private final @Nullable PlatformTransactionManager transactionManager;
+  private final @Nullable AuditIdentityDirectory auditIdentityDirectory;
   private final Clock clock;
 
   /** Creates the verification service using the system UTC clock and Spring transaction manager. */
@@ -120,7 +127,8 @@ public class InvoiceVerificationServiceImpl
       final InvoiceActorAccess actorAccess,
       final InvoiceViewMapper viewMapper,
       final InvoiceJsonSupport jsonSupport,
-      final ObjectProvider<PlatformTransactionManager> transactionManagerProvider) {
+      final ObjectProvider<PlatformTransactionManager> transactionManagerProvider,
+      final ObjectProvider<AuditIdentityDirectory> auditIdentityDirectoryProvider) {
     this(
         invoiceRepository,
         lineRepository,
@@ -137,6 +145,9 @@ public class InvoiceVerificationServiceImpl
         viewMapper,
         jsonSupport,
         transactionManagerProvider == null ? null : transactionManagerProvider.getIfAvailable(),
+        auditIdentityDirectoryProvider == null
+            ? null
+            : auditIdentityDirectoryProvider.getIfAvailable(),
         Clock.systemUTC());
   }
 
@@ -172,6 +183,7 @@ public class InvoiceVerificationServiceImpl
         viewMapper,
         jsonSupport,
         (PlatformTransactionManager) null,
+        (AuditIdentityDirectory) null,
         clock);
   }
 
@@ -192,6 +204,44 @@ public class InvoiceVerificationServiceImpl
       final InvoiceJsonSupport jsonSupport,
       final @Nullable PlatformTransactionManager transactionManager,
       final Clock clock) {
+    this(
+        invoiceRepository,
+        lineRepository,
+        allocationRepository,
+        eventRepository,
+        verificationRepository,
+        riskAlertRepository,
+        shareGrantRepository,
+        providerRegistry,
+        tenantDefaults,
+        complianceEngine,
+        accessPolicy,
+        actorAccess,
+        viewMapper,
+        jsonSupport,
+        transactionManager,
+        null,
+        clock);
+  }
+
+  InvoiceVerificationServiceImpl(
+      final InvoiceRepository invoiceRepository,
+      final InvoiceLineRepository lineRepository,
+      final InvoiceAllocationRepository allocationRepository,
+      final InvoiceAllocationEventRepository eventRepository,
+      final InvoiceVerificationRepository verificationRepository,
+      final InvoiceRiskAlertRepository riskAlertRepository,
+      final InvoiceShareGrantRepository shareGrantRepository,
+      final InvoiceProviderRegistry providerRegistry,
+      final InvoiceTenantDefaults tenantDefaults,
+      final InvoiceComplianceEngine complianceEngine,
+      final InvoiceAccessPolicy accessPolicy,
+      final InvoiceActorAccess actorAccess,
+      final InvoiceViewMapper viewMapper,
+      final InvoiceJsonSupport jsonSupport,
+      final @Nullable PlatformTransactionManager transactionManager,
+      final @Nullable AuditIdentityDirectory auditIdentityDirectory,
+      final Clock clock) {
     this.invoiceRepository = invoiceRepository;
     this.lineRepository = lineRepository;
     this.allocationRepository = allocationRepository;
@@ -207,6 +257,7 @@ public class InvoiceVerificationServiceImpl
     this.viewMapper = viewMapper;
     this.jsonSupport = jsonSupport;
     this.transactionManager = transactionManager;
+    this.auditIdentityDirectory = auditIdentityDirectory;
     this.clock = clock == null ? Clock.systemUTC() : clock;
   }
 
@@ -406,7 +457,6 @@ public class InvoiceVerificationServiceImpl
   }
 
   @Override
-  @Transactional(readOnly = true)
   public InvoicePageView<RiskAlertView> listRiskAlerts(
       final RiskAlertStatus status,
       final RiskAlertType alertType,
@@ -425,20 +475,22 @@ public class InvoiceVerificationServiceImpl
           }
           return cb.and(predicates.toArray(Predicate[]::new));
         };
-    Page<InvoiceRiskAlertEntity> entityPage =
-        InvoiceTableQuerySupport.executeJpaPage(
-            riskAlertRepository,
-            RiskAlertView.class,
-            Map.of(),
-            InvoiceTableQuerySupport.boundedPageable(page, size),
-            baseSpec,
-            null,
-            List.of(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
-    return InvoiceTableQuerySupport.toPageView(entityPage.map(viewMapper::toRiskAlertView));
+    Page<RiskAlertView> views =
+        inReadTx(
+            () ->
+                InvoiceTableQuerySupport.executeJpaPage(
+                        riskAlertRepository,
+                        RiskAlertView.class,
+                        Map.of(),
+                        InvoiceTableQuerySupport.boundedPageable(page, size),
+                        baseSpec,
+                        null,
+                        List.of(Sort.Order.desc("createdAt"), Sort.Order.desc("id")))
+                    .map(viewMapper::toRiskAlertView));
+    return InvoiceTableQuerySupport.toPageView(enrichRiskAlerts(actor.tenantId(), views));
   }
 
   @Override
-  @Transactional(readOnly = true)
   public Page<RiskAlertView> queryRiskAlertsPage(
       final String invoiceNo, final Map<String, String> filters, final Pageable pageable) {
     ActorScope actor = actorAccess.requireRisksViewer();
@@ -452,16 +504,144 @@ public class InvoiceVerificationServiceImpl
 
     Specification<InvoiceRiskAlertEntity> baseSpec =
         buildRiskAlertBaseSpec(actor.tenantId(), effectiveInvoiceNo);
-    Page<InvoiceRiskAlertEntity> entityPage =
-        InvoiceTableQuerySupport.executeJpaPage(
-            riskAlertRepository,
-            RiskAlertView.class,
-            preparedFilters,
-            pageable,
-            baseSpec,
-            null,
-            List.of(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
-    return entityPage.map(viewMapper::toRiskAlertView);
+    Page<RiskAlertView> views =
+        inReadTx(
+            () ->
+                InvoiceTableQuerySupport.executeJpaPage(
+                        riskAlertRepository,
+                        RiskAlertView.class,
+                        preparedFilters,
+                        pageable,
+                        baseSpec,
+                        null,
+                        List.of(Sort.Order.desc("createdAt"), Sort.Order.desc("id")))
+                    .map(viewMapper::toRiskAlertView));
+    return enrichRiskAlerts(actor.tenantId(), views);
+  }
+
+  private Page<RiskAlertView> enrichRiskAlerts(
+      final String tenantId, final Page<RiskAlertView> page) {
+    if (page == null || page.isEmpty()) {
+      return page;
+    }
+    String resolvedByAccess = FieldPermissionPolicy.access(RiskAlertView.class, "resolvedBy");
+    boolean resolveUsers =
+        auditIdentityDirectory != null
+            && !FieldPermissionPolicy.hidden(resolvedByAccess)
+            && !"MASKED".equals(resolvedByAccess);
+    String invoiceIdAccess = FieldPermissionPolicy.access(RiskAlertView.class, "invoiceId");
+    boolean resolveInvoices =
+        !FieldPermissionPolicy.hidden(invoiceIdAccess) && !"MASKED".equals(invoiceIdAccess);
+
+    Set<String> userIds = new LinkedHashSet<>();
+    Set<String> invoiceIds = new LinkedHashSet<>();
+    for (RiskAlertView row : page.getContent()) {
+      if (resolveUsers) {
+        String resolvedBy = trimToNull(row.resolvedBy());
+        if (resolvedBy != null
+            && resolvedBy.length() <= 64
+            && !"***".equals(resolvedBy)
+            && userIds.size() < 100) {
+          userIds.add(resolvedBy);
+        }
+      }
+      if (resolveInvoices) {
+        String invId = trimToNull(row.invoiceId());
+        if (invId != null && invId.length() <= 64 && !"***".equals(invId) && invoiceIds.size() < 100) {
+          invoiceIds.add(invId);
+        }
+        String relInvId = trimToNull(row.relatedInvoiceId());
+        if (relInvId != null && relInvId.length() <= 64 && !"***".equals(relInvId) && invoiceIds.size() < 100) {
+          invoiceIds.add(relInvId);
+        }
+      }
+    }
+    if (userIds.isEmpty() && invoiceIds.isEmpty()) {
+      return page;
+    }
+    Map<String, String> userMap = Map.of();
+    if (!userIds.isEmpty()) {
+      try {
+        AuditIdentityLabels labels =
+            auditIdentityDirectory.resolve(
+                new AuditIdentityRequest(tenantId, false, userIds, Set.of()));
+        userMap = labels == null ? Map.of() : labels.users();
+      } catch (RuntimeException ignored) {
+        userMap = Map.of();
+      }
+    }
+    Map<String, String> invoiceMap = new java.util.LinkedHashMap<>();
+    if (!invoiceIds.isEmpty()) {
+      try {
+        for (InvoiceEntity inv : invoiceRepository.findAllById(invoiceIds)) {
+          if (inv != null && Objects.equals(tenantId, inv.getTenantId())) {
+            String no = trimToNull(inv.getInvoiceNo());
+            String seller = trimToNull(inv.getSellerName());
+            String label =
+                no != null && seller != null
+                    ? no + " · " + seller
+                    : (no != null ? no : seller);
+            if (label != null) {
+              invoiceMap.put(inv.getId(), label);
+            }
+          }
+        }
+      } catch (RuntimeException ignored) {
+        // Keep best-effort enrichment non-fatal.
+      }
+    }
+    Map<String, String> finalUserMap = userMap;
+    List<RiskAlertView> enriched =
+        page.getContent().stream()
+            .map(
+                row -> {
+                  Map<String, ReferenceLabel> labels = new java.util.LinkedHashMap<>();
+                  if (row.displayLabels() != null) {
+                    labels.putAll(row.displayLabels());
+                  }
+                  if (resolveUsers) {
+                    String resolvedBy = trimToNull(row.resolvedBy());
+                    if (resolvedBy != null) {
+                      labels.put(
+                          "resolvedBy",
+                          ReferenceLabel.of(resolvedBy, finalUserMap.get(resolvedBy)));
+                    }
+                  }
+                  if (resolveInvoices) {
+                    String invId = trimToNull(row.invoiceId());
+                    if (invId != null && invoiceMap.containsKey(invId)) {
+                      labels.put("invoiceId", ReferenceLabel.of(invId, invoiceMap.get(invId)));
+                    }
+                    String relInvId = trimToNull(row.relatedInvoiceId());
+                    if (relInvId != null && invoiceMap.containsKey(relInvId)) {
+                      labels.put(
+                          "relatedInvoiceId", ReferenceLabel.of(relInvId, invoiceMap.get(relInvId)));
+                    }
+                  }
+                  if (labels.isEmpty()) {
+                    return row;
+                  }
+                  return new RiskAlertView(
+                      row.id(),
+                      row.tenantId(),
+                      row.invoiceId(),
+                      row.alertType(),
+                      row.severity(),
+                      row.status(),
+                      row.title(),
+                      row.description(),
+                      row.relatedInvoiceId(),
+                      row.affectedRecordIds(),
+                      row.affectedAllocationIds(),
+                      row.resolutionNote(),
+                      row.resolvedBy(),
+                      row.resolvedAt(),
+                      row.createdAt(),
+                      row.updatedAt(),
+                      Map.copyOf(labels));
+                })
+            .toList();
+    return new PageImpl<>(enriched, page.getPageable(), page.getTotalElements());
   }
 
   @Override

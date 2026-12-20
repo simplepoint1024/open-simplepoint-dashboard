@@ -351,9 +351,10 @@ public class InvoiceActorAccess {
     Set<String> authorities = matchesAmbient ? collectAuthorities(context) : Set.of();
     boolean elevated = matchesAmbient && isElevated(context, AuthorizationScopeType.TENANT);
     boolean financeReviewer = elevated || hasAnyAuthority(authorities, FINANCE_AUTHORITIES);
+    String operatorName = matchesAmbient ? resolveOperatorName(context) : normalizedActor;
     return new ActorScope(
         normalizedActor,
-        normalizedActor,
+        operatorName,
         AuthorizationScopeType.TENANT,
         normalizedTenant,
         Set.copyOf(departments),

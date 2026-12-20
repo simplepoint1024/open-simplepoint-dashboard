@@ -11,7 +11,7 @@ import java.lang.annotation.Target;
  * <p>The JSON Schema generator exposes the dictionary code to clients so forms,
  * table cells, and table filters can share the same option source.</p>
  */
-@Target(ElementType.FIELD)
+@Target({ElementType.FIELD, ElementType.RECORD_COMPONENT})
 @Retention(RetentionPolicy.RUNTIME)
 public @interface DictionaryField {
 

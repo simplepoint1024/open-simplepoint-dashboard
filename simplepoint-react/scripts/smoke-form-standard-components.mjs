@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 export async function smokeFormStandardComponents({root, action, clickReady, clickText, fill, poll, evaluate, send, save, draft}) {
-  const drawer = '.sp-form-properties-drawer.ant-drawer-open', preview = '.sp-form-designer-preview .ant-modal';
+  const settings = root + ' .sp-form-settings-workspace', preview = '.sp-form-designer-preview .ant-modal';
   await save();
   const before = structuredClone(draft().document);
   let commands = 0;
@@ -23,29 +23,29 @@ export async function smokeFormStandardComponents({root, action, clickReady, cli
   }
   await clickText(root + ' .sp-form-property-tabs .ant-tabs-tab', '组件配置');
   await fill(root + ' #standard_property_text', '## 中文・日本語\n\n**安全 Markdown**\n\n<script>window.__formUnsafe=true</script>'); commands++;
-  await clickReady(root + ' .sp-form-designer-toolbar button[aria-label="表单属性"]');
-  await clickText(drawer + ' .ant-tabs-tab', '基础属性');
-  await poll(() => evaluate(`!!document.querySelector('${drawer} #root_labelWidth')`), 'form properties right drawer ready');
-  assert.equal(await evaluate(`[...document.querySelectorAll('${drawer} .ant-tabs-nav .ant-tabs-tab')].every(e=>e.querySelector('.anticon'))`), true);
-  await fill(drawer + ' #root_labelWidth', '120'); commands++;
-  await clickText(drawer + ' .ant-tabs-tab', '字段属性');
-  await clickReady(drawer + ' input[aria-label="主表 评分 编辑 隐藏"]'); commands++;
-  assert.equal(await evaluate(`document.querySelector('${drawer} input[aria-label="主表 评分 编辑 写"]').checked`), false);
-  await clickText(drawer + ' .ant-tabs-tab', '列表默认顺序');
-  await poll(() => evaluate(`document.querySelectorAll('${drawer} [role="tabpanel"][aria-hidden="false"] tr[data-row-key]').length >= 2`), 'default list rows ready').catch(async error => {console.log('DRAWER DOM', await evaluate(`document.querySelector('${drawer}').innerHTML.slice(-24000)`)); throw error;});
-  const initialOrder = await evaluate(`[...document.querySelectorAll('${drawer} [role="tabpanel"][aria-hidden="false"] tr[data-row-key]')].map(e=>e.dataset.rowKey)`);
-  await evaluate(`document.querySelector('${drawer} [aria-label="拖拽调整列表列顺序"]').focus()`);
+  await clickText(root + ' .sp-form-designer-tabs .ant-tabs-tab', '表单设置');
+  await clickText(settings + ' .ant-tabs-tab', '基础属性');
+  await poll(() => evaluate(`!!document.querySelector('${settings} #root_labelWidth')`), 'form settings inline workspace ready');
+  assert.equal(await evaluate(`[...document.querySelectorAll('${settings} .ant-tabs-nav .ant-tabs-tab')].every(e=>e.querySelector('.anticon'))`), true);
+  await fill(settings + ' #root_labelWidth', '120'); commands++;
+  await clickText(settings + ' .ant-tabs-tab', '新增与编辑权限');
+  await clickReady(settings + ' input[aria-label="主表 评分 编辑 隐藏"]'); commands++;
+  assert.equal(await evaluate(`document.querySelector('${settings} input[aria-label="主表 评分 编辑 写"]').checked`), false);
+  await clickText(settings + ' .ant-tabs-tab', '列表默认顺序');
+  await poll(() => evaluate(`document.querySelectorAll('${settings} [role="tabpanel"][aria-hidden="false"] tr[data-row-key]').length >= 2`), 'default list rows ready').catch(async error => {console.log('SETTINGS DOM', await evaluate(`document.querySelector('${settings}').innerHTML.slice(-24000)`)); throw error;});
+  const initialOrder = await evaluate(`[...document.querySelectorAll('${settings} [role="tabpanel"][aria-hidden="false"] tr[data-row-key]')].map(e=>e.dataset.rowKey)`);
+  await evaluate(`document.querySelector('${settings} [aria-label="拖拽调整列表列顺序"]').focus()`);
   for (const key of [{key:' ',code:'Space',windowsVirtualKeyCode:32},{key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40},{key:' ',code:'Space',windowsVirtualKeyCode:32}]) {
     await send('Input.dispatchKeyEvent',{type:'keyDown',...key}); await send('Input.dispatchKeyEvent',{type:'keyUp',...key});
     await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
   }
-  await poll(() => evaluate(`document.querySelector('${drawer} [role="tabpanel"][aria-hidden="false"] tr[data-row-key]')?.dataset.rowKey===${JSON.stringify(initialOrder[1])}`), 'keyboard drag reorders default list fields'); commands++;
-  await clickReady(drawer + ' .ant-drawer-close'); await save();
+  await poll(() => evaluate(`document.querySelector('${settings} [role="tabpanel"][aria-hidden="false"] tr[data-row-key]')?.dataset.rowKey===${JSON.stringify(initialOrder[1])}`), 'keyboard drag reorders default list fields'); commands++;
+  await clickText(root + ' .sp-form-designer-tabs .ant-tabs-tab', '画布设计'); await save();
   assert.deepEqual(draft().document.presentation.listFieldOrder.slice(0, 2), [initialOrder[1], initialOrder[0]]);
   assert.equal(draft().document.presentation.labelWidth, 120);
   assert.equal(draft().document.fields.find(f=>f.label==='评分').access.edit, 'HIDDEN');
   const sceneBefore = structuredClone(draft().document.scenes);
-  await clickReady(root + ' .sp-form-designer-toolbar button[aria-label="预览"]');
+  await clickText(root + ' .sp-form-designer-toolbar button', '预览');
   await poll(() => evaluate(`!!document.querySelector('${preview} .sp-form-markdown h2')`), 'Markdown loads as a separate runtime chunk');
   assert.equal(await evaluate(`document.querySelector('${preview} .sp-form-markdown h2').textContent`), '中文・日本語');
   assert.equal(await evaluate(`!!window.__formUnsafe || !!document.querySelector('${preview} .sp-form-markdown script')`), false);
