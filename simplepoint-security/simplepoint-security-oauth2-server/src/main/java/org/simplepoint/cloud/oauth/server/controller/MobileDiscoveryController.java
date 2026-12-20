@@ -115,6 +115,8 @@ public class MobileDiscoveryController {
     endpoints.put("attendance", "/common/attendance");
     endpoints.put("contacts", "/common/contacts");
     endpoints.put("portal", "/common/portal");
+    endpoints.put("content", "/common/content");
+    endpoints.put("globalSearch", "/common/search");
     endpoints.put("plugins", "/common/plugins/extensions");
     endpoints.put("invoice", "/common/invoice");
     endpoints.put("accountSessions", "/common/oidc/account/sessions");
@@ -125,6 +127,8 @@ public class MobileDiscoveryController {
     endpoints.put("workflowPending", "/workflow/tasks/pending");
     endpoints.put("workflowCompleted", "/workflow/tasks/completed");
     endpoints.put("analytics", "/app/analytics");
+    endpoints.put("aiAssistant", "/ai/assistant");
+    endpoints.put("infra", "/auditing/infra");
 
     boolean hasWorkflow = plan == null || hasModule(plan, "workflow-http");
     boolean hasApp = plan == null || hasModule(plan, "app-http");
@@ -132,6 +136,10 @@ public class MobileDiscoveryController {
     boolean hasAttendance = plan == null || hasModule(plan, "attendance-http");
     boolean hasContacts = plan == null || hasModule(plan, "contacts-http");
     boolean hasPortal = plan == null || hasModule(plan, "portal-http");
+    boolean hasContent = plan == null || hasModule(plan, "content-http");
+    boolean hasAi = plan == null || hasModule(plan, "ai-http");
+    boolean hasGlobalSearch = plan == null || hasModule(plan, "common-ui");
+    boolean hasInfra = plan == null || hasModule(plan, "infra-http");
     boolean hasPlugins = plan == null || hasModule(plan, "plugin-registry-http");
     boolean hasInvoice = plan == null || hasModule(plan, "invoice-http");
     MobileDiscoveryProperties.Capabilities capProps = properties.getCapabilities();
@@ -145,6 +153,10 @@ public class MobileDiscoveryController {
     capabilities.put("attendance", hasAttendance && capProps.isAttendance());
     capabilities.put("contacts", hasContacts && capProps.isContacts());
     capabilities.put("portal", hasPortal && capProps.isPortal());
+    capabilities.put("content", hasContent && capProps.isContent());
+    capabilities.put("aiAssistant", hasAi && capProps.isAiAssistant());
+    capabilities.put("globalSearch", hasGlobalSearch && capProps.isGlobalSearch());
+    capabilities.put("infra", hasInfra && capProps.isInfra());
     capabilities.put("plugins", hasPlugins);
     capabilities.put("invoice", hasInvoice && capProps.isInvoice());
     capabilities.put("accountSecurity", true);

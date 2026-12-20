@@ -48,6 +48,20 @@ class MobileDiscoveryControllerTest {
     assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
     assertThat(response.getBody()).isNotNull();
     assertThat(response.getBody()).doesNotContainKey("appRelease");
+    @SuppressWarnings("unchecked")
+    Map<String, Object> endpoints = (Map<String, Object>) response.getBody().get("endpoints");
+    assertThat(endpoints)
+        .containsEntry("content", "/common/content")
+        .containsEntry("globalSearch", "/common/search")
+        .containsEntry("aiAssistant", "/ai/assistant")
+        .containsEntry("infra", "/auditing/infra");
+    @SuppressWarnings("unchecked")
+    Map<String, Object> capabilities = (Map<String, Object>) response.getBody().get("capabilities");
+    assertThat(capabilities)
+        .containsEntry("content", true)
+        .containsEntry("aiAssistant", true)
+        .containsEntry("globalSearch", true)
+        .containsEntry("infra", true);
   }
 
   @Test

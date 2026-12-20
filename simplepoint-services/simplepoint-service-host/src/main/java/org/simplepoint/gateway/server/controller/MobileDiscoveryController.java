@@ -114,6 +114,8 @@ public class MobileDiscoveryController {
     endpoints.put("attendance", "/common/attendance");
     endpoints.put("contacts", "/common/contacts");
     endpoints.put("portal", "/common/portal");
+    endpoints.put("content", "/common/content");
+    endpoints.put("globalSearch", "/common/search");
     endpoints.put("plugins", "/common/plugins/extensions");
     endpoints.put("invoice", "/common/invoice");
     endpoints.put("accountSessions", "/common/oidc/account/sessions");
@@ -124,6 +126,8 @@ public class MobileDiscoveryController {
     endpoints.put("workflowPending", "/workflow/tasks/pending");
     endpoints.put("workflowCompleted", "/workflow/tasks/completed");
     endpoints.put("analytics", "/app/analytics");
+    endpoints.put("aiAssistant", "/ai/assistant");
+    endpoints.put("infra", "/auditing/infra");
 
     MobileGatewayProperties.Capabilities capProps = properties.getCapabilities();
     Map<String, Object> capabilities = new LinkedHashMap<>();
@@ -136,6 +140,10 @@ public class MobileDiscoveryController {
     capabilities.put("attendance", capProps.isAttendance());
     capabilities.put("contacts", capProps.isContacts());
     capabilities.put("portal", capProps.isPortal());
+    capabilities.put("content", capProps.isContent());
+    capabilities.put("aiAssistant", capProps.isAiAssistant());
+    capabilities.put("globalSearch", capProps.isGlobalSearch());
+    capabilities.put("infra", capProps.isInfra());
     capabilities.put("plugins", capProps.isPlugins());
     capabilities.put("invoice", capProps.isInvoice());
     capabilities.put("accountSecurity", true);

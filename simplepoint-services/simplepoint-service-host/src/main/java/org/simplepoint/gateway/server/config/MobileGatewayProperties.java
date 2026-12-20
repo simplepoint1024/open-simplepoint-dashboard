@@ -148,6 +148,14 @@ public class MobileGatewayProperties {
 
     private boolean invoice = true;
 
+    private boolean content = true;
+
+    private boolean aiAssistant = true;
+
+    private boolean globalSearch = true;
+
+    private boolean infra = true;
+
     public boolean isWorkflow() {
       return workflow;
     }
@@ -226,6 +234,38 @@ public class MobileGatewayProperties {
 
     public void setInvoice(final boolean invoice) {
       this.invoice = invoice;
+    }
+
+    public boolean isContent() {
+      return content;
+    }
+
+    public void setContent(final boolean content) {
+      this.content = content;
+    }
+
+    public boolean isAiAssistant() {
+      return aiAssistant;
+    }
+
+    public void setAiAssistant(final boolean aiAssistant) {
+      this.aiAssistant = aiAssistant;
+    }
+
+    public boolean isGlobalSearch() {
+      return globalSearch;
+    }
+
+    public void setGlobalSearch(final boolean globalSearch) {
+      this.globalSearch = globalSearch;
+    }
+
+    public boolean isInfra() {
+      return infra;
+    }
+
+    public void setInfra(final boolean infra) {
+      this.infra = infra;
     }
   }
 
