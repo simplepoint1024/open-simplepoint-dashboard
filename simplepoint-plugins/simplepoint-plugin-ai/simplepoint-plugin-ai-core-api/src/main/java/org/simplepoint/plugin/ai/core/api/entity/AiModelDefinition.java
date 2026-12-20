@@ -246,4 +246,20 @@ public class AiModelDefinition extends BaseEntityImpl<String> {
   @Schema(title = "i18n:ai.models.title.description", maxLength = 512)
   @Column(length = 512)
   private String description;
+
+  @Schema(hidden = true)
+  @Column(name = "fallback_model_ids_json", columnDefinition = "text")
+  private String fallbackModelIdsJson;
+
+  @Schema(hidden = true)
+  @Column(name = "circuit_error_threshold")
+  private Integer circuitErrorThreshold;
+
+  @Schema(hidden = true)
+  @Column(name = "circuit_open_seconds")
+  private Integer circuitOpenSeconds;
+
+  @Schema(hidden = true)
+  @Column(name = "latency_threshold_ms")
+  private Integer latencyThresholdMs;
 }

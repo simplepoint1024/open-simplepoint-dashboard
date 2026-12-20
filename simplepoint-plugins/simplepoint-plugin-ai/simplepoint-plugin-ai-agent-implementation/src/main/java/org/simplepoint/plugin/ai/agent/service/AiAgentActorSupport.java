@@ -29,6 +29,7 @@ public class AiAgentActorSupport {
 
   private static final ObjectMapper MAPPER = new ObjectMapper().findAndRegisterModules();
 
+  /** Authenticated actor snapshot combining identity, scope, tenant, and granted authorities. */
   public record Actor(
       String userId,
       String displayName,
@@ -38,6 +39,7 @@ public class AiAgentActorSupport {
       boolean administrator,
       Set<String> authorities) {
 
+    /** Checks whether the actor holds the requested authority or is a global administrator. */
     public boolean hasAuthority(final @Nullable String authority) {
       if (authority == null || authority.isBlank()) {
         return true;
@@ -45,6 +47,7 @@ public class AiAgentActorSupport {
       return administrator || authorities.contains(authority);
     }
 
+    /** Checks whether the actor may modify an entity owned by the given scope and tenant. */
     public boolean canManageOwned(final String entityScope, final @Nullable String entityTenantId) {
       if ("SYSTEM".equalsIgnoreCase(scopeType)) {
         return "SYSTEM".equalsIgnoreCase(entityScope);
@@ -55,6 +58,7 @@ public class AiAgentActorSupport {
     }
   }
 
+  /** Resolves the current authenticated actor from the platform authorization context. */
   public Actor requireActor() {
     AuthorizationContext ctx = AuthorizationContextHolder.getContext();
     if (ctx == null || ctx.getUserId() == null || ctx.getUserId().isBlank()) {
@@ -100,12 +104,14 @@ public class AiAgentActorSupport {
         Set.copyOf(authorities));
   }
 
+  /** Enforces that the actor possesses the required authority, throwing access denied otherwise. */
   public static void requireAuthority(final Actor actor, final String authority) {
     if (!actor.hasAuthority(authority)) {
       throw new AiAgentException(AiAgentErrorCode.AI_AGENT_ACCESS_DENIED);
     }
   }
 
+  /** Validates that a text input is non-blank and within the maximum allowed length. */
   public static String requireText(
       final @Nullable String value, final String fieldLabel, final int maxLen) {
     String trimmed = trimToNull(value);
@@ -119,6 +125,7 @@ public class AiAgentActorSupport {
     return trimmed;
   }
 
+  /** Trims an optional text value and truncates it to the maximum allowed length. */
   public static @Nullable String optionalText(final @Nullable String value, final int maxLen) {
     String trimmed = trimToNull(value);
     if (trimmed == null) {
@@ -127,6 +134,7 @@ public class AiAgentActorSupport {
     return trimmed.length() <= maxLen ? trimmed : trimmed.substring(0, maxLen);
   }
 
+  /** Normalizes an optional enum string to upper case and validates it against allowed values. */
   public static String normalizeEnum(
       final @Nullable String value, final Set<String> allowed, final String fallback) {
     String trimmed = trimToNull(value);
@@ -141,6 +149,7 @@ public class AiAgentActorSupport {
     return upper;
   }
 
+  /** Serializes a value to JSON, returning {@code null} when the input is {@code null}. */
   public static String writeJson(final @Nullable Object value) {
     if (value == null) {
       return null;
@@ -152,6 +161,7 @@ public class AiAgentActorSupport {
     }
   }
 
+  /** Deserializes a JSON array of strings, returning an empty list on blank or invalid input. */
   public static List<String> readStringList(final @Nullable String json) {
     if (json == null || json.isBlank()) {
       return List.of();
@@ -163,6 +173,7 @@ public class AiAgentActorSupport {
     }
   }
 
+  /** Deserializes a JSON object into a map, returning an empty map on blank or invalid input. */
   public static Map<String, Object> readMap(final @Nullable String json) {
     if (json == null || json.isBlank()) {
       return Map.of();
@@ -174,6 +185,7 @@ public class AiAgentActorSupport {
     }
   }
 
+  /** Deserializes a typed JSON list, returning an empty list on blank or invalid input. */
   public static <T> List<T> readList(final @Nullable String json, final TypeReference<List<T>> ref) {
     if (json == null || json.isBlank()) {
       return List.of();
@@ -185,6 +197,7 @@ public class AiAgentActorSupport {
     }
   }
 
+  /** Slices an ordered list into a bounded {@link AiPageView} respecting platform page limits. */
   public static <T> AiPageView<T> slicePage(final List<T> all, final @Nullable Pageable pageable) {
     int page = pageable == null ? 0 : Math.max(0, pageable.getPageNumber());
     int rawSize = pageable == null ? TablePagination.DEFAULT_PAGE_SIZE : pageable.getPageSize();
@@ -201,6 +214,7 @@ public class AiAgentActorSupport {
     return new AiPageView<>(new ArrayList<>(all.subList(from, to)), page, size, total, totalPages);
   }
 
+  /** Removes table query operator prefixes such as {@code like:} or {@code eq:} from a filter. */
   public static String stripFilterPrefix(final @Nullable String raw) {
     if (raw == null || raw.isBlank()) {
       return "";
@@ -214,6 +228,7 @@ public class AiAgentActorSupport {
     return trimmed;
   }
 
+  /** Trims a string and converts blank values to {@code null}. */
   public static @Nullable String trimToNull(final @Nullable String value) {
     return value == null || value.isBlank() ? null : value.trim();
   }

@@ -388,8 +388,66 @@
   justify-content: flex-end;
 }
 
-.sp-ag-msg-user-bubble {
+.sp-ag-msg-user-stack {
   max-width: min(82%, 640px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.sp-ag-user-att-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.sp-ag-user-att-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  padding: 4px 9px;
+  border-radius: 10px;
+  border: 1px solid var(--ant-color-border-secondary);
+  background: var(--ant-color-fill-quaternary);
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+}
+
+.sp-ag-user-att-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.sp-ag-user-att-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ant-color-primary);
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.sp-ag-user-att-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ant-color-text);
+  font-weight: 500;
+}
+
+.sp-ag-user-att-size {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--ant-color-text-tertiary);
+}
+
+.sp-ag-msg-user-bubble {
+  max-width: 100%;
   padding: 10px 15px;
   border-radius: 16px 16px 4px 16px;
   background: color-mix(in srgb, var(--ant-color-primary) 10%, var(--ant-color-bg-container));
@@ -669,6 +727,128 @@
 .sp-ag-composer:focus-within {
   border-color: var(--ant-color-primary);
   box-shadow: 0 4px 20px color-mix(in srgb, var(--ant-color-primary) 14%, transparent);
+}
+
+.sp-ag-composer.dragging {
+  border-style: dashed;
+  border-color: var(--ant-color-primary);
+  background: color-mix(in srgb, var(--ant-color-primary) 4%, var(--ant-color-bg-container));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ant-color-primary) 12%, transparent);
+}
+
+.sp-ag-att-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px 2px;
+}
+
+.sp-ag-att-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 240px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--ant-color-border-secondary);
+  background: var(--ant-color-fill-quaternary);
+}
+
+.sp-ag-att-thumb {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--ant-color-border-secondary);
+}
+
+.sp-ag-att-file-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ant-color-primary) 10%, transparent);
+  color: var(--ant-color-primary);
+  font-size: 15px;
+  flex-shrink: 0;
+}
+
+.sp-ag-att-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.sp-ag-att-name {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ant-color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-ag-att-size {
+  font-size: 10.5px;
+  color: var(--ant-color-text-tertiary);
+}
+
+.sp-ag-att-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ant-color-text-tertiary);
+  font-size: 10px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.sp-ag-att-remove:hover:not(:disabled) {
+  background: var(--ant-color-fill-secondary);
+  color: var(--ant-color-text);
+}
+
+.sp-ag-attach-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 26px;
+  min-width: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 999px;
+  background: var(--ant-color-fill-quaternary);
+  color: var(--ant-color-text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.sp-ag-attach-btn:hover:not(:disabled) {
+  background: var(--ant-color-fill-secondary);
+  color: var(--ant-color-primary);
+}
+
+.sp-ag-attach-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sp-ag-attach-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ant-color-primary);
 }
 
 .sp-ag-composer-context {

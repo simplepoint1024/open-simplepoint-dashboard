@@ -4,16 +4,18 @@ import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import type {SFormHandle} from '@simplepoint/components/SForm';
 import SForm from '@simplepoint/components/SForm/Lazy';
 import StatusTag from '@simplepoint/components/StatusTag';
+import type {TableButtonProps} from '@simplepoint/components/Table';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {formatDateTime} from '@simplepoint/shared/format/temporal';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {Descriptions, Divider, Input, Space, Spin, Tag, Timeline, Typography} from 'antd';
 import {useMemo, useRef, useState} from 'react';
-import type {PolicyRevisionView, PolicyView} from '@/api/content';
+import type {ContentCapabilitiesView, PolicyRevisionView, PolicyView} from '@/api/content';
 import {
   AUDIENCE_OPTIONS,
   POLICY_CATEGORIES,
   audienceLabel,
+  isSubmittableStatus,
   knowledgeSyncMeta,
   openGlobalAiCopilot,
   policyCategoryLabel,
@@ -26,8 +28,8 @@ export interface PolicyFormValues {
   category: string;
   issuingDepartmentName: string;
   versionLabel: string;
-  effectiveDate: string;
-  reviewDate: string;
+  effectiveDate?: string;
+  reviewDate?: string;
   audienceType: string;
   requireAck: boolean;
   aiKnowledgeSyncEnabled: boolean;
@@ -44,8 +46,8 @@ export function defaultPolicyForm(): PolicyFormValues {
     category: 'HR',
     issuingDepartmentName: '',
     versionLabel: 'v1.0',
-    effectiveDate: '',
-    reviewDate: '',
+    effectiveDate: undefined,
+    reviewDate: undefined,
     audienceType: 'ALL',
     requireAck: false,
     aiKnowledgeSyncEnabled: true,
@@ -63,8 +65,8 @@ export function toPolicyForm(row: PolicyView): PolicyFormValues {
     category: row.category ?? 'HR',
     issuingDepartmentName: row.issuingDepartmentName ?? '',
     versionLabel: row.versionLabel ?? 'v1.0',
-    effectiveDate: row.effectiveDate ?? '',
-    reviewDate: row.reviewDate ?? '',
+    effectiveDate: row.effectiveDate ?? undefined,
+    reviewDate: row.reviewDate ?? undefined,
     audienceType: row.audienceType ?? 'ALL',
     requireAck: Boolean(row.requireAck),
     aiKnowledgeSyncEnabled: row.aiKnowledgeSyncEnabled !== false,
@@ -80,8 +82,138 @@ const POLICY_UI_SCHEMA = {
   aiKnowledgeSyncEnabled: {'ui:widget': 'Switch'},
   summary: {'ui:widget': 'textarea', 'ui:options': {rows: 2}},
   changeNotes: {'ui:widget': 'textarea', 'ui:options': {rows: 2}},
-  contentMarkdown: {'ui:widget': 'MarkdownEditor', 'ui:options': {minHeight: 380, maxHeight: 560, defaultMode: 'split'}},
+  contentMarkdown: {
+    'ui:widget': 'MarkdownEditor',
+    'ui:options': {minHeight: 380, maxHeight: 560, defaultMode: 'split'},
+  },
+  workflowDefinitionKey: {'ui:placeholder': '例如：policy-approval'},
 };
+
+export function buildPolicyRowButtons({
+  row,
+  caps,
+  busy,
+  t,
+  onRead,
+  onEdit,
+  onSubmitApproval,
+  onPublish,
+  onRevise,
+  onRevisions,
+  onRemindUnread,
+  onSyncKnowledge,
+  onRepeal,
+  onDelete,
+}: {
+  row: PolicyView;
+  caps: ContentCapabilitiesView | null;
+  busy: boolean;
+  t: (key: string, fallback?: string) => string;
+  onRead: (row: PolicyView) => void;
+  onEdit: (row: PolicyView) => void;
+  onSubmitApproval: (row: PolicyView) => void;
+  onPublish: (row: PolicyView) => void;
+  onRevise: (row: PolicyView) => void;
+  onRevisions: (row: PolicyView) => void;
+  onRemindUnread: (row: PolicyView) => void;
+  onSyncKnowledge: (row: PolicyView) => void;
+  onRepeal: (row: PolicyView) => void;
+  onDelete: (row: PolicyView) => void;
+}): TableButtonProps[] {
+  const submittable = isSubmittableStatus(row.status);
+  const hasWorkflow = Boolean(row.workflowDefinitionKey?.trim());
+
+  return [
+    {key: 'read', sort: 0, icon: 'EyeOutlined', text: t('content.button.read', '阅读'), onClick: () => onRead(row)},
+    ...(caps?.canEdit && row.status !== 'SUPERSEDED' && row.status !== 'REPEALED'
+      ? [{key: 'edit', sort: 1, icon: 'EditOutlined', text: t('table.button.edit', '编辑'), onClick: () => onEdit(row)}]
+      : []),
+    ...(submittable && (caps?.canPublish || caps?.canEdit)
+      ? [
+          {
+            key: 'submitApproval',
+            sort: 2,
+            icon: 'AuditOutlined',
+            text: t('content.button.submitApproval', '提交审批'),
+            disabled: busy,
+            onClick: () => onSubmitApproval(row),
+          },
+        ]
+      : []),
+    ...(caps?.canPublish && submittable && !hasWorkflow
+      ? [
+          {
+            key: 'publish',
+            sort: 3,
+            icon: 'CheckCircleOutlined',
+            text: t('content.button.publish', '生效'),
+            disabled: busy,
+            onClick: () => onPublish(row),
+          },
+        ]
+      : []),
+    ...(caps?.canEdit && row.status === 'EFFECTIVE'
+      ? [
+          {
+            key: 'revise',
+            sort: 4,
+            icon: 'BranchesOutlined',
+            text: t('content.button.revise', '修订'),
+            onClick: () => onRevise(row),
+          },
+        ]
+      : []),
+    {
+      key: 'revisions',
+      sort: 5,
+      icon: 'HistoryOutlined',
+      text: t('content.button.revisions', '版本'),
+      onClick: () => onRevisions(row),
+    },
+    ...(caps?.canManage && row.status === 'EFFECTIVE' && row.requireAck
+      ? [
+          {
+            key: 'remindUnread',
+            sort: 6,
+            icon: 'BellOutlined',
+            text: t('content.button.remind', '未签收催办'),
+            disabled: busy,
+            onClick: () => onRemindUnread(row),
+          },
+        ]
+      : []),
+    ...(caps?.canManage && row.status === 'EFFECTIVE'
+      ? [
+          {
+            key: 'syncKnowledge',
+            sort: 7,
+            icon: 'RobotOutlined',
+            text: t('content.button.syncKnowledge', '入库'),
+            onClick: () => onSyncKnowledge(row),
+          },
+          {
+            key: 'repeal',
+            sort: 8,
+            icon: 'StopOutlined',
+            text: t('content.button.repeal', '废止'),
+            onClick: () => onRepeal(row),
+          },
+        ]
+      : []),
+    ...(caps?.canDelete
+      ? [
+          {
+            key: 'delete',
+            sort: 9,
+            icon: 'DeleteOutlined',
+            text: t('table.button.delete', '删除'),
+            danger: true,
+            onClick: () => onDelete(row),
+          },
+        ]
+      : []),
+  ];
+}
 
 export function PolicyEditorDrawer({
   open,
@@ -113,7 +245,7 @@ export function PolicyEditorDrawer({
         category: {
           type: 'string',
           title: t('content.field.category', '制度分类'),
-          oneOf: POLICY_CATEGORIES.map(c => ({const: c, title: policyCategoryLabel(c, t)})),
+          oneOf: POLICY_CATEGORIES.map((c) => ({const: c, title: policyCategoryLabel(c, t)})),
         },
         issuingDepartmentName: {
           type: 'string',
@@ -126,7 +258,7 @@ export function PolicyEditorDrawer({
         audienceType: {
           type: 'string',
           title: t('content.field.audienceType', '受众范围'),
-          oneOf: AUDIENCE_OPTIONS.map(a => ({const: a, title: audienceLabel(a, t)})),
+          oneOf: AUDIENCE_OPTIONS.map((a) => ({const: a, title: audienceLabel(a, t)})),
         },
         requireAck: {type: 'boolean', title: t('content.field.requireAck', '要求员工签收')},
         aiKnowledgeSyncEnabled: {
@@ -150,7 +282,9 @@ export function PolicyEditorDrawer({
     <ResourceDrawer
       open={open}
       placement="right"
-      title={editing ? t('content.policies.editTitle', '编辑规章制度') : t('content.policies.createTitle', '新建规章制度')}
+      title={
+        editing ? t('content.policies.editTitle', '编辑规章制度') : t('content.policies.createTitle', '新建规章制度')
+      }
       defaultWidth={980}
       locked={saving}
       onClose={onClose}
@@ -183,8 +317,8 @@ export function PolicyEditorDrawer({
           schema={schema}
           uiSchema={POLICY_UI_SCHEMA}
           formData={formData}
-          onChange={event => onChange((event.formData ?? formData) as PolicyFormValues)}
-          onSubmit={event => onSubmit(event.formData as PolicyFormValues)}
+          onChange={(event) => onChange((event.formData ?? formData) as PolicyFormValues)}
+          onSubmit={(event) => onSubmit(event.formData as PolicyFormValues)}
         />
       ) : null}
     </ResourceDrawer>
@@ -274,6 +408,23 @@ export function PolicyDetailDrawer({
           <Descriptions.Item label={t('content.field.publishAt', '发布时间')}>
             {record.publishedAt ? formatDateTime(record.publishedAt, locale) : '—'}
           </Descriptions.Item>
+          {record.workflowDefinitionKey ? (
+            <Descriptions.Item label={t('content.field.workflowDefinitionKey', '关联审批流')}>
+              <Tag color="geekblue">{record.workflowDefinitionKey}</Tag>
+            </Descriptions.Item>
+          ) : null}
+          {record.requireAck ? (
+            <Descriptions.Item label={t('content.field.requireAck', '员工签收')}>
+              <StatusTag
+                label={
+                  record.currentUserAcknowledged
+                    ? t('content.portal.acked', '已签收')
+                    : t('content.portal.pendingAck', '待签收')
+                }
+                tone={record.currentUserAcknowledged ? 'success' : 'warning'}
+              />
+            </Descriptions.Item>
+          ) : null}
         </Descriptions>
         {record.changeNotes ? (
           <Typography.Text type="secondary">
@@ -287,7 +438,7 @@ export function PolicyDetailDrawer({
             <Divider style={{margin: '6px 0'}} />
             <Input
               value={remark}
-              onChange={e => setRemark(e.target.value)}
+              onChange={(e) => setRemark(e.target.value)}
               maxLength={300}
               placeholder={t('content.policies.ackRemarkPlaceholder', '可选：填写已学习/合规签收说明')}
             />
@@ -313,13 +464,17 @@ export function PolicyRevisionsDrawer({
 }) {
   const {t, locale} = useI18n();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const active = revisions.find(r => r.id === selectedId) ?? revisions[0] ?? null;
+  const active = revisions.find((r) => r.id === selectedId) ?? revisions[0] ?? null;
 
   return (
     <ResourceDrawer
       open={open}
       placement="right"
-      title={record ? `${t('content.button.revisions', '版本历史')} · ${record.documentNumber}` : t('content.button.revisions', '版本历史')}
+      title={
+        record
+          ? `${t('content.button.revisions', '版本历史')} · ${record.documentNumber}`
+          : t('content.button.revisions', '版本历史')
+      }
       defaultWidth={820}
       onClose={onClose}
       footer={
@@ -332,37 +487,37 @@ export function PolicyRevisionsDrawer({
     >
       <Spin spinning={loading}>
         <Space orientation="vertical" size={16} style={{width: '100%'}}>
-        <Timeline
-          items={revisions.map(rev => {
-            const st = policyStatusMeta(rev.status, t);
-            return {
-              color: rev.status === 'EFFECTIVE' ? 'green' : rev.status === 'REPEALED' ? 'red' : 'gray',
-              content: (
-                <Space orientation="vertical" size={2}>
-                  <Space size={8} wrap>
-                    <Typography.Link strong onClick={() => setSelectedId(rev.id)}>
-                      {rev.versionLabel} · {rev.title}
-                    </Typography.Link>
-                    <StatusTag label={st.label} tone={st.tone} />
-                    <Typography.Text type="secondary" style={{fontSize: 12}}>
-                      {formatDateTime(rev.createdAt, locale)}
-                    </Typography.Text>
+          <Timeline
+            items={revisions.map((rev) => {
+              const st = policyStatusMeta(rev.status, t);
+              return {
+                color: rev.status === 'EFFECTIVE' ? 'green' : rev.status === 'REPEALED' ? 'red' : 'gray',
+                content: (
+                  <Space orientation="vertical" size={2}>
+                    <Space size={8} wrap>
+                      <Typography.Link strong onClick={() => setSelectedId(rev.id)}>
+                        {rev.versionLabel} · {rev.title}
+                      </Typography.Link>
+                      <StatusTag label={st.label} tone={st.tone} />
+                      <Typography.Text type="secondary" style={{fontSize: 12}}>
+                        {formatDateTime(rev.createdAt, locale)}
+                      </Typography.Text>
+                    </Space>
+                    {rev.changeNotes ? <Typography.Text type="secondary">{rev.changeNotes}</Typography.Text> : null}
                   </Space>
-                  {rev.changeNotes ? <Typography.Text type="secondary">{rev.changeNotes}</Typography.Text> : null}
-                </Space>
-              ),
-            };
-          })}
-        />
-        {active ? (
-          <>
-            <Divider style={{margin: '4px 0'}} />
-            <Typography.Text strong>
-              {active.versionLabel} · {active.title}
-            </Typography.Text>
-            <SafeMarkdown content={active.contentMarkdown} />
-          </>
-        ) : null}
+                ),
+              };
+            })}
+          />
+          {active ? (
+            <>
+              <Divider style={{margin: '4px 0'}} />
+              <Typography.Text strong>
+                {active.versionLabel} · {active.title}
+              </Typography.Text>
+              <SafeMarkdown content={active.contentMarkdown} />
+            </>
+          ) : null}
         </Space>
       </Spin>
     </ResourceDrawer>

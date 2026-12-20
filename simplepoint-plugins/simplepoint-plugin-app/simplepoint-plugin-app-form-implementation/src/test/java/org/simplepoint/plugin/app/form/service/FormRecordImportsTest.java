@@ -11,18 +11,21 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.simplepoint.api.locale.LocalizedText;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormErrorCode;
 import org.simplepoint.plugin.app.form.api.error.ApplicationFormException;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormDocument;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRecordMutationView;
 import org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeIdentity;
 import org.simplepoint.plugin.app.form.api.model.CreateApplicationFormRecordCommand;
+import org.simplepoint.plugin.app.form.api.model.FormChoiceOption;
 import org.simplepoint.plugin.app.form.api.model.FormComponentDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldType;
@@ -247,6 +250,147 @@ class FormRecordImportsTest {
             ApplicationFormErrorCode.RECORD_OPERATION_FAILED, "Outcome unknown");
     doThrow(failed).when(records).importRow(eq("app"), eq("page"), any());
     assertThatThrownBy(() -> service.create("app", "page", input)).isSameAs(failed);
+  }
+
+  @Test
+  void templateWorkbookExportAndXlsxCsvUploadRoundTripThroughExistingImportValidation()
+      throws Exception {
+    FormRecordImport.WorkbookTemplate template = service.exportTemplateWorkbook("app", "page");
+    assertThat(template.filename()).endsWith("-import-template.xlsx");
+    assertThat(template.contentType()).isEqualTo(FormRecordImport.XLSX_CONTENT_TYPE);
+    assertThat(template.content()).isNotEmpty();
+
+    // Generated template must only include authorized writable columns (name, amount), never secret/masked.
+    var parsedTemplate = FormImportWorkbookCodec.readXlsx(template.content());
+    assertThat(parsedTemplate.columnKeys()).containsExactly("name", "amount");
+
+    byte[] filledXlsx =
+        FormImportWorkbookCodecTest.appendDataRowsToTemplate(
+            template.content(),
+            "<row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>Acme</t></is></c>"
+                + "<c r=\"B3\" t=\"n\"><v>18.50</v></c></row>"
+                + "<row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>Beta</t></is></c>"
+                + "<c r=\"B4\" t=\"n\"><v>42.00</v></c></row>");
+    var previewResults = service.previewUpload("app", "page", "vendors.xlsx", filledXlsx);
+    assertThat(previewResults).extracting(FormRecordImport.Result::status).containsExactly("READY", "READY");
+
+    var savedResults = service.importUpload("app", "page", "vendors.xlsx", filledXlsx);
+    assertThat(savedResults).extracting(FormRecordImport.Result::status).containsExactly("SAVED", "SAVED");
+    verify(records, times(2)).importRow(eq("app"), eq("page"), any());
+
+    // CSV upload with UTF-8 BOM, '*' marker on required column, and forbidden hidden column.
+    byte[] csvWithForbidden =
+        "\uFEFF*name,secret\r\nGamma,leaked\r\n".getBytes(StandardCharsets.UTF_8);
+    var forbiddenPreview = service.previewUpload("app", "page", "bad.csv", csvWithForbidden);
+    assertThat(forbiddenPreview).hasSize(1);
+    assertThat(forbiddenPreview.getFirst().status()).isEqualTo("INVALID");
+    assertThat(forbiddenPreview.getFirst().issues())
+        .containsExactly(new FormRecordImport.Issue(2, "app.import.columnUnavailable"));
+
+    // Unsupported file extensions must be rejected cleanly.
+    assertThatThrownBy(
+            () ->
+                service.parseUploadedFile(
+                    "app", "page", "payload.pdf", "%PDF-1.7".getBytes(StandardCharsets.UTF_8)))
+        .isInstanceOf(ApplicationFormException.class)
+        .extracting(ex -> ((ApplicationFormException) ex).errorCode())
+        .isEqualTo(ApplicationFormErrorCode.RECORD_INVALID);
+  }
+
+  @Test
+  void csvUploadMapsLocalizedHeadersAndChoiceLabelsToCanonicalFieldValues() {
+    var localizedName =
+        new FormFieldDefinition(
+            "customer_name",
+            "customer_name",
+            "客户名称",
+            "客户名称",
+            FormFieldType.STRING,
+            FormStorageMode.STORED,
+            true,
+            true,
+            80,
+            null,
+            null,
+            null,
+            List.of(),
+            null,
+            null,
+            null,
+            null,
+            new LocalizedText("客户名称", "zh-CN", Map.of("en-US", "Customer Name")));
+    var priority =
+        new FormFieldDefinition(
+            "priority",
+            "priority",
+            "优先级",
+            "优先级",
+            FormFieldType.STRING,
+            FormStorageMode.STORED,
+            false,
+            false,
+            40,
+            null,
+            null,
+            null,
+            List.of(new FormChoiceOption("HIGH", "高优先级")));
+    var inputs =
+        List.of(localizedName, priority).stream()
+            .map(
+                f ->
+                    new FormComponentDefinition(
+                        f.fieldId() + "-input",
+                        "field.text",
+                        "1",
+                        f.fieldId(),
+                        24,
+                        null,
+                        null,
+                        null,
+                        null,
+                        false,
+                        Map.of(),
+                        List.of()))
+            .toList();
+    var root =
+        new FormComponentDefinition(
+            "root", "layout.form", "1", null, 24, null, null, null, null, false, Map.of(), inputs);
+    var localizedDoc =
+        new ApplicationFormDocument(
+            "1",
+            List.of(localizedName, priority),
+            List.of(),
+            List.of(new FormSceneDefinition("main", "main", "Main", FormSceneType.MAIN, null, root)),
+            List.of());
+    var localizedForm =
+        new PublishedApplicationForm(
+            "tenant",
+            "app",
+            "page-i18n",
+            "Customers",
+            "form-i18n",
+            "Customers",
+            1,
+            "page-resource-i18n",
+            "model-i18n",
+            1,
+            "b".repeat(64),
+            localizedDoc);
+    when(resolver.resolve("app", "page-i18n")).thenReturn(localizedForm);
+    when(documents.compile(localizedForm))
+        .thenReturn(new FormRuntimeDocumentCompiler().compile(localizedForm, Map.of()));
+
+    byte[] csv =
+        "\uFEFF*Customer Name,优先级\r\nAcme Corp,高优先级\r\n".getBytes(StandardCharsets.UTF_8);
+    FormRecordImport.Batch parsed =
+        service.parseUploadedFile("app", "page-i18n", "customers.csv", csv);
+    assertThat(parsed.columns()).containsExactly("customer_name", "priority");
+    assertThat(parsed.rows()).hasSize(1);
+    assertThat(parsed.rows().getFirst().cells()).containsExactly("Acme Corp", "HIGH");
+    assertThat(parsed.usesTransactionReceipt()).isTrue();
+    assertThat(service.preview("app", "page-i18n", parsed))
+        .extracting(FormRecordImport.Result::status)
+        .containsExactly("READY");
   }
 
   private static FormFieldDefinition field(String id, FormFieldType type, boolean required) {

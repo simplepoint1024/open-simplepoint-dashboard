@@ -25,7 +25,7 @@ import {findRouteChainByPath, flattenRoutes, getRouteKey, RouteInfo} from "@/sto
 import {menuSyncIdentity} from '@/store/routes/identity';
 import {aboutMeItem, HeaderLogo, HeaderSearchBar, RoleSwitcherTop, TenantSwitcherTop, WorkspaceTools, toolsSwitcherGroupItem} from "@/layouts/navigation-bar/top-bar.tsx";
 import {useI18n} from "@/layouts/i18n/useI18n.ts";
-import MenuSearchModal from "@/layouts/navigation-bar/menu-search-modal.tsx";
+import GlobalCommandPalette from "@/layouts/navigation-bar/GlobalCommandPalette";
 import {GlobalAiCopilotDrawer} from './GlobalAiCopilot';
 import {TabPanels} from './TabPanels';
 import {NavigationGuardContext} from './NavigationGuard';
@@ -180,11 +180,12 @@ const NavigateBar: React.FC<{
   const workspaceStyle = appearance.preset === 'google';
   const drawerNavigation = workspaceStyle && narrow;
 
-  // Ctrl+K 菜单搜索
+  // Ctrl+K / Cmd+K 全局统一搜索与命令面板（忽略 IME 输入法组合态）
   const [searchOpen, setSearchOpen] = useState(false);
   useEffect(() => {
     const onKeydown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+      if (e.isComposing || e.keyCode === 229) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setSearchOpen(prev => !prev);
       }
@@ -828,7 +829,7 @@ const NavigateBar: React.FC<{
           </Footer>
         </Layout>
       </Layout>
-      <MenuSearchModal
+      <GlobalCommandPalette
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         menus={routeData}

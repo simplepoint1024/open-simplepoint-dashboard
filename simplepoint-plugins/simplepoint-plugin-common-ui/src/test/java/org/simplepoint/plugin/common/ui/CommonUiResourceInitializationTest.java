@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.simplepoint.core.permission.ResourcePermissionCatalog;
 import org.simplepoint.platform.composition.ModuleCatalog;
+import org.simplepoint.platform.composition.ModuleHttpPlan;
 import org.simplepoint.platform.composition.ModuleInitializationContext;
 import org.simplepoint.platform.composition.ModuleResources;
 import org.simplepoint.plugin.i18n.api.initialization.I18nModuleInitializer;
@@ -40,7 +41,17 @@ class CommonUiResourceInitializationTest {
             .orElseThrow();
     assertEquals(Optional.of("common"), adapter.resourceOwner());
     assertEquals(
-        Set.of("security.resource:4", "i18n.message-registration:2", "i18n.message:1"), adapter.consumes().keySet());
+        Set.of(
+            "security.resource:4",
+            "i18n.message-registration:2",
+            "i18n.message:1",
+            "security.authorization-context:1",
+            "workflow.ai-tools:1",
+            "ai.knowledge.sync:1"),
+        adapter.consumes().keySet());
+    assertEquals(
+        Set.of("/common/search", "/common/openapi/catalog"),
+        ModuleHttpPlan.from(plan).routes().get("common-ui"));
     var resources = mock(ResourceRegistrationService.class);
     var messages = mock(I18nMessageRegistrationService.class);
     var claimed = new HashSet<String>();
@@ -101,6 +112,10 @@ class CommonUiResourceInitializationTest {
                 "personal.view",
                 "attendance.my.view",
                 "contacts.directory.view",
+                "contacts.connectors.view",
+                "contacts.connectors.manage",
+                "notifications.webhooks.view",
+                "notifications.webhooks.manage",
                 "portal.manage",
                 "plugins.platform.view",
                 "plugins.platform.audits.view",

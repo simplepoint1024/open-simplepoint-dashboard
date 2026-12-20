@@ -1,18 +1,23 @@
 package org.simplepoint.plugin.ai.core.service.adapter;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.simplepoint.core.AuthorizationContext;
 import org.simplepoint.core.AuthorizationContextHolder;
 import org.simplepoint.plugin.ai.core.api.entity.AiModelDefinition;
 import org.simplepoint.plugin.ai.core.api.entity.AiProviderDefinition;
+import org.simplepoint.plugin.ai.core.api.exception.AiProviderRequestException;
 import org.simplepoint.plugin.ai.core.api.model.AiInvocationOperation;
 import org.simplepoint.plugin.ai.core.api.model.AiModelType;
 import org.simplepoint.plugin.ai.core.api.model.AiProviderType;
@@ -30,10 +35,16 @@ import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.GenerationResult
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.Message;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.ToolDefinition;
 import org.simplepoint.plugin.ai.core.service.security.AiCredentialCipher;
+import org.simplepoint.plugin.ai.core.service.support.AiModelCircuitBreaker;
 import org.simplepoint.plugin.ai.core.service.support.AiScopeAccessPolicy;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-/** Resolves an accessible model and delegates generation to its provider protocol adapter. */
+/**
+ * Resolves accessible primary and fallback models and delegates generation to provider protocol
+ * adapters with circuit-breaker protection.
+ */
+@Slf4j
 @Service
 public class ProviderNeutralGenerationService implements AiGenerationService {
 
@@ -51,7 +62,9 @@ public class ProviderNeutralGenerationService implements AiGenerationService {
 
   private final AiInvocationLedger invocationLedger;
 
-  /** Creates the provider-neutral generation service. */
+  private final AiModelCircuitBreaker circuitBreaker;
+
+  /** Creates the provider-neutral generation service with a default circuit breaker. */
   public ProviderNeutralGenerationService(
       final AiModelDefinitionRepository modelRepository,
       final AiProviderDefinitionRepository providerRepository,
@@ -61,6 +74,29 @@ public class ProviderNeutralGenerationService implements AiGenerationService {
       final AiProperties properties,
       final AiInvocationLedger invocationLedger
   ) {
+    this(
+        modelRepository,
+        providerRepository,
+        credentialCipher,
+        scopeAccessPolicy,
+        adapterRegistry,
+        properties,
+        invocationLedger,
+        new AiModelCircuitBreaker());
+  }
+
+  /** Creates the provider-neutral generation service with circuit-breaker fallback routing. */
+  @Autowired
+  public ProviderNeutralGenerationService(
+      final AiModelDefinitionRepository modelRepository,
+      final AiProviderDefinitionRepository providerRepository,
+      final AiCredentialCipher credentialCipher,
+      final AiScopeAccessPolicy scopeAccessPolicy,
+      final AiGenerationAdapterRegistry adapterRegistry,
+      final AiProperties properties,
+      final AiInvocationLedger invocationLedger,
+      final AiModelCircuitBreaker circuitBreaker
+  ) {
     this.modelRepository = modelRepository;
     this.providerRepository = providerRepository;
     this.credentialCipher = credentialCipher;
@@ -68,11 +104,12 @@ public class ProviderNeutralGenerationService implements AiGenerationService {
     this.adapterRegistry = adapterRegistry;
     this.properties = properties;
     this.invocationLedger = invocationLedger;
+    this.circuitBreaker = circuitBreaker == null ? new AiModelCircuitBreaker() : circuitBreaker;
   }
 
   @Override
   public GenerationResult generate(final GenerationRequest request) {
-    return executeGeneration(prepare(request, null, null));
+    return executeGeneration(prepareCandidates(request, null, null));
   }
 
   @Override
@@ -91,27 +128,72 @@ public class ProviderNeutralGenerationService implements AiGenerationService {
     if (invocationScope == AiResourceScope.SYSTEM && normalizedTenantId != null) {
       throw new IllegalArgumentException("系统作用域 AI 生成调用不能指定租户 ID");
     }
-    return executeGeneration(prepare(request, invocationScope, normalizedTenantId));
+    return executeGeneration(prepareCandidates(request, invocationScope, normalizedTenantId));
   }
 
-  private GenerationResult executeGeneration(final PreparedInvocation prepared) {
-    var record = invocationLedger.start(
-        prepared.actor(), prepared.invocation().invocationId(), prepared.invocation().provider(),
-        prepared.invocation().model(), AiInvocationOperation.GENERATION, false
-    );
-    try {
-      GenerationResult result = prepared.adapter().generate(prepared.invocation());
-      invocationLedger.success(record, result);
-      return result;
-    } catch (RuntimeException ex) {
-      invocationLedger.failure(record, ex);
-      throw ex;
+  private GenerationResult executeGeneration(final PreparedChain chain) {
+    RuntimeException lastFailure = null;
+    boolean skippedByCircuit = false;
+    List<PreparedInvocation> candidates = chain.candidates();
+    for (int index = 0; index < candidates.size(); index++) {
+      PreparedInvocation candidate = candidates.get(index);
+      AiModelDefinition model = candidate.invocation().model();
+      if (!circuitBreaker.isCallPermitted(model)) {
+        skippedByCircuit = true;
+        log.warn(
+            "Skipping AI model {} ({}) because circuit breaker is OPEN",
+            model.getId(),
+            model.getModelId());
+        continue;
+      }
+      boolean fallbackUsed = !model.getId().equals(chain.requestedModelDefinitionId());
+      var record = invocationLedger.start(
+          candidate.actor(),
+          candidate.invocation().invocationId(),
+          candidate.invocation().provider(),
+          model,
+          AiInvocationOperation.GENERATION,
+          false,
+          fallbackUsed,
+          chain.requestedModelDefinitionId());
+      long started = System.nanoTime();
+      try {
+        GenerationResult result = candidate.adapter().generate(candidate.invocation());
+        long latency = result.durationMillis() > 0
+            ? result.durationMillis()
+            : Math.max(0L, (System.nanoTime() - started) / 1_000_000L);
+        circuitBreaker.recordSuccess(model, latency);
+        invocationLedger.success(record, result);
+        return result;
+      } catch (RuntimeException ex) {
+        invocationLedger.failure(record, ex);
+        boolean fallbackEligible = circuitBreaker.isFallbackEligible(ex);
+        if (fallbackEligible) {
+          circuitBreaker.recordFailure(model, ex);
+          lastFailure = ex;
+          if (index + 1 < candidates.size()) {
+            log.warn(
+                "AI model {} failed with retriable error ({}), attempting fallback",
+                model.getId(),
+                ex.getClass().getSimpleName());
+            continue;
+          }
+        }
+        throw ex;
+      }
     }
+    if (lastFailure != null) {
+      throw lastFailure;
+    }
+    if (skippedByCircuit) {
+      throw new AiProviderRequestException(503, "AI 模型熔断保护已开启且无可用降级模型");
+    }
+    throw new IllegalStateException("没有可用的 AI 生成模型候选");
   }
 
   @Override
   public GenerationStream prepareStream(final GenerationRequest request) {
-    PreparedInvocation prepared = prepare(request, null, null);
+    PreparedChain chain = prepareCandidates(request, null, null);
     AtomicBoolean consumed = new AtomicBoolean();
     AiStreamCancellation cancellation = new AiStreamCancellation();
     return new GenerationStream() {
@@ -121,7 +203,7 @@ public class ProviderNeutralGenerationService implements AiGenerationService {
           throw new IllegalStateException("同一个 AI 流式调用只能消费一次");
         }
         cancellation.throwIfCancelled();
-        consumeStream(prepared, consumer, cancellation);
+        consumeStream(chain, consumer, cancellation);
       }
 
       @Override
@@ -132,90 +214,229 @@ public class ProviderNeutralGenerationService implements AiGenerationService {
   }
 
   private void consumeStream(
-      final PreparedInvocation prepared,
+      final PreparedChain chain,
       final Consumer<GenerationEvent> consumer,
       final AiStreamCancellation cancellation
   ) {
     if (consumer == null) {
       throw new IllegalArgumentException("流式事件消费者不能为空");
     }
-    var record = invocationLedger.start(
-        prepared.actor(), prepared.invocation().invocationId(),
-        prepared.invocation().provider(), prepared.invocation().model(),
-        AiInvocationOperation.GENERATION, true
-    );
+    RuntimeException lastFailure = null;
+    boolean skippedByCircuit = false;
     AtomicLong lastSequence = new AtomicLong();
-    try {
-      AtomicBoolean completed = new AtomicBoolean();
-      prepared.adapter().stream(prepared.invocation(), event -> {
-        lastSequence.accumulateAndGet(event.sequence(), Math::max);
-        consumer.accept(event);
-        if (event.type() == EventType.COMPLETED && event.result() != null) {
-          completed.set(true);
-          invocationLedger.success(record, event.result());
-        }
-      }, cancellation);
-      if (!completed.get()) {
-        throw new IllegalStateException("供应商流式响应未正常完成");
+    List<PreparedInvocation> candidates = chain.candidates();
+
+    for (int index = 0; index < candidates.size(); index++) {
+      PreparedInvocation candidate = candidates.get(index);
+      AiModelDefinition model = candidate.invocation().model();
+      if (!circuitBreaker.isCallPermitted(model)) {
+        skippedByCircuit = true;
+        log.warn(
+            "Skipping streaming AI model {} ({}) because circuit breaker is OPEN",
+            model.getId(),
+            model.getModelId());
+        continue;
       }
-    } catch (CancellationException ex) {
-      invocationLedger.cancelled(record);
-      throw ex;
-    } catch (RuntimeException ex) {
-      invocationLedger.failure(record, ex);
-      consumer.accept(new GenerationEvent(
-          prepared.invocation().invocationId(), lastSequence.incrementAndGet(), EventType.ERROR,
-          null, null, null, null, null, null,
-          "GENERATION_FAILED", safeMessage(ex)
-      ));
-      throw ex;
+      boolean fallbackUsed = !model.getId().equals(chain.requestedModelDefinitionId());
+      var record = invocationLedger.start(
+          candidate.actor(),
+          candidate.invocation().invocationId(),
+          candidate.invocation().provider(),
+          model,
+          AiInvocationOperation.GENERATION,
+          true,
+          fallbackUsed,
+          chain.requestedModelDefinitionId());
+      AtomicBoolean emittedOutput = new AtomicBoolean();
+      AtomicBoolean completed = new AtomicBoolean();
+      long started = System.nanoTime();
+      try {
+        candidate.adapter().stream(candidate.invocation(), event -> {
+          lastSequence.accumulateAndGet(event.sequence(), Math::max);
+          if (event.type() != EventType.STARTED) {
+            emittedOutput.set(true);
+          }
+          consumer.accept(event);
+          if (event.type() == EventType.COMPLETED && event.result() != null) {
+            completed.set(true);
+            long latency = event.result().durationMillis() > 0
+                ? event.result().durationMillis()
+                : Math.max(0L, (System.nanoTime() - started) / 1_000_000L);
+            circuitBreaker.recordSuccess(model, latency);
+            invocationLedger.success(record, event.result());
+          }
+        }, cancellation);
+        if (!completed.get()) {
+          throw new IllegalStateException("供应商流式响应未正常完成");
+        }
+        return;
+      } catch (CancellationException ex) {
+        invocationLedger.cancelled(record);
+        throw ex;
+      } catch (RuntimeException ex) {
+        invocationLedger.failure(record, ex);
+        boolean fallbackEligible = circuitBreaker.isFallbackEligible(ex);
+        if (fallbackEligible) {
+          circuitBreaker.recordFailure(model, ex);
+        }
+        if (fallbackEligible && !emittedOutput.get() && index + 1 < candidates.size()) {
+          lastFailure = ex;
+          log.warn(
+              "Streaming AI model {} failed before output ({}), attempting fallback",
+              model.getId(),
+              ex.getClass().getSimpleName());
+          continue;
+        }
+        consumer.accept(new GenerationEvent(
+            candidate.invocation().invocationId(),
+            lastSequence.incrementAndGet(),
+            EventType.ERROR,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "GENERATION_FAILED",
+            safeMessage(ex)));
+        throw ex;
+      }
     }
+
+    RuntimeException terminal = lastFailure != null
+        ? lastFailure
+        : (skippedByCircuit
+            ? new AiProviderRequestException(503, "AI 模型熔断保护已开启且无可用降级模型")
+            : new IllegalStateException("没有可用的 AI 生成模型候选"));
+    consumer.accept(new GenerationEvent(
+        chain.candidates().getFirst().invocation().invocationId(),
+        lastSequence.incrementAndGet(),
+        EventType.ERROR,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        "GENERATION_FAILED",
+        safeMessage(terminal)));
+    throw terminal;
   }
 
-  private PreparedInvocation prepare(
+  private PreparedChain prepareCandidates(
       final GenerationRequest request,
       final @Nullable AiResourceScope invocationScope,
       final @Nullable String tenantId
   ) {
     validate(request);
-    AiModelDefinition model = modelRepository.findActiveById(request.modelDefinitionId().trim())
-        .orElseThrow(() -> new IllegalArgumentException("AI 模型不存在"));
+    PreparedInvocation primary =
+        prepareSingle(request.modelDefinitionId().trim(), request, invocationScope, tenantId, true);
+    List<PreparedInvocation> candidates = new ArrayList<>();
+    candidates.add(primary);
+
+    Set<String> seenIds = new LinkedHashSet<>();
+    seenIds.add(primary.invocation().model().getId());
+    List<String> fallbackIds =
+        AiModelCircuitBreaker.parseFallbackModelIds(
+            primary.invocation().model().getFallbackModelIdsJson());
+    for (String fallbackId : fallbackIds) {
+      if (!seenIds.add(fallbackId)) {
+        continue;
+      }
+      GenerationRequest fallbackRequest =
+          new GenerationRequest(
+              fallbackId,
+              request.instructions(),
+              request.messages(),
+              request.maxOutputTokens(),
+              request.temperature(),
+              request.topP(),
+              request.tools(),
+              request.responseFormat(),
+              request.thinkingEffort());
+      try {
+        PreparedInvocation fallback =
+            prepareSingle(fallbackId, fallbackRequest, invocationScope, tenantId, false);
+        if (fallback != null) {
+          candidates.add(fallback);
+        }
+      } catch (RuntimeException ex) {
+        log.debug("Skipping ineligible fallback model {}: {}", fallbackId, ex.getMessage());
+      }
+    }
+    return new PreparedChain(primary.invocation().model().getId(), List.copyOf(candidates));
+  }
+
+  private @Nullable PreparedInvocation prepareSingle(
+      final String modelDefinitionId,
+      final GenerationRequest request,
+      final @Nullable AiResourceScope invocationScope,
+      final @Nullable String tenantId,
+      final boolean required
+  ) {
+    Optional<AiModelDefinition> modelOpt = modelRepository.findActiveById(modelDefinitionId);
+    if (modelOpt.isEmpty()) {
+      if (required) {
+        throw new IllegalArgumentException("AI 模型不存在");
+      }
+      return null;
+    }
+    AiModelDefinition model = modelOpt.get();
     boolean modelVisible = invocationScope == null
         ? scopeAccessPolicy.canUseResource(model.getScopeType(), model.getTenantId())
         : scopeAccessPolicy.canUseResourceFromScope(
-            model.getScopeType(), model.getTenantId(), invocationScope, tenantId
-        );
+            model.getScopeType(), model.getTenantId(), invocationScope, tenantId);
     if (!modelVisible) {
-      throw new IllegalArgumentException("AI 模型不存在或当前作用域不可用");
+      if (required) {
+        throw new IllegalArgumentException("AI 模型不存在或当前作用域不可用");
+      }
+      return null;
     }
     if ((model.getModelType() != AiModelType.LLM
         && model.getModelType() != AiModelType.MULTIMODAL)
         || !Boolean.TRUE.equals(model.getEnabled())
         || !Boolean.TRUE.equals(model.getAvailable())) {
-      throw new IllegalArgumentException("所选模型不是可用的生成模型");
+      if (required) {
+        throw new IllegalArgumentException("所选模型不是可用的生成模型");
+      }
+      return null;
     }
-    AiProviderDefinition provider = providerRepository.findActiveById(model.getProviderId())
-        .orElseThrow(() -> new IllegalArgumentException("AI 模型供应商不存在"));
+    Optional<AiProviderDefinition> providerOpt =
+        providerRepository.findActiveById(model.getProviderId());
+    if (providerOpt.isEmpty()) {
+      if (required) {
+        throw new IllegalArgumentException("AI 模型供应商不存在");
+      }
+      return null;
+    }
+    AiProviderDefinition provider = providerOpt.get();
     boolean providerVisible = invocationScope == null
         ? scopeAccessPolicy.canUseResource(provider.getScopeType(), provider.getTenantId())
         : scopeAccessPolicy.canUseResourceFromScope(
-            provider.getScopeType(), provider.getTenantId(), invocationScope, tenantId
-        );
+            provider.getScopeType(), provider.getTenantId(), invocationScope, tenantId);
     if (!providerVisible || !Boolean.TRUE.equals(provider.getEnabled())) {
-      throw new IllegalArgumentException("AI 模型供应商不可用");
+      if (required) {
+        throw new IllegalArgumentException("AI 模型供应商不可用");
+      }
+      return null;
     }
     if (provider.getProviderType() == AiProviderType.ANTHROPIC
         && request.temperature() != null && request.temperature() > 1.0D) {
-      throw new IllegalArgumentException("Anthropic temperature 必须在 0 到 1 之间");
+      if (required) {
+        throw new IllegalArgumentException("Anthropic temperature 必须在 0 到 1 之间");
+      }
+      return null;
     }
     String apiKey = credentialCipher.decrypt(provider.getCredentialCiphertext());
     if (!notBlank(apiKey) && provider.getProviderType() != AiProviderType.OPENAI_COMPATIBLE) {
-      throw new IllegalStateException("供应商未配置 API Key");
+      if (required) {
+        throw new IllegalStateException("供应商未配置 API Key");
+      }
+      return null;
     }
     int timeout = ProviderHttpSupport.positive(properties.getRequestTimeoutSeconds(), 30);
     AiRuntimeInvocation invocation = new AiRuntimeInvocation(
-        UUID.randomUUID().toString(), provider, model, request, apiKey, timeout
-    );
+        UUID.randomUUID().toString(), provider, model, request, apiKey, timeout);
     AiInvocationLedger.InvocationActor actor;
     if (invocationScope == null) {
       actor = invocationLedger.captureActor();
@@ -225,14 +446,12 @@ public class ProviderNeutralGenerationService implements AiGenerationService {
           invocationScope,
           tenantId,
           context == null ? null : context.getUserId(),
-          context == null ? null : context.getContextId()
-      );
+          context == null ? null : context.getContextId());
     }
     return new PreparedInvocation(
         adapterRegistry.require(provider),
         invocation,
-        actor
-    );
+        actor);
   }
 
   private void validate(final GenerationRequest request) {
@@ -339,10 +558,14 @@ public class ProviderNeutralGenerationService implements AiGenerationService {
     return notBlank(ex.getMessage()) ? ex.getMessage() : "AI 生成失败";
   }
 
+  private record PreparedChain(
+      String requestedModelDefinitionId,
+      List<PreparedInvocation> candidates
+  ) {}
+
   private record PreparedInvocation(
       AiGenerationAdapter adapter,
       AiRuntimeInvocation invocation,
       AiInvocationLedger.InvocationActor actor
-  ) {
-  }
+  ) {}
 }

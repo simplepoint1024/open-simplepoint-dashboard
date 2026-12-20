@@ -33,12 +33,14 @@ public class AiToolWorkbenchController {
   private final AiToolRegistryService toolService;
   private final AnnotatedTableSchemaProvider schemaProvider;
 
+  /** Creates the AI tool workbench REST controller. */
   public AiToolWorkbenchController(
       final AiToolRegistryService toolService, final DetailsProviderService detailsProvider) {
     this.toolService = toolService;
     this.schemaProvider = new AnnotatedTableSchemaProvider(detailsProvider);
   }
 
+  /** Returns the current caller's tool workbench capabilities. */
   @GetMapping("/capabilities")
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.tool-center.view')"
@@ -48,6 +50,7 @@ public class AiToolWorkbenchController {
     return Response.okay(toolService.capabilities());
   }
 
+  /** Returns the platform table schema and authorized action buttons for registered tools. */
   @GetMapping("/schema")
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.tool-center.view')"
@@ -74,6 +77,7 @@ public class AiToolWorkbenchController {
             }));
   }
 
+  /** Queries registered tools with server-side filtering and pagination. */
   @GetMapping
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.tool-center.view')"
@@ -86,6 +90,7 @@ public class AiToolWorkbenchController {
     return Response.okay(toolService.page(query, pageable));
   }
 
+  /** Lists all enabled tools the current user is authorized to invoke. */
   @GetMapping("/authorized")
   @PreAuthorize("isAuthenticated()")
   @Operation(summary = "查询当前用户有权使用的全部工具")
@@ -93,6 +98,7 @@ public class AiToolWorkbenchController {
     return Response.okay(toolService.listAllAuthorized());
   }
 
+  /** Creates a new custom tool definition. */
   @PostMapping
   @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.tools.manage')")
   @Operation(summary = "新增自定义工具")
@@ -100,6 +106,7 @@ public class AiToolWorkbenchController {
     return Response.okay(toolService.create(command));
   }
 
+  /** Updates an existing custom tool definition by ID. */
   @PutMapping("/{id}")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.tools.manage')")
   @Operation(summary = "更新工具配置")
@@ -108,6 +115,7 @@ public class AiToolWorkbenchController {
     return Response.okay(toolService.update(id, command));
   }
 
+  /** Updates a tool's execution confirmation policy or enabled status. */
   @PatchMapping("/{codeOrId}/policy")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.tools.manage')")
   @Operation(summary = "切换工具执行确认策略（AUTO 免确认 / HITL_CONFIRM 人工确认 / DENY 禁止）或启停状态")
@@ -117,6 +125,7 @@ public class AiToolWorkbenchController {
     return Response.okay(toolService.updatePolicy(codeOrId, command));
   }
 
+  /** Executes a registered tool directly for administrative testing and verification. */
   @PostMapping("/{code}/test")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.tools.manage')")
   @Operation(summary = "调试执行指定工具")
@@ -126,6 +135,7 @@ public class AiToolWorkbenchController {
     return Response.okay(toolService.executeTool(code, arguments == null ? Map.of() : arguments));
   }
 
+  /** Deletes a custom tool definition by ID. */
   @DeleteMapping("/{id}")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.tools.manage')")
   @Operation(summary = "删除自定义工具")

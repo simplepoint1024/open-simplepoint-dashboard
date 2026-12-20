@@ -1,0 +1,36 @@
+SimplePoint has been deployed in '{{ .Values.deploymentMode }}' mode!
+
+1. Access SimplePoint:
+{{- if .Values.ingress.enabled }}
+{{- range $host := .Values.ingress.hosts }}
+  - {{ $.Values.global.publicScheme }}://{{ $host.host }}
+{{- end }}
+{{- else if eq .Values.deploymentMode "standalone" }}
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "simplepoint.componentFullname" (dict "root" . "component" "standalone") }} 8080:{{ .Values.standalone.port }}
+  Then open http://127.0.0.1:8080
+{{- else }}
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "simplepoint.componentFullname" (dict "root" . "component" "host") }} 8080:{{ .Values.services.host.port }}
+  Then open http://127.0.0.1:8080
+{{- end }}
+
+2. Verify Backend Readiness AND Frontend Assets (both are mandatory):
+{{- if eq .Values.deploymentMode "standalone" }}
+  kubectl --namespace {{ .Release.Namespace }} rollout status deployment/{{ include "simplepoint.componentFullname" (dict "root" . "component" "standalone") }}
+{{- else }}
+  kubectl --namespace {{ .Release.Namespace }} get deployments -l app.kubernetes.io/instance={{ .Release.Name }}
+{{- end }}
+  Verify both /actuator/health and the served frontend entry & mf-manifest.json return HTTP 200.
+
+3. Observability:
+  - Prometheus metrics path: {{ .Values.observability.prometheus.path }} (internal ClusterIP only; do not expose via public Ingress).
+  - OpenTelemetry OTLP export is {{ ternary "ENABLED" "DISABLED (opt-in)" (or .Values.observability.otel.enabled (ne .Values.observability.otel.endpoint "")) }}.
+  - Dashboards & alert rules: deploy/observability/
+
+4. Database Migrations:
+{{- if .Values.migrationJob.enabled }}
+  Pre-install/pre-upgrade hook Job ran `migrate` + `verify` via simplepoint-platform-installation-host.
+  Inspect logs if needed:
+    kubectl --namespace {{ .Release.Namespace }} logs job/{{ printf "%s-migration-r%d" (include "simplepoint.fullname" . | trunc 48 | trimSuffix "-") .Release.Revision | trunc 63 | trimSuffix "-" }}
+{{- else }}
+  Migration hook Job is disabled. Run `simplepoint-platform-installation-host migrate` and `verify` manually before starting workloads.
+{{- end }}

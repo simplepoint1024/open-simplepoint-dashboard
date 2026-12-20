@@ -305,15 +305,103 @@ export interface InfraMonitoringSnapshot {
   collectedAt: string;
 }
 
+export type AlertMetricKey =
+  'SERVICE_DOWN_COUNT' | 'MQ_READY_MESSAGES' | 'MQ_DLQ_MESSAGES' | 'OUTBOX_DEAD_COUNT' | 'ROUTE_ERROR_RATE';
+
+export type AlertOperator = 'GT' | 'GTE' | 'EQ';
+export type AlertSeverity = 'WARNING' | 'CRITICAL';
+export type AlertEventStatus = 'FIRING' | 'RESOLVED' | 'ACKNOWLEDGED';
+export type AlertNotifyChannel = 'IN_APP' | 'WEBHOOK';
+
+export interface MetricSnapshotPoint {
+  id: string;
+  capturedAt: string;
+  servicesTotal: number;
+  servicesUp: number;
+  servicesDegraded: number;
+  servicesDown: number;
+  routeCount: number;
+  routeErrorRate: number;
+  mqQueuesTotal: number;
+  mqMessagesReady: number;
+  mqMessagesUnacked: number;
+  mqDlqMessages: number;
+  outboxPending: number;
+  outboxDead: number;
+}
+
+export interface AlertEvaluationSummary {
+  snapshot: MetricSnapshotPoint;
+  evaluatedRules: number;
+  firedCount: number;
+  resolvedCount: number;
+  suppressedByCooldownCount: number;
+  dispatchedNotifications: number;
+}
+
+export interface AlertRuleRow {
+  id: string;
+  code: string;
+  name: string;
+  metricKey: AlertMetricKey;
+  operator: AlertOperator;
+  thresholdValue: number;
+  severity: AlertSeverity;
+  cooldownMinutes: number;
+  notifyChannels: string[];
+  webhookUrl?: string | null;
+  enabled: boolean;
+  lastTriggeredAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SaveAlertRulePayload {
+  code: string;
+  name: string;
+  metricKey: AlertMetricKey;
+  operator: AlertOperator;
+  thresholdValue: number;
+  severity: AlertSeverity;
+  cooldownMinutes?: number;
+  notifyChannels?: string[];
+  webhookUrl?: string;
+  enabled?: boolean;
+}
+
+export interface AlertEventRow {
+  id: string;
+  ruleId: string;
+  ruleCode: string;
+  ruleName: string;
+  metricKey: AlertMetricKey;
+  metricValue: number;
+  thresholdValue: number;
+  severity: AlertSeverity;
+  status: AlertEventStatus;
+  message: string;
+  triggeredAt: string;
+  resolvedAt?: string | null;
+  acknowledgedBy?: string | null;
+  acknowledgedAt?: string | null;
+}
+
+export interface AlertTableSchemaResponse {
+  schema: Record<string, unknown>;
+  buttons: Array<Record<string, unknown>>;
+}
+
+export const INFRA_ALERT_RULES_ENDPOINT = `${INFRA_BASE}/alerts/rules`;
+export const INFRA_ALERT_EVENTS_ENDPOINT = `${INFRA_BASE}/alerts/events`;
+
 export const fetchInfraCapabilities = (signal?: AbortSignal) =>
   get<InfraCapabilities>(`${INFRA_BASE}/capabilities`, undefined, {signal, notifyOnError: false});
 
 export const fetchInfraAdapters = (category?: ProviderCategory, signal?: AbortSignal) =>
-  get<ProviderAdapterDescriptor[]>(
-    `${INFRA_BASE}/adapters`,
-    category ? {category} : undefined,
-    {signal, notifyOnError: false},
-  );
+  get<ProviderAdapterDescriptor[]>(`${INFRA_BASE}/adapters`, category ? {category} : undefined, {
+    signal,
+    notifyOnError: false,
+  });
 
 export const fetchInfraSnapshot = (signal?: AbortSignal) =>
   get<InfraMonitoringSnapshot>(`${INFRA_BASE}/snapshot`, undefined, {signal, notifyOnError: false});
@@ -333,11 +421,10 @@ export const testInfraProvider = (id: string) =>
   post<ProviderConnectionTestResult>(`${INFRA_BASE}/providers/${encodeURIComponent(id)}/test`, {});
 
 export const fetchServiceInstances = (serviceId: string, signal?: AbortSignal) =>
-  get<ServiceInstanceRow[]>(
-    `${INFRA_BASE}/services/${encodeURIComponent(serviceId)}/instances`,
-    undefined,
-    {signal, notifyOnError: false},
-  );
+  get<ServiceInstanceRow[]>(`${INFRA_BASE}/services/${encodeURIComponent(serviceId)}/instances`, undefined, {
+    signal,
+    notifyOnError: false,
+  });
 
 export const probeServiceInstanceMetrics = (serviceId: string, instanceId: string, signal?: AbortSignal) =>
   get<ServiceInstanceMetrics>(
@@ -437,3 +524,34 @@ export const triggerConfigRefresh = (payload: {providerCode?: string; targetServ
     `${INFRA_BASE}/config/refresh`,
     payload,
   );
+
+export const fetchInfraCockpitHistory = (hours = 24, signal?: AbortSignal) =>
+  get<MetricSnapshotPoint[]>(`${INFRA_BASE}/cockpit/history`, {hours}, {signal, notifyOnError: false});
+
+export const evaluateInfraAlerts = () => post<AlertEvaluationSummary>(`${INFRA_BASE}/alerts/evaluate`, {});
+
+export const fetchInfraAlertRules = (params?: Record<string, unknown>, signal?: AbortSignal) =>
+  get<RawPage<AlertRuleRow>>(INFRA_ALERT_RULES_ENDPOINT, params, {signal, notifyOnError: false});
+
+export const fetchInfraAlertRulesSchema = (signal?: AbortSignal) =>
+  get<AlertTableSchemaResponse>(`${INFRA_ALERT_RULES_ENDPOINT}/schema`, undefined, {signal, notifyOnError: false});
+
+export const createInfraAlertRule = (payload: SaveAlertRulePayload) =>
+  post<AlertRuleRow>(INFRA_ALERT_RULES_ENDPOINT, payload);
+
+export const updateInfraAlertRule = (id: string, payload: SaveAlertRulePayload) =>
+  put<AlertRuleRow>(`${INFRA_ALERT_RULES_ENDPOINT}/${encodeURIComponent(id)}`, payload);
+
+export const deleteInfraAlertRule = (id: string) =>
+  request<{deleted: boolean; id: string}>(`${INFRA_ALERT_RULES_ENDPOINT}/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+
+export const fetchInfraAlertEvents = (params?: Record<string, unknown>, signal?: AbortSignal) =>
+  get<RawPage<AlertEventRow>>(INFRA_ALERT_EVENTS_ENDPOINT, params, {signal, notifyOnError: false});
+
+export const fetchInfraAlertEventsSchema = (signal?: AbortSignal) =>
+  get<AlertTableSchemaResponse>(`${INFRA_ALERT_EVENTS_ENDPOINT}/schema`, undefined, {signal, notifyOnError: false});
+
+export const acknowledgeInfraAlertEvent = (id: string, note?: string) =>
+  post<AlertEventRow>(`${INFRA_ALERT_EVENTS_ENDPOINT}/${encodeURIComponent(id)}/acknowledge`, note ? {note} : {});

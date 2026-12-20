@@ -72,4 +72,25 @@ class SchedulerJobSupportTest {
         .extracting(ex -> ((SchedulerException) ex).errorCode())
         .isEqualTo(SchedulerErrorCode.ACCESS_DENIED);
   }
+
+  @Test
+  void allowsContentLifecycleForBothTenantAndPlatformScopes() {
+    ScheduledJobCommand command =
+        new ScheduledJobCommand(
+            "content-lifecycle-publish",
+            "定时发布企业公告",
+            "企业内容中心定时生命周期任务",
+            ScheduledJobHandlerType.CONTENT_LIFECYCLE,
+            Map.of("contentType", "ANNOUNCEMENT", "contentId", "ann-1", "action", "PUBLISH"),
+            VALID_RULE,
+            2,
+            60,
+            5,
+            Boolean.TRUE);
+
+    assertThatCode(() -> SchedulerJobSupport.validateCommand(SchedulerScope.TENANT, command))
+        .doesNotThrowAnyException();
+    assertThatCode(() -> SchedulerJobSupport.validateCommand(SchedulerScope.PLATFORM, command))
+        .doesNotThrowAnyException();
+  }
 }

@@ -6,10 +6,12 @@ import org.simplepoint.platform.dictionary.ModuleDictionaries;
 import org.simplepoint.platform.dictionary.registration.DictionaryModuleInitializer;
 import org.simplepoint.plugin.infra.api.initialization.InfraDictionaries;
 import org.simplepoint.plugin.infra.api.service.InfraMonitoringSnapshotPort;
+import org.simplepoint.plugin.notification.api.service.NotificationDeliveryService;
 
 /**
  * Declares the extensible system infrastructure operations &amp; middleware governance module
- * ({@code infra}) covering MQ monitoring, service/route inspection, and config center management.
+ * ({@code infra}) covering MQ monitoring, service/route inspection, config center management,
+ * time-series observability snapshots, and threshold alerting.
  */
 @ModuleMigrations
 @ModuleDictionaries(InfraDictionaries.class)
@@ -22,7 +24,8 @@ import org.simplepoint.plugin.infra.api.service.InfraMonitoringSnapshotPort;
       "org.simplepoint.plugin.infra.module"
     },
     initializers = DictionaryModuleInitializer.class,
-    provides = {InfraMonitoringSnapshotPort.class})
+    provides = {InfraMonitoringSnapshotPort.class},
+    consumes = {NotificationDeliveryService.class})
 public final class InfraModule {
 
   private InfraModule() {}

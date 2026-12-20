@@ -1,6 +1,7 @@
 package org.simplepoint.plugin.app.form.api.model;
 
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /** Browser-safe form snapshot without physical storage or index metadata. */
 public record ApplicationFormRuntimeDocument(
@@ -14,7 +15,17 @@ public record ApplicationFormRuntimeDocument(
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
     List<FormValidationConstraint> constraints,
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-    FormPresentation presentation) {
+    FormPresentation presentation,
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    @Nullable FormPrintTemplate printTemplate) {
+
+  /** Keeps older runtime projections byte compatible when print template metadata is absent. */
+  public ApplicationFormRuntimeDocument(String contractVersion, List<ApplicationFormRuntimeFieldDefinition> fields,
+      List<FormSceneDefinition> scenes, List<FormRuleDefinition> rules,
+      List<ApplicationFormRuntimeDetailDefinition> details, List<FormValidationConstraint> constraints,
+      FormPresentation presentation) {
+    this(contractVersion, fields, scenes, rules, details, constraints, presentation, null);
+  }
 
   /** Keeps older snapshots byte compatible when presentation is absent. */
   public ApplicationFormRuntimeDocument(String contractVersion, List<ApplicationFormRuntimeFieldDefinition> fields,

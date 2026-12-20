@@ -32,6 +32,9 @@
   "ai.tools.source.BUILTIN": "平台内置",
   "ai.tools.source.MCP": "MCP 能力",
   "ai.tools.source.HTTP": "自定义 HTTP",
+  "ai.tools.source.WORKFLOW": "工作流触发",
+  "ai.tools.source.APP_ACTION": "应用外部动作",
+  "ai.tools.source.SANDBOX": "沙箱工作负载",
   "ai.tools.risk.READ": "只读",
   "ai.tools.risk.WRITE": "写入",
   "ai.tools.risk.HIGH_RISK": "高危",
@@ -175,5 +178,16 @@
   "ai.copilot.groupOlder": "更早",
   "ai.copilot.untitled": "新对话",
   "ai.copilot.thinkingStreaming": "正在思考并生成回复...",
-  "ai.copilot.enterHint": "Enter 发送 · Shift+Enter 换行"
+  "ai.copilot.enterHint": "Enter 发送 · Shift+Enter 换行",
+  "ai.copilot.attachments.defaultPrompt": "请分析附件内容。",
+  "ai.copilot.attachments.dropHint": "松开即可添加附件",
+  "ai.copilot.attachments.emptyFile": "附件内容不能为空",
+  "ai.copilot.attachments.maxCount": "单轮对话最多上传 5 个附件",
+  "ai.copilot.attachments.maxSize": "单个附件大小不能超过 5 MB",
+  "ai.copilot.attachments.readFailed": "读取附件内容失败",
+  "ai.copilot.attachments.remove": "移除附件",
+  "ai.copilot.attachments.tooltip": "上传图片或文档附件（最多 5 个，单个不超过 5 MB，支持拖拽）",
+  "ai.copilot.attachments.unsupportedType": "不支持的文件类型（支持图片与 PDF/TXT/MD/CSV/JSON/DOCX/XLSX）",
+  "ai.copilot.attachments.upload": "上传附件",
+  "ai.tools.button.fillExample": "填入配置示例"
 }

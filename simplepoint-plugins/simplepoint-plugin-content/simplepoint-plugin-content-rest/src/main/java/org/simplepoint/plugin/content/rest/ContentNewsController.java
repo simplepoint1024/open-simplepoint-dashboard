@@ -31,36 +31,30 @@ public class ContentNewsController {
   private final ContentNewsService service;
   private final AnnotatedTableSchemaProvider schemaProvider;
 
+  /** Creates the news REST controller with the news domain service and schema details provider. */
   public ContentNewsController(
       final ContentNewsService service, final DetailsProviderService detailsProvider) {
     this.service = service;
     this.schemaProvider = new AnnotatedTableSchemaProvider(detailsProvider);
   }
 
+  /** Returns server-derived news management capabilities for the current caller. */
   @GetMapping("/capabilities")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.news.view')")
   public ContentCapabilitiesView capabilities() {
     return service.capabilities();
   }
 
+  /** Returns the capability-filtered table schema and toolbar button metadata for news articles. */
   @GetMapping("/schema")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.news.view')")
   public Map<String, Object> schema() {
     ContentCapabilitiesView caps = service.capabilities();
     return ContentTableSchemaSupport.schema(
-        schemaProvider,
-        NewsView.class,
-        button ->
-            switch (button.key()) {
-              case "add" -> caps.canCreate();
-              case "edit" -> caps.canEdit();
-              case "publish" -> caps.canPublish();
-              case "archive" -> caps.canManage();
-              case "delete" -> caps.canDelete();
-              default -> true;
-            });
+        schemaProvider, NewsView.class, button -> isButtonAllowed(button.key(), caps));
   }
 
+  /** Queries a paginated list of news articles matching the supplied filter parameters. */
   @GetMapping
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.news.view')")
   public ContentPageView<NewsView> page(
@@ -68,18 +62,21 @@ public class ContentNewsController {
     return service.page(query, pageable);
   }
 
+  /** Retrieves full details for a single news article by identifier. */
   @GetMapping("/{id}")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.news.view')")
   public NewsView detail(@PathVariable("id") final String id) {
     return service.detail(id);
   }
 
+  /** Creates a new draft news article. */
   @PostMapping
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.news.create')")
   public NewsView create(@RequestBody final NewsSaveCommand command) {
     return service.create(command);
   }
 
+  /** Updates an existing news article. */
   @PutMapping("/{id}")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.news.edit')")
   public NewsView update(
@@ -87,30 +84,35 @@ public class ContentNewsController {
     return service.update(id, command);
   }
 
+  /** Publishes a draft news article. */
   @PostMapping("/{id}/publish")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.news.publish')")
   public NewsView publish(@PathVariable("id") final String id) {
     return service.publish(id);
   }
 
+  /** Archives a published news article. */
   @PostMapping("/{id}/archive")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.news.manage')")
   public NewsView archive(@PathVariable("id") final String id) {
     return service.archive(id);
   }
 
+  /** Toggles the current user's like status on the specified news article. */
   @PostMapping("/{id}/like")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.news.view')")
   public NewsView toggleLike(@PathVariable("id") final String id) {
     return service.toggleLike(id);
   }
 
+  /** Lists comments for the specified news article. */
   @GetMapping("/{id}/comments")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.news.view')")
   public List<NewsCommentView> comments(@PathVariable("id") final String id) {
     return service.comments(id);
   }
 
+  /** Adds a new comment to the specified news article. */
   @PostMapping("/{id}/comments")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.news.view')")
   public NewsCommentView addComment(
@@ -118,15 +120,29 @@ public class ContentNewsController {
     return service.addComment(id, command);
   }
 
+  /** Deletes a comment from the specified news article. */
   @DeleteMapping("/{id}/comments/{commentId}")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.news.view')")
   public void deleteComment(@PathVariable("id") final String id, @PathVariable("commentId") final String commentId) {
     service.deleteComment(id, commentId);
   }
 
+  /** Deletes the specified news article. */
   @DeleteMapping("/{id}")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.news.delete')")
   public void delete(@PathVariable("id") final String id) {
     service.delete(id);
+  }
+
+  private static boolean isButtonAllowed(
+      final String buttonKey, final ContentCapabilitiesView caps) {
+    return switch (buttonKey) {
+      case "add" -> caps.canCreate();
+      case "edit" -> caps.canEdit();
+      case "publish" -> caps.canPublish();
+      case "archive" -> caps.canManage();
+      case "delete" -> caps.canDelete();
+      default -> true;
+    };
   }
 }

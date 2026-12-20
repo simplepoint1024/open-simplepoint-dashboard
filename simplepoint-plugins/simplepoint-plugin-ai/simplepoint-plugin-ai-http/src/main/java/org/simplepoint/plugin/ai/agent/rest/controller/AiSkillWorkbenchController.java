@@ -32,12 +32,14 @@ public class AiSkillWorkbenchController {
   private final AiSkillService skillService;
   private final AnnotatedTableSchemaProvider schemaProvider;
 
+  /** Creates the AI skill workbench REST controller. */
   public AiSkillWorkbenchController(
       final AiSkillService skillService, final DetailsProviderService detailsProvider) {
     this.skillService = skillService;
     this.schemaProvider = new AnnotatedTableSchemaProvider(detailsProvider);
   }
 
+  /** Returns the current caller's skill workbench capabilities. */
   @GetMapping("/capabilities")
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.skills.view')"
@@ -47,6 +49,7 @@ public class AiSkillWorkbenchController {
     return Response.okay(skillService.capabilities());
   }
 
+  /** Returns the platform table schema and authorized action buttons for AI skills. */
   @GetMapping("/schema")
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.skills.view')"
@@ -73,6 +76,7 @@ public class AiSkillWorkbenchController {
             }));
   }
 
+  /** Queries AI skills with server-side filtering and pagination. */
   @GetMapping
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.skills.view')"
@@ -84,6 +88,7 @@ public class AiSkillWorkbenchController {
     return Response.okay(skillService.page(query, pageable));
   }
 
+  /** Lists all published and enabled skills available in the current workspace. */
   @GetMapping("/available")
   @PreAuthorize("isAuthenticated()")
   @Operation(summary = "查询当前空间全部可用技能")
@@ -91,6 +96,7 @@ public class AiSkillWorkbenchController {
     return Response.okay(skillService.listAvailable());
   }
 
+  /** Loads the full definition of a skill by ID or code. */
   @GetMapping("/{idOrCode}")
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.skills.view')"
@@ -101,6 +107,7 @@ public class AiSkillWorkbenchController {
     return Response.okay(skillService.detail(idOrCode));
   }
 
+  /** Creates a new custom AI skill definition. */
   @PostMapping
   @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.skills.manage')")
   @Operation(summary = "新建技能")
@@ -108,6 +115,7 @@ public class AiSkillWorkbenchController {
     return Response.okay(skillService.create(command));
   }
 
+  /** Updates an existing AI skill definition by ID. */
   @PutMapping("/{id}")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.skills.manage')")
   @Operation(summary = "更新技能")
@@ -116,6 +124,7 @@ public class AiSkillWorkbenchController {
     return Response.okay(skillService.update(id, command));
   }
 
+  /** Imports a skill definition from standard {@code SKILL.md} markdown text. */
   @PostMapping("/import-markdown")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.skills.manage')")
   @Operation(summary = "导入标准 SKILL.md 文件内容")
@@ -123,6 +132,7 @@ public class AiSkillWorkbenchController {
     return Response.okay(skillService.importMarkdown(command));
   }
 
+  /** Exports a skill definition as a standard {@code SKILL.md} document. */
   @GetMapping("/{idOrCode}/export-markdown")
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.skills.view')"
@@ -132,6 +142,7 @@ public class AiSkillWorkbenchController {
     return Response.okay(skillService.exportMarkdown(idOrCode));
   }
 
+  /** Deletes a custom AI skill definition by ID. */
   @DeleteMapping("/{id}")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.skills.manage')")
   @Operation(summary = "删除技能")

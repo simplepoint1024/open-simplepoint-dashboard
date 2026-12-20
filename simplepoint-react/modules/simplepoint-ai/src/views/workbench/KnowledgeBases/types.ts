@@ -71,6 +71,59 @@ export interface RetrievalResult {
   hits: SearchHit[];
 }
 
+export interface RagEvalCase {
+  query: string;
+  expectedDocumentIds?: string[];
+  expectedKeywords?: string[];
+  topK?: number;
+}
+
+export interface RagEvalRequest {
+  cases: RagEvalCase[];
+  modes?: RetrievalMode[];
+  defaultTopK?: number;
+  scoreThreshold?: number;
+}
+
+export interface RagEvalCaseResult {
+  caseIndex: number;
+  query: string;
+  topK: number;
+  passed: boolean;
+  firstHitRank: number;
+  reciprocalRank: number;
+  latencyMs: number;
+  retrievedCount: number;
+  matchedDocumentIds: string[];
+  matchedKeywords: string[];
+  errorMessage?: string | null;
+}
+
+export interface RagEvalModeSummary {
+  mode: RetrievalMode;
+  recallAtK: number;
+  mrr: number;
+  avgLatencyMs: number;
+  passedCount: number;
+  totalCount: number;
+  cases: RagEvalCaseResult[];
+}
+
+export interface RagEvalResult {
+  knowledgeBaseId: string;
+  knowledgeBaseName: string;
+  totalCases: number;
+  modes: RagEvalModeSummary[];
+}
+
+export interface EmbeddingProbeResult {
+  modelId: string;
+  dimensions?: number | null;
+  latencyMs: number;
+  status: string;
+  errorMessage?: string | null;
+}
+
 export const formatBytes = (bytes?: unknown): string => {
   if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return '—';
   if (bytes < 1024) return `${bytes} B`;

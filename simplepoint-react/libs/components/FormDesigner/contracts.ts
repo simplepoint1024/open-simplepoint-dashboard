@@ -1,4 +1,15 @@
-import type {ApplicationFormDocument, FormFieldDefinition, FormFieldType, FormFieldWritePolicy, FormValue, FormValueKind} from '../FormRuntime/contracts.ts';
+import type {
+  ApplicationFormDocument,
+  FormFieldDefinition,
+  FormFieldType,
+  FormFieldWritePolicy,
+  FormPrintOrientation,
+  FormPrintPaperSize,
+  FormPrintTemplate,
+  FormValue,
+  FormValueKind,
+} from '../FormRuntime/contracts.ts';
+export type {FormPrintOrientation, FormPrintPaperSize, FormPrintTemplate};
 import type {FormCollectionRelation, FormRelationDefinition} from './relationContracts.ts';
 import type {FormInverseRelationView} from './relations/inverseContracts.ts';
 

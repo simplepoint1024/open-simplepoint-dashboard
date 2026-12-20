@@ -111,7 +111,8 @@ final class FormWritePolicyProjection {
         governing.details(),
         governing.constraints(),
         page.presentation(),
-        governing.relations());
+        governing.relations(),
+        page.printTemplate());
   }
 
   private static FormFieldWritePolicy stricter(final FormFieldWritePolicy left, final FormFieldWritePolicy right) {

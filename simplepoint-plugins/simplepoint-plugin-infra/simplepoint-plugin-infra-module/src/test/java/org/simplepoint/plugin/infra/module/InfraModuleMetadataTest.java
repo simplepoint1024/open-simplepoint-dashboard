@@ -39,27 +39,46 @@ class InfraModuleMetadataTest {
                 .readAllBytes(),
             StandardCharsets.UTF_8);
     assertTrue(manifest.contains("V1__infra_foundation.sql"));
+    assertTrue(manifest.contains("V2__infra_metrics_and_alerts.sql"));
 
-    String ddl =
+    String ddlV1 =
         new String(
             loader
                 .getResourceAsStream(
                     "META-INF/simplepoint/modules/infra/db/postgresql/V1__infra_foundation.sql")
                 .readAllBytes(),
             StandardCharsets.UTF_8);
+    String ddlV2 =
+        new String(
+            loader
+                .getResourceAsStream(
+                    "META-INF/simplepoint/modules/infra/db/postgresql/V2__infra_metrics_and_alerts.sql")
+                .readAllBytes(),
+            StandardCharsets.UTF_8);
     String jdbcUrl =
         "jdbc:h2:mem:infra_ddl_" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
     try (Connection conn = DriverManager.getConnection(jdbcUrl, "sa", "");
         Statement stmt = conn.createStatement()) {
-      for (String raw : ddl.split(";")) {
-        String sql = raw.trim();
-        if (!sql.isEmpty()) {
-          stmt.execute(sql);
+      for (String ddl : List.of(ddlV1, ddlV2)) {
+        for (String raw : ddl.split(";")) {
+          String sql = raw.trim();
+          if (!sql.isEmpty()) {
+            stmt.execute(sql);
+          }
         }
       }
-      var rs = stmt.executeQuery("select count(*) from simpoint_infra_provider_configs");
-      assertTrue(rs.next());
-      assertEquals(0, rs.getInt(1));
+      for (String table :
+          List.of(
+              "simpoint_infra_provider_configs",
+              "simpoint_infra_config_revisions",
+              "simpoint_infra_operation_audits",
+              "simpoint_infra_metric_snapshots",
+              "simpoint_infra_alert_rules",
+              "simpoint_infra_alert_events")) {
+        var rs = stmt.executeQuery("select count(*) from " + table);
+        assertTrue(rs.next());
+        assertEquals(0, rs.getInt(1));
+      }
     }
   }
 }

@@ -31,12 +31,14 @@ public class AiAgentWorkbenchController {
   private final AiAgentService agentService;
   private final AnnotatedTableSchemaProvider schemaProvider;
 
+  /** Creates the AI agent workbench REST controller. */
   public AiAgentWorkbenchController(
       final AiAgentService agentService, final DetailsProviderService detailsProvider) {
     this.agentService = agentService;
     this.schemaProvider = new AnnotatedTableSchemaProvider(detailsProvider);
   }
 
+  /** Returns the current caller's agent workbench capabilities. */
   @GetMapping("/capabilities")
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.agents.view')"
@@ -46,6 +48,7 @@ public class AiAgentWorkbenchController {
     return Response.okay(agentService.capabilities());
   }
 
+  /** Returns the platform table schema and authorized action buttons for AI agents. */
   @GetMapping("/schema")
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.agents.view')"
@@ -72,6 +75,7 @@ public class AiAgentWorkbenchController {
             }));
   }
 
+  /** Queries AI agent definitions with server-side filtering and pagination. */
   @GetMapping
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.agents.view')"
@@ -82,6 +86,7 @@ public class AiAgentWorkbenchController {
     return Response.okay(agentService.page(query, pageable));
   }
 
+  /** Lists enabled chat models available for binding to AI agents in the current workspace. */
   @GetMapping("/models")
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.agents.view')"
@@ -91,6 +96,7 @@ public class AiAgentWorkbenchController {
     return Response.okay(agentService.listAvailableChatModels());
   }
 
+  /** Loads detailed configuration for an AI agent by ID or code. */
   @GetMapping("/{idOrCode}")
   @PreAuthorize(
       "hasRole('Administrator') or hasAuthority('ai.workbench.agents.view')"
@@ -100,6 +106,7 @@ public class AiAgentWorkbenchController {
     return Response.okay(agentService.detail(idOrCode));
   }
 
+  /** Creates a new custom AI agent definition. */
   @PostMapping
   @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.agents.manage')")
   @Operation(summary = "新建智能体")
@@ -107,6 +114,7 @@ public class AiAgentWorkbenchController {
     return Response.okay(agentService.create(command));
   }
 
+  /** Updates an existing AI agent definition by ID. */
   @PutMapping("/{id}")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.agents.manage')")
   @Operation(summary = "更新智能体")
@@ -115,6 +123,7 @@ public class AiAgentWorkbenchController {
     return Response.okay(agentService.update(id, command));
   }
 
+  /** Deletes a custom AI agent definition by ID. */
   @DeleteMapping("/{id}")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.agents.manage')")
   @Operation(summary = "删除智能体")

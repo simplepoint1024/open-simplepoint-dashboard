@@ -69,6 +69,7 @@
   "scheduler.handler.NOTIFICATION_DISPATCH": "In-App Notification",
   "scheduler.handler.PLATFORM_BUILTIN": "Platform Maintenance",
   "scheduler.handler.INVOICE_RED_FLUSH_PATROL": "Invoice Red-Flush Patrol",
+  "scheduler.handler.CONTENT_LIFECYCLE": "Content Lifecycle Automation",
   "scheduler.builtin.heartbeat": "Scheduler Heartbeat Self-Check",
   "scheduler.builtin.prune": "Prune Expired Execution History",
   "scheduler.status.ACTIVE": "Active",
@@ -132,5 +133,6 @@
   "scheduler.sourceModule.attendance": "Attendance",
   "scheduler.sourceModule.mail": "Enterprise Mail",
   "scheduler.sourceModule.dna": "DNA Data",
-  "scheduler.sourceModule.system": "System Maintenance"
+  "scheduler.sourceModule.system": "System Maintenance",
+  "scheduler.sourceModule.content": "Content Center"
 }

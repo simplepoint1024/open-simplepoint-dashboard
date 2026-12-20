@@ -27,6 +27,7 @@ public final class ContentSupport {
 
   private ContentSupport() {}
 
+  /** Validates that a text value is non-blank and within the maximum length, returning the trimmed string. */
   public static String requireText(final @Nullable String value, final String fieldLabel, final int maxLen) {
     if (value == null || value.isBlank()) {
       throw new ContentException(ContentErrorCode.CONTENT_INVALID_REQUEST, fieldLabel + "不能为空");
@@ -39,6 +40,7 @@ public final class ContentSupport {
     return trimmed;
   }
 
+  /** Trims an optional text value to {@code maxLen} characters, or returns {@code null} when blank. */
   public static @Nullable String optionalText(final @Nullable String value, final int maxLen) {
     if (value == null || value.isBlank()) {
       return null;
@@ -47,6 +49,7 @@ public final class ContentSupport {
     return trimmed.length() <= maxLen ? trimmed : trimmed.substring(0, maxLen);
   }
 
+  /** Normalizes an enum value against the allowed uppercase set, using {@code fallback} when blank. */
   public static String normalizeEnum(
       final @Nullable String value, final Set<String> allowed, final String fallback) {
     if (value == null || value.isBlank()) {
@@ -60,6 +63,7 @@ public final class ContentSupport {
     return upper;
   }
 
+  /** Validates that a URL is a relative site path or safe HTTP/HTTPS link within length bounds. */
   public static @Nullable String validateSafeUrl(final @Nullable String url) {
     if (url == null || url.isBlank()) {
       return null;
@@ -77,6 +81,7 @@ public final class ContentSupport {
         ContentErrorCode.CONTENT_INVALID_REQUEST, "仅支持站内路径（/ 开头）或安全的 http/https 链接");
   }
 
+  /** Serializes a value to a JSON string, or returns {@code null} if the value is {@code null}. */
   public static String writeJson(final @Nullable Object value) {
     if (value == null) {
       return null;
@@ -88,6 +93,7 @@ public final class ContentSupport {
     }
   }
 
+  /** Deserializes a JSON array into a list of strings, returning an empty list on blank or invalid input. */
   public static List<String> readStringList(final @Nullable String json) {
     if (json == null || json.isBlank()) {
       return List.of();
@@ -99,6 +105,7 @@ public final class ContentSupport {
     }
   }
 
+  /** Deserializes a JSON object into a map, returning {@code null} on blank or invalid input. */
   public static @Nullable Map<String, Object> readMap(final @Nullable String json) {
     if (json == null || json.isBlank()) {
       return null;
@@ -110,6 +117,7 @@ public final class ContentSupport {
     }
   }
 
+  /** Deserializes a JSON array of attachment items, returning an empty list on blank or invalid input. */
   public static List<ContentAttachmentItem> readAttachments(final @Nullable String json) {
     if (json == null || json.isBlank()) {
       return List.of();
@@ -121,6 +129,7 @@ public final class ContentSupport {
     }
   }
 
+  /** Validates and sanitizes an attachment list, enforcing item count and safe URL constraints. */
   public static List<ContentAttachmentItem> validateAttachments(
       final @Nullable List<ContentAttachmentItem> items) {
     if (items == null || items.isEmpty()) {
@@ -149,6 +158,7 @@ public final class ContentSupport {
     return out;
   }
 
+  /** Clamps pagination bounds and filters requested sort orders against allowed sortable fields. */
   public static Pageable normalizePageable(
       final @Nullable Pageable pageable, final Set<String> sortableFields, final Sort defaultSort) {
     int page = pageable == null ? 0 : Math.max(0, pageable.getPageNumber());
@@ -171,6 +181,7 @@ public final class ContentSupport {
     return PageRequest.of(page, size, effectiveSort);
   }
 
+  /** Builds a JPA specification enforcing soft-delete, scope visibility, and column query filters. */
   public static <T> Specification<T> buildScopeAndFilterSpec(
       final ContentActorAccess.Actor actor,
       final boolean canManage,
@@ -238,6 +249,7 @@ public final class ContentSupport {
     };
   }
 
+  /** Strips supported operator prefixes such as {@code like:} or {@code eq:} from a raw filter value. */
   public static String stripFilterPrefix(final String raw) {
     String trimmed = raw.trim();
     for (String prefix : List.of("like:", "equals:", "eq:", "contains:", "ilike:")) {
@@ -248,6 +260,7 @@ public final class ContentSupport {
     return trimmed;
   }
 
+  /** Converts a Spring Data {@link Page} into a transportable {@link ContentPageView}. */
   public static <T> ContentPageView<T> toPageView(final Page<T> page) {
     return new ContentPageView<>(
         page.getContent(),

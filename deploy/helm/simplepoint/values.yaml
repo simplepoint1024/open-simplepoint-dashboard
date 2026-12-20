@@ -1,0 +1,488 @@
+# Official SimplePoint Production Helm Values
+# Supports two deployment modes:
+#   - microservices: deploys all SimplePoint microservices independently behind the host gateway
+#   - standalone:    deploys the unified single-JVM simplepoint-service-standalone workload
+#
+# SECURITY: Never put plaintext passwords, keys, or tokens in values.yaml.
+# Provide all credentials via pre-created Kubernetes Secrets or External Secrets Operator (secretRefs).
+
+deploymentMode: microservices # microservices | standalone
+
+nameOverride: ""
+fullnameOverride: ""
+
+global:
+  imageRegistry: "somesimpled"
+  imageTag: "" # Defaults to Chart.appVersion when empty
+  imagePullPolicy: IfNotPresent
+  imagePullSecrets: []
+  publicScheme: "https"
+  publicHost: "simplepoint.example.com"
+  springProfilesActive: "prod"
+  timezone: "UTC"
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  automountServiceAccountToken: false
+
+# Matches container runtime baseline (UID/GID 10001 non-root).
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities:
+    drop:
+      - ALL
+
+# -----------------------------------------------------------------------------
+# External Secret References (ZERO hardcoded credentials)
+# -----------------------------------------------------------------------------
+externalSecrets:
+  enabled: false
+  refreshInterval: "1h"
+  secretStoreRef:
+    name: "vault-backend"
+    kind: "ClusterSecretStore"
+
+secretRefs:
+  postgres:
+    existingSecret: "simplepoint-postgres-credentials"
+    usernameKey: "username"
+    passwordKey: "password"
+  redis:
+    existingSecret: "simplepoint-redis-credentials"
+    passwordKey: "password"
+  rabbitmq:
+    existingSecret: "simplepoint-rabbitmq-credentials"
+    usernameKey: "username"
+    passwordKey: "password"
+  minio:
+    existingSecret: "simplepoint-minio-credentials"
+    accessKeyKey: "access-key"
+    secretKeyKey: "secret-key"
+  consul:
+    existingSecret: ""
+    tokenKey: "token"
+  serviceAuth:
+    existingSecret: "simplepoint-service-auth-credentials"
+  authKeyring:
+    enabled: true
+    existingSecret: "simplepoint-auth-keyring"
+    mountPath: "/run/simplepoint/auth-keyring"
+    fileName: "keyring.json"
+
+# -----------------------------------------------------------------------------
+# External Infrastructure Dependencies (connection endpoints only)
+# -----------------------------------------------------------------------------
+postgres:
+  host: "postgres.simplepoint-infra.svc.cluster.local"
+  port: 5432
+  database: "simplepoint"
+  sslMode: "require"
+  maxPoolSize: 20
+
+redis:
+  host: "redis.simplepoint-infra.svc.cluster.local"
+  port: 6379
+  database: 0
+  ssl: false
+
+rabbitmq:
+  enabled: true
+  host: "rabbitmq.simplepoint-infra.svc.cluster.local"
+  port: 5672
+  virtualHost: "/"
+  ssl: false
+
+consul:
+  enabled: true
+  host: "consul.simplepoint-infra.svc.cluster.local"
+  port: 8500
+  scheme: "http"
+
+minio:
+  enabled: true
+  endpoint: "http://minio.simplepoint-infra.svc.cluster.local:9000"
+  bucket: "simplepoint"
+  bootstrapDefaultProvider: false
+
+# -----------------------------------------------------------------------------
+# Production Observability (Prometheus + Opt-in OpenTelemetry OTLP)
+# -----------------------------------------------------------------------------
+observability:
+  environment: "prod"
+  prometheus:
+    enabled: true
+    path: "/actuator/prometheus"
+    scrapeAnnotations: true
+    serviceMonitor:
+      enabled: false
+      namespace: ""
+      interval: "15s"
+      scrapeTimeout: "10s"
+      additionalLabels: {}
+  otel:
+    # Opt-in: stays disabled until enabled=true or endpoint is configured.
+    enabled: false
+    endpoint: "" # e.g. http://otel-collector.observability.svc.cluster.local:4318
+    samplingProbability: "0.1"
+
+# -----------------------------------------------------------------------------
+# Ingress (TLS + WebSocket / SSE timeouts)
+# -----------------------------------------------------------------------------
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-http-version: "1.1"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "15"
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-body-size: "68m"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  hosts:
+    - host: "simplepoint.example.com"
+      paths:
+        - path: "/"
+          pathType: "Prefix"
+  tls:
+    - secretName: "simplepoint-tls"
+      hosts:
+        - "simplepoint.example.com"
+
+# -----------------------------------------------------------------------------
+# Global Autoscaling (HPA) & Pod Disruption Budget (PDB) Defaults
+# -----------------------------------------------------------------------------
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 75
+  targetMemoryUtilizationPercentage: 80
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# -----------------------------------------------------------------------------
+# Pre-Install / Pre-Upgrade Database Migration Hook (Offline Installer)
+# Runs `migrate` followed by `verify` using a chmod 0600 tmpfs config file.
+# -----------------------------------------------------------------------------
+migrationJob:
+  enabled: true
+  image:
+    repository: "open-simplepoint-installer"
+    tag: ""
+  binaryPath: "/opt/simplepoint-installation/bin/simplepoint-platform-installation-host"
+  activeModules: "all"
+  hookWeight: "-5"
+  hookDeletePolicy: "before-hook-creation,hook-succeeded"
+  backoffLimit: 2
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 600
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "512Mi"
+    limits:
+      cpu: "1000m"
+      memory: "1Gi"
+
+# -----------------------------------------------------------------------------
+# Standalone Mode Workload (`deploymentMode: standalone`)
+# -----------------------------------------------------------------------------
+standalone:
+  image:
+    repository: "open-simplepoint-standalone"
+    tag: ""
+  replicas: 2
+  port: 8080
+  healthPath: "/actuator/health/readiness"
+  livenessPath: "/actuator/health/liveness"
+  jvmOpts: "-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC"
+  terminationGracePeriodSeconds: 45
+  resources:
+    requests:
+      cpu: "500m"
+      memory: "1Gi"
+    limits:
+      cpu: "2000m"
+      memory: "2Gi"
+  autoscaling: {}
+  podDisruptionBudget: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  extraEnv: []
+
+# -----------------------------------------------------------------------------
+# Microservices Mode Workloads (`deploymentMode: microservices`)
+# -----------------------------------------------------------------------------
+services:
+  host:
+    enabled: true
+    serviceName: "host"
+    image:
+      repository: "open-simplepoint-host"
+      tag: ""
+    replicas: 2
+    port: 8080
+    healthPath: "/actuator/health"
+    livenessPath: "/actuator/health"
+    dbRequired: false
+    mountAuthKeyring: false
+    serviceClientSecretKey: "SIMPLEPOINT_HOST_SERVICE_CLIENT_SECRET"
+    jvmOpts: "-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC"
+    resources:
+      requests:
+        cpu: "250m"
+        memory: "512Mi"
+      limits:
+        cpu: "1000m"
+        memory: "1Gi"
+    autoscaling: {}
+    podDisruptionBudget: {}
+    extraEnv: []
+
+  authorization:
+    enabled: true
+    serviceName: "authorization"
+    image:
+      repository: "open-simplepoint-authorization"
+      tag: ""
+    replicas: 2
+    port: 9000
+    healthPath: "/actuator/health/readiness"
+    livenessPath: "/actuator/health/liveness"
+    dbRequired: true
+    mountAuthKeyring: true
+    serviceClientSecretKey: "SIMPLEPOINT_AUTHORIZATION_SERVICE_CLIENT_SECRET"
+    jvmOpts: "-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC"
+    resources:
+      requests:
+        cpu: "250m"
+        memory: "512Mi"
+      limits:
+        cpu: "1000m"
+        memory: "1Gi"
+    autoscaling: {}
+    podDisruptionBudget: {}
+    extraEnv: []
+
+  common:
+    enabled: true
+    serviceName: "common"
+    image:
+      repository: "open-simplepoint-common"
+      tag: ""
+    replicas: 2
+    port: 7000
+    healthPath: "/actuator/health/readiness"
+    livenessPath: "/actuator/health/liveness"
+    dbRequired: true
+    mountAuthKeyring: false
+    serviceClientSecretKey: "SIMPLEPOINT_COMMON_SERVICE_CLIENT_SECRET"
+    jvmOpts: "-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC"
+    resources:
+      requests:
+        cpu: "500m"
+        memory: "768Mi"
+      limits:
+        cpu: "1500m"
+        memory: "1536Mi"
+    autoscaling: {}
+    podDisruptionBudget: {}
+    extraEnv: []
+
+  auditing:
+    enabled: true
+    serviceName: "auditing"
+    image:
+      repository: "open-simplepoint-auditing"
+      tag: ""
+    replicas: 2
+    port: 6000
+    healthPath: "/actuator/health/readiness"
+    livenessPath: "/actuator/health/liveness"
+    dbRequired: true
+    mountAuthKeyring: false
+    serviceClientSecretKey: "SIMPLEPOINT_AUDITING_SERVICE_CLIENT_SECRET"
+    jvmOpts: "-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC"
+    resources:
+      requests:
+        cpu: "250m"
+        memory: "512Mi"
+      limits:
+        cpu: "1000m"
+        memory: "1Gi"
+    autoscaling: {}
+    podDisruptionBudget: {}
+    extraEnv: []
+
+  dna:
+    enabled: true
+    serviceName: "dna"
+    image:
+      repository: "open-simplepoint-dna"
+      tag: ""
+    replicas: 2
+    port: 2777
+    extraPorts:
+      - name: "jdbc"
+        port: 15432
+    healthPath: "/actuator/health/readiness"
+    livenessPath: "/actuator/health/liveness"
+    dbRequired: true
+    mountAuthKeyring: false
+    serviceClientSecretKey: "SIMPLEPOINT_DNA_SERVICE_CLIENT_SECRET"
+    jvmOpts: "-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC"
+    resources:
+      requests:
+        cpu: "500m"
+        memory: "768Mi"
+      limits:
+        cpu: "2000m"
+        memory: "2Gi"
+    autoscaling: {}
+    podDisruptionBudget: {}
+    extraEnv: []
+
+  ai:
+    enabled: true
+    serviceName: "ai"
+    image:
+      repository: "open-simplepoint-ai"
+      tag: ""
+    replicas: 2
+    port: 2888
+    extraPorts:
+      - name: "runtime-ctl"
+        port: 2889
+    healthPath: "/actuator/health"
+    livenessPath: "/actuator/health"
+    dbRequired: true
+    mountAuthKeyring: false
+    serviceClientSecretKey: "SIMPLEPOINT_AI_SERVICE_CLIENT_SECRET"
+    jvmOpts: "-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC -XX:CompileCommand=exclude,org/springframework/web/util/UriComponentsBuilder.build"
+    resources:
+      requests:
+        cpu: "500m"
+        memory: "768Mi"
+      limits:
+        cpu: "2000m"
+        memory: "2Gi"
+    autoscaling: {}
+    podDisruptionBudget: {}
+    extraEnv: []
+
+  app:
+    enabled: true
+    serviceName: "app"
+    image:
+      repository: "open-simplepoint-app"
+      tag: ""
+    replicas: 2
+    port: 2999
+    healthPath: "/actuator/health/readiness"
+    livenessPath: "/actuator/health/liveness"
+    dbRequired: true
+    mountAuthKeyring: false
+    serviceClientSecretKey: "SIMPLEPOINT_APP_SERVICE_CLIENT_SECRET"
+    jvmOpts: "-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC"
+    resources:
+      requests:
+        cpu: "500m"
+        memory: "768Mi"
+      limits:
+        cpu: "1500m"
+        memory: "1536Mi"
+    autoscaling: {}
+    podDisruptionBudget: {}
+    extraEnv: []
+
+  workflow:
+    enabled: true
+    serviceName: "workflow"
+    image:
+      repository: "open-simplepoint-workflow"
+      tag: ""
+    replicas: 2
+    port: 2666
+    healthPath: "/actuator/health/readiness"
+    livenessPath: "/actuator/health/liveness"
+    dbRequired: true
+    mountAuthKeyring: false
+    serviceClientSecretKey: "SIMPLEPOINT_WORKFLOW_SERVICE_CLIENT_SECRET"
+    jvmOpts: "-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC"
+    resources:
+      requests:
+        cpu: "500m"
+        memory: "768Mi"
+      limits:
+        cpu: "1500m"
+        memory: "1536Mi"
+    autoscaling: {}
+    podDisruptionBudget: {}
+    extraEnv: []
+
+  scheduler:
+    enabled: true
+    serviceName: "scheduler"
+    image:
+      repository: "open-simplepoint-scheduler"
+      tag: ""
+    replicas: 2
+    port: 2668
+    healthPath: "/actuator/health/readiness"
+    livenessPath: "/actuator/health/liveness"
+    dbRequired: true
+    mountAuthKeyring: false
+    serviceClientSecretKey: "SIMPLEPOINT_SCHEDULER_SERVICE_CLIENT_SECRET"
+    jvmOpts: "-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC"
+    resources:
+      requests:
+        cpu: "250m"
+        memory: "512Mi"
+      limits:
+        cpu: "1000m"
+        memory: "1Gi"
+    autoscaling: {}
+    podDisruptionBudget: {}
+    extraEnv:
+      - name: SIMPLEPOINT_SCHEDULER_ENGINE_ENABLED
+        value: "true"
+
+  mcpGateway:
+    enabled: true
+    serviceName: "mcp-gateway"
+    image:
+      repository: "open-simplepoint-mcp-gateway"
+      tag: ""
+    replicas: 2
+    port: 2890
+    healthPath: "/actuator/health"
+    livenessPath: "/actuator/health"
+    dbRequired: false
+    mountAuthKeyring: false
+    serviceClientSecretKey: ""
+    jvmOpts: "-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC"
+    resources:
+      requests:
+        cpu: "250m"
+        memory: "512Mi"
+      limits:
+        cpu: "1000m"
+        memory: "1Gi"
+    autoscaling: {}
+    podDisruptionBudget: {}
+    extraEnv: []

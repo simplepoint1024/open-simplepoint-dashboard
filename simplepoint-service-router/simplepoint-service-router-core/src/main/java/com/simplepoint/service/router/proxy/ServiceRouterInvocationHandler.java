@@ -163,7 +163,7 @@ public class ServiceRouterInvocationHandler implements InvocationHandler {
             metadata.version(),
             methodId,
             args == null ? List.of() : Arrays.asList(args),
-            TraceContext.newTraceId());
+            TraceContext.currentOrNewTraceId());
     for (int attempt = 0; attempt < attempts; attempt++) {
       RemoteResponse response;
       try {
@@ -239,7 +239,7 @@ public class ServiceRouterInvocationHandler implements InvocationHandler {
               metadata.version(),
               methodId,
               args == null ? List.of() : Arrays.asList(args),
-              TraceContext.newTraceId());
+              TraceContext.currentOrNewTraceId());
       try {
         Object value =
             result(

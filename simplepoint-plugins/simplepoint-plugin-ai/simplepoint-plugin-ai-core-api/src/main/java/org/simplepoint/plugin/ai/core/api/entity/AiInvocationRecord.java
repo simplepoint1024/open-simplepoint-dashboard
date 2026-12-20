@@ -271,6 +271,14 @@ public class AiInvocationRecord extends BaseEntityImpl<String> {
   @Schema(title = "i18n:ai.invocations.title.errorMessage")
   private String errorMessage;
 
+  @Schema(hidden = true)
+  @Column(name = "fallback_used")
+  private Boolean fallbackUsed;
+
+  @Schema(hidden = true)
+  @Column(name = "requested_model_definition_id", length = 64)
+  private String requestedModelDefinitionId;
+
   @Transient
   @Schema(hidden = true, accessMode = Schema.AccessMode.READ_ONLY)
   @JsonProperty("$displayLabels")

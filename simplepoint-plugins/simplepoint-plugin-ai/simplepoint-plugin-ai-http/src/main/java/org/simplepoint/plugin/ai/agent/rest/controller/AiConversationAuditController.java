@@ -26,6 +26,7 @@ public class AiConversationAuditController {
   private final AiAssistantRuntimeService runtimeService;
   private final AnnotatedTableSchemaProvider schemaProvider;
 
+  /** Creates the workspace AI conversation audit REST controller. */
   public AiConversationAuditController(
       final AiAssistantRuntimeService runtimeService,
       final DetailsProviderService detailsProvider) {
@@ -33,6 +34,7 @@ public class AiConversationAuditController {
     this.schemaProvider = new AnnotatedTableSchemaProvider(detailsProvider);
   }
 
+  /** Returns the platform table schema for conversation audit records. */
   @GetMapping("/schema")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.conversations.view')")
   @Operation(summary = "获取对话审计表格 Schema")
@@ -42,6 +44,7 @@ public class AiConversationAuditController {
             schemaProvider, ConversationSummaryView.class, button -> false));
   }
 
+  /** Queries all workspace conversation audit records with filtering and pagination. */
   @GetMapping
   @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.conversations.view')")
   @Operation(summary = "分页查询工作空间会话审计记录")
@@ -50,6 +53,7 @@ public class AiConversationAuditController {
     return Response.okay(runtimeService.pageConversations(query, pageable, true));
   }
 
+  /** Loads the complete message history and tool execution traces for an audited conversation. */
   @GetMapping("/{id}")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.conversations.view')")
   @Operation(summary = "查看会话完整消息与工具轨迹")
@@ -57,6 +61,7 @@ public class AiConversationAuditController {
     return Response.okay(runtimeService.conversationDetail(id, true));
   }
 
+  /** Soft-deletes a conversation audit record by ID. */
   @DeleteMapping("/{id}")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.conversations.view')")
   @Operation(summary = "删除会话记录")

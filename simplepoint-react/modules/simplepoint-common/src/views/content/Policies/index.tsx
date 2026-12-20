@@ -18,12 +18,13 @@ import {
   contentApi,
   contentUrls,
 } from '@/api/content';
-import {knowledgeSyncMeta, policyCategoryLabel, policyStatusMeta} from '../contentLabels';
+import {formatRemindFeedback, knowledgeSyncMeta, policyCategoryLabel, policyStatusMeta} from '../contentLabels';
 import {
   PolicyDetailDrawer,
   PolicyEditorDrawer,
   type PolicyFormValues,
   PolicyRevisionsDrawer,
+  buildPolicyRowButtons,
   defaultPolicyForm,
   toPolicyForm,
 } from './PolicyDrawers';
@@ -48,7 +49,7 @@ function PoliciesSession() {
     const ctrl = new AbortController();
     contentApi
       .policyCapabilities(ctrl.signal)
-      .then(res => {
+      .then((res) => {
         if (!ctrl.signal.aborted) setCaps(res);
       })
       .catch(() => {});
@@ -62,6 +63,7 @@ function PoliciesSession() {
 
   const [detailRecord, setDetailRecord] = useState<PolicyView | null>(null);
   const [acking, setAcking] = useState(false);
+  const [reminding, setReminding] = useState(false);
 
   const [revisionsRecord, setRevisionsRecord] = useState<PolicyView | null>(null);
   const [revisionsList, setRevisionsList] = useState<PolicyRevisionView[]>([]);
@@ -72,7 +74,7 @@ function PoliciesSession() {
   const [deleteError, setDeleteError] = useState('');
 
   const hasOverlay = editorOpen || Boolean(detailRecord) || Boolean(revisionsRecord) || Boolean(deleting);
-  const busy = saving || acking || deleteBusy || operation.busy;
+  const busy = saving || acking || reminding || deleteBusy || operation.busy;
   usePageRetention(!hasOverlay && !busy, hasOverlay || busy);
 
   useEffect(() => {
@@ -83,7 +85,7 @@ function PoliciesSession() {
     const ctrl = new AbortController();
     contentApi
       .getPolicy(deepId, ctrl.signal)
-      .then(res => {
+      .then((res) => {
         if (!ctrl.signal.aborted) setDetailRecord(res);
       })
       .catch(() => {});
@@ -168,6 +170,27 @@ function PoliciesSession() {
     [editing, list, message, operation, t],
   );
 
+  const handleSubmitApproval = useCallback(
+    async (row: PolicyView) => {
+      const req = operation.begin();
+      if (!req) return;
+      try {
+        await contentApi.submitPolicyApproval(row.id, req.signal);
+        if (operation.current(req.signal)) {
+          message.success(t('content.policies.submittedApproval', '已提交制度审批流程'));
+          await list.refresh();
+        }
+      } catch (err) {
+        if (operation.current(req.signal)) {
+          message.error(resolveApiErrorMessage(err, t('content.error.invalidState', '提交审批失败')));
+        }
+      } finally {
+        operation.finish(req);
+      }
+    },
+    [list, message, operation, t],
+  );
+
   const handlePublish = useCallback(
     async (row: PolicyView) => {
       const req = operation.begin();
@@ -175,11 +198,13 @@ function PoliciesSession() {
       try {
         const res = await contentApi.publishPolicy(row.id, req.signal);
         if (operation.current(req.signal)) {
-          message.success(
-            res.aiKnowledgeSyncStatus === 'SYNCED'
-              ? t('content.policies.publishedAndSynced', '规章制度已生效并自动同步至 AI 知识库')
-              : t('content.policies.published', '规章制度已发布生效'),
-          );
+          const notice =
+            res.status === 'IN_APPROVAL'
+              ? t('content.policies.submittedApproval', '已提交制度审批流程')
+              : res.aiKnowledgeSyncStatus === 'SYNCED'
+                ? t('content.policies.publishedAndSynced', '规章制度已生效并自动同步至 AI 知识库')
+                : t('content.policies.published', '规章制度已发布生效');
+          message.success(notice);
           await list.refresh();
         }
       } catch (err) {
@@ -191,6 +216,26 @@ function PoliciesSession() {
       }
     },
     [list, message, operation, t],
+  );
+
+  const handleRemindUnread = useCallback(
+    async (row: PolicyView) => {
+      const req = operation.begin();
+      if (!req) return;
+      setReminding(true);
+      try {
+        const res = await contentApi.remindPolicyUnread(row.id, req.signal);
+        if (operation.current(req.signal)) message.success(formatRemindFeedback(res, t));
+      } catch (err) {
+        if (operation.current(req.signal)) {
+          message.error(resolveApiErrorMessage(err, t('content.error.invalidState', '催办失败')));
+        }
+      } finally {
+        operation.finish(req);
+        if (operation.current()) setReminding(false);
+      }
+    },
+    [message, operation, t],
   );
 
   const handleRevise = useCallback(
@@ -294,7 +339,12 @@ function PoliciesSession() {
 
   const columns = useMemo<ColumnsType<PolicyView>>(
     () => [
-      {title: t('content.field.documentNumber', '制度编号'), dataIndex: 'documentNumber', key: 'documentNumber', width: 150},
+      {
+        title: t('content.field.documentNumber', '制度编号'),
+        dataIndex: 'documentNumber',
+        key: 'documentNumber',
+        width: 150,
+      },
       {
         title: t('content.field.title', '制度名称'),
         dataIndex: 'title',
@@ -361,103 +411,63 @@ function PoliciesSession() {
         title: t('table.actions', '操作'),
         key: 'actions',
         fixed: 'right',
-        width: 280,
+        width: 360,
         render: (_: unknown, row) => (
           <TableActions
             appearance="row"
             selectedKeys={[row.id]}
             selectedRows={[row]}
-            buttons={[
-              {key: 'read', sort: 0, icon: 'EyeOutlined', text: t('content.button.read', '阅读'), onClick: () => void openRead(row)},
-              ...(caps?.canEdit && row.status !== 'SUPERSEDED' && row.status !== 'REPEALED'
-                ? [
-                    {
-                      key: 'edit',
-                      sort: 1,
-                      icon: 'EditOutlined',
-                      text: t('table.button.edit', '编辑'),
-                      onClick: () => {
-                        setEditing(row);
-                        setFormData(toPolicyForm(row));
-                        setEditorOpen(true);
-                      },
-                    },
-                  ]
-                : []),
-              ...(caps?.canPublish && row.status === 'DRAFT'
-                ? [
-                    {
-                      key: 'publish',
-                      sort: 2,
-                      icon: 'CheckCircleOutlined',
-                      text: t('content.button.publish', '生效'),
-                      onClick: () => void handlePublish(row),
-                    },
-                  ]
-                : []),
-              ...(caps?.canEdit && row.status === 'EFFECTIVE'
-                ? [
-                    {
-                      key: 'revise',
-                      sort: 3,
-                      icon: 'BranchesOutlined',
-                      text: t('content.button.revise', '修订'),
-                      onClick: () => void handleRevise(row),
-                    },
-                  ]
-                : []),
-              {
-                key: 'revisions',
-                sort: 4,
-                icon: 'HistoryOutlined',
-                text: t('content.button.revisions', '版本'),
-                onClick: () => void openRevisions(row),
+            buttons={buildPolicyRowButtons({
+              row,
+              caps,
+              busy,
+              t,
+              onRead: (item) => void openRead(item),
+              onEdit: (item) => {
+                setEditing(item);
+                setFormData(toPolicyForm(item));
+                setEditorOpen(true);
               },
-              ...(caps?.canManage && row.status === 'EFFECTIVE'
-                ? [
-                    {
-                      key: 'syncKnowledge',
-                      sort: 5,
-                      icon: 'RobotOutlined',
-                      text: t('content.button.syncKnowledge', '入库'),
-                      onClick: () => void handleSyncKnowledge(row),
-                    },
-                    {
-                      key: 'repeal',
-                      sort: 6,
-                      icon: 'StopOutlined',
-                      text: t('content.button.repeal', '废止'),
-                      onClick: () => void handleRepeal(row),
-                    },
-                  ]
-                : []),
-              ...(caps?.canDelete
-                ? [
-                    {
-                      key: 'delete',
-                      sort: 7,
-                      icon: 'DeleteOutlined',
-                      text: t('table.button.delete', '删除'),
-                      danger: true,
-                      onClick: () => {
-                        setDeleteError('');
-                        setDeleting(row);
-                      },
-                    },
-                  ]
-                : []),
-            ]}
+              onSubmitApproval: (item) => void handleSubmitApproval(item),
+              onPublish: (item) => void handlePublish(item),
+              onRevise: (item) => void handleRevise(item),
+              onRevisions: (item) => void openRevisions(item),
+              onRemindUnread: (item) => void handleRemindUnread(item),
+              onSyncKnowledge: (item) => void handleSyncKnowledge(item),
+              onRepeal: (item) => void handleRepeal(item),
+              onDelete: (item) => {
+                setDeleteError('');
+                setDeleting(item);
+              },
+            })}
           />
         ),
       },
     ],
-    [caps, handlePublish, handleRepeal, handleRevise, handleSyncKnowledge, locale, openRead, openRevisions, t],
+    [
+      busy,
+      caps,
+      handlePublish,
+      handleRemindUnread,
+      handleRepeal,
+      handleRevise,
+      handleSubmitApproval,
+      handleSyncKnowledge,
+      locale,
+      openRead,
+      openRevisions,
+      t,
+    ],
   );
 
   return (
     <div style={{height: '100%', display: 'flex', flexDirection: 'column', gap: 8}}>
       {list.error ? (
-        <Alert type="error" showIcon title={resolveApiErrorMessage(list.error, t('content.error.internal', '加载失败'))} />
+        <Alert
+          type="error"
+          showIcon
+          title={resolveApiErrorMessage(list.error, t('content.error.internal', '加载失败'))}
+        />
       ) : null}
       <div style={{flex: 1, minHeight: 0}}>
         <DataTable<PolicyView>
@@ -503,7 +513,7 @@ function PoliciesSession() {
         formData={formData}
         saving={saving}
         onChange={setFormData}
-        onSubmit={values => void handleSave(values)}
+        onSubmit={(values) => void handleSave(values)}
         onClose={() => {
           if (!saving) {
             setEditorOpen(false);

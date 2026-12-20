@@ -3,8 +3,10 @@ package org.simplepoint.plugin.ai.agent.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.criteria.Predicate;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -16,6 +18,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.plugin.ai.agent.api.AiAgentErrorCode;
 import org.simplepoint.plugin.ai.agent.api.AiAgentException;
@@ -29,11 +33,13 @@ import org.simplepoint.plugin.ai.agent.api.model.AiAgentModels.AiPageView;
 import org.simplepoint.plugin.ai.agent.api.model.AiAgentModels.AssistantChatCommand;
 import org.simplepoint.plugin.ai.agent.api.model.AiAgentModels.AssistantStreamEvent;
 import org.simplepoint.plugin.ai.agent.api.model.AiAgentModels.AssistantTurnResult;
+import org.simplepoint.plugin.ai.agent.api.model.AiAgentModels.ChatAttachment;
 import org.simplepoint.plugin.ai.agent.api.model.AiAgentModels.CitationItem;
 import org.simplepoint.plugin.ai.agent.api.model.AiAgentModels.ClientActionItem;
 import org.simplepoint.plugin.ai.agent.api.model.AiAgentModels.ConversationDetailView;
 import org.simplepoint.plugin.ai.agent.api.model.AiAgentModels.ConversationMessageView;
 import org.simplepoint.plugin.ai.agent.api.model.AiAgentModels.ConversationSummaryView;
+import org.simplepoint.plugin.ai.agent.api.model.AiAgentModels.MessageAttachmentMeta;
 import org.simplepoint.plugin.ai.agent.api.model.AiAgentModels.PageContextPayload;
 import org.simplepoint.plugin.ai.agent.api.model.AiAgentModels.PendingActionDecisionCommand;
 import org.simplepoint.plugin.ai.agent.api.model.AiAgentModels.PendingToolActionView;
@@ -51,6 +57,7 @@ import org.simplepoint.plugin.ai.agent.repository.AiConversationRepository;
 import org.simplepoint.plugin.ai.agent.repository.AiPendingToolActionRepository;
 import org.simplepoint.plugin.ai.agent.repository.AiUserMemoryRepository;
 import org.simplepoint.plugin.ai.core.api.service.AiGenerationService;
+import org.simplepoint.plugin.ai.core.api.service.AiVisionPort;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.ContentBlock;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.ContentType;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.EventType;
@@ -60,6 +67,13 @@ import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.Message;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.MessageRole;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.ThinkingEffort;
 import org.simplepoint.plugin.ai.core.api.vo.AiGenerationModels.ToolDefinition;
+import org.simplepoint.plugin.ai.core.api.vo.VisionGenerationCommand;
+import org.simplepoint.plugin.ai.core.api.vo.VisionGenerationResult;
+import org.simplepoint.plugin.ai.knowledge.service.support.KnowledgeDocumentExtractor;
+import org.simplepoint.plugin.storage.api.model.ObjectStorageSourceContent;
+import org.simplepoint.plugin.storage.api.service.ObjectStorageSourceService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -73,9 +87,21 @@ import org.springframework.transaction.support.TransactionTemplate;
  * disclosure, user-switchable models & thinking effort, per-tool/per-agent HITL vs auto-execute
  * policies, citations, APP/DNA client action extraction, and transparent user memories.
  */
+@Slf4j
 @Service
 public class AiAssistantRuntimeServiceImpl implements AiAssistantRuntimeService {
 
+  private static final int MAX_ATTACHMENTS = 5;
+  private static final long MAX_ATTACHMENT_BYTES = 5L * 1024 * 1024;
+  private static final int MAX_DOCUMENT_CHARS = 12_000;
+  private static final Set<String> PLAIN_TEXT_EXTENSIONS =
+      Set.of("txt", "md", "markdown", "csv", "json", "xml", "html", "htm");
+  private static final Set<String> SUPPORTED_DOCUMENT_EXTENSIONS =
+      Set.of(
+          "txt", "md", "markdown", "csv", "json", "pdf", "docx", "xlsx", "doc", "xls", "xml",
+          "html", "htm", "rtf");
+  private static final Set<String> IMAGE_EXTENSIONS =
+      Set.of("png", "jpg", "jpeg", "gif", "webp", "bmp");
   private static final ObjectMapper MAPPER = new ObjectMapper().findAndRegisterModules();
   private static final Pattern SQL_FENCE =
       Pattern.compile("```sql\\s*\\n([\\s\\S]*?)```", Pattern.CASE_INSENSITIVE);
@@ -90,7 +116,12 @@ public class AiAssistantRuntimeServiceImpl implements AiAssistantRuntimeService 
   private final AiUserMemoryRepository memoryRepository;
   private final AiAgentActorSupport actorSupport;
   private final TransactionTemplate tx;
+  private final @Nullable ObjectProvider<ObjectStorageSourceService> objectStorageProvider;
+  private final @Nullable ObjectProvider<AiVisionPort> visionPortProvider;
+  private final @Nullable ObjectProvider<KnowledgeDocumentExtractor> documentExtractorProvider;
 
+  /** Creates the multi-step AI assistant runtime service with multimodal attachment support. */
+  @Autowired
   public AiAssistantRuntimeServiceImpl(
       final AiAgentService agentService,
       final AiSkillService skillService,
@@ -101,7 +132,10 @@ public class AiAssistantRuntimeServiceImpl implements AiAssistantRuntimeService 
       final AiPendingToolActionRepository pendingActionRepository,
       final AiUserMemoryRepository memoryRepository,
       final AiAgentActorSupport actorSupport,
-      final PlatformTransactionManager txManager) {
+      final PlatformTransactionManager txManager,
+      final @Nullable ObjectProvider<ObjectStorageSourceService> objectStorageProvider,
+      final @Nullable ObjectProvider<AiVisionPort> visionPortProvider,
+      final @Nullable ObjectProvider<KnowledgeDocumentExtractor> documentExtractorProvider) {
     this.agentService = agentService;
     this.skillService = skillService;
     this.toolService = toolService;
@@ -112,6 +146,9 @@ public class AiAssistantRuntimeServiceImpl implements AiAssistantRuntimeService 
     this.memoryRepository = memoryRepository;
     this.actorSupport = actorSupport;
     this.tx = new TransactionTemplate(txManager);
+    this.objectStorageProvider = objectStorageProvider;
+    this.visionPortProvider = visionPortProvider;
+    this.documentExtractorProvider = documentExtractorProvider;
   }
 
   @Override
@@ -139,24 +176,41 @@ public class AiAssistantRuntimeServiceImpl implements AiAssistantRuntimeService 
   public void chatStream(
       final AssistantChatCommand command, final Consumer<AssistantStreamEvent> sink) {
     AiAgentActorSupport.Actor actor = actorSupport.requireActor();
-    if (command == null || command.message() == null || command.message().isBlank()) {
+    boolean hasAttachments =
+        command != null && command.attachments() != null && !command.attachments().isEmpty();
+    if (command == null
+        || ((command.message() == null || command.message().isBlank()) && !hasAttachments)) {
       throw new AiAgentException(AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, "提问内容不能为空");
     }
+    String effectiveUserText =
+        command.message() != null && !command.message().isBlank()
+            ? command.message().trim()
+            : "请分析附件内容。";
 
     AgentView agent = resolveAgent(command.agentCode());
     AgentModelOption selectedModel = resolveModel(agent, command.modelDefinitionId());
     ThinkingEffort effort = resolveThinkingEffort(agent, command.thinkingEffort());
 
-    // 1. Create or load conversation + persist user turn in a short DB transaction.
+    // Process multimodal & document attachments OUTSIDE DB transaction.
+    PreparedAttachments preparedAttachments =
+        prepareAttachments(command.attachments(), selectedModel, actor);
+
+    // 1. Create or load conversation + persist user turn (metadata only; never base64 payloads).
     AiConversationEntity conv =
         tx.execute(
             status -> {
-              AiConversationEntity c = loadOrCreateConversation(command, actor, agent, selectedModel, effort);
+              AiConversationEntity c =
+                  loadOrCreateConversation(
+                      command, effectiveUserText, actor, agent, selectedModel, effort);
               AiConversationMessageEntity userMsg = new AiConversationMessageEntity();
               userMsg.setId(UUID.randomUUID().toString());
               userMsg.setConversationId(c.getId());
               userMsg.setRole("USER");
-              userMsg.setContent(command.message().trim());
+              userMsg.setContent(effectiveUserText);
+              if (!preparedAttachments.metadata().isEmpty()) {
+                userMsg.setAttachmentsJson(
+                    AiAgentActorSupport.writeJson(preparedAttachments.metadata()));
+              }
               userMsg.setCreatedAt(Instant.now());
               messageRepository.save(userMsg);
               c.setMessageCount(c.getMessageCount() + 1);
@@ -169,7 +223,8 @@ public class AiAssistantRuntimeServiceImpl implements AiAssistantRuntimeService 
         new AssistantStreamEvent(
             "meta", conv.getId(), null, null, null, null, null, null, null, null));
 
-    executeAgentLoop(conv, agent, selectedModel, effort, command.pageContext(), actor, sink);
+    executeAgentLoop(
+        conv, agent, selectedModel, effort, command.pageContext(), preparedAttachments, actor, sink);
   }
 
   @Override
@@ -473,6 +528,7 @@ public class AiAssistantRuntimeServiceImpl implements AiAssistantRuntimeService 
       final AgentModelOption selectedModel,
       final ThinkingEffort effort,
       final PageContextPayload pageContext,
+      final PreparedAttachments preparedAttachments,
       final AiAgentActorSupport.Actor actor,
       final Consumer<AssistantStreamEvent> sink) {
     long overallStart = System.nanoTime();
@@ -506,7 +562,7 @@ public class AiAssistantRuntimeServiceImpl implements AiAssistantRuntimeService 
                         false))
             .toList();
 
-    List<Message> llmMessages = buildLlmHistory(historyRows);
+    List<Message> llmMessages = buildLlmHistory(historyRows, preparedAttachments);
     List<ToolTraceItem> traces = new ArrayList<>();
     List<CitationItem> citations = new ArrayList<>();
     List<ClientActionItem> clientActions = new ArrayList<>();
@@ -580,8 +636,12 @@ public class AiAssistantRuntimeServiceImpl implements AiAssistantRuntimeService 
           break;
         }
         if (stepResult.usage() != null) {
-          if (stepResult.usage().inputTokens() != null) totalIn += stepResult.usage().inputTokens();
-          if (stepResult.usage().outputTokens() != null) totalOut += stepResult.usage().outputTokens();
+          if (stepResult.usage().inputTokens() != null) {
+            totalIn += stepResult.usage().inputTokens();
+          }
+          if (stepResult.usage().outputTokens() != null) {
+            totalOut += stepResult.usage().outputTokens();
+          }
         }
 
         List<ContentBlock> toolCalls =
@@ -693,7 +753,7 @@ public class AiAssistantRuntimeServiceImpl implements AiAssistantRuntimeService 
                   null,
                   null,
                   null));
-          long tStart = System.nanoTime();
+          long startNanos = System.nanoTime();
           Map<String, Object> resultMap;
           String traceStatus = "SUCCESS";
           try {
@@ -710,7 +770,7 @@ public class AiAssistantRuntimeServiceImpl implements AiAssistantRuntimeService 
             traceStatus = "ERROR";
             resultMap = Map.of("error", ex.getMessage() != null ? ex.getMessage() : "工具调用失败");
           }
-          long tMs = (System.nanoTime() - tStart) / 1_000_000L;
+          long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L;
           String resultJson = AiAgentActorSupport.writeJson(resultMap);
           ToolTraceItem doneTrace =
               new ToolTraceItem(
@@ -720,7 +780,7 @@ public class AiAssistantRuntimeServiceImpl implements AiAssistantRuntimeService 
                   traceStatus,
                   argsJson,
                   truncate(resultJson, 600),
-                  tMs);
+                  elapsedMs);
           traces.add(doneTrace);
           sink.accept(
               new AssistantStreamEvent(
@@ -893,6 +953,7 @@ public class AiAssistantRuntimeServiceImpl implements AiAssistantRuntimeService 
 
   private AiConversationEntity loadOrCreateConversation(
       final AssistantChatCommand command,
+      final String effectiveUserText,
       final AiAgentActorSupport.Actor actor,
       final AgentView agent,
       final AgentModelOption model,
@@ -912,7 +973,6 @@ public class AiAssistantRuntimeServiceImpl implements AiAssistantRuntimeService 
       }
       return existing;
     }
-    Instant now = Instant.now();
     AiConversationEntity conv = new AiConversationEntity();
     conv.setId(UUID.randomUUID().toString());
     conv.setScopeType(actor.scopeType());
@@ -922,13 +982,14 @@ public class AiAssistantRuntimeServiceImpl implements AiAssistantRuntimeService 
     conv.setAgentId(agent.id());
     conv.setAgentCode(agent.code());
     conv.setAgentName(agent.name());
-    String title = command.message().trim().replaceAll("\\s+", " ");
+    String title = effectiveUserText.replaceAll("\\s+", " ");
     conv.setTitle(title.length() > 60 ? title.substring(0, 60) + "..." : title);
     conv.setSelectedModelId(model.id());
     conv.setThinkingEffort(effort.name());
     if (command.pageContext() != null) {
       conv.setPageContextJson(AiAgentActorSupport.writeJson(command.pageContext()));
     }
+    Instant now = Instant.now();
     conv.setLastMessageAt(now);
     conv.setCreatedAt(now);
     conv.setUpdatedAt(now);
@@ -1002,15 +1063,27 @@ public class AiAssistantRuntimeServiceImpl implements AiAssistantRuntimeService 
 
     if (pageContext != null) {
       sb.append("\n\n## 当前用户所在页面上下文\n");
-      if (pageContext.domain() != null) sb.append("- 业务域: ").append(pageContext.domain()).append('\n');
-      if (pageContext.route() != null) sb.append("- 页面路由: ").append(pageContext.route()).append('\n');
-      if (pageContext.title() != null) sb.append("- 页面标题: ").append(pageContext.title()).append('\n');
-      if (pageContext.applicationId() != null)
+      if (pageContext.domain() != null) {
+        sb.append("- 业务域: ").append(pageContext.domain()).append('\n');
+      }
+      if (pageContext.route() != null) {
+        sb.append("- 页面路由: ").append(pageContext.route()).append('\n');
+      }
+      if (pageContext.title() != null) {
+        sb.append("- 页面标题: ").append(pageContext.title()).append('\n');
+      }
+      if (pageContext.applicationId() != null) {
         sb.append("- applicationId: ").append(pageContext.applicationId()).append('\n');
-      if (pageContext.pageId() != null) sb.append("- pageId: ").append(pageContext.pageId()).append('\n');
-      if (pageContext.formId() != null) sb.append("- formId: ").append(pageContext.formId()).append('\n');
-      if (pageContext.catalogCode() != null)
+      }
+      if (pageContext.pageId() != null) {
+        sb.append("- pageId: ").append(pageContext.pageId()).append('\n');
+      }
+      if (pageContext.formId() != null) {
+        sb.append("- formId: ").append(pageContext.formId()).append('\n');
+      }
+      if (pageContext.catalogCode() != null) {
         sb.append("- DNA catalogCode: ").append(pageContext.catalogCode()).append('\n');
+      }
       if (pageContext.sqlText() != null && !pageContext.sqlText().isBlank()) {
         sb.append("- 编辑器当前 SQL:\n```sql\n")
             .append(truncate(pageContext.sqlText(), 2000))
@@ -1041,19 +1114,293 @@ public class AiAssistantRuntimeServiceImpl implements AiAssistantRuntimeService 
     return sb.toString();
   }
 
-  private static List<Message> buildLlmHistory(final List<AiConversationMessageEntity> rows) {
+  private static List<Message> buildLlmHistory(
+      final List<AiConversationMessageEntity> rows, final PreparedAttachments attachments) {
     List<Message> out = new ArrayList<>();
     int start = Math.max(0, rows.size() - 16);
+    int lastIndex = rows.size() - 1;
     for (int i = start; i < rows.size(); i++) {
       AiConversationMessageEntity m = rows.get(i);
-      if (m.getContent() == null || m.getContent().isBlank()) continue;
+      if (m.getContent() == null || m.getContent().isBlank()) {
+        continue;
+      }
       MessageRole role = "ASSISTANT".equalsIgnoreCase(m.getRole()) ? MessageRole.ASSISTANT : MessageRole.USER;
-      out.add(
-          new Message(
-              role,
-              List.of(new ContentBlock(ContentType.TEXT, m.getContent(), null, null, null, null, null))));
+      if (i == lastIndex && role == MessageRole.USER && attachments != null && !attachments.isEmpty()) {
+        String combinedText =
+            attachments.documentContextPrefix().isEmpty()
+                ? m.getContent()
+                : attachments.documentContextPrefix() + m.getContent();
+        List<ContentBlock> blocks = new ArrayList<>();
+        blocks.add(new ContentBlock(ContentType.TEXT, combinedText, null, null, null, null, null));
+        blocks.addAll(attachments.imageBlocks());
+        out.add(new Message(role, List.copyOf(blocks)));
+      } else {
+        out.add(
+            new Message(
+                role,
+                List.of(new ContentBlock(ContentType.TEXT, m.getContent(), null, null, null, null, null))));
+      }
     }
     return out;
+  }
+
+  private PreparedAttachments prepareAttachments(
+      final @Nullable List<ChatAttachment> attachments,
+      final AgentModelOption selectedModel,
+      final AiAgentActorSupport.Actor actor) {
+    if (attachments == null || attachments.isEmpty()) {
+      return PreparedAttachments.EMPTY;
+    }
+    if (attachments.size() > MAX_ATTACHMENTS) {
+      throw new AiAgentException(
+          AiAgentErrorCode.AI_AGENT_INVALID_REQUEST,
+          "单轮对话最多上传 " + MAX_ATTACHMENTS + " 个附件");
+    }
+    List<MessageAttachmentMeta> metadata = new ArrayList<>(attachments.size());
+    List<ContentBlock> imageBlocks = new ArrayList<>();
+    StringBuilder contextPrefix = new StringBuilder();
+    int remainingDocChars = MAX_DOCUMENT_CHARS;
+
+    for (ChatAttachment attachment : attachments) {
+      if (attachment == null) {
+        continue;
+      }
+      DecodedAttachment decoded = decodeAttachmentBytes(attachment, actor);
+      String safeFileName = normalizeFileName(decoded.fileName());
+      String kind = resolveAttachmentKind(attachment.kind(), decoded.mimeType(), safeFileName);
+      metadata.add(
+          new MessageAttachmentMeta(
+              AiAgentActorSupport.trimToNull(attachment.objectId()),
+              safeFileName,
+              decoded.mimeType(),
+              (long) decoded.bytes().length,
+              kind));
+
+      if ("IMAGE".equals(kind)) {
+        String effectiveMime =
+            decoded.mimeType() != null && decoded.mimeType().startsWith("image/")
+                ? decoded.mimeType()
+                : inferImageMimeType(safeFileName);
+        String dataUrl =
+            "data:"
+                + effectiveMime
+                + ";base64,"
+                + Base64.getEncoder().encodeToString(decoded.bytes());
+        boolean modelSupportsVision = "MULTIMODAL".equalsIgnoreCase(selectedModel.modelType());
+        if (modelSupportsVision) {
+          imageBlocks.add(
+              new ContentBlock(ContentType.IMAGE_URL, null, dataUrl, effectiveMime, null, null, null));
+        } else {
+          String visionSummary = tryExtractImageDescription(safeFileName, dataUrl, effectiveMime, actor);
+          if (visionSummary != null && !visionSummary.isBlank()) {
+            String bounded = truncate(visionSummary.trim(), Math.max(500, remainingDocChars));
+            contextPrefix
+                .append("[附件图片: ")
+                .append(safeFileName)
+                .append("]\n")
+                .append(bounded)
+                .append("\n\n");
+            remainingDocChars = Math.max(0, remainingDocChars - bounded.length());
+          } else {
+            imageBlocks.add(
+                new ContentBlock(ContentType.IMAGE_URL, null, dataUrl, effectiveMime, null, null, null));
+          }
+        }
+      } else {
+        String extracted = extractDocumentText(safeFileName, decoded.mimeType(), decoded.bytes());
+        if (!extracted.isBlank() && remainingDocChars > 0) {
+          String bounded =
+              extracted.length() <= remainingDocChars
+                  ? extracted
+                  : extracted.substring(0, remainingDocChars) + "...(已截断)";
+          contextPrefix
+              .append("[附件文档: ")
+              .append(safeFileName)
+              .append("]\n")
+              .append(bounded)
+              .append("\n\n");
+          remainingDocChars = Math.max(0, remainingDocChars - bounded.length());
+        }
+      }
+    }
+    return new PreparedAttachments(
+        List.copyOf(metadata), List.copyOf(imageBlocks), contextPrefix.toString());
+  }
+
+  private DecodedAttachment decodeAttachmentBytes(
+      final ChatAttachment attachment, final AiAgentActorSupport.Actor actor) {
+    String base64Raw = AiAgentActorSupport.trimToNull(attachment.base64Data());
+    String objectId = AiAgentActorSupport.trimToNull(attachment.objectId());
+    String fileName = AiAgentActorSupport.trimToNull(attachment.fileName());
+    String mimeType = AiAgentActorSupport.trimToNull(attachment.mimeType());
+
+    if (base64Raw != null) {
+      String payload = base64Raw;
+      if (payload.startsWith("data:")) {
+        int comma = payload.indexOf(',');
+        if (comma < 0) {
+          throw new AiAgentException(AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, "附件 Base64 数据格式无效");
+        }
+        String header = payload.substring(5, comma);
+        int semi = header.indexOf(';');
+        if (mimeType == null && semi > 0) {
+          mimeType = header.substring(0, semi).trim();
+        }
+        payload = payload.substring(comma + 1).trim();
+      }
+      long maxEncodedLength = ((MAX_ATTACHMENT_BYTES + 2) / 3) * 4 + 128;
+      if (payload.length() > maxEncodedLength) {
+        throw new AiAgentException(AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, "单个附件大小不能超过 5 MB");
+      }
+      final byte[] bytes;
+      try {
+        bytes = Base64.getDecoder().decode(payload.replaceAll("\\s+", ""));
+      } catch (IllegalArgumentException ex) {
+        throw new AiAgentException(AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, "附件 Base64 解码失败");
+      }
+      if (bytes.length == 0) {
+        throw new AiAgentException(AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, "附件内容不能为空");
+      }
+      if (bytes.length > MAX_ATTACHMENT_BYTES) {
+        throw new AiAgentException(AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, "单个附件大小不能超过 5 MB");
+      }
+      return new DecodedAttachment(fileName == null ? "attachment" : fileName, mimeType, bytes);
+    }
+
+    if (objectId != null) {
+      ObjectStorageSourceService storage =
+          objectStorageProvider == null ? null : objectStorageProvider.getIfAvailable();
+      if (storage == null) {
+        throw new AiAgentException(AiAgentErrorCode.AI_AGENT_EXECUTION_FAILED, "对象存储服务当前不可用");
+      }
+      String storageTenantId = actor.tenantId() == null ? "__platform__" : actor.tenantId();
+      ObjectStorageSourceContent content =
+          storage.downloadSource(objectId, storageTenantId, "ai", MAX_ATTACHMENT_BYTES);
+      if (content == null || content.content() == null || content.content().length == 0) {
+        throw new AiAgentException(AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, "对象存储附件不存在或为空");
+      }
+      if (content.content().length > MAX_ATTACHMENT_BYTES) {
+        throw new AiAgentException(AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, "单个附件大小不能超过 5 MB");
+      }
+      String resolvedName =
+          fileName != null ? fileName : (content.fileName() != null ? content.fileName() : objectId);
+      String resolvedMime = mimeType != null ? mimeType : content.contentType();
+      return new DecodedAttachment(resolvedName, resolvedMime, content.content());
+    }
+
+    throw new AiAgentException(AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, "附件缺少内容或对象存储标识");
+  }
+
+  private @Nullable String tryExtractImageDescription(
+      final String fileName,
+      final String dataUrl,
+      final String mimeType,
+      final AiAgentActorSupport.Actor actor) {
+    AiVisionPort visionPort = visionPortProvider == null ? null : visionPortProvider.getIfAvailable();
+    if (visionPort == null) {
+      return null;
+    }
+    try {
+      VisionGenerationResult result =
+          visionPort.generateVision(
+              new VisionGenerationCommand(
+                  actor.tenantId(),
+                  null,
+                  "你是企业多模态图像理解助手，请准确提取图片中的文字、表格与核心信息。",
+                  "请描述并提取图片《" + fileName + "》的关键内容。",
+                  dataUrl,
+                  mimeType,
+                  1024,
+                  0.0D));
+      return result == null ? null : result.content();
+    } catch (RuntimeException ex) {
+      log.debug("Vision fallback failed for attachment {}: {}", fileName, ex.getMessage());
+      return null;
+    }
+  }
+
+  private String extractDocumentText(
+      final String fileName, final @Nullable String mimeType, final byte[] bytes) {
+    String ext = fileExtension(fileName);
+    if (!ext.isEmpty() && !SUPPORTED_DOCUMENT_EXTENSIONS.contains(ext)) {
+      throw new AiAgentException(
+          AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, "暂不支持此附件文档类型: " + ext);
+    }
+    if (ext.isEmpty() || PLAIN_TEXT_EXTENSIONS.contains(ext)) {
+      return new String(bytes, StandardCharsets.UTF_8).trim();
+    }
+    KnowledgeDocumentExtractor extractor =
+        documentExtractorProvider == null ? null : documentExtractorProvider.getIfAvailable();
+    if (extractor == null) {
+      throw new AiAgentException(
+          AiAgentErrorCode.AI_AGENT_EXECUTION_FAILED, "文档内容解析服务当前不可用，无法解析: " + fileName);
+    }
+    try {
+      return extractor.extract(fileName, mimeType, bytes).content();
+    } catch (RuntimeException ex) {
+      throw new AiAgentException(
+          AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, "附件文档解析失败: " + ex.getMessage());
+    }
+  }
+
+  private static String resolveAttachmentKind(
+      final @Nullable String explicitKind,
+      final @Nullable String mimeType,
+      final String fileName) {
+    if (explicitKind != null && !explicitKind.isBlank()) {
+      String upper = explicitKind.trim().toUpperCase(Locale.ROOT);
+      if ("IMAGE".equals(upper) || "DOCUMENT".equals(upper)) {
+        return upper;
+      }
+      throw new AiAgentException(
+          AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, "不支持的附件类型: " + explicitKind);
+    }
+    if (mimeType != null && mimeType.toLowerCase(Locale.ROOT).startsWith("image/")) {
+      return "IMAGE";
+    }
+    String ext = fileExtension(fileName);
+    return IMAGE_EXTENSIONS.contains(ext) ? "IMAGE" : "DOCUMENT";
+  }
+
+  private static String inferImageMimeType(final String fileName) {
+    return switch (fileExtension(fileName)) {
+      case "jpg", "jpeg" -> "image/jpeg";
+      case "gif" -> "image/gif";
+      case "webp" -> "image/webp";
+      case "bmp" -> "image/bmp";
+      default -> "image/png";
+    };
+  }
+
+  private static String normalizeFileName(final @Nullable String raw) {
+    if (raw == null || raw.isBlank()) {
+      return "attachment.txt";
+    }
+    String clean = raw.replace('\\', '/');
+    int slash = clean.lastIndexOf('/');
+    String name = (slash >= 0 ? clean.substring(slash + 1) : clean).trim();
+    return name.isEmpty() ? "attachment.txt" : name;
+  }
+
+  private static String fileExtension(final String fileName) {
+    int dot = fileName.lastIndexOf('.');
+    if (dot < 0 || dot == fileName.length() - 1) {
+      return "";
+    }
+    return fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
+  }
+
+  private record DecodedAttachment(String fileName, @Nullable String mimeType, byte[] bytes) {}
+
+  private record PreparedAttachments(
+      List<MessageAttachmentMeta> metadata,
+      List<ContentBlock> imageBlocks,
+      String documentContextPrefix) {
+    static final PreparedAttachments EMPTY = new PreparedAttachments(List.of(), List.of(), "");
+
+    boolean isEmpty() {
+      return imageBlocks.isEmpty() && documentContextPrefix.isEmpty();
+    }
   }
 
   @SuppressWarnings("unchecked")
@@ -1064,7 +1411,9 @@ public class AiAssistantRuntimeServiceImpl implements AiAssistantRuntimeService 
       final Consumer<AssistantStreamEvent> sink,
       final String convId,
       final String msgId) {
-    if (result == null) return;
+    if (result == null) {
+      return;
+    }
     if ("content_search_policies".equals(toolCode) && result.get("policies") instanceof List<?> list) {
       for (Object item : list) {
         if (item instanceof Map<?, ?> m) {
@@ -1209,11 +1558,14 @@ public class AiAssistantRuntimeServiceImpl implements AiAssistantRuntimeService 
         m.getInputTokens(),
         m.getOutputTokens(),
         m.getDurationMillis(),
-        m.getCreatedAt());
+        m.getCreatedAt(),
+        AiAgentActorSupport.readList(m.getAttachmentsJson(), new TypeReference<>() {}));
   }
 
   private static String truncate(final String text, final int maxLen) {
-    if (text == null) return "";
+    if (text == null) {
+      return "";
+    }
     return text.length() <= maxLen ? text : text.substring(0, maxLen) + "...";
   }
 }

@@ -26,6 +26,7 @@ import org.simplepoint.plugin.app.form.api.model.FormConditionOperator;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldType;
 import org.simplepoint.plugin.app.form.api.model.FormIndexDefinition;
+import org.simplepoint.plugin.app.form.api.model.FormPrintTemplate;
 import org.simplepoint.plugin.app.form.api.model.FormRuleDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormRuleEffect;
 import org.simplepoint.plugin.app.form.api.model.FormSceneDefinition;
@@ -51,6 +52,10 @@ public class FormDocumentValidator {
   private static final Pattern ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,63}");
   private static final Pattern CODE = Pattern.compile("[a-z][a-z0-9_]{0,62}");
   private static final Pattern PROPERTY_KEY = Pattern.compile("[a-z][A-Za-z0-9_.-]{0,62}");
+  private static final Pattern LOGO_OBJECT_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}");
+  private static final Set<String> PRINT_PAPER_SIZES = Set.of("A4", "LETTER");
+  private static final Set<String> PRINT_ORIENTATIONS = Set.of("PORTRAIT", "LANDSCAPE");
+  private static final int MAX_PRINT_SIGNATURE_LABELS = 8;
   private static final Set<String> RUNTIME_FIELD_IDS = Set.of("id", "version", "recordState");
   private static final Set<String> SYSTEM_CODES =
       Set.of(
@@ -100,6 +105,7 @@ public class FormDocumentValidator {
         invalid("Form presentation contains invalid field order or label width");
       }
     }
+    validatePrintTemplate(document.printTemplate(), fields);
     SceneValidation scenes = validateScenes(document.scenes(), fields);
     validateRules(document.rules(), fields, scenes);
     validateDetails(document);
@@ -109,6 +115,48 @@ public class FormDocumentValidator {
     FormComponentValues.validateDefinition(document);
     if (FormCalculationCompiler.hasCalculations(document)) {
       new FormCalculationCompiler(java.time.Clock.systemUTC()).compile(document);
+    }
+  }
+
+  private static void validatePrintTemplate(
+      final FormPrintTemplate template, final Map<String, FormFieldDefinition> fields) {
+    if (template == null) {
+      return;
+    }
+    if (template.paperSize() == null || !PRINT_PAPER_SIZES.contains(template.paperSize())) {
+      invalid("Form print template paper size must be A4 or LETTER");
+    }
+    if (template.orientation() == null || !PRINT_ORIENTATIONS.contains(template.orientation())) {
+      invalid("Form print template orientation must be PORTRAIT or LANDSCAPE");
+    }
+    optionalNullableText(template.headerTitle(), 120, "Form print template header title is too long");
+    optionalNullableText(template.subtitle(), 200, "Form print template subtitle is too long");
+    optionalNullableText(
+        template.watermarkText(), 80, "Form print template watermark text is too long");
+    optionalNullableText(template.footerNote(), 500, "Form print template footer note is too long");
+    if (template.logoObjectId() != null && !template.logoObjectId().isEmpty()) {
+      if (template.logoObjectId().contains("..")
+          || !LOGO_OBJECT_ID.matcher(template.logoObjectId()).matches()) {
+        invalid("Form print template logo object identity is invalid");
+      }
+    }
+    if (template.signatureLabels().size() > MAX_PRINT_SIGNATURE_LABELS) {
+      invalid("Form print template supports at most eight signature labels");
+    }
+    for (String label : template.signatureLabels()) {
+      requireText(label, 60, "Form print template signature label is invalid");
+    }
+    if (template.hiddenFieldIds().size() > MAX_FIELDS
+        || template.hiddenFieldIds().size() != new HashSet<>(template.hiddenFieldIds()).size()
+        || !fields.keySet().containsAll(template.hiddenFieldIds())) {
+      invalid("Form print template contains unknown or duplicate hidden field identities");
+    }
+  }
+
+  private static void optionalNullableText(
+      final String value, final int maxLength, final String message) {
+    if (value != null && value.codePointCount(0, value.length()) > maxLength) {
+      invalid(message);
     }
   }
 

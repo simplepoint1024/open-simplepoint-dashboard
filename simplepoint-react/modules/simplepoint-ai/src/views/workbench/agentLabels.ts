@@ -9,6 +9,12 @@ export function toolSourceLabel(t: TranslateFn, value?: string | null): string {
       return t('ai.tools.source.MCP', 'MCP 能力');
     case 'HTTP':
       return t('ai.tools.source.HTTP', '自定义 HTTP');
+    case 'WORKFLOW':
+      return t('ai.tools.source.WORKFLOW', '工作流触发');
+    case 'APP_ACTION':
+      return t('ai.tools.source.APP_ACTION', '应用外部动作');
+    case 'SANDBOX':
+      return t('ai.tools.source.SANDBOX', '沙箱工作负载');
     default:
       return value || '-';
   }

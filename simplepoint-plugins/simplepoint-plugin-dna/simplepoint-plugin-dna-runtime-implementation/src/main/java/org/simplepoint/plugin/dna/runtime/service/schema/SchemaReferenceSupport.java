@@ -51,8 +51,8 @@ final class SchemaReferenceSupport {
                   core.metadataSchema(blank(target.schemaName()), context),
                   target.tableName(),
                   List.of("tenant_id", "id"),
-                  Action.RESTRICT,
-                  Action.RESTRICT,
+                  dialect.foreignKeyAction(),
+                  dialect.foreignKeyAction(),
                   Deferrability.NOT_DEFERRABLE);
             })
         .toList();
@@ -116,9 +116,9 @@ final class SchemaReferenceSupport {
       return;
     }
     String sourceTable = dialect.qualifiedTable(core, context, source);
-    String tenant = core.quoteIdentifier("tenant_id", context);
-    String id = core.quoteIdentifier("id", context);
-    String deleted = core.quoteIdentifier("deleted_at", context);
+    String tenant = dialect.quoteIdentifier(core, context, "tenant_id");
+    String id = dialect.quoteIdentifier(core, context, "id");
+    String deleted = dialect.quoteIdentifier(core, context, "deleted_at");
     for (var reference : desired.references()) {
       var fields = previous == null ? desired.fields() : previous.fields();
       var field =
@@ -136,31 +136,32 @@ final class SchemaReferenceSupport {
       String targetTable =
           dialect.qualifiedTable(
               core, context, new PhysicalSchemaTarget(reference.targetModelId(), target));
-      String value = core.quoteIdentifier(field.code(), context);
+      String value = dialect.quoteIdentifier(core, context, field.code());
       String orphan =
-          "SELECT 1 FROM "
-              + sourceTable
-              + " s LEFT JOIN "
-              + targetTable
-              + " t ON s."
-              + tenant
-              + " = t."
-              + tenant
-              + " AND s."
-              + value
-              + " = t."
-              + id
-              + " WHERE s."
-              + value
-              + " IS NOT NULL AND (t."
-              + id
-              + " IS NULL OR t."
-              + deleted
-              + " IS NOT NULL"
-              + (source.physicalModelId().equals(reference.targetModelId())
-                  ? " OR s." + id + " = t." + id
-                  : "")
-              + ") LIMIT 1";
+          dialect.buildSingleRowProbeSql(
+              "SELECT 1 FROM "
+                  + sourceTable
+                  + " s LEFT JOIN "
+                  + targetTable
+                  + " t ON s."
+                  + tenant
+                  + " = t."
+                  + tenant
+                  + " AND s."
+                  + value
+                  + " = t."
+                  + id
+                  + " WHERE s."
+                  + value
+                  + " IS NOT NULL AND (t."
+                  + id
+                  + " IS NULL OR t."
+                  + deleted
+                  + " IS NOT NULL"
+                  + (source.physicalModelId().equals(reference.targetModelId())
+                      ? " OR s." + id + " = t." + id
+                      : "")
+                  + ")");
       rejectRows(
           connection,
           orphan,
@@ -169,15 +170,16 @@ final class SchemaReferenceSupport {
       if (reference.unique()) {
         rejectRows(
             connection,
-            "SELECT 1 FROM "
-                + sourceTable
-                + " WHERE "
-                + value
-                + " IS NOT NULL GROUP BY "
-                + tenant
-                + ", "
-                + value
-                + " HAVING COUNT(*) > 1 LIMIT 1",
+            dialect.buildSingleRowProbeSql(
+                "SELECT 1 FROM "
+                    + sourceTable
+                    + " WHERE "
+                    + value
+                    + " IS NOT NULL GROUP BY "
+                    + tenant
+                    + ", "
+                    + value
+                    + " HAVING COUNT(*) > 1"),
             "Existing records violate one-to-one reference uniqueness");
       }
     }
@@ -220,15 +222,15 @@ final class SchemaReferenceSupport {
     return "ALTER TABLE "
         + source
         + " ADD CONSTRAINT "
-        + core.quoteIdentifier(key.name(), context)
+        + dialect.quoteIdentifier(core, context, key.name())
         + " FOREIGN KEY ("
-        + identifiers(core, context, key.columns())
+        + identifiers(dialect, core, context, key.columns())
         + ") REFERENCES "
         + dialect.qualifiedTable(core, context, target)
         + " ("
-        + identifiers(core, context, key.targetColumns())
+        + identifiers(dialect, core, context, key.targetColumns())
         + ")"
-        + " ON UPDATE RESTRICT ON DELETE RESTRICT";
+        + dialect.foreignKeyReferentialClause();
   }
 
   private static RuntimeMetadataTarget resolve(PhysicalSchemaTarget source, String modelId) {
@@ -259,9 +261,12 @@ final class SchemaReferenceSupport {
   }
 
   private static String identifiers(
-      JdbcDatabaseDialect core, JdbcDatabaseDialect.SupportContext context, List<String> names) {
+      AbstractRuntimeSchemaDialect dialect,
+      JdbcDatabaseDialect core,
+      JdbcDatabaseDialect.SupportContext context,
+      List<String> names) {
     return names.stream()
-        .map(name -> core.quoteIdentifier(name, context))
+        .map(name -> dialect.quoteIdentifier(core, context, name))
         .collect(java.util.stream.Collectors.joining(", "));
   }
 

@@ -35,6 +35,7 @@ public class ContentPortalFeedServiceImpl implements ContentPortalFeedService {
   private final ContentReceiptRepository receiptRepository;
   private final ContentActorAccess actorAccess;
 
+  /** Creates the portal feed service with content repositories and actor access helper. */
   public ContentPortalFeedServiceImpl(
       final ContentAnnouncementRepository announcementRepository,
       final ContentPolicyRepository policyRepository,

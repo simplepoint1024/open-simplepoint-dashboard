@@ -53,6 +53,7 @@ public class DnaAiToolPortImpl implements DnaAiToolPort {
   private final FederationSqlConsoleService sqlConsoleService;
   private final AuthorizationContextService authorizationContextService;
 
+  /** Creates the DNA AI tool port with federation catalog, view, asset, quality, SQL console, and auth services. */
   public DnaAiToolPortImpl(
       final FederationCatalogService catalogService,
       final FederationViewService viewService,
@@ -425,9 +426,13 @@ public class DnaAiToolPortImpl implements DnaAiToolPort {
   }
 
   private static boolean matches(final String needle, final String... fields) {
-    if (needle.isEmpty()) return true;
+    if (needle.isEmpty()) {
+      return true;
+    }
     for (String f : fields) {
-      if (f != null && f.toLowerCase(Locale.ROOT).contains(needle)) return true;
+      if (f != null && f.toLowerCase(Locale.ROOT).contains(needle)) {
+        return true;
+      }
     }
     return false;
   }

@@ -30,36 +30,30 @@ public class ContentAnnouncementController {
   private final ContentAnnouncementService service;
   private final AnnotatedTableSchemaProvider schemaProvider;
 
+  /** Creates the announcement REST controller with the announcement domain service and schema details provider. */
   public ContentAnnouncementController(
       final ContentAnnouncementService service, final DetailsProviderService detailsProvider) {
     this.service = service;
     this.schemaProvider = new AnnotatedTableSchemaProvider(detailsProvider);
   }
 
+  /** Returns server-derived announcement management capabilities for the current caller. */
   @GetMapping("/capabilities")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.announcements.view')")
   public ContentCapabilitiesView capabilities() {
     return service.capabilities();
   }
 
+  /** Returns the capability-filtered table schema and toolbar button metadata for announcements. */
   @GetMapping("/schema")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.announcements.view')")
   public Map<String, Object> schema() {
     ContentCapabilitiesView caps = service.capabilities();
     return ContentTableSchemaSupport.schema(
-        schemaProvider,
-        AnnouncementView.class,
-        button ->
-            switch (button.key()) {
-              case "add" -> caps.canCreate();
-              case "edit" -> caps.canEdit();
-              case "publish" -> caps.canPublish();
-              case "receipts", "archive" -> caps.canManage();
-              case "delete" -> caps.canDelete();
-              default -> true;
-            });
+        schemaProvider, AnnouncementView.class, button -> isButtonAllowed(button.key(), caps));
   }
 
+  /** Queries a paginated list of announcements matching the supplied filter parameters. */
   @GetMapping
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.announcements.view')")
   public ContentPageView<AnnouncementView> page(
@@ -67,18 +61,21 @@ public class ContentAnnouncementController {
     return service.page(query, pageable);
   }
 
+  /** Retrieves full details for a single announcement by identifier. */
   @GetMapping("/{id}")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.announcements.view')")
   public AnnouncementView detail(@PathVariable("id") final String id) {
     return service.detail(id);
   }
 
+  /** Creates a new draft announcement. */
   @PostMapping
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.announcements.create')")
   public AnnouncementView create(@RequestBody final AnnouncementSaveCommand command) {
     return service.create(command);
   }
 
+  /** Updates an existing announcement. */
   @PutMapping("/{id}")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.announcements.edit')")
   public AnnouncementView update(
@@ -86,18 +83,29 @@ public class ContentAnnouncementController {
     return service.update(id, command);
   }
 
+  /** Submits a draft or rejected announcement to its configured approval workflow. */
+  @PostMapping("/{id}/submit-approval")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAnyAuthority('content.announcements.publish','content.announcements.edit')")
+  public AnnouncementView submitForApproval(@PathVariable("id") final String id) {
+    return service.submitForApproval(id);
+  }
+
+  /** Publishes a draft announcement and dispatches audience notifications. */
   @PostMapping("/{id}/publish")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.announcements.publish')")
   public AnnouncementView publish(@PathVariable("id") final String id) {
     return service.publish(id);
   }
 
+  /** Archives a published announcement. */
   @PostMapping("/{id}/archive")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.announcements.manage')")
   public AnnouncementView archive(@PathVariable("id") final String id) {
     return service.archive(id);
   }
 
+  /** Records the current user's acknowledgement for the specified announcement. */
   @PostMapping("/{id}/ack")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.announcements.view')")
   public AnnouncementView acknowledge(
@@ -106,22 +114,43 @@ public class ContentAnnouncementController {
     return service.acknowledge(id, command);
   }
 
+  /** Returns read and acknowledgement receipt statistics for the specified announcement. */
   @GetMapping("/{id}/receipts")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.announcements.manage')")
   public ContentReceiptSummaryView receipts(@PathVariable("id") final String id) {
     return service.receipts(id);
   }
 
+  /** Sends reminder notifications to unacknowledged recipients and returns reminder summary counts. */
   @PostMapping("/{id}/remind")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.announcements.manage')")
   public Map<String, Object> remind(@PathVariable("id") final String id) {
-    int reminded = service.remindUnacknowledged(id);
-    return Map.of("remindedCount", reminded);
+    return service.remindUnread(id);
   }
 
+  /** Sends reminder notifications to unread/unacknowledged audience members and returns summary counts. */
+  @PostMapping("/{id}/remind-unread")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('content.announcements.manage')")
+  public Map<String, Object> remindUnread(@PathVariable("id") final String id) {
+    return service.remindUnread(id);
+  }
+
+  /** Deletes the specified announcement. */
   @DeleteMapping("/{id}")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.announcements.delete')")
   public void delete(@PathVariable("id") final String id) {
     service.delete(id);
+  }
+
+  private static boolean isButtonAllowed(
+      final String buttonKey, final ContentCapabilitiesView caps) {
+    return switch (buttonKey) {
+      case "add" -> caps.canCreate();
+      case "edit" -> caps.canEdit();
+      case "publish" -> caps.canPublish();
+      case "receipts", "archive" -> caps.canManage();
+      case "delete" -> caps.canDelete();
+      default -> true;
+    };
   }
 }

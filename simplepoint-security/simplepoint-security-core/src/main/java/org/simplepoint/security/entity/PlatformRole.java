@@ -61,6 +61,8 @@ public enum PlatformRole {
           "content.news.publish",
           "content.news.manage",
           "content.news.delete",
+          "notifications.webhooks.view",
+          "notifications.webhooks.manage",
           "ai.assistant.view")),
   ACCOUNT_ADMIN(
       Set.of(

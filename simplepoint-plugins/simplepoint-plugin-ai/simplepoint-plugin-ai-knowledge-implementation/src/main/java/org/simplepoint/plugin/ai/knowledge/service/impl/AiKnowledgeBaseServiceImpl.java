@@ -1,8 +1,13 @@
 package org.simplepoint.plugin.ai.knowledge.service.impl;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -26,8 +31,16 @@ import org.simplepoint.plugin.ai.knowledge.api.repository.AiKnowledgeChunkReposi
 import org.simplepoint.plugin.ai.knowledge.api.repository.AiKnowledgeDocumentRepository;
 import org.simplepoint.plugin.ai.knowledge.api.repository.AiKnowledgeIndexJobRepository;
 import org.simplepoint.plugin.ai.knowledge.api.service.AiKnowledgeBaseService;
+import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeEvalModels.EmbeddingProbeRequest;
+import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeEvalModels.EmbeddingProbeResult;
+import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeEvalModels.RagEvalCase;
+import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeEvalModels.RagEvalCaseResult;
+import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeEvalModels.RagEvalModeSummary;
+import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeEvalModels.RagEvalRequest;
+import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeEvalModels.RagEvalResult;
 import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeRetrievalRequest;
 import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeRetrievalResult;
+import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeSearchHit;
 import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeSearchSpec;
 import org.simplepoint.plugin.storage.client.service.ObjectStorageRemoteService;
 import org.springframework.data.domain.Page;
@@ -230,6 +243,262 @@ public class AiKnowledgeBaseServiceImpl
     );
     return new AiKnowledgeRetrievalResult(query, mode, chunkRepository.search(spec));
   }
+
+  /** {@inheritDoc} */
+  @Override
+  public RagEvalResult evaluate(
+      final String knowledgeBaseId,
+      final RagEvalRequest request
+  ) {
+    AiKnowledgeBase knowledgeBase = findOwned(knowledgeBaseId);
+    if (!Boolean.TRUE.equals(knowledgeBase.getEnabled())) {
+      throw AiKnowledgeValidationException.disabled();
+    }
+    if (request == null || request.cases() == null || request.cases().isEmpty()) {
+      throw new IllegalArgumentException("评测用例列表不能为空");
+    }
+    if (request.cases().size() > 25) {
+      throw new IllegalArgumentException("单次批量评测最多支持 25 条用例");
+    }
+    List<AiKnowledgeRetrievalMode> modes = resolveEvaluationModes(knowledgeBase, request.modes());
+    Integer defaultTopK = request.defaultTopK();
+    if (defaultTopK != null) {
+      validateRange(defaultTopK, 1, 50, "默认 Top K");
+    }
+    if (request.scoreThreshold() != null) {
+      validateUnitInterval(request.scoreThreshold(), "最低相关度");
+    }
+
+    List<RagEvalModeSummary> modeSummaries = new ArrayList<>(modes.size());
+    for (AiKnowledgeRetrievalMode mode : modes) {
+      modeSummaries.add(
+          evaluateSingleMode(knowledgeBase, mode, request.cases(), defaultTopK, request.scoreThreshold()));
+    }
+    return new RagEvalResult(
+        knowledgeBase.getId(),
+        knowledgeBase.getName(),
+        request.cases().size(),
+        List.copyOf(modeSummaries));
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public EmbeddingProbeResult probeEmbedding(final EmbeddingProbeRequest request) {
+    if (request == null) {
+      throw new IllegalArgumentException("Embedding 探测请求不能为空");
+    }
+    String modelId = requireValue(request.embeddingModelId(), "Embedding 模型 ID 不能为空");
+    AiModelDefinition model = modelRepository.findActiveById(modelId)
+        .orElseThrow(AiKnowledgeValidationException::embeddingModelUnavailable);
+    if (model.getModelType() != AiModelType.EMBEDDING
+        || !Boolean.TRUE.equals(model.getEnabled())
+        || !Boolean.TRUE.equals(model.getAvailable())
+        || !scopeAccessPolicy.canUseResource(model.getScopeType(), model.getTenantId())) {
+      throw AiKnowledgeValidationException.embeddingModelUnavailable();
+    }
+    long started = System.nanoTime();
+    try {
+      AiEmbeddingResult result = embeddingService.embed(
+          modelId,
+          List.of("SimplePoint embedding dimension probe"),
+          null);
+      long latencyMs = Math.max(0L, (System.nanoTime() - started) / 1_000_000L);
+      return new EmbeddingProbeResult(modelId, result.dimensions(), latencyMs, "OK", null);
+    } catch (RuntimeException ex) {
+      long latencyMs = Math.max(0L, (System.nanoTime() - started) / 1_000_000L);
+      String msg = ex.getMessage() == null || ex.getMessage().isBlank()
+          ? ex.getClass().getSimpleName()
+          : ex.getMessage().trim();
+      if (msg.length() > 300) {
+        msg = msg.substring(0, 300);
+      }
+      return new EmbeddingProbeResult(modelId, null, latencyMs, "FAILED", msg);
+    }
+  }
+
+  private RagEvalModeSummary evaluateSingleMode(
+      final AiKnowledgeBase knowledgeBase,
+      final AiKnowledgeRetrievalMode mode,
+      final List<RagEvalCase> cases,
+      final Integer defaultTopK,
+      final Double scoreThreshold
+  ) {
+    List<RagEvalCaseResult> caseResults = new ArrayList<>(cases.size());
+    int passedCount = 0;
+    double reciprocalRankSum = 0.0D;
+    long totalLatencyMs = 0L;
+
+    for (int index = 0; index < cases.size(); index++) {
+      RagEvalCase evalCase = cases.get(index);
+      String query = evalCase == null ? null : trimToNull(evalCase.query());
+      int topK = evalCase != null && evalCase.topK() != null
+          ? evalCase.topK()
+          : (defaultTopK != null ? defaultTopK : knowledgeBase.getTopK());
+      topK = Math.max(1, Math.min(50, topK));
+      if (query == null) {
+        caseResults.add(new RagEvalCaseResult(
+            index, "", topK, false, 0, 0.0D, 0L, 0, List.of(), List.of(), "评测问题不能为空"));
+        continue;
+      }
+      Set<String> expectedDocs = normalizeStringSet(evalCase.expectedDocumentIds());
+      List<String> expectedKeywords = normalizeKeywordList(evalCase.expectedKeywords());
+
+      AiKnowledgeRetrievalRequest retrievalReq = new AiKnowledgeRetrievalRequest();
+      retrievalReq.setQuery(query);
+      retrievalReq.setMode(mode);
+      retrievalReq.setTopK(topK);
+      if (scoreThreshold != null) {
+        retrievalReq.setScoreThreshold(scoreThreshold);
+      }
+
+      long started = System.nanoTime();
+      try {
+        AiKnowledgeRetrievalResult retrieval = retrieve(knowledgeBase.getId(), retrievalReq);
+        long latencyMs = Math.max(0L, (System.nanoTime() - started) / 1_000_000L);
+        totalLatencyMs += latencyMs;
+        List<AiKnowledgeSearchHit> hits =
+            retrieval.hits() == null ? List.of() : retrieval.hits();
+        CaseMatchOutcome outcome = evaluateCaseHits(hits, expectedDocs, expectedKeywords);
+        if (outcome.passed()) {
+          passedCount++;
+          reciprocalRankSum += outcome.reciprocalRank();
+        }
+        caseResults.add(new RagEvalCaseResult(
+            index,
+            query,
+            topK,
+            outcome.passed(),
+            outcome.firstHitRank(),
+            round(outcome.reciprocalRank(), 4),
+            latencyMs,
+            hits.size(),
+            outcome.matchedDocumentIds(),
+            outcome.matchedKeywords(),
+            null));
+      } catch (RuntimeException ex) {
+        long latencyMs = Math.max(0L, (System.nanoTime() - started) / 1_000_000L);
+        totalLatencyMs += latencyMs;
+        String err = ex.getMessage() == null || ex.getMessage().isBlank()
+            ? ex.getClass().getSimpleName()
+            : ex.getMessage().trim();
+        caseResults.add(new RagEvalCaseResult(
+            index, query, topK, false, 0, 0.0D, latencyMs, 0, List.of(), List.of(), err));
+      }
+    }
+
+    int total = cases.size();
+    double recallAtK = total == 0 ? 0.0D : round((double) passedCount / total, 4);
+    double mrr = total == 0 ? 0.0D : round(reciprocalRankSum / total, 4);
+    double avgLatencyMs = total == 0 ? 0.0D : round((double) totalLatencyMs / total, 2);
+    return new RagEvalModeSummary(
+        mode, recallAtK, mrr, avgLatencyMs, passedCount, total, List.copyOf(caseResults));
+  }
+
+  private static CaseMatchOutcome evaluateCaseHits(
+      final List<AiKnowledgeSearchHit> hits,
+      final Set<String> expectedDocs,
+      final List<String> expectedKeywords
+  ) {
+    boolean hasCriteria = !expectedDocs.isEmpty() || !expectedKeywords.isEmpty();
+    int firstHitRank = 0;
+    Set<String> matchedDocs = new LinkedHashSet<>();
+    Set<String> matchedKeywords = new LinkedHashSet<>();
+    for (int i = 0; i < hits.size(); i++) {
+      AiKnowledgeSearchHit hit = hits.get(i);
+      boolean hitMatched = false;
+      if (!expectedDocs.isEmpty() && hit.documentId() != null
+          && expectedDocs.contains(hit.documentId())) {
+        matchedDocs.add(hit.documentId());
+        hitMatched = true;
+      }
+      if (!expectedKeywords.isEmpty()) {
+        String text = ((hit.content() == null ? "" : hit.content())
+            + " "
+            + (hit.documentName() == null ? "" : hit.documentName())).toLowerCase(Locale.ROOT);
+        for (String kw : expectedKeywords) {
+          if (text.contains(kw.toLowerCase(Locale.ROOT))) {
+            matchedKeywords.add(kw);
+            hitMatched = true;
+          }
+        }
+      }
+      if (!hasCriteria) {
+        hitMatched = true;
+      }
+      if (hitMatched && firstHitRank == 0) {
+        firstHitRank = i + 1;
+      }
+    }
+    boolean passed = firstHitRank > 0;
+    double rr = passed ? 1.0D / firstHitRank : 0.0D;
+    return new CaseMatchOutcome(
+        passed, firstHitRank, rr, List.copyOf(matchedDocs), List.copyOf(matchedKeywords));
+  }
+
+  private static List<AiKnowledgeRetrievalMode> resolveEvaluationModes(
+      final AiKnowledgeBase knowledgeBase,
+      final List<AiKnowledgeRetrievalMode> requested
+  ) {
+    if (requested == null || requested.isEmpty()) {
+      return List.of(
+          knowledgeBase.getRetrievalMode() == null
+              ? AiKnowledgeRetrievalMode.HYBRID
+              : knowledgeBase.getRetrievalMode());
+    }
+    Set<AiKnowledgeRetrievalMode> deduped = new LinkedHashSet<>();
+    for (AiKnowledgeRetrievalMode mode : requested) {
+      if (mode != null) {
+        deduped.add(mode);
+      }
+    }
+    if (deduped.isEmpty()) {
+      return List.of(AiKnowledgeRetrievalMode.HYBRID);
+    }
+    return List.copyOf(deduped);
+  }
+
+  private static Set<String> normalizeStringSet(final List<String> items) {
+    if (items == null || items.isEmpty()) {
+      return Set.of();
+    }
+    Set<String> out = new LinkedHashSet<>();
+    for (String item : items) {
+      String trimmed = trimToNull(item);
+      if (trimmed != null) {
+        out.add(trimmed);
+      }
+    }
+    return Set.copyOf(out);
+  }
+
+  private static List<String> normalizeKeywordList(final List<String> items) {
+    if (items == null || items.isEmpty()) {
+      return List.of();
+    }
+    List<String> out = new ArrayList<>();
+    for (String item : items) {
+      String trimmed = trimToNull(item);
+      if (trimmed != null) {
+        out.add(trimmed);
+      }
+    }
+    return List.copyOf(out);
+  }
+
+  private static double round(final double value, final int scale) {
+    if (!Double.isFinite(value)) {
+      return 0.0D;
+    }
+    return BigDecimal.valueOf(value).setScale(scale, RoundingMode.HALF_UP).doubleValue();
+  }
+
+  private record CaseMatchOutcome(
+      boolean passed,
+      int firstHitRank,
+      double reciprocalRank,
+      List<String> matchedDocumentIds,
+      List<String> matchedKeywords
+  ) {}
 
   private void normalizeAndValidate(final AiKnowledgeBase entity, final String currentId) {
     if (entity == null) {

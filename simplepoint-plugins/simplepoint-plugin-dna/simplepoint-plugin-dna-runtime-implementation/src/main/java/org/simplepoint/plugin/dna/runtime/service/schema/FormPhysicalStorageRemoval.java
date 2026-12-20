@@ -161,9 +161,18 @@ public class FormPhysicalStorageRemoval {
   private static String qualified(
       ManagedRuntimeDataSourceProvider.ManagedRuntimeDataSource source,
       RuntimeInfrastructureTable table) {
-    boolean pg = "postgresql".equals(source.runtimeDialect().dialectId());
-    String delimiter = pg ? "\"" : "`";
-    String namespace = pg ? source.metadataSchema() : source.metadataCatalog();
+    String dialectId = source.runtimeDialect().dialectId();
+    if ("sqlserver".equals(dialectId)) {
+      String namespace = source.metadataSchema();
+      return "["
+          + namespace.replace("]", "]]")
+          + "].["
+          + table.table().replace("]", "]]")
+          + "]";
+    }
+    boolean mysql = "mysql".equals(dialectId);
+    String delimiter = mysql ? "`" : "\"";
+    String namespace = mysql ? source.metadataCatalog() : source.metadataSchema();
     return delimiter
         + namespace.replace(delimiter, delimiter + delimiter)
         + delimiter

@@ -51,6 +51,9 @@ public class AiConversationMessageEntity {
   @Column(name = "client_actions_json", columnDefinition = "text")
   private String clientActionsJson;
 
+  @Column(name = "attachments_json", columnDefinition = "text")
+  private String attachmentsJson;
+
   @Column(name = "pending_action_id", length = 64)
   private String pendingActionId;
 

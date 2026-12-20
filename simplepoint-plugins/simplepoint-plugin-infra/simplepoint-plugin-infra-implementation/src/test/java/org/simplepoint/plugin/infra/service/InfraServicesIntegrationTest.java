@@ -128,10 +128,15 @@ class InfraServicesIntegrationTest {
         new InfraDefaultProviderSeeder(providerRepo, secretCipher, env, txManager, fixedClock);
 
     RabbitMqManagementAdapter rabbitAdapter = new RabbitMqManagementAdapter(httpSupport);
+    KafkaBrokerAdapter kafkaAdapter = new KafkaBrokerAdapter(httpSupport);
+    RocketMqBrokerAdapter rocketMqAdapter = new RocketMqBrokerAdapter(httpSupport);
     LocalStandaloneRegistryAdapter localRegistry = new LocalStandaloneRegistryAdapter(env, null, null);
     ConsulRegistryAdapter consulRegistry = new ConsulRegistryAdapter(httpSupport);
+    NacosRegistryAdapter nacosRegistry = new NacosRegistryAdapter(httpSupport);
     LocalProfileConfigAdapter localConfig = new LocalProfileConfigAdapter(revisionRepo);
     ConsulKvConfigAdapter consulKv = new ConsulKvConfigAdapter(httpSupport);
+    NacosConfigAdapter nacosConfig = new NacosConfigAdapter(httpSupport);
+    ApolloConfigAdapter apolloConfig = new ApolloConfigAdapter(httpSupport);
 
     providerService =
         new InfraProviderConfigServiceImpl(
@@ -141,9 +146,9 @@ class InfraServicesIntegrationTest {
             secretCipher,
             httpSupport,
             actorAccess,
-            List.of(rabbitAdapter),
-            List.of(localRegistry, consulRegistry),
-            List.of(localConfig, consulKv),
+            List.of(rabbitAdapter, kafkaAdapter, rocketMqAdapter),
+            List.of(localRegistry, consulRegistry, nacosRegistry),
+            List.of(localConfig, consulKv, nacosConfig, apolloConfig),
             txManager,
             fixedClock);
 
@@ -235,28 +240,44 @@ class InfraServicesIntegrationTest {
     setSystemAdmin();
     var adapters = providerService.listAdapters(null);
     assertTrue(adapters.stream().anyMatch(a -> "RABBITMQ".equals(a.providerType()) && a.implemented()));
-    assertTrue(adapters.stream().anyMatch(a -> "KAFKA".equals(a.providerType()) && !a.implemented()));
-    assertTrue(adapters.stream().anyMatch(a -> "NACOS".equals(a.providerType()) && !a.implemented()));
-    assertTrue(adapters.stream().anyMatch(a -> "APOLLO".equals(a.providerType()) && !a.implemented()));
+    assertTrue(adapters.stream().anyMatch(a -> "KAFKA".equals(a.providerType()) && a.implemented()));
+    assertTrue(adapters.stream().anyMatch(a -> "ROCKETMQ".equals(a.providerType()) && a.implemented()));
+    assertTrue(
+        adapters.stream()
+            .anyMatch(
+                a ->
+                    a.category() == ProviderCategory.SERVICE_REGISTRY
+                        && "NACOS".equals(a.providerType())
+                        && a.implemented()));
+    assertTrue(
+        adapters.stream()
+            .anyMatch(
+                a ->
+                    a.category() == ProviderCategory.CONFIG_CENTER
+                        && "NACOS".equals(a.providerType())
+                        && a.implemented()));
+    assertTrue(adapters.stream().anyMatch(a -> "APOLLO".equals(a.providerType()) && a.implemented()));
+    assertTrue(adapters.stream().anyMatch(a -> "PULSAR".equals(a.providerType()) && !a.implemented()));
+    assertTrue(adapters.stream().anyMatch(a -> "EUREKA".equals(a.providerType()) && !a.implemented()));
 
     ProviderConfigView created =
         providerService.createProvider(
             new SaveProviderConfigRequest(
-                "nacos-prod",
-                "生产 Nacos 注册中心",
+                "eureka-reserved",
+                "预留 Eureka 注册中心",
                 ProviderCategory.SERVICE_REGISTRY,
-                "NACOS",
-                "http://nacos.internal:8848",
-                "nacos",
+                "EUREKA",
+                "http://eureka.internal:8761",
+                "eureka",
                 "super-secret-pass",
                 "prod",
                 "{\"cluster\":\"DEFAULT\"}",
                 true,
                 false));
-    assertEquals("nacos-prod", created.code());
+    assertEquals("eureka-reserved", created.code());
     assertTrue(created.hasSecret());
 
-    var stored = providerRepo.findByCode("nacos-prod").orElseThrow();
+    var stored = providerRepo.findByCode("eureka-reserved").orElseThrow();
     assertNotNull(stored.getSecretEncrypted());
     assertNotEquals("super-secret-pass", stored.getSecretEncrypted());
     assertEquals("super-secret-pass", secretCipher.decrypt(stored.getSecretEncrypted()));
@@ -272,11 +293,11 @@ class InfraServicesIntegrationTest {
     ProviderConnectionTestResult testResult = providerService.testProvider(localStandalone.id());
     assertEquals(HealthStatus.UP, testResult.status());
 
-    ProviderConnectionTestResult nacosTest = providerService.testProvider(created.id());
-    assertEquals(HealthStatus.UNKNOWN, nacosTest.status());
+    ProviderConnectionTestResult eurekaTest = providerService.testProvider(created.id());
+    assertEquals(HealthStatus.UNKNOWN, eurekaTest.status());
 
     providerService.deleteProvider(created.id());
-    assertTrue(providerRepo.findByCode("nacos-prod").isEmpty());
+    assertTrue(providerRepo.findByCode("eureka-reserved").isEmpty());
   }
 
   @Test

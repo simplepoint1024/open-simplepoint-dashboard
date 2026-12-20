@@ -3,6 +3,7 @@ package org.simplepoint.plugin.infra.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.simplepoint.plugin.infra.api.model.InfraModels.BrokerOverviewView;
 import org.simplepoint.plugin.infra.api.model.InfraModels.ConfigRevisionView;
 import org.simplepoint.plugin.infra.api.model.InfraModels.EventLedgerSummaryView;
@@ -14,6 +15,7 @@ import org.simplepoint.plugin.infra.api.model.InfraModels.ServiceSummaryView;
 import org.simplepoint.plugin.infra.api.service.InfraMonitoringSnapshotPort;
 import org.simplepoint.plugin.infra.api.service.InfraMonitoringSnapshotService;
 import org.simplepoint.remoting.RemoteProvider;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -31,6 +33,7 @@ public class InfraMonitoringSnapshotPortImpl
   private final InfraMessageBrokerServiceImpl messageBroker;
   private final InfraConfigCenterServiceImpl configCenter;
   private final InfraActorAccess actorAccess;
+  private final @Nullable ObjectProvider<InfraObservabilityServiceImpl> observabilityProvider;
   private final Clock clock;
 
   /** Creates the aggregated infrastructure monitoring snapshot port. */
@@ -39,8 +42,15 @@ public class InfraMonitoringSnapshotPortImpl
       final InfraServiceMonitorServiceImpl serviceMonitor,
       final InfraMessageBrokerServiceImpl messageBroker,
       final InfraConfigCenterServiceImpl configCenter,
-      final InfraActorAccess actorAccess) {
-    this(serviceMonitor, messageBroker, configCenter, actorAccess, Clock.systemUTC());
+      final InfraActorAccess actorAccess,
+      final ObjectProvider<InfraObservabilityServiceImpl> observabilityProvider) {
+    this(
+        serviceMonitor,
+        messageBroker,
+        configCenter,
+        actorAccess,
+        observabilityProvider,
+        Clock.systemUTC());
   }
 
   InfraMonitoringSnapshotPortImpl(
@@ -49,17 +59,35 @@ public class InfraMonitoringSnapshotPortImpl
       final InfraConfigCenterServiceImpl configCenter,
       final InfraActorAccess actorAccess,
       final Clock clock) {
+    this(serviceMonitor, messageBroker, configCenter, actorAccess, null, clock);
+  }
+
+  InfraMonitoringSnapshotPortImpl(
+      final InfraServiceMonitorServiceImpl serviceMonitor,
+      final InfraMessageBrokerServiceImpl messageBroker,
+      final InfraConfigCenterServiceImpl configCenter,
+      final InfraActorAccess actorAccess,
+      final @Nullable ObjectProvider<InfraObservabilityServiceImpl> observabilityProvider,
+      final Clock clock) {
     this.serviceMonitor = serviceMonitor;
     this.messageBroker = messageBroker;
     this.configCenter = configCenter;
     this.actorAccess = actorAccess;
+    this.observabilityProvider = observabilityProvider;
     this.clock = clock == null ? Clock.systemUTC() : clock;
   }
 
   @Override
   public InfraMonitoringSnapshot collectSnapshot() {
     actorAccess.requireAnySystemView();
-    return collectSnapshotInternal();
+    InfraMonitoringSnapshot snapshot = collectSnapshotInternal();
+    if (observabilityProvider != null) {
+      InfraObservabilityServiceImpl obs = observabilityProvider.getIfAvailable();
+      if (obs != null) {
+        obs.captureIfStale(snapshot);
+      }
+    }
+    return snapshot;
   }
 
   /** Internal snapshot collector reused by authorized SYSTEM analytics contributors. */

@@ -12,8 +12,23 @@ public final class FormRecordImport {
 
   public static final int MAX_ROWS = 100;
 
+  /** Maximum allowed uploaded spreadsheet or CSV file size in bytes (5 MiB). */
+  public static final int MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+
+  /** Standard OOXML workbook MIME content type for .xlsx downloads. */
+  public static final String XLSX_CONTENT_TYPE =
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
   /** Column descriptor included in a tabular import template. */
   public record Column(String fieldId, String label, LocalizedText labelLocalization) {}
+
+  /** Downloadable Excel (.xlsx) import template workbook payload. */
+  public record WorkbookTemplate(String filename, String contentType, byte[] content) {
+    /** Defensively copies the binary workbook payload. */
+    public WorkbookTemplate {
+      content = content == null ? new byte[0] : content.clone();
+    }
+  }
 
   /** Tabular import template metadata for a published form page. */
   public record Template(

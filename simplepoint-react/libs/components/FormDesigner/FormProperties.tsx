@@ -23,6 +23,7 @@ import {orderedListFields} from './formPresentation';
 import InverseViews from './relations/InverseViews';
 import Collections from './relations/Collections';
 import {DesignerRelationContext} from './relations/Context';
+import PrintTemplateSettings from './PrintTemplateSettings';
 
 type SettingsProps = {
   document: DesignDocument;
@@ -257,6 +258,12 @@ export function FormSettingsContent({
           icon: createIcon('OrderedListOutlined'),
           label: t('app.designer.listDefaults', '列表默认顺序'),
           children: <ListOrder document={document} disabled={locked} onChange={onChange} />,
+        },
+        {
+          key: 'print',
+          icon: createIcon('PrinterOutlined'),
+          label: t('app.designer.printTemplate', '打印模板'),
+          children: <PrintTemplateSettings document={document} disabled={locked} onChange={onChange} />,
         },
       ]}
     />

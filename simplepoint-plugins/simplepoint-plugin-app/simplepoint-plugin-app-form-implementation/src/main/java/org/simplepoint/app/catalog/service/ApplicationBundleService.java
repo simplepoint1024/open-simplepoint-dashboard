@@ -431,7 +431,8 @@ public class ApplicationBundleService {
         sanitizedDetails,
         document.constraints(),
         sanitizedPresentation,
-        List.of());
+        List.of(),
+        document.printTemplate());
   }
 
   private List<FormFieldDefinition> sanitizeRootReferenceFields(

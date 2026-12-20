@@ -590,5 +590,6 @@
   "markdown.editor.emptyPreview": "Start typing Markdown on the left to see the live preview here",
   "markdown.editor.gfmHint": "Supports GFM tables, code blocks, task lists & safe links",
   "markdown.editor.lines": "lines",
-  "markdown.editor.chars": "chars"
+  "markdown.editor.chars": "chars",
+  "common.none": "None"
 }

@@ -1,0 +1,52 @@
+{{- include "simplepoint.validateMode" . }}
+{{- if eq .Values.deploymentMode "standalone" }}
+{{- $cfg := default (dict) .Values.standalone.podDisruptionBudget }}
+{{- $enabled := .Values.podDisruptionBudget.enabled }}
+{{- if hasKey $cfg "enabled" }}
+{{- $enabled = $cfg.enabled }}
+{{- end }}
+{{- if $enabled }}
+{{- $component := "standalone" }}
+{{- $minAvailable := .Values.podDisruptionBudget.minAvailable }}
+{{- if hasKey $cfg "minAvailable" }}{{- $minAvailable = $cfg.minAvailable }}{{- end }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "simplepoint.componentFullname" (dict "root" . "component" $component) }}
+  labels:
+    {{- include "simplepoint.componentLabels" (dict "root" . "component" $component) | nindent 4 }}
+spec:
+  minAvailable: {{ $minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "simplepoint.componentSelectorLabels" (dict "root" . "component" $component) | nindent 6 }}
+{{- end }}
+{{- else if eq .Values.deploymentMode "microservices" }}
+{{- $root := . }}
+{{- range $key, $svc := .Values.services }}
+{{- if $svc.enabled }}
+{{- $cfg := default (dict) $svc.podDisruptionBudget }}
+{{- $enabled := $root.Values.podDisruptionBudget.enabled }}
+{{- if hasKey $cfg "enabled" }}
+{{- $enabled = $cfg.enabled }}
+{{- end }}
+{{- if $enabled }}
+{{- $component := default $key $svc.serviceName }}
+{{- $minAvailable := $root.Values.podDisruptionBudget.minAvailable }}
+{{- if hasKey $cfg "minAvailable" }}{{- $minAvailable = $cfg.minAvailable }}{{- end }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "simplepoint.componentFullname" (dict "root" $root "component" $component) }}
+  labels:
+    {{- include "simplepoint.componentLabels" (dict "root" $root "component" $component) | nindent 4 }}
+spec:
+  minAvailable: {{ $minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "simplepoint.componentSelectorLabels" (dict "root" $root "component" $component) | nindent 6 }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

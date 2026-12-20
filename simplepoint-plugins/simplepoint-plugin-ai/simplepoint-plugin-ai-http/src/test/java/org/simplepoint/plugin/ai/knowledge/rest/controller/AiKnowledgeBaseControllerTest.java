@@ -256,4 +256,56 @@ class AiKnowledgeBaseControllerTest {
         .andExpect(status().isAccepted())
         .andExpect(jsonPath("$.reindexedCount").value(2));
   }
+
+  @Test
+  void evaluateAndProbeEmbeddingEndpointsDelegateToKnowledgeBaseService() throws Exception {
+    AiKnowledgeBaseService kbService = mock(AiKnowledgeBaseService.class);
+    var evalResult =
+        new org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeEvalModels.RagEvalResult(
+            "kb-1",
+            "企业制度库",
+            1,
+            List.of(
+                new org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeEvalModels.RagEvalModeSummary(
+                    org.simplepoint.plugin.ai.knowledge.api.model.AiKnowledgeRetrievalMode.HYBRID,
+                    1.0,
+                    1.0,
+                    12.5,
+                    1,
+                    1,
+                    List.of())));
+    var probeResult =
+        new org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeEvalModels.EmbeddingProbeResult(
+            "emb-1", 1536, 42L, "OK", null);
+    when(kbService.evaluate(org.mockito.ArgumentMatchers.eq("kb-1"), any())).thenReturn(evalResult);
+    when(kbService.probeEmbedding(any())).thenReturn(probeResult);
+
+    MockMvc mockMvc =
+        MockMvcBuilders.standaloneSetup(
+                new AiKnowledgeBaseController(
+                    kbService,
+                    mock(AiKnowledgeDocumentService.class),
+                    mock(AiModelDefinitionService.class)))
+            .build();
+
+    mockMvc
+        .perform(
+            post("/workbench/knowledge-bases/kb-1/evaluate")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"cases\":[{\"query\":\"差旅标准\",\"expectedKeywords\":[\"600\"]}],"
+                        + "\"modes\":[\"HYBRID\"]}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalCases").value(1))
+        .andExpect(jsonPath("$.modes[0].recallAtK").value(1.0));
+
+    mockMvc
+        .perform(
+            post("/workbench/knowledge-bases/probe-embedding")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"embeddingModelId\":\"emb-1\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.dimensions").value(1536))
+        .andExpect(jsonPath("$.status").value("OK"));
+  }
 }

@@ -40,6 +40,15 @@ const RISK_TONES: Record<string, StatusTone> = {
   DESTRUCTIVE: 'error',
 };
 
+const SOURCE_TAG_COLORS: Record<string, string> = {
+  PLATFORM_BUILTIN: 'blue',
+  HTTP: 'purple',
+  MCP: 'cyan',
+  WORKFLOW: 'geekblue',
+  APP_ACTION: 'gold',
+  SANDBOX: 'volcano',
+};
+
 function ToolCenterSession() {
   const {t, ensure, locale} = useI18n();
   useEffect(() => {
@@ -130,8 +139,8 @@ function ToolCenterSession() {
         title: t('ai.tools.field.sourceType', '来源类型'),
         dataIndex: 'sourceType',
         key: 'sourceType',
-        width: 120,
-        render: (val: string) => <Tag color={val === 'PLATFORM_BUILTIN' ? 'blue' : 'purple'}>{toolSourceLabel(t, val)}</Tag>,
+        width: 132,
+        render: (val: string) => <Tag color={SOURCE_TAG_COLORS[val] ?? 'default'}>{toolSourceLabel(t, val)}</Tag>,
       },
       {title: t('ai.tools.field.category', '所属分类'), dataIndex: 'category', key: 'category', width: 110},
       {

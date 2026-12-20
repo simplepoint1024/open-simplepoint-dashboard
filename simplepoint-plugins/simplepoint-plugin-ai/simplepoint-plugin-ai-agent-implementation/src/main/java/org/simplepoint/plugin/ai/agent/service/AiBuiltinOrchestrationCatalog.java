@@ -16,6 +16,7 @@ public final class AiBuiltinOrchestrationCatalog {
 
   private AiBuiltinOrchestrationCatalog() {}
 
+  /** Returns the catalog of built-in platform AI tools available out of the box. */
   public static List<ToolView> builtInTools() {
     return List.of(
         // Platform Core
@@ -45,7 +46,10 @@ public final class AiBuiltinOrchestrationCatalog {
             "CONTENT",
             "READ",
             "AUTO",
-            "{\"type\":\"object\",\"properties\":{\"keyword\":{\"type\":\"string\",\"description\":\"搜索关键词，留空返回最新公告\"},\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":20}},\"additionalProperties\":false}",
+            "{\"type\":\"object\",\"properties\":{"
+                + "\"keyword\":{\"type\":\"string\",\"description\":\"搜索关键词，留空返回最新公告\"},"
+                + "\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":20}},"
+                + "\"additionalProperties\":false}",
             "content.announcements.view"),
         builtinTool(
             "content_search_policies",
@@ -54,7 +58,12 @@ public final class AiBuiltinOrchestrationCatalog {
             "CONTENT",
             "READ",
             "AUTO",
-            "{\"type\":\"object\",\"properties\":{\"keyword\":{\"type\":\"string\",\"description\":\"制度关键词或编号\"},\"category\":{\"type\":\"string\",\"description\":\"可选分类：HR/FINANCE/IT_SECURITY/COMPLIANCE/ADMIN/OPERATIONS\"},\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":20}},\"additionalProperties\":false}",
+            "{\"type\":\"object\",\"properties\":{"
+                + "\"keyword\":{\"type\":\"string\",\"description\":\"制度关键词或编号\"},"
+                + "\"category\":{\"type\":\"string\","
+                + "\"description\":\"可选分类：HR/FINANCE/IT_SECURITY/COMPLIANCE/ADMIN/OPERATIONS\"},"
+                + "\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":20}},"
+                + "\"additionalProperties\":false}",
             "content.policies.view"),
         builtinTool(
             "content_search_news",
@@ -63,7 +72,12 @@ public final class AiBuiltinOrchestrationCatalog {
             "CONTENT",
             "READ",
             "AUTO",
-            "{\"type\":\"object\",\"properties\":{\"keyword\":{\"type\":\"string\",\"description\":\"新闻关键词\"},\"channel\":{\"type\":\"string\",\"description\":\"可选栏目：COMPANY/PRODUCT/CULTURE/HONOR/EVENT/INDUSTRY\"},\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":20}},\"additionalProperties\":false}",
+            "{\"type\":\"object\",\"properties\":{"
+                + "\"keyword\":{\"type\":\"string\",\"description\":\"新闻关键词\"},"
+                + "\"channel\":{\"type\":\"string\","
+                + "\"description\":\"可选栏目：COMPANY/PRODUCT/CULTURE/HONOR/EVENT/INDUSTRY\"},"
+                + "\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":20}},"
+                + "\"additionalProperties\":false}",
             "content.news.view"),
         builtinTool(
             "knowledge_search",
@@ -72,7 +86,12 @@ public final class AiBuiltinOrchestrationCatalog {
             "CONTENT",
             "READ",
             "AUTO",
-            "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"description\":\"检索问题或关键词\"},\"knowledgeBaseCode\":{\"type\":\"string\",\"description\":\"可选知识库编码，默认 enterprise-policies\"},\"topK\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":15}},\"required\":[\"query\"],\"additionalProperties\":false}",
+            "{\"type\":\"object\",\"properties\":{"
+                + "\"query\":{\"type\":\"string\",\"description\":\"检索问题或关键词\"},"
+                + "\"knowledgeBaseCode\":{\"type\":\"string\","
+                + "\"description\":\"可选知识库编码，默认 enterprise-policies\"},"
+                + "\"topK\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":15}},"
+                + "\"required\":[\"query\"],\"additionalProperties\":false}",
             null),
         // APP Deep Integration
         builtinTool(
@@ -82,7 +101,10 @@ public final class AiBuiltinOrchestrationCatalog {
             "APP",
             "READ",
             "AUTO",
-            "{\"type\":\"object\",\"properties\":{\"keyword\":{\"type\":\"string\",\"description\":\"应用或页面名称关键词\"},\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":30}},\"additionalProperties\":false}",
+            "{\"type\":\"object\",\"properties\":{"
+                + "\"keyword\":{\"type\":\"string\",\"description\":\"应用或页面名称关键词\"},"
+                + "\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":30}},"
+                + "\"additionalProperties\":false}",
             null),
         builtinTool(
             "app_get_page_schema",
@@ -91,7 +113,10 @@ public final class AiBuiltinOrchestrationCatalog {
             "APP",
             "READ",
             "AUTO",
-            "{\"type\":\"object\",\"properties\":{\"applicationId\":{\"type\":\"string\",\"description\":\"应用 ID\"},\"pageId\":{\"type\":\"string\",\"description\":\"页面 ID\"}},\"required\":[\"applicationId\",\"pageId\"],\"additionalProperties\":false}",
+            "{\"type\":\"object\",\"properties\":{"
+                + "\"applicationId\":{\"type\":\"string\",\"description\":\"应用 ID\"},"
+                + "\"pageId\":{\"type\":\"string\",\"description\":\"页面 ID\"}},"
+                + "\"required\":[\"applicationId\",\"pageId\"],\"additionalProperties\":false}",
             null),
         builtinTool(
             "app_query_records",
@@ -100,7 +125,12 @@ public final class AiBuiltinOrchestrationCatalog {
             "APP",
             "READ",
             "AUTO",
-            "{\"type\":\"object\",\"properties\":{\"applicationId\":{\"type\":\"string\"},\"pageId\":{\"type\":\"string\"},\"keyword\":{\"type\":\"string\",\"description\":\"可选全文筛选词\"},\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":50}},\"required\":[\"applicationId\",\"pageId\"],\"additionalProperties\":false}",
+            "{\"type\":\"object\",\"properties\":{"
+                + "\"applicationId\":{\"type\":\"string\"},"
+                + "\"pageId\":{\"type\":\"string\"},"
+                + "\"keyword\":{\"type\":\"string\",\"description\":\"可选全文筛选词\"},"
+                + "\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":50}},"
+                + "\"required\":[\"applicationId\",\"pageId\"],\"additionalProperties\":false}",
             null),
         builtinTool(
             "app_aggregate_records",
@@ -109,7 +139,12 @@ public final class AiBuiltinOrchestrationCatalog {
             "APP",
             "READ",
             "AUTO",
-            "{\"type\":\"object\",\"properties\":{\"applicationId\":{\"type\":\"string\"},\"pageId\":{\"type\":\"string\"},\"groupByField\":{\"type\":\"string\",\"description\":\"可选分组字段 ID 或中文名称\"},\"metricField\":{\"type\":\"string\",\"description\":\"可选数值统计字段 ID 或中文名称\"}},\"required\":[\"applicationId\",\"pageId\"],\"additionalProperties\":false}",
+            "{\"type\":\"object\",\"properties\":{"
+                + "\"applicationId\":{\"type\":\"string\"},"
+                + "\"pageId\":{\"type\":\"string\"},"
+                + "\"groupByField\":{\"type\":\"string\",\"description\":\"可选分组字段 ID 或中文名称\"},"
+                + "\"metricField\":{\"type\":\"string\",\"description\":\"可选数值统计字段 ID 或中文名称\"}},"
+                + "\"required\":[\"applicationId\",\"pageId\"],\"additionalProperties\":false}",
             null),
         builtinTool(
             "app_submit_record",
@@ -118,7 +153,13 @@ public final class AiBuiltinOrchestrationCatalog {
             "APP",
             "WRITE",
             "HITL_CONFIRM",
-            "{\"type\":\"object\",\"properties\":{\"applicationId\":{\"type\":\"string\"},\"pageId\":{\"type\":\"string\"},\"asDraft\":{\"type\":\"boolean\",\"description\":\"是否保存为草稿，默认 false 直接提交\"},\"values\":{\"type\":\"object\",\"description\":\"字段 ID 或中文名称到字段值的映射\"}},\"required\":[\"applicationId\",\"pageId\",\"values\"],\"additionalProperties\":false}",
+            "{\"type\":\"object\",\"properties\":{"
+                + "\"applicationId\":{\"type\":\"string\"},"
+                + "\"pageId\":{\"type\":\"string\"},"
+                + "\"asDraft\":{\"type\":\"boolean\",\"description\":\"是否保存为草稿，默认 false 直接提交\"},"
+                + "\"values\":{\"type\":\"object\",\"description\":\"字段 ID 或中文名称到字段值的映射\"}},"
+                + "\"required\":[\"applicationId\",\"pageId\",\"values\"],"
+                + "\"additionalProperties\":false}",
             null),
         builtinTool(
             "app_get_form_designer_summary",
@@ -127,7 +168,83 @@ public final class AiBuiltinOrchestrationCatalog {
             "APP",
             "READ",
             "AUTO",
-            "{\"type\":\"object\",\"properties\":{\"applicationId\":{\"type\":\"string\"},\"formId\":{\"type\":\"string\"}},\"required\":[\"applicationId\",\"formId\"],\"additionalProperties\":false}",
+            "{\"type\":\"object\",\"properties\":{"
+                + "\"applicationId\":{\"type\":\"string\"},"
+                + "\"formId\":{\"type\":\"string\"}},"
+                + "\"required\":[\"applicationId\",\"formId\"],\"additionalProperties\":false}",
+            null),
+        builtinTool(
+            "app_list_actions",
+            "列出授权应用外部动作",
+            "列出当前用户在租户内有权查看并执行的已发布低代码应用外部表单动作",
+            "APP",
+            "READ",
+            "AUTO",
+            "{\"type\":\"object\",\"properties\":{"
+                + "\"keyword\":{\"type\":\"string\",\"description\":\"动作名称或编码关键词\"},"
+                + "\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":50}},"
+                + "\"additionalProperties\":false}",
+            null),
+        builtinTool(
+            "app_invoke_action",
+            "执行应用外部表单动作",
+            "按当前用户 RBAC 权限与租户范围调用指定的已发布外部表单动作。属于写操作，默认需人工确认",
+            "APP",
+            "WRITE",
+            "HITL_CONFIRM",
+            "{\"type\":\"object\",\"properties\":{"
+                + "\"actionKey\":{\"type\":\"string\",\"description\":\"外部表单动作编码\"},"
+                + "\"payload\":{\"type\":\"object\",\"description\":\"动作执行 JSON 参数\"}},"
+                + "\"required\":[\"actionKey\"],\"additionalProperties\":false}",
+            null),
+        // Workflow Deep Integration
+        builtinTool(
+            "workflow_list_definitions",
+            "列出可发起的工作流定义",
+            "按关键词检索当前租户下已发布且可由当前用户发起的 Flowable 审批流程定义列表",
+            "WORKFLOW",
+            "READ",
+            "AUTO",
+            "{\"type\":\"object\",\"properties\":{"
+                + "\"keyword\":{\"type\":\"string\",\"description\":\"流程名称或 Key 关键词\"},"
+                + "\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":50}},"
+                + "\"additionalProperties\":false}",
+            null),
+        builtinTool(
+            "workflow_my_pending_tasks",
+            "查询我的待办审批任务",
+            "列出当前用户在租户内待签收或待审批的 Flowable 工作流任务列表",
+            "WORKFLOW",
+            "READ",
+            "AUTO",
+            "{\"type\":\"object\",\"properties\":{"
+                + "\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":50}},"
+                + "\"additionalProperties\":false}",
+            null),
+        builtinTool(
+            "workflow_start_process",
+            "发起工作流审批流程",
+            "按流程定义 Key 在当前租户下发起一条新的 Flowable 审批流程实例。属于业务写操作，默认需人工确认",
+            "WORKFLOW",
+            "WRITE",
+            "HITL_CONFIRM",
+            "{\"type\":\"object\",\"properties\":{"
+                + "\"definitionKey\":{\"type\":\"string\",\"description\":\"流程定义 Key\"},"
+                + "\"businessKey\":{\"type\":\"string\",\"description\":\"可选业务单号\"},"
+                + "\"title\":{\"type\":\"string\",\"description\":\"可选流程实例标题\"},"
+                + "\"variables\":{\"type\":\"object\",\"description\":\"可选流程启动变量\"}},"
+                + "\"required\":[\"definitionKey\"],\"additionalProperties\":false}",
+            null),
+        builtinTool(
+            "workflow_instance_status",
+            "查询工作流实例进度与状态",
+            "查询当前租户内指定流程实例的运行状态、当前审批节点及活跃待办人",
+            "WORKFLOW",
+            "READ",
+            "AUTO",
+            "{\"type\":\"object\",\"properties\":{"
+                + "\"processInstanceId\":{\"type\":\"string\",\"description\":\"流程实例 ID\"}},"
+                + "\"required\":[\"processInstanceId\"],\"additionalProperties\":false}",
             null),
         // DNA Deep Integration
         builtinTool(
@@ -146,7 +263,10 @@ public final class AiBuiltinOrchestrationCatalog {
             "DNA",
             "READ",
             "AUTO",
-            "{\"type\":\"object\",\"properties\":{\"keyword\":{\"type\":\"string\"},\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":30}},\"additionalProperties\":false}",
+            "{\"type\":\"object\",\"properties\":{"
+                + "\"keyword\":{\"type\":\"string\"},"
+                + "\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":30}},"
+                + "\"additionalProperties\":false}",
             "dna.federation.views.view"),
         builtinTool(
             "dna_search_assets",
@@ -155,7 +275,10 @@ public final class AiBuiltinOrchestrationCatalog {
             "DNA",
             "READ",
             "AUTO",
-            "{\"type\":\"object\",\"properties\":{\"keyword\":{\"type\":\"string\"},\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":30}},\"additionalProperties\":false}",
+            "{\"type\":\"object\",\"properties\":{"
+                + "\"keyword\":{\"type\":\"string\"},"
+                + "\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":30}},"
+                + "\"additionalProperties\":false}",
             "dna.data-assets.view"),
         builtinTool(
             "dna_list_quality_rules",
@@ -164,7 +287,10 @@ public final class AiBuiltinOrchestrationCatalog {
             "DNA",
             "READ",
             "AUTO",
-            "{\"type\":\"object\",\"properties\":{\"keyword\":{\"type\":\"string\"},\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":30}},\"additionalProperties\":false}",
+            "{\"type\":\"object\",\"properties\":{"
+                + "\"keyword\":{\"type\":\"string\"},"
+                + "\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":30}},"
+                + "\"additionalProperties\":false}",
             "dna.data-quality.view"),
         builtinTool(
             "dna_preview_readonly_sql",
@@ -173,7 +299,12 @@ public final class AiBuiltinOrchestrationCatalog {
             "DNA",
             "READ",
             "AUTO",
-            "{\"type\":\"object\",\"properties\":{\"catalogCode\":{\"type\":\"string\",\"description\":\"目标联邦目录编码\"},\"sql\":{\"type\":\"string\",\"description\":\"单条只读 SELECT / WITH / EXPLAIN SQL\"},\"defaultSchema\":{\"type\":\"string\",\"description\":\"可选默认 Schema\"},\"maxRows\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":50}},\"required\":[\"catalogCode\",\"sql\"],\"additionalProperties\":false}",
+            "{\"type\":\"object\",\"properties\":{"
+                + "\"catalogCode\":{\"type\":\"string\",\"description\":\"目标联邦目录编码\"},"
+                + "\"sql\":{\"type\":\"string\",\"description\":\"单条只读 SELECT / WITH / EXPLAIN SQL\"},"
+                + "\"defaultSchema\":{\"type\":\"string\",\"description\":\"可选默认 Schema\"},"
+                + "\"maxRows\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":50}},"
+                + "\"required\":[\"catalogCode\",\"sql\"],\"additionalProperties\":false}",
             "dna.federation.sql-console.execute"),
         builtinTool(
             "dna_create_quality_rule_draft",
@@ -182,10 +313,23 @@ public final class AiBuiltinOrchestrationCatalog {
             "DNA",
             "WRITE",
             "HITL_CONFIRM",
-            "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"code\":{\"type\":\"string\"},\"catalogId\":{\"type\":\"string\"},\"ruleType\":{\"type\":\"string\",\"description\":\"如 COMPLETENESS / UNIQUENESS / CUSTOM_SQL\"},\"targetTable\":{\"type\":\"string\"},\"targetColumn\":{\"type\":\"string\"},\"checkSql\":{\"type\":\"string\",\"description\":\"仅限 SELECT 只读检核 SQL\"},\"expectedValue\":{\"type\":\"string\"},\"severity\":{\"type\":\"string\",\"description\":\"INFO / WARNING / CRITICAL\"},\"description\":{\"type\":\"string\"}},\"required\":[\"name\",\"checkSql\"],\"additionalProperties\":false}",
+            "{\"type\":\"object\",\"properties\":{"
+                + "\"name\":{\"type\":\"string\"},"
+                + "\"code\":{\"type\":\"string\"},"
+                + "\"catalogId\":{\"type\":\"string\"},"
+                + "\"ruleType\":{\"type\":\"string\","
+                + "\"description\":\"如 COMPLETENESS / UNIQUENESS / CUSTOM_SQL\"},"
+                + "\"targetTable\":{\"type\":\"string\"},"
+                + "\"targetColumn\":{\"type\":\"string\"},"
+                + "\"checkSql\":{\"type\":\"string\",\"description\":\"仅限 SELECT 只读检核 SQL\"},"
+                + "\"expectedValue\":{\"type\":\"string\"},"
+                + "\"severity\":{\"type\":\"string\",\"description\":\"INFO / WARNING / CRITICAL\"},"
+                + "\"description\":{\"type\":\"string\"}},"
+                + "\"required\":[\"name\",\"checkSql\"],\"additionalProperties\":false}",
             "dna.data-quality.create"));
   }
 
+  /** Returns the catalog of built-in progressive-disclosure AI skills. */
   public static List<SkillView> builtInSkills() {
     return List.of(
         builtinSkill(
@@ -277,6 +421,7 @@ public final class AiBuiltinOrchestrationCatalog {
             List.of("dna", "governance", "quality")));
   }
 
+  /** Returns the catalog of built-in flagship enterprise AI agents. */
   public static List<AgentView> builtInAgents() {
     return List.of(
         builtinAgent(
@@ -313,6 +458,12 @@ public final class AiBuiltinOrchestrationCatalog {
                 "app_aggregate_records",
                 "app_submit_record",
                 "app_get_form_designer_summary",
+                "app_list_actions",
+                "app_invoke_action",
+                "workflow_list_definitions",
+                "workflow_my_pending_tasks",
+                "workflow_start_process",
+                "workflow_instance_status",
                 "dna_list_catalogs",
                 "dna_list_views",
                 "dna_search_assets",
@@ -343,6 +494,8 @@ public final class AiBuiltinOrchestrationCatalog {
                 "app_aggregate_records",
                 "app_submit_record",
                 "app_get_form_designer_summary",
+                "app_list_actions",
+                "app_invoke_action",
                 "content_search_policies"),
             "你好！我是 APP 应用与表单专家，可帮你查询分析业务单据、预填提交申请或辅助设计表单结构。",
             List.of(

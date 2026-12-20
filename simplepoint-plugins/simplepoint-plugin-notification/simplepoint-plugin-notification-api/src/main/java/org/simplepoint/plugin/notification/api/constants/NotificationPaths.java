@@ -7,6 +7,8 @@ public final class NotificationPaths {
 
   public static final String INBOX = "/notifications";
 
+  public static final String WEBHOOKS = "/notification/webhooks";
+
   private NotificationPaths() {
   }
 }

@@ -14,11 +14,14 @@ public interface ContentPolicyRepository
     extends JpaRepository<ContentPolicyEntity, String>,
         JpaSpecificationExecutor<ContentPolicyEntity> {
 
+  /** Finds a non-deleted policy by its identifier. */
   Optional<ContentPolicyEntity> findByIdAndDeletedAtIsNull(String id);
 
+  /** Lists non-deleted policy records in a series ordered by version number descending. */
   List<ContentPolicyEntity> findByPolicySeriesIdAndDeletedAtIsNullOrderByVersionNumberDesc(
       String policySeriesId);
 
+  /** Finds effective policies visible within the given tenant or platform scope. */
   @Query(
       "select p from ContentPolicyEntity p "
           + "where p.deletedAt is null and p.status = 'EFFECTIVE' "

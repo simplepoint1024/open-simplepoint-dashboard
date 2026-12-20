@@ -1,16 +1,7 @@
-import {
-  ArrowRightOutlined,
-  ArrowUpOutlined,
-  BookOutlined,
-  ExpandOutlined,
-  HistoryOutlined,
-  MenuUnfoldOutlined,
-  PlusOutlined,
-  StopOutlined,
-} from '@ant-design/icons';
+import {ArrowRightOutlined} from '@ant-design/icons';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {RobotOutlined} from '@simplepoint/shared/types/icon';
-import {Alert, App as AntdApp, Input, Select, Tag, Tooltip} from 'antd';
+import {Alert, App as AntdApp} from 'antd';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   decidePendingToolAction,
@@ -19,10 +10,18 @@ import {
   fetchConversationDetail,
   streamAssistantChat,
 } from './api';
+import {
+  type PendingAttachment,
+  readFilesAsAttachments,
+  toChatAttachment,
+  toUiAttachmentMeta,
+} from './CopilotAttachments';
 import {CopilotHistoryDrawer, CopilotMemoryDrawer} from './CopilotAuxPanels';
 import './CopilotChatPane.css';
+import {CopilotComposer} from './CopilotComposer';
 import {CopilotMessageItem, type UiMessage} from './CopilotMessageItem';
 import {CopilotSidebar} from './CopilotSidebar';
+import {CopilotTopBar} from './CopilotTopBar';
 import {dispatchAiClientAction, getActivePageAiContext, subscribePageAiContext} from './pageContext';
 import type {
   AgentModelOption,
@@ -49,21 +48,6 @@ export interface CopilotChatPaneProps {
   resetKey?: string;
 }
 
-function thinkingEffortLabel(t: (key: string, fallback?: string) => string, code: string): string {
-  switch (code) {
-    case 'NONE':
-      return t('ai.agents.thinking.NONE', '关闭思考');
-    case 'LOW':
-      return t('ai.agents.thinking.LOW', '轻量思考');
-    case 'MEDIUM':
-      return t('ai.agents.thinking.MEDIUM', '标准思考');
-    case 'HIGH':
-      return t('ai.agents.thinking.HIGH', '深度思考');
-    default:
-      return code;
-  }
-}
-
 function toUiMessage(msg: ConversationMessageView): UiMessage {
   return {
     id: msg.id,
@@ -76,6 +60,7 @@ function toUiMessage(msg: ConversationMessageView): UiMessage {
     citations: msg.citations ?? [],
     clientActions: msg.clientActions ?? [],
     pendingAction: msg.pendingAction ?? null,
+    attachments: msg.attachments ?? [],
     streaming: false,
   };
 }
@@ -111,6 +96,7 @@ export const CopilotChatPane: React.FC<CopilotChatPaneProps> = ({
   const [conversationTitle, setConversationTitle] = useState<string>('');
   const [messages, setMessages] = useState<UiMessage[]>([]);
   const [input, setInput] = useState('');
+  const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(surface === 'FULL');
@@ -133,6 +119,7 @@ export const CopilotChatPane: React.FC<CopilotChatPaneProps> = ({
     setConversationId(null);
     setConversationTitle('');
     setMessages([]);
+    setPendingAttachments([]);
     setErrorText(null);
   }, [resetKey]);
 
@@ -214,19 +201,42 @@ export const CopilotChatPane: React.FC<CopilotChatPaneProps> = ({
     setConversationId(null);
     setConversationTitle('');
     setMessages([]);
+    setPendingAttachments([]);
     setErrorText(null);
+  }, []);
+
+  const handleAddFiles = useCallback(
+    async (files: File[]) => {
+      const {added, errors} = await readFilesAsAttachments(files, pendingAttachments.length, t);
+      if (added.length > 0) {
+        setPendingAttachments(prev => [...prev, ...added].slice(0, 5));
+      }
+      if (errors.length > 0) {
+        message.warning(errors[0]);
+      }
+    },
+    [message, pendingAttachments.length, t],
+  );
+
+  const handleRemoveAttachment = useCallback((id: string) => {
+    setPendingAttachments(prev => prev.filter(item => item.id !== id));
   }, []);
 
   const sendPrompt = useCallback(
     async (overrideText?: string, overrideAgent?: string) => {
-      const text = (overrideText ?? input).trim();
-      if (!text || streaming) return;
+      const rawText = (overrideText ?? input).trim();
+      const attachmentsToSend = overrideText ? [] : pendingAttachments;
+      if ((!rawText && attachmentsToSend.length === 0) || streaming) return;
+      const text = rawText || t('ai.copilot.attachments.defaultPrompt', '请分析附件内容。');
       const agentCode = overrideAgent || currentAgent?.code || selectedAgentCode || 'global-copilot';
       const controller = new AbortController();
       abortRef.current = controller;
       setStreaming(true);
       setErrorText(null);
-      if (!overrideText) setInput('');
+      if (!overrideText) {
+        setInput('');
+        setPendingAttachments([]);
+      }
       if (!conversationTitle) {
         setConversationTitle(text.slice(0, 42));
       }
@@ -243,6 +253,7 @@ export const CopilotChatPane: React.FC<CopilotChatPaneProps> = ({
           toolTraces: [],
           citations: [],
           clientActions: [],
+          attachments: attachmentsToSend.map(toUiAttachmentMeta),
         },
         {
           id: assistantMsgId,
@@ -286,6 +297,7 @@ export const CopilotChatPane: React.FC<CopilotChatPaneProps> = ({
                 }
               : null,
             extraKnowledgeBaseIds: initialKnowledgeBaseId ? [initialKnowledgeBaseId] : null,
+            attachments: attachmentsToSend.length > 0 ? attachmentsToSend.map(toChatAttachment) : null,
           },
           event => {
             if (event.conversationId) {
@@ -340,6 +352,7 @@ export const CopilotChatPane: React.FC<CopilotChatPaneProps> = ({
       initialKnowledgeBaseId,
       input,
       pageContext,
+      pendingAttachments,
       selectedAgentCode,
       selectedModelId,
       streaming,
@@ -370,6 +383,7 @@ export const CopilotChatPane: React.FC<CopilotChatPaneProps> = ({
         if (detail.conversation.selectedModelId) setSelectedModelId(detail.conversation.selectedModelId);
         if (detail.conversation.thinkingEffort) setThinkingEffort(detail.conversation.thinkingEffort);
         setMessages((detail.messages ?? []).map(toUiMessage));
+        setPendingAttachments([]);
         setErrorText(null);
       } catch {
         message.error(t('ai.agent.error.notFound', '会话不存在'));
@@ -428,11 +442,7 @@ export const CopilotChatPane: React.FC<CopilotChatPaneProps> = ({
     return currentAgent?.suggestedPrompts ?? [];
   }, [quickPrompts, pageContext, currentAgent]);
 
-  const shellClass = [
-    'sp-ag-shell',
-    `surface-${surface.toLowerCase()}`,
-    compact ? 'compact' : '',
-  ]
+  const shellClass = ['sp-ag-shell', `surface-${surface.toLowerCase()}`, compact ? 'compact' : '']
     .filter(Boolean)
     .join(' ');
 
@@ -458,74 +468,18 @@ export const CopilotChatPane: React.FC<CopilotChatPaneProps> = ({
 
       <div className="sp-ag-main">
         {showControls ? (
-          <div className="sp-ag-topbar">
-            <div className="sp-ag-topbar-left">
-              {surface === 'FULL' && !sidebarOpen ? (
-                <Tooltip title={t('ai.copilot.history', '历史会话')}>
-                  <button
-                    type="button"
-                    className="sp-ag-icon-btn"
-                    aria-label={t('ai.copilot.history', '历史会话')}
-                    onClick={() => setSidebarOpen(true)}
-                  >
-                    <MenuUnfoldOutlined />
-                  </button>
-                </Tooltip>
-              ) : null}
-              <span className="sp-ag-agent-pill">
-                <RobotOutlined />
-                <span>{agentDisplayName}</span>
-              </span>
-              {conversationTitle ? <span className="sp-ag-topbar-title">{conversationTitle}</span> : null}
-            </div>
-
-            <div className="sp-ag-topbar-right">
-              <Tooltip title={t('ai.copilot.newChat', '新对话')}>
-                <button
-                  type="button"
-                  className="sp-ag-icon-btn"
-                  aria-label={t('ai.copilot.newChat', '新对话')}
-                  onClick={startNewChat}
-                >
-                  <PlusOutlined />
-                </button>
-              </Tooltip>
-              {surface !== 'FULL' ? (
-                <Tooltip title={t('ai.copilot.history', '历史会话')}>
-                  <button
-                    type="button"
-                    className="sp-ag-icon-btn"
-                    aria-label={t('ai.copilot.history', '历史会话')}
-                    onClick={() => setHistoryOpen(true)}
-                  >
-                    <HistoryOutlined />
-                  </button>
-                </Tooltip>
-              ) : null}
-              <Tooltip title={t('ai.copilot.memories', '个人记忆')}>
-                <button
-                  type="button"
-                  className="sp-ag-icon-btn"
-                  aria-label={t('ai.copilot.memories', '个人记忆')}
-                  onClick={() => setMemoryOpen(true)}
-                >
-                  <BookOutlined />
-                </button>
-              </Tooltip>
-              {onOpenFullPage ? (
-                <Tooltip title={t('ai.copilot.openFullPage', '在全屏工作台打开')}>
-                  <button
-                    type="button"
-                    className="sp-ag-icon-btn"
-                    aria-label={t('ai.copilot.openFullPage', '在全屏工作台打开')}
-                    onClick={onOpenFullPage}
-                  >
-                    <ExpandOutlined />
-                  </button>
-                </Tooltip>
-              ) : null}
-            </div>
-          </div>
+          <CopilotTopBar
+            surface={surface}
+            sidebarOpen={sidebarOpen}
+            agentDisplayName={agentDisplayName}
+            conversationTitle={conversationTitle}
+            onOpenSidebar={() => setSidebarOpen(true)}
+            onNewChat={startNewChat}
+            onOpenHistory={() => setHistoryOpen(true)}
+            onOpenMemory={() => setMemoryOpen(true)}
+            onOpenFullPage={onOpenFullPage}
+            t={t}
+          />
         ) : null}
 
         {errorText ? (
@@ -583,123 +537,35 @@ export const CopilotChatPane: React.FC<CopilotChatPaneProps> = ({
           )}
         </div>
 
-        <div className="sp-ag-composer-wrap">
-          <div className="sp-ag-composer">
-            {pageContext?.title ? (
-              <div className="sp-ag-composer-context">
-                <Tag color="geekblue" style={{margin: 0, fontSize: 11, lineHeight: '16px'}}>
-                  {pageContext.domain || 'PAGE'}
-                </Tag>
-                <span>
-                  {t('ai.copilot.contextPrefix', '当前上下文')}: {pageContext.title}
-                </span>
-              </div>
-            ) : null}
-
-            <div className="sp-ag-composer-input">
-              <Input.TextArea
-                autoSize={{minRows: compact ? 1 : 2, maxRows: 6}}
-                value={input}
-                disabled={streaming}
-                placeholder={
-                  placeholder ||
-                  t('ai.copilot.placeholder', '向 AI 提问、分析业务数据、查阅规章制度或生成 SQL...')
-                }
-                onChange={e => setInput(e.target.value)}
-                onPressEnter={e => {
-                  if (!e.shiftKey && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    void sendPrompt();
-                  }
-                }}
-              />
-            </div>
-
-            <div className="sp-ag-composer-bar">
-              {showControls ? (
-                <div className="sp-ag-composer-pills">
-                  <Select
-                    size="small"
-                    variant="borderless"
-                    popupMatchSelectWidth={false}
-                    style={{minWidth: 118, maxWidth: 180}}
-                    value={currentAgent?.code ?? selectedAgentCode}
-                    loading={loadingInit}
-                    disabled={streaming || agents.length === 0}
-                    aria-label={t('ai.copilot.agentLabel', '智能体')}
-                    options={agents.map(a => ({value: a.code, label: a.name}))}
-                    onChange={val => {
-                      setSelectedAgentCode(val);
-                      startNewChat();
-                    }}
-                  />
-                  <Select
-                    size="small"
-                    variant="borderless"
-                    popupMatchSelectWidth={false}
-                    style={{minWidth: 126, maxWidth: 200}}
-                    value={selectedModelId}
-                    disabled={
-                      streaming ||
-                      availableModels.length === 0 ||
-                      (currentAgent ? !currentAgent.allowUserModelSwitch : false)
-                    }
-                    placeholder={t('ai.copilot.modelLabel', '模型')}
-                    aria-label={t('ai.copilot.modelLabel', '模型')}
-                    options={availableModels.map(m => ({value: m.id, label: m.displayName || m.modelId}))}
-                    onChange={setSelectedModelId}
-                  />
-                  <Select
-                    size="small"
-                    variant="borderless"
-                    popupMatchSelectWidth={false}
-                    style={{minWidth: 92}}
-                    value={thinkingEffort}
-                    disabled={streaming || (currentAgent ? !currentAgent.allowUserThinkingSwitch : false)}
-                    aria-label={t('ai.copilot.thinkingLabel', '思考')}
-                    options={allowedThinkingEfforts.map(code => ({
-                      value: code,
-                      label: thinkingEffortLabel(t, code),
-                    }))}
-                    onChange={setThinkingEffort}
-                  />
-                </div>
-              ) : null}
-
-              <div className="sp-ag-composer-send-group">
-                {!compact ? (
-                  <span className="sp-ag-composer-hint">
-                    {t('ai.copilot.enterHint', 'Enter 发送 · Shift+Enter 换行')}
-                  </span>
-                ) : null}
-                {streaming ? (
-                  <Tooltip title={t('ai.copilot.stop', '停止')}>
-                    <button
-                      type="button"
-                      className="sp-ag-send-btn stop"
-                      aria-label={t('ai.copilot.stop', '停止')}
-                      onClick={() => abortRef.current?.abort()}
-                    >
-                      <StopOutlined />
-                    </button>
-                  </Tooltip>
-                ) : (
-                  <Tooltip title={t('ai.copilot.send', '发送')}>
-                    <button
-                      type="button"
-                      className="sp-ag-send-btn"
-                      aria-label={t('ai.copilot.send', '发送')}
-                      disabled={!input.trim()}
-                      onClick={() => void sendPrompt()}
-                    >
-                      <ArrowUpOutlined />
-                    </button>
-                  </Tooltip>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+        <CopilotComposer
+          compact={compact}
+          showControls={showControls}
+          streaming={streaming}
+          loadingInit={loadingInit}
+          input={input}
+          placeholder={placeholder}
+          pageContext={pageContext}
+          agents={agents}
+          currentAgent={currentAgent}
+          selectedAgentCode={selectedAgentCode}
+          availableModels={availableModels}
+          selectedModelId={selectedModelId}
+          thinkingEffort={thinkingEffort}
+          allowedThinkingEfforts={allowedThinkingEfforts}
+          pendingAttachments={pendingAttachments}
+          onInputChange={setInput}
+          onAddFiles={files => void handleAddFiles(files)}
+          onRemoveAttachment={handleRemoveAttachment}
+          onSelectAgent={val => {
+            setSelectedAgentCode(val);
+            startNewChat();
+          }}
+          onSelectModel={setSelectedModelId}
+          onSelectThinking={setThinkingEffort}
+          onSend={() => void sendPrompt()}
+          onStop={() => abortRef.current?.abort()}
+          t={t}
+        />
       </div>
 
       <CopilotHistoryDrawer

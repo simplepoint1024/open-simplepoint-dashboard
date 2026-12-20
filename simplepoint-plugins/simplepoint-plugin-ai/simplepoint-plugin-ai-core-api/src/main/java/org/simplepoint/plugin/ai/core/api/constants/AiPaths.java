@@ -15,6 +15,8 @@ public final class AiPaths {
 
   public static final String INVOCATIONS = BILLING + "/invocations";
 
+  public static final String ANALYTICS = WORKBENCH_BASE + "/analytics";
+
   public static final String API_KEYS = WORKBENCH_BASE + "/api-keys";
 
   public static final String COMPATIBLE_API = "/v1";

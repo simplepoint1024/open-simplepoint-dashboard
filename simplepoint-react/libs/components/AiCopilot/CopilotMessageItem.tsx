@@ -13,6 +13,7 @@ import React, {useCallback, useState} from 'react';
 import SafeMarkdown from '../Portal/SafeMarkdown';
 import StatusTag from '../StatusTag';
 import TableActions from '../Table/Actions';
+import {MessageAttachmentBadges, type UiAttachmentMeta} from './CopilotAttachments';
 import type {CitationItem, ClientActionItem, PendingToolActionView, ToolTraceItem} from './types';
 
 export interface UiMessage {
@@ -26,6 +27,7 @@ export interface UiMessage {
   citations: CitationItem[];
   clientActions: ClientActionItem[];
   pendingAction?: PendingToolActionView | null;
+  attachments?: UiAttachmentMeta[];
   streaming?: boolean;
 }
 
@@ -136,7 +138,10 @@ export const CopilotMessageItem: React.FC<CopilotMessageItemProps> = ({
   if (msg.role === 'USER') {
     return (
       <div className="sp-ag-msg-row-user">
-        <div className="sp-ag-msg-user-bubble">{msg.content}</div>
+        <div className="sp-ag-msg-user-stack">
+          <MessageAttachmentBadges attachments={msg.attachments} />
+          {msg.content ? <div className="sp-ag-msg-user-bubble">{msg.content}</div> : null}
+        </div>
       </div>
     );
   }

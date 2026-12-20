@@ -322,6 +322,7 @@ public class AuthorizationServerConfiguration {
                         "/static/**",
                         "/webjars/**",
                         "/favicon.ico",
+                        "/manifest.webmanifest",
                         "/assets/**",
                         "/v3/api-docs/**",
                         "/swagger-ui/**",

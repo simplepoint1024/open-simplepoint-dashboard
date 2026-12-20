@@ -12,16 +12,27 @@ import com.simplepoint.service.router.invocation.ServiceInvocationDispatcher;
 import com.simplepoint.service.router.invocation.ServiceRouterAccessTokenProvider;
 import com.simplepoint.service.router.loadbalance.LoadBalancer;
 import com.simplepoint.service.router.loadbalance.RoundRobinLoadBalancer;
+import com.simplepoint.service.router.metrics.MicrometerServiceRouterMeterRecorder;
 import com.simplepoint.service.router.metrics.ServiceRouterMetricsRegistry;
 import com.simplepoint.service.router.registry.ApplicationContextLocalServiceRegistry;
 import com.simplepoint.service.router.registry.CapabilityRegistry;
 import com.simplepoint.service.router.registry.LocalServiceRegistry;
 import com.simplepoint.service.router.routing.DiscoveryClientServiceDiscovery;
 import com.simplepoint.service.router.routing.ServiceDiscovery;
+import com.simplepoint.service.router.tracing.MicrometerTraceHeaderPropagator;
+import com.simplepoint.service.router.tracing.TraceHeaderPropagator;
 import com.simplepoint.service.router.web.ServiceRouterController;
+import com.simplepoint.service.router.web.ServiceRouterTraceFilter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.tracing.Tracer;
+import io.micrometer.tracing.propagation.Propagator;
+import jakarta.servlet.Filter;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.context.ApplicationContext;
@@ -29,6 +40,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Runtime beans for service routing. */
 @Configuration(proxyBeanMethods = false)
@@ -75,14 +87,17 @@ public class ServiceRouterRuntimeConfiguration {
   }
 
   /**
-   * Creates a lightweight in-JVM RPC metrics registry for routed invocations.
+   * Creates a lightweight in-JVM RPC metrics registry for routed invocations, optionally forwarding
+   * bounded metrics to Micrometer when available.
    *
+   * @param meterRecorderProvider optional external meter recorder
    * @return service router metrics registry
    */
   @Bean
   @ConditionalOnMissingBean
-  public ServiceRouterMetricsRegistry serviceRouterMetricsRegistry() {
-    return new ServiceRouterMetricsRegistry();
+  public ServiceRouterMetricsRegistry serviceRouterMetricsRegistry(
+      final ObjectProvider<ServiceRouterMetricsRegistry.MeterRecorder> meterRecorderProvider) {
+    return new ServiceRouterMetricsRegistry(meterRecorderProvider.getIfAvailable());
   }
 
   /**
@@ -155,6 +170,7 @@ public class ServiceRouterRuntimeConfiguration {
    * @param properties router properties
    * @param accessTokenProvider service access token provider
    * @param objectMapper application JSON configuration
+   * @param traceHeaderPropagatorProvider optional trace header propagator
    * @return remote invoker
    */
   @Bean
@@ -163,9 +179,14 @@ public class ServiceRouterRuntimeConfiguration {
       final RestClient serviceRouterRestClient,
       final ServiceRouterProperties properties,
       final ServiceRouterAccessTokenProvider accessTokenProvider,
-      final ObjectMapper objectMapper) {
+      final ObjectMapper objectMapper,
+      final ObjectProvider<TraceHeaderPropagator> traceHeaderPropagatorProvider) {
     return new RestClientRemoteInvoker(
-        serviceRouterRestClient, properties, accessTokenProvider, objectMapper);
+        serviceRouterRestClient,
+        properties,
+        accessTokenProvider,
+        objectMapper,
+        traceHeaderPropagatorProvider.getIfAvailable(TraceHeaderPropagator::defaults));
   }
 
   /**
@@ -214,5 +235,50 @@ public class ServiceRouterRuntimeConfiguration {
   public ServiceRouterController serviceRouterController(
       final ServiceInvocationDispatcher dispatcher) {
     return new ServiceRouterController(dispatcher);
+  }
+
+  /** Optional Servlet filter binding incoming W3C and fallback trace headers on provider calls. */
+  @Configuration(proxyBeanMethods = false)
+  @ConditionalOnClass({Filter.class, OncePerRequestFilter.class})
+  @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+  @ConditionalOnProperty(
+      prefix = "simplepoint.service-router.provider",
+      name = "enabled",
+      matchIfMissing = true)
+  static class ServletTraceFilterConfiguration {
+
+    @Bean
+    @ConditionalOnMissingBean
+    ServiceRouterTraceFilter serviceRouterTraceFilter(final ServiceRouterProperties properties) {
+      return new ServiceRouterTraceFilter(properties.getProvider().getExposePath());
+    }
+  }
+
+  /** Optional Micrometer metrics export for Service Router RPC latency and call counts. */
+  @Configuration(proxyBeanMethods = false)
+  @ConditionalOnClass(MeterRegistry.class)
+  static class MicrometerMetricsConfiguration {
+
+    @Bean
+    @ConditionalOnBean(MeterRegistry.class)
+    @ConditionalOnMissingBean(ServiceRouterMetricsRegistry.MeterRecorder.class)
+    ServiceRouterMetricsRegistry.MeterRecorder micrometerServiceRouterMeterRecorder(
+        final MeterRegistry meterRegistry) {
+      return new MicrometerServiceRouterMeterRecorder(meterRegistry);
+    }
+  }
+
+  /** Optional Micrometer Tracing bridge injecting active OpenTelemetry spans on outbound RPCs. */
+  @Configuration(proxyBeanMethods = false)
+  @ConditionalOnClass({Tracer.class, Propagator.class})
+  static class MicrometerTracingConfiguration {
+
+    @Bean
+    @ConditionalOnBean({Tracer.class, Propagator.class})
+    @ConditionalOnMissingBean(TraceHeaderPropagator.class)
+    TraceHeaderPropagator micrometerTraceHeaderPropagator(
+        final Tracer tracer, final Propagator propagator) {
+      return new MicrometerTraceHeaderPropagator(tracer, propagator);
+    }
   }
 }

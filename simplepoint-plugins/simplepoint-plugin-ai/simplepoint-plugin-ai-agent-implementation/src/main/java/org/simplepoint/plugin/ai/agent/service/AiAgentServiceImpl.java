@@ -42,6 +42,7 @@ public class AiAgentServiceImpl implements AiAgentService {
   private final AiModelDefinitionRepository modelRepository;
   private final AiAgentActorSupport actorSupport;
 
+  /** Creates the AI agent registry service. */
   public AiAgentServiceImpl(
       final AiAgentDefinitionRepository repository,
       final AiModelDefinitionRepository modelRepository,
@@ -77,14 +78,16 @@ public class AiAgentServiceImpl implements AiAgentService {
     String mode = surface == null ? "COPILOT" : surface.trim().toUpperCase(Locale.ROOT);
     return mergeVisibleAgents(actor, models).stream()
         .filter(a -> a.enabled() && "PUBLISHED".equalsIgnoreCase(a.status()))
-        .filter(
-            a ->
-                switch (mode) {
-                  case "PORTAL" -> a.publishToPortalWidget();
-                  case "API" -> a.publishToApi();
-                  default -> a.publishToGlobalCopilot();
-                })
+        .filter(a -> matchesSurface(a, mode))
         .toList();
+  }
+
+  private static boolean matchesSurface(final AgentView agent, final String mode) {
+    return switch (mode) {
+      case "PORTAL" -> agent.publishToPortalWidget();
+      case "API" -> agent.publishToApi();
+      default -> agent.publishToGlobalCopilot();
+    };
   }
 
   @Override
@@ -125,7 +128,6 @@ public class AiAgentServiceImpl implements AiAgentService {
               throw new AiAgentException(
                   AiAgentErrorCode.AI_AGENT_CONFLICT, "智能体编码已存在: " + code);
             });
-    Instant now = Instant.now();
     AiAgentDefinitionEntity entity = new AiAgentDefinitionEntity();
     entity.setId(UUID.randomUUID().toString());
     entity.setScopeType(actor.scopeType());
@@ -135,6 +137,7 @@ public class AiAgentServiceImpl implements AiAgentService {
     entity.setBuiltin(false);
     entity.setCreatedBy(actor.userId());
     entity.setCreatedByName(actor.displayName());
+    Instant now = Instant.now();
     entity.setCreatedAt(now);
     entity.setUpdatedAt(now);
     return decorate(toView(repository.save(entity)), resolveVisibleChatModels(actor.tenantId()));
@@ -157,7 +160,6 @@ public class AiAgentServiceImpl implements AiAgentService {
                   actor.scopeType(), actor.tenantId(), code)
               .orElse(null);
       if (existing == null) {
-        Instant now = Instant.now();
         existing = new AiAgentDefinitionEntity();
         existing.setId(UUID.randomUUID().toString());
         existing.setScopeType(actor.scopeType());
@@ -166,7 +168,7 @@ public class AiAgentServiceImpl implements AiAgentService {
         existing.setBuiltin(true);
         existing.setCreatedBy(actor.userId());
         existing.setCreatedByName(actor.displayName());
-        existing.setCreatedAt(now);
+        existing.setCreatedAt(Instant.now());
       }
       applyFields(existing, command);
       existing.setUpdatedAt(Instant.now());
@@ -326,7 +328,9 @@ public class AiAgentServiceImpl implements AiAgentService {
 
   private static List<AgentView> filterAgents(
       final List<AgentView> all, final Map<String, String> query) {
-    if (query == null || query.isEmpty()) return all;
+    if (query == null || query.isEmpty()) {
+      return all;
+    }
     String codeQ = AiAgentActorSupport.stripFilterPrefix(query.get("code")).toLowerCase(Locale.ROOT);
     String nameQ = AiAgentActorSupport.stripFilterPrefix(query.get("name")).toLowerCase(Locale.ROOT);
     String catQ = AiAgentActorSupport.stripFilterPrefix(query.get("category"));

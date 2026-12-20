@@ -51,6 +51,7 @@ public class AiAssistantController {
   private final Executor inferenceExecutor;
   private final AiProperties properties;
 
+  /** Creates the global AI assistant REST controller. */
   public AiAssistantController(
       final AiAgentService agentService,
       final AiAssistantRuntimeService runtimeService,
@@ -62,6 +63,7 @@ public class AiAssistantController {
     this.properties = properties;
   }
 
+  /** Lists published AI agents available for the requested UI surface. */
   @GetMapping("/agents")
   @PreAuthorize("isAuthenticated()")
   @Operation(summary = "列出当前发布可用的 AI 智能体")
@@ -69,6 +71,7 @@ public class AiAssistantController {
     return Response.okay(agentService.listPublishedForSurface(surface));
   }
 
+  /** Lists enabled chat models available in the current workspace. */
   @GetMapping("/models")
   @PreAuthorize("isAuthenticated()")
   @Operation(summary = "列出当前空间可用的对话模型")
@@ -76,6 +79,7 @@ public class AiAssistantController {
     return Response.okay(agentService.listAvailableChatModels());
   }
 
+  /** Executes a synchronous AI assistant conversation turn. */
   @PostMapping("/chat")
   @PreAuthorize("isAuthenticated()")
   @Operation(summary = "同步发起一轮 AI 智能体对话")
@@ -83,6 +87,7 @@ public class AiAssistantController {
     return Response.okay(runtimeService.chat(command));
   }
 
+  /** Streams an AI assistant conversation turn over server-sent events. */
   @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
   @PreAuthorize("isAuthenticated()")
   @Operation(summary = "SSE 流式发起一轮 AI 智能体对话（含思考过程、工具轨迹、HITL 与引用）")
@@ -159,6 +164,7 @@ public class AiAssistantController {
     return ResponseEntity.ok().contentType(EVENT_STREAM_UTF8).body(emitter);
   }
 
+  /** Records a user approval or rejection for a pending human-in-the-loop tool action. */
   @PostMapping("/actions/{actionId}/decision")
   @PreAuthorize("isAuthenticated()")
   @Operation(summary = "批准或拒绝待人工确认（HITL）的工具执行操作")
@@ -168,6 +174,7 @@ public class AiAssistantController {
     return Response.okay(runtimeService.decidePendingAction(actionId, command));
   }
 
+  /** Queries the current user's historical assistant conversations with pagination. */
   @GetMapping("/conversations")
   @PreAuthorize("isAuthenticated()")
   @Operation(summary = "分页查询当前用户的历史会话")
@@ -176,6 +183,7 @@ public class AiAssistantController {
     return Response.okay(runtimeService.pageConversations(query, pageable, false));
   }
 
+  /** Loads the full message transcript and tool traces for a conversation. */
   @GetMapping("/conversations/{id}")
   @PreAuthorize("isAuthenticated()")
   @Operation(summary = "查看指定会话的消息明细")
@@ -183,6 +191,7 @@ public class AiAssistantController {
     return Response.okay(runtimeService.conversationDetail(id, false));
   }
 
+  /** Deletes one of the current user's historical conversations. */
   @DeleteMapping("/conversations/{id}")
   @PreAuthorize("isAuthenticated()")
   @Operation(summary = "删除自己的历史会话")
@@ -191,6 +200,7 @@ public class AiAssistantController {
     return Response.okay(Map.of("deleted", true));
   }
 
+  /** Lists the current user's persisted preference memories. */
   @GetMapping("/memories")
   @PreAuthorize("isAuthenticated()")
   @Operation(summary = "查看当前用户的个人记忆条目")
@@ -198,6 +208,7 @@ public class AiAssistantController {
     return Response.okay(runtimeService.listMemories());
   }
 
+  /** Creates or updates a user preference memory entry. */
   @PostMapping("/memories")
   @PreAuthorize("isAuthenticated()")
   @Operation(summary = "保存或更新用户记忆条目")
@@ -205,6 +216,7 @@ public class AiAssistantController {
     return Response.okay(runtimeService.saveMemory(command));
   }
 
+  /** Deletes a user preference memory entry by ID. */
   @DeleteMapping("/memories/{id}")
   @PreAuthorize("isAuthenticated()")
   @Operation(summary = "删除指定用户记忆条目")

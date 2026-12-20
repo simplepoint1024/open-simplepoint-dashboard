@@ -5,6 +5,7 @@ import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import type {SFormHandle} from '@simplepoint/components/SForm';
 import SForm from '@simplepoint/components/SForm/Lazy';
 import StatusTag from '@simplepoint/components/StatusTag';
+import type {TableButtonProps} from '@simplepoint/components/Table';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {formatDateTime} from '@simplepoint/shared/format/temporal';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
@@ -12,6 +13,7 @@ import {Descriptions, Divider, Input, Space, Tag, Typography} from 'antd';
 import {useMemo, useRef, useState} from 'react';
 import type {
   AnnouncementView,
+  ContentCapabilitiesView,
   ContentReceiptSummaryView,
   ContentReceiptView,
 } from '@/api/content';
@@ -21,6 +23,7 @@ import {
   PRIORITY_OPTIONS,
   announcementCategoryLabel,
   audienceLabel,
+  isSubmittableStatus,
   priorityMeta,
   publishStatusMeta,
 } from '../contentLabels';
@@ -37,6 +40,8 @@ export interface AnnouncementFormValues {
   summary: string;
   contentMarkdown: string;
   workflowDefinitionKey: string;
+  publishAt?: string;
+  expireAt?: string;
 }
 
 export function defaultAnnouncementForm(): AnnouncementFormValues {
@@ -52,6 +57,8 @@ export function defaultAnnouncementForm(): AnnouncementFormValues {
     summary: '',
     contentMarkdown: '',
     workflowDefinitionKey: '',
+    publishAt: undefined,
+    expireAt: undefined,
   };
 }
 
@@ -68,6 +75,8 @@ export function toAnnouncementForm(row: AnnouncementView): AnnouncementFormValue
     summary: row.summary ?? '',
     contentMarkdown: row.contentMarkdown ?? '',
     workflowDefinitionKey: row.workflowDefinitionKey ?? '',
+    publishAt: row.publishAt ?? undefined,
+    expireAt: row.expireAt ?? undefined,
   };
 }
 
@@ -76,8 +85,122 @@ const ANNOUNCEMENT_UI_SCHEMA = {
   popupOnLogin: {'ui:widget': 'Switch'},
   requireAck: {'ui:widget': 'Switch'},
   summary: {'ui:widget': 'textarea', 'ui:options': {rows: 2}},
-  contentMarkdown: {'ui:widget': 'MarkdownEditor', 'ui:options': {minHeight: 360, maxHeight: 540, defaultMode: 'split'}},
+  contentMarkdown: {
+    'ui:widget': 'MarkdownEditor',
+    'ui:options': {minHeight: 360, maxHeight: 540, defaultMode: 'split'},
+  },
 };
+
+export function buildAnnouncementRowButtons({
+  row,
+  caps,
+  busy,
+  t,
+  onRead,
+  onEdit,
+  onSubmitApproval,
+  onPublish,
+  onRemind,
+  onReceipts,
+  onArchive,
+  onDelete,
+}: {
+  row: AnnouncementView;
+  caps: ContentCapabilitiesView | null;
+  busy: boolean;
+  t: (key: string, fallback?: string) => string;
+  onRead: (row: AnnouncementView) => void;
+  onEdit: (row: AnnouncementView) => void;
+  onSubmitApproval: (row: AnnouncementView) => void;
+  onPublish: (row: AnnouncementView) => void;
+  onRemind: (id: string) => void;
+  onReceipts: (row: AnnouncementView) => void;
+  onArchive: (row: AnnouncementView) => void;
+  onDelete: (row: AnnouncementView) => void;
+}): TableButtonProps[] {
+  const submittable = isSubmittableStatus(row.status);
+  const canSubmitApproval = submittable && Boolean(caps?.canPublish || caps?.canEdit);
+  const canDirectPublish = Boolean(
+    caps?.canPublish &&
+      row.status !== 'PUBLISHED' &&
+      row.status !== 'IN_APPROVAL' &&
+      !row.workflowDefinitionKey?.trim(),
+  );
+  const canRemind = Boolean(caps?.canManage && row.status === 'PUBLISHED' && row.requireAck);
+
+  return [
+    {key: 'read', sort: 0, icon: 'EyeOutlined', text: t('content.button.read', '阅读'), onClick: () => onRead(row)},
+    ...(caps?.canEdit
+      ? [{key: 'edit', sort: 1, icon: 'EditOutlined', text: t('table.button.edit', '编辑'), onClick: () => onEdit(row)}]
+      : []),
+    ...(canSubmitApproval
+      ? [
+          {
+            key: 'submitApproval',
+            sort: 2,
+            icon: 'AuditOutlined',
+            text: t('content.button.submitApproval', '提交审批'),
+            disabled: busy,
+            onClick: () => onSubmitApproval(row),
+          },
+        ]
+      : []),
+    ...(canDirectPublish
+      ? [
+          {
+            key: 'publish',
+            sort: 3,
+            icon: 'SendOutlined',
+            text: t('content.button.publish', '发布'),
+            disabled: busy,
+            onClick: () => onPublish(row),
+          },
+        ]
+      : []),
+    ...(canRemind
+      ? [
+          {
+            key: 'remindUnread',
+            sort: 4,
+            icon: 'BellOutlined',
+            text: t('content.button.remind', '未签收催办'),
+            disabled: busy,
+            onClick: () => onRemind(row.id),
+          },
+        ]
+      : []),
+    ...(caps?.canManage && row.status === 'PUBLISHED'
+      ? [
+          {
+            key: 'receipts',
+            sort: 5,
+            icon: 'CheckSquareOutlined',
+            text: t('content.button.receipts', '签收'),
+            onClick: () => onReceipts(row),
+          },
+          {
+            key: 'archive',
+            sort: 6,
+            icon: 'InboxOutlined',
+            text: t('content.button.archive', '归档'),
+            onClick: () => onArchive(row),
+          },
+        ]
+      : []),
+    ...(caps?.canDelete
+      ? [
+          {
+            key: 'delete',
+            sort: 7,
+            icon: 'DeleteOutlined',
+            text: t('table.button.delete', '删除'),
+            danger: true,
+            onClick: () => onDelete(row),
+          },
+        ]
+      : []),
+  ];
+}
 
 export function AnnouncementEditorDrawer({
   open,
@@ -109,17 +232,17 @@ export function AnnouncementEditorDrawer({
         category: {
           type: 'string',
           title: t('content.field.category', '公告分类'),
-          oneOf: ANNOUNCEMENT_CATEGORIES.map(c => ({const: c, title: announcementCategoryLabel(c, t)})),
+          oneOf: ANNOUNCEMENT_CATEGORIES.map((c) => ({const: c, title: announcementCategoryLabel(c, t)})),
         },
         priority: {
           type: 'string',
           title: t('content.field.priority', '重要程度'),
-          oneOf: PRIORITY_OPTIONS.map(p => ({const: p, title: priorityMeta(p, t).label})),
+          oneOf: PRIORITY_OPTIONS.map((p) => ({const: p, title: priorityMeta(p, t).label})),
         },
         audienceType: {
           type: 'string',
           title: t('content.field.audienceType', '受众范围'),
-          oneOf: AUDIENCE_OPTIONS.map(a => ({const: a, title: audienceLabel(a, t)})),
+          oneOf: AUDIENCE_OPTIONS.map((a) => ({const: a, title: audienceLabel(a, t)})),
         },
         pinned: {type: 'boolean', title: t('content.field.pinned', '首页置顶')},
         popupOnLogin: {type: 'boolean', title: t('content.field.popupOnLogin', '登录强提醒')},
@@ -131,6 +254,16 @@ export function AnnouncementEditorDrawer({
           title: t('content.field.workflowDefinitionKey', '关联审批流 Key（可选）'),
           maxLength: 128,
         },
+        publishAt: {
+          type: 'string',
+          format: 'date-time',
+          title: t('content.field.publishAt', '计划发布时间（可选，未来时间将定时发布）'),
+        },
+        expireAt: {
+          type: 'string',
+          format: 'date-time',
+          title: t('content.field.expireAt', '到期自动下线时间（可选）'),
+        },
       },
     }),
     [t],
@@ -140,7 +273,11 @@ export function AnnouncementEditorDrawer({
     <ResourceDrawer
       open={open}
       placement="right"
-      title={editing ? t('content.announcements.editTitle', '编辑通知公告') : t('content.announcements.createTitle', '新建通知公告')}
+      title={
+        editing
+          ? t('content.announcements.editTitle', '编辑通知公告')
+          : t('content.announcements.createTitle', '新建通知公告')
+      }
       defaultWidth={980}
       locked={saving}
       onClose={onClose}
@@ -179,8 +316,8 @@ export function AnnouncementEditorDrawer({
           schema={schema}
           uiSchema={ANNOUNCEMENT_UI_SCHEMA}
           formData={formData}
-          onChange={event => onChange((event.formData ?? formData) as AnnouncementFormValues)}
-          onSubmit={event => onSubmit(event.formData as AnnouncementFormValues)}
+          onChange={(event) => onChange((event.formData ?? formData) as AnnouncementFormValues)}
+          onSubmit={(event) => onSubmit(event.formData as AnnouncementFormValues)}
         />
       ) : null}
     </ResourceDrawer>
@@ -247,7 +384,11 @@ export function AnnouncementDetailDrawer({
           {record.pinned ? <Tag color="gold">{t('content.field.pinned', '置顶')}</Tag> : null}
           {record.requireAck ? (
             <StatusTag
-              label={record.currentUserAcknowledged ? t('content.portal.acked', '已签收') : t('content.portal.pendingAck', '待签收')}
+              label={
+                record.currentUserAcknowledged
+                  ? t('content.portal.acked', '已签收')
+                  : t('content.portal.pendingAck', '待签收')
+              }
               tone={record.currentUserAcknowledged ? 'success' : 'warning'}
             />
           ) : null}
@@ -265,6 +406,16 @@ export function AnnouncementDetailDrawer({
           <Descriptions.Item label={t('content.field.ackProgress', '阅读/签收进度')}>
             {record.ackProgressLabel}
           </Descriptions.Item>
+          {record.expireAt ? (
+            <Descriptions.Item label={t('content.field.expireAt', '到期下线时间')}>
+              {formatDateTime(record.expireAt, locale)}
+            </Descriptions.Item>
+          ) : null}
+          {record.workflowDefinitionKey ? (
+            <Descriptions.Item label={t('content.field.workflowDefinitionKey', '关联审批流')}>
+              <Tag color="geekblue">{record.workflowDefinitionKey}</Tag>
+            </Descriptions.Item>
+          ) : null}
         </Descriptions>
         {record.summary ? <Typography.Paragraph type="secondary">{record.summary}</Typography.Paragraph> : null}
         <Divider style={{margin: '6px 0'}} />
@@ -274,7 +425,7 @@ export function AnnouncementDetailDrawer({
             <Divider style={{margin: '6px 0'}} />
             <Input
               value={remark}
-              onChange={e => setRemark(e.target.value)}
+              onChange={(e) => setRemark(e.target.value)}
               maxLength={300}
               placeholder={t('content.announcements.ackRemarkPlaceholder', '可选：填写签收备注或已阅回执说明')}
             />
@@ -346,7 +497,11 @@ export function AnnouncementReceiptsDrawer({
     <ResourceDrawer
       open={open}
       placement="right"
-      title={record ? `${t('content.button.receipts', '签收统计')} · ${record.title}` : t('content.button.receipts', '签收统计')}
+      title={
+        record
+          ? `${t('content.button.receipts', '签收统计')} · ${record.title}`
+          : t('content.button.receipts', '签收统计')
+      }
       defaultWidth={780}
       onClose={onClose}
       footer={
@@ -375,10 +530,14 @@ export function AnnouncementReceiptsDrawer({
       <Space orientation="vertical" size={12} style={{width: '100%'}}>
         {summary ? (
           <Descriptions size="small" column={4} bordered>
-            <Descriptions.Item label={t('content.receipts.target', '受众人数')}>{summary.targetUserCount}</Descriptions.Item>
+            <Descriptions.Item label={t('content.receipts.target', '受众人数')}>
+              {summary.targetUserCount}
+            </Descriptions.Item>
             <Descriptions.Item label={t('content.receipts.read', '已阅人数')}>{summary.readCount}</Descriptions.Item>
             <Descriptions.Item label={t('content.receipts.acked', '已签收')}>{summary.ackCount}</Descriptions.Item>
-            <Descriptions.Item label={t('content.receipts.unacked', '未签收')}>{summary.unackedCount}</Descriptions.Item>
+            <Descriptions.Item label={t('content.receipts.unacked', '未签收')}>
+              {summary.unackedCount}
+            </Descriptions.Item>
           </Descriptions>
         ) : null}
         <div style={{height: 420}}>
@@ -387,6 +546,19 @@ export function AnnouncementReceiptsDrawer({
             loading={loading}
             columns={columns}
             dataSource={summary?.items ?? []}
+            defaultOrder="provided"
+            selectable={false}
+            query={{
+              mode: 'local',
+              scope: 'complete',
+              fields: {
+                userName: {type: 'string', label: t('content.receipts.user', '成员')},
+                departmentName: {type: 'string', label: t('content.receipts.department', '部门')},
+                readAt: {type: 'date-time', label: t('content.receipts.readAt', '首次阅读')},
+                acknowledged: {type: 'boolean', label: t('content.receipts.ackStatus', '签收状态')},
+                ackRemark: {type: 'string', label: t('content.receipts.remark', '签收备注')},
+              },
+            }}
             pagination={{pageSize: 50, showSizeChanger: true}}
             fitContainer
           />

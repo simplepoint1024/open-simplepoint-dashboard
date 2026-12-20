@@ -52,6 +52,7 @@ interface KnowledgeDocumentPanelProps {
   onUpload: () => void;
   onAddText: () => void;
   onRetrieve: () => void;
+  onEvaluate: () => void;
   onReindexFailed: () => void;
   onInspect: (doc: KnowledgeDocument) => void;
   onEditText: (doc: KnowledgeDocument) => void;
@@ -84,6 +85,7 @@ export const KnowledgeDocumentPanel: React.FC<KnowledgeDocumentPanelProps> = ({
   onUpload,
   onAddText,
   onRetrieve,
+  onEvaluate,
   onReindexFailed,
   onInspect,
   onEditText,
@@ -359,11 +361,20 @@ export const KnowledgeDocumentPanel: React.FC<KnowledgeDocumentPanelProps> = ({
                       disabled: locked || !knowledgeBase.enabled,
                       onClick: onRetrieve,
                     },
+                    {
+                      key: 'evaluate',
+                      sort: 4,
+                      size: 'small' as const,
+                      icon: 'ExperimentOutlined',
+                      text: t('ai.knowledge-bases.eval.button', '召回评测'),
+                      disabled: locked || !knowledgeBase.enabled,
+                      onClick: onEvaluate,
+                    },
                   ]
                 : []),
               {
                 key: 'refresh',
-                sort: 4,
+                sort: 5,
                 size: 'small',
                 icon: 'ReloadOutlined',
                 iconOnly: true,

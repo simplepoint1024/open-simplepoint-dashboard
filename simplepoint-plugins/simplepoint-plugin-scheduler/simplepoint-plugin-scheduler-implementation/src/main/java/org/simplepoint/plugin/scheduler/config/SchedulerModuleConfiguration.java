@@ -5,6 +5,7 @@ import org.simplepoint.platform.composition.PlatformModule;
 import org.simplepoint.platform.dictionary.ModuleDictionaries;
 import org.simplepoint.platform.dictionary.registration.DictionaryModuleInitializer;
 import org.simplepoint.plugin.app.form.api.service.AppFormScheduleCallbackPort;
+import org.simplepoint.plugin.content.api.service.ContentLifecycleCallbackPort;
 import org.simplepoint.plugin.invoice.api.service.InvoicePatrolCallbackPort;
 import org.simplepoint.plugin.notification.api.service.NotificationDeliveryService;
 import org.simplepoint.plugin.rbac.tenant.api.service.AuditIdentityDirectory;
@@ -27,6 +28,7 @@ import org.springframework.context.annotation.Configuration;
       NotificationDeliveryService.class,
       AppFormScheduleCallbackPort.class,
       InvoicePatrolCallbackPort.class,
+      ContentLifecycleCallbackPort.class,
       AuditIdentityDirectory.class
     })
 @EnableConfigurationProperties(SchedulerProperties.class)

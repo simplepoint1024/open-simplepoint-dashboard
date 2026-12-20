@@ -1,0 +1,162 @@
+{{- include "simplepoint.validateMode" . }}
+{{- if eq .Values.deploymentMode "microservices" }}
+{{- $root := . }}
+{{- range $key, $svc := .Values.services }}
+{{- if $svc.enabled }}
+{{- $component := default $key $svc.serviceName }}
+{{- $svcAutoscaling := default (dict) $svc.autoscaling }}
+{{- $autoscalingEnabled := $root.Values.autoscaling.enabled }}
+{{- if hasKey $svcAutoscaling "enabled" }}
+{{- $autoscalingEnabled = $svcAutoscaling.enabled }}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "simplepoint.componentFullname" (dict "root" $root "component" $component) }}
+  labels:
+    {{- include "simplepoint.componentLabels" (dict "root" $root "component" $component) | nindent 4 }}
+spec:
+  {{- if not $autoscalingEnabled }}
+  replicas: {{ $svc.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "simplepoint.componentSelectorLabels" (dict "root" $root "component" $component) | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $root.Template.BasePath "/configmap.yaml") $root | sha256sum }}
+        {{- include "simplepoint.prometheusAnnotations" (dict "root" $root "port" $svc.port) | nindent 8 }}
+      labels:
+        {{- include "simplepoint.componentLabels" (dict "root" $root "component" $component) | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "simplepoint.serviceAccountName" $root }}
+      {{- with $root.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml $root.Values.podSecurityContext | nindent 8 }}
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: {{ $component }}
+          image: {{ include "simplepoint.image" (dict "root" $root "image" $svc.image) | quote }}
+          imagePullPolicy: {{ $root.Values.global.imagePullPolicy }}
+          securityContext:
+            {{- toYaml $root.Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ $svc.port }}
+              protocol: TCP
+            {{- if hasKey $svc "extraPorts" }}
+            {{- range $extraPort := $svc.extraPorts }}
+            - name: {{ $extraPort.name }}
+              containerPort: {{ $extraPort.port }}
+              protocol: TCP
+            {{- end }}
+            {{- end }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "simplepoint.fullname" $root }}-config
+          env:
+            - name: SERVER_PORT
+              value: {{ $svc.port | quote }}
+            {{- if eq $component "host" }}
+            - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+              value: {{ ternary "health,info,prometheus,metrics,gateway" "health,info,metrics,gateway" $root.Values.observability.prometheus.enabled | quote }}
+            {{- end }}
+            {{- if $svc.jvmOpts }}
+            - name: JAVA_TOOL_OPTIONS
+              value: {{ $svc.jvmOpts | quote }}
+            {{- end }}
+            {{- include "simplepoint.secretEnv" (dict "root" $root "dbRequired" $svc.dbRequired "serviceClientSecretKey" $svc.serviceClientSecretKey) | nindent 12 }}
+            {{- if and (eq $component "authorization") $root.Values.secretRefs.serviceAuth.existingSecret }}
+            - name: SIMPLEPOINT_OAUTH2_EXTERNAL_PROVIDER_CREDENTIAL_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $root.Values.secretRefs.serviceAuth.existingSecret | quote }}
+                  key: "SIMPLEPOINT_OAUTH2_EXTERNAL_PROVIDER_CREDENTIAL_ENCRYPTION_KEY"
+                  optional: true
+            {{- end }}
+            {{- if and (eq $component "common") $root.Values.secretRefs.serviceAuth.existingSecret }}
+            - name: SIMPLEPOINT_STORAGE_CREDENTIAL_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $root.Values.secretRefs.serviceAuth.existingSecret | quote }}
+                  key: "SIMPLEPOINT_STORAGE_CREDENTIAL_ENCRYPTION_KEY"
+                  optional: true
+            {{- end }}
+            {{- if and (or (eq $component "ai") (eq $component "mcp-gateway")) $root.Values.secretRefs.serviceAuth.existingSecret }}
+            - name: SIMPLEPOINT_MCP_GATEWAY_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $root.Values.secretRefs.serviceAuth.existingSecret | quote }}
+                  key: "SIMPLEPOINT_MCP_GATEWAY_INTERNAL_TOKEN"
+                  optional: true
+            {{- end }}
+            {{- if and (eq $component "ai") $root.Values.secretRefs.serviceAuth.existingSecret }}
+            - name: SIMPLEPOINT_AI_CREDENTIAL_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $root.Values.secretRefs.serviceAuth.existingSecret | quote }}
+                  key: "SIMPLEPOINT_AI_CREDENTIAL_ENCRYPTION_KEY"
+                  optional: true
+            - name: SIMPLEPOINT_AI_API_KEY_HASH_PEPPER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $root.Values.secretRefs.serviceAuth.existingSecret | quote }}
+                  key: "SIMPLEPOINT_AI_API_KEY_HASH_PEPPER"
+                  optional: true
+            {{- end }}
+            {{- with $svc.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          startupProbe:
+            httpGet:
+              path: {{ $svc.livenessPath | quote }}
+              port: http
+            failureThreshold: 30
+            periodSeconds: 5
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: {{ $svc.healthPath | quote }}
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: {{ $svc.livenessPath | quote }}
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            {{- toYaml $svc.resources | nindent 12 }}
+          {{- if and $svc.mountAuthKeyring $root.Values.secretRefs.authKeyring.enabled }}
+          volumeMounts:
+            - name: auth-keyring
+              mountPath: {{ $root.Values.secretRefs.authKeyring.mountPath | quote }}
+              readOnly: true
+          {{- end }}
+      {{- if and $svc.mountAuthKeyring $root.Values.secretRefs.authKeyring.enabled }}
+      volumes:
+        - name: auth-keyring
+          secret:
+            secretName: {{ $root.Values.secretRefs.authKeyring.existingSecret | quote }}
+            defaultMode: 0400
+            optional: true
+      {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

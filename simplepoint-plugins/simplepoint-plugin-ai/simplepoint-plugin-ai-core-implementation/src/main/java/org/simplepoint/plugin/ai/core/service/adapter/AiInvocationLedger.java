@@ -67,6 +67,19 @@ final class AiInvocationLedger {
       final AiInvocationOperation operation,
       final boolean stream
   ) {
+    return start(actor, invocationId, provider, model, operation, stream, false, model.getId());
+  }
+
+  AiInvocationRecord start(
+      final InvocationActor actor,
+      final String invocationId,
+      final AiProviderDefinition provider,
+      final AiModelDefinition model,
+      final AiInvocationOperation operation,
+      final boolean stream,
+      final boolean fallbackUsed,
+      final String requestedModelDefinitionId
+  ) {
     try {
       AiInvocationRecord record = new AiInvocationRecord();
       record.setId(invocationId);
@@ -80,6 +93,8 @@ final class AiInvocationLedger {
       record.setProviderType(provider.getProviderType());
       record.setOperation(operation);
       record.setStream(stream);
+      record.setFallbackUsed(fallbackUsed);
+      record.setRequestedModelDefinitionId(requestedModelDefinitionId);
       record.setStatus(AiInvocationStatus.RUNNING);
       record.setStartedAt(Instant.now());
       billingCalculator.initialize(record, model);

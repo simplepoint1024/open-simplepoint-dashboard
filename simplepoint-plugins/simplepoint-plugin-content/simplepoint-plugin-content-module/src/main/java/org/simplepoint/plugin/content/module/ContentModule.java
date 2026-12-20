@@ -7,8 +7,11 @@ import org.simplepoint.platform.dictionary.registration.DictionaryModuleInitiali
 import org.simplepoint.plugin.ai.knowledge.api.service.AiKnowledgeSyncPort;
 import org.simplepoint.plugin.content.api.initialization.ContentDictionaries;
 import org.simplepoint.plugin.content.api.service.ContentAiToolPort;
+import org.simplepoint.plugin.content.api.service.ContentLifecycleCallbackPort;
 import org.simplepoint.plugin.notification.api.service.NotificationDeliveryService;
 import org.simplepoint.plugin.rbac.tenant.api.service.ContactsDirectory;
+import org.simplepoint.plugin.scheduler.api.service.SchedulerControlPort;
+import org.simplepoint.plugin.workflow.api.service.WorkflowAiToolPort;
 
 /**
  * Declares the Enterprise Content & Policy Center module ({@code content}) covering Announcements,
@@ -25,11 +28,13 @@ import org.simplepoint.plugin.rbac.tenant.api.service.ContactsDirectory;
       "org.simplepoint.plugin.content.module"
     },
     initializers = DictionaryModuleInitializer.class,
-    provides = {ContentAiToolPort.class},
+    provides = {ContentAiToolPort.class, ContentLifecycleCallbackPort.class},
     consumes = {
       ContactsDirectory.class,
       NotificationDeliveryService.class,
-      AiKnowledgeSyncPort.class
+      AiKnowledgeSyncPort.class,
+      SchedulerControlPort.class,
+      WorkflowAiToolPort.class
     })
 public final class ContentModule {
 

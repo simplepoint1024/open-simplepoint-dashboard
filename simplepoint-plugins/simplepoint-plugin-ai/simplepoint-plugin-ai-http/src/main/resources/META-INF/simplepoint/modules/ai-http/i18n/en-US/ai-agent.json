@@ -32,6 +32,9 @@
   "ai.tools.source.BUILTIN": "Built-in",
   "ai.tools.source.MCP": "MCP",
   "ai.tools.source.HTTP": "Custom HTTP",
+  "ai.tools.source.WORKFLOW": "Workflow Trigger",
+  "ai.tools.source.APP_ACTION": "APP External Action",
+  "ai.tools.source.SANDBOX": "Sandbox Workload",
   "ai.tools.risk.READ": "Read",
   "ai.tools.risk.WRITE": "Write",
   "ai.tools.risk.HIGH_RISK": "High Risk",
@@ -175,5 +178,16 @@
   "ai.copilot.groupOlder": "Older",
   "ai.copilot.untitled": "New Chat",
   "ai.copilot.thinkingStreaming": "Thinking and generating response...",
-  "ai.copilot.enterHint": "Enter to send · Shift+Enter for newline"
+  "ai.copilot.enterHint": "Enter to send · Shift+Enter for newline",
+  "ai.copilot.attachments.defaultPrompt": "Please analyze the attached file(s).",
+  "ai.copilot.attachments.dropHint": "Drop files here to attach",
+  "ai.copilot.attachments.emptyFile": "Attachment cannot be empty",
+  "ai.copilot.attachments.maxCount": "Up to 5 attachments per turn",
+  "ai.copilot.attachments.maxSize": "Each attachment must be 5 MB or smaller",
+  "ai.copilot.attachments.readFailed": "Failed to read attachment",
+  "ai.copilot.attachments.remove": "Remove attachment",
+  "ai.copilot.attachments.tooltip": "Attach images or documents (up to 5 files, 5 MB max each; drag and drop supported)",
+  "ai.copilot.attachments.unsupportedType": "Unsupported file type (supports images and PDF/TXT/MD/CSV/JSON/DOCX/XLSX)",
+  "ai.copilot.attachments.upload": "Upload attachment",
+  "ai.tools.button.fillExample": "Fill Example Config"
 }

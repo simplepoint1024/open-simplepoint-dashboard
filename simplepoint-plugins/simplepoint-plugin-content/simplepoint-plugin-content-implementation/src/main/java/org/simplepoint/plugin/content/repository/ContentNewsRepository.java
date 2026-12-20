@@ -13,8 +13,10 @@ import org.springframework.data.repository.query.Param;
 public interface ContentNewsRepository
     extends JpaRepository<ContentNewsEntity, String>, JpaSpecificationExecutor<ContentNewsEntity> {
 
+  /** Finds a non-deleted news article by its identifier. */
   Optional<ContentNewsEntity> findByIdAndDeletedAtIsNull(String id);
 
+  /** Finds published news articles visible within the given tenant or platform scope. */
   @Query(
       "select n from ContentNewsEntity n "
           + "where n.deletedAt is null and n.status = 'PUBLISHED' "
@@ -24,6 +26,7 @@ public interface ContentNewsRepository
   List<ContentNewsEntity> findPublishedForScope(
       @Param("tenantId") String tenantId, Pageable pageable);
 
+  /** Finds carousel-featured published news articles visible within the given tenant or platform scope. */
   @Query(
       "select n from ContentNewsEntity n "
           + "where n.deletedAt is null and n.status = 'PUBLISHED' and n.carouselFeatured = true "

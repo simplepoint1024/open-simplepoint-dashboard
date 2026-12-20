@@ -33,6 +33,7 @@ public class ContentExceptionHandler {
 
   private static final Logger log = LoggerFactory.getLogger(ContentExceptionHandler.class);
 
+  /** Translates a typed {@link ContentException} into a structured error envelope response. */
   @ExceptionHandler(ContentException.class)
   public ResponseEntity<Map<String, Object>> domainError(final ContentException error) {
     if (error.httpStatus() >= 500) {
@@ -48,6 +49,7 @@ public class ContentExceptionHandler {
     return ResponseEntity.status(error.httpStatus()).body(body);
   }
 
+  /** Translates malformed request and binding exceptions into a 400 error envelope. */
   @ExceptionHandler({
     InvalidQueryException.class,
     IllegalArgumentException.class,
@@ -65,6 +67,7 @@ public class ContentExceptionHandler {
                 "message", ContentErrorCode.CONTENT_INVALID_REQUEST.defaultMessage()));
   }
 
+  /** Translates Spring Security access denial into a 403 error envelope. */
   @ExceptionHandler(AccessDeniedException.class)
   public ResponseEntity<Map<String, Object>> accessDenied(final AccessDeniedException error) {
     return ResponseEntity.status(403)
@@ -75,6 +78,7 @@ public class ContentExceptionHandler {
                 "message", ContentErrorCode.CONTENT_ACCESS_DENIED.defaultMessage()));
   }
 
+  /** Translates optimistic locking and uniqueness violations into a 409 conflict envelope. */
   @ExceptionHandler({
     OptimisticLockingFailureException.class,
     OptimisticLockException.class,
@@ -90,6 +94,7 @@ public class ContentExceptionHandler {
                 "message", ContentErrorCode.CONTENT_CONFLICT.defaultMessage()));
   }
 
+  /** Translates unhandled exceptions into a sanitized 500 internal error envelope. */
   @ExceptionHandler(Exception.class)
   public ResponseEntity<Map<String, Object>> unexpected(final Exception error) {
     log.error("Unexpected error on content endpoint", error);

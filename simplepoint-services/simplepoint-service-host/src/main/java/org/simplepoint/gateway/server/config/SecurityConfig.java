@@ -216,6 +216,7 @@ public class SecurityConfig {
                 "/.well-known/oauth-protected-resource/**",
                 "/.well-known/oauth-client/**",
                 MobileDiscoveryController.DISCOVERY_PATH,
+                "/manifest.webmanifest",
                 "/svg.svg",
                 "/.well-known/appspecific/**"
             ).permitAll()

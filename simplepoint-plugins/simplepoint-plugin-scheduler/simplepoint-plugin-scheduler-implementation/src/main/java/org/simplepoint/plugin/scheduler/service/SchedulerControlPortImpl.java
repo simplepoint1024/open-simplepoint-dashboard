@@ -24,7 +24,8 @@ public class SchedulerControlPortImpl implements SchedulerControlPort {
   private static final Pattern DEFAULT_TRUSTED_CALLER =
       Pattern.compile(
           "^(?:app-form|simplepoint-service-app|simplepoint-module-app-form(?:-deployment-[0-9a-f]{32})?"
-              + "|invoice|simplepoint-service-common|simplepoint-module-invoice(?:-deployment-[0-9a-f]{32})?)$");
+              + "|invoice|simplepoint-service-common|simplepoint-module-invoice(?:-deployment-[0-9a-f]{32})?"
+              + "|content|simplepoint-module-content(?:-deployment-[0-9a-f]{32})?)$");
 
   private final SchedulerJobService jobs;
   private final SchedulerProperties properties;

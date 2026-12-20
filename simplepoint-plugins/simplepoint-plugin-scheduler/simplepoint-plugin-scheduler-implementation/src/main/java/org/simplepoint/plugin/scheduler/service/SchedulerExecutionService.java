@@ -16,6 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.simplepoint.plugin.app.form.api.model.FormScheduleCallbackCommand;
 import org.simplepoint.plugin.app.form.api.service.AppFormScheduleCallbackPort;
+import org.simplepoint.plugin.content.api.service.ContentLifecycleCallbackPort;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoicePatrolExecutionCommand;
 import org.simplepoint.plugin.invoice.api.service.InvoicePatrolCallbackPort;
 import org.simplepoint.plugin.notification.api.model.NotificationPriority;
@@ -60,6 +61,7 @@ public class SchedulerExecutionService {
   private final @Nullable NotificationDeliveryService notifications;
   private final @Nullable AppFormScheduleCallbackPort appFormCallbacks;
   private final @Nullable InvoicePatrolCallbackPort invoicePatrolCallbacks;
+  private final @Nullable ContentLifecycleCallbackPort contentLifecycleCallbacks;
   private final @Nullable PlatformTransactionManager transactionManager;
   private final ObjectMapper json;
 
@@ -71,7 +73,16 @@ public class SchedulerExecutionService {
       final ObjectProvider<SchedulerDispatchBackend> backendProvider,
       @Nullable final NotificationDeliveryService notifications,
       @Nullable final AppFormScheduleCallbackPort appFormCallbacks) {
-    this(em, calendars, properties, backendProvider, notifications, appFormCallbacks, null, null);
+    this(
+        em,
+        calendars,
+        properties,
+        backendProvider,
+        notifications,
+        appFormCallbacks,
+        null,
+        null,
+        null);
   }
 
   /** Creates the scheduler task execution coordinator without an explicit transaction manager (test convenience). */
@@ -91,7 +102,30 @@ public class SchedulerExecutionService {
         notifications,
         appFormCallbacks,
         invoicePatrolCallbacks,
+        null,
         null);
+  }
+
+  /** Creates the scheduler task execution coordinator without content lifecycle callback (test convenience). */
+  public SchedulerExecutionService(
+      final EntityManager em,
+      final SchedulerCalendarService calendars,
+      final SchedulerProperties properties,
+      final ObjectProvider<SchedulerDispatchBackend> backendProvider,
+      @Nullable final NotificationDeliveryService notifications,
+      @Nullable final AppFormScheduleCallbackPort appFormCallbacks,
+      @Nullable final InvoicePatrolCallbackPort invoicePatrolCallbacks,
+      @Nullable final PlatformTransactionManager transactionManager) {
+    this(
+        em,
+        calendars,
+        properties,
+        backendProvider,
+        notifications,
+        appFormCallbacks,
+        invoicePatrolCallbacks,
+        null,
+        transactionManager);
   }
 
   /** Creates the scheduler task execution coordinator with module-owned transaction boundaries. */
@@ -104,6 +138,8 @@ public class SchedulerExecutionService {
       @Autowired(required = false) @Nullable final NotificationDeliveryService notifications,
       @Autowired(required = false) @Nullable final AppFormScheduleCallbackPort appFormCallbacks,
       @Autowired(required = false) @Nullable final InvoicePatrolCallbackPort invoicePatrolCallbacks,
+      @Autowired(required = false) @Nullable
+          final ContentLifecycleCallbackPort contentLifecycleCallbacks,
       @Autowired(required = false) @Nullable final PlatformTransactionManager transactionManager) {
     this.em = em;
     this.calendars = calendars;
@@ -112,6 +148,7 @@ public class SchedulerExecutionService {
     this.notifications = notifications;
     this.appFormCallbacks = appFormCallbacks;
     this.invoicePatrolCallbacks = invoicePatrolCallbacks;
+    this.contentLifecycleCallbacks = contentLifecycleCallbacks;
     this.transactionManager = transactionManager;
     this.json = new ObjectMapper();
   }
@@ -470,6 +507,7 @@ public class SchedulerExecutionService {
       case APP_FORM_CALLBACK -> dispatchAppFormCallback(claimed, scheduledAt, payload);
       case PLATFORM_BUILTIN -> dispatchPlatformBuiltin(claimed, payload);
       case INVOICE_RED_FLUSH_PATROL -> dispatchInvoiceRedFlushPatrol(claimed);
+      case CONTENT_LIFECYCLE -> dispatchContentLifecycle(claimed, payload);
     };
   }
 
@@ -621,6 +659,37 @@ public class SchedulerExecutionService {
         + " 条，失败 "
         + result.failedCount()
         + " 张";
+  }
+
+  private String dispatchContentLifecycle(
+      final ClaimedExecution claimed, final Map<String, Object> payload) {
+    if (contentLifecycleCallbacks == null) {
+      throw new IllegalStateException("Content lifecycle callback service is unavailable");
+    }
+    String contentType = requireString(payload, "contentType");
+    String contentId = stringVal(payload.get("contentId"), claimed.sourceRecordId());
+    if (contentId == null || contentId.isBlank()) {
+      throw new IllegalArgumentException(
+          "Missing required scheduler callback parameter: contentId");
+    }
+    String action = requireString(payload, "action");
+    Map<String, Object> result =
+        contentLifecycleCallbacks.executeScheduledLifecycle(
+            claimed.tenantId(), contentType, contentId, action);
+    if (result == null || result.isEmpty()) {
+      return "企业内容生命周期任务执行完成: " + contentType + "/" + action;
+    }
+    String summary = stringVal(result.get("summary"), null);
+    if (summary != null) {
+      return summary;
+    }
+    Object status = result.get("status");
+    return "企业内容生命周期任务执行完成 ("
+        + contentType
+        + "/"
+        + action
+        + "): "
+        + (status == null ? "OK" : status);
   }
 
   private void persistExecution(

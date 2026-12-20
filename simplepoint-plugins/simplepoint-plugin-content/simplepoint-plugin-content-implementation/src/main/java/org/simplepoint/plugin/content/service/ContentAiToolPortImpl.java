@@ -27,6 +27,7 @@ public class ContentAiToolPortImpl implements ContentAiToolPort {
   private final ContentPolicyRepository policyRepository;
   private final ContentNewsRepository newsRepository;
 
+  /** Creates the AI tool port backed by announcement, policy, and news repositories. */
   public ContentAiToolPortImpl(
       final ContentAnnouncementRepository announcementRepository,
       final ContentPolicyRepository policyRepository,

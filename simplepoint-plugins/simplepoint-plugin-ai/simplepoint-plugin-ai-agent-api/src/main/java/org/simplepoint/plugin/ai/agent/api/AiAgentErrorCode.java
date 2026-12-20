@@ -21,18 +21,22 @@ public enum AiAgentErrorCode {
     this.defaultMessage = defaultMessage;
   }
 
+  /** Returns the stable machine-readable error code. */
   public String code() {
     return name();
   }
 
+  /** Returns the HTTP status code associated with this error. */
   public int httpStatus() {
     return httpStatus;
   }
 
+  /** Returns the namespaced i18n message key for this error. */
   public String messageKey() {
     return messageKey;
   }
 
+  /** Returns the fallback human-readable error message. */
   public String defaultMessage() {
     return defaultMessage;
   }

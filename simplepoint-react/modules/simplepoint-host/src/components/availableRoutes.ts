@@ -14,6 +14,7 @@ const STATIC_AVAILABLE_PATHS = [
   '/profile',
   '/settings',
   '/tenant',
+  '/m',
 ];
 
 function normalizeRoutePath(path: string): string {

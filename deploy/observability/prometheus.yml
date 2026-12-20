@@ -1,0 +1,159 @@
+# SimplePoint Production Prometheus Scrape Configuration
+# Covers both microservices and standalone deployment modes plus RabbitMQ, Consul, and OTel Collector.
+# Keep /actuator/prometheus on an internal network or behind a dedicated management port/NetworkPolicy.
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  scrape_timeout: 10s
+  external_labels:
+    platform: simplepoint
+
+rule_files:
+  - alert-rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - alertmanager:9093
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets:
+          - localhost:9090
+
+  # ---------------------------------------------------------------------------
+  # SimplePoint Microservices Mode (/actuator/prometheus)
+  # ---------------------------------------------------------------------------
+  - job_name: simplepoint-host
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["host:8080"]
+        labels:
+          service: host
+          application: host
+          deployment_mode: microservices
+
+  - job_name: simplepoint-authorization
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["authorization:9000"]
+        labels:
+          service: authorization
+          application: authorization
+          deployment_mode: microservices
+
+  - job_name: simplepoint-common
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["common:7000"]
+        labels:
+          service: common
+          application: common
+          deployment_mode: microservices
+
+  - job_name: simplepoint-auditing
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["auditing:6000"]
+        labels:
+          service: auditing
+          application: auditing
+          deployment_mode: microservices
+
+  - job_name: simplepoint-dna
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["dna:2777"]
+        labels:
+          service: dna
+          application: dna
+          deployment_mode: microservices
+
+  - job_name: simplepoint-ai
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["ai:2888"]
+        labels:
+          service: ai
+          application: ai
+          deployment_mode: microservices
+
+  - job_name: simplepoint-app
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["app:2999"]
+        labels:
+          service: app
+          application: app
+          deployment_mode: microservices
+
+  - job_name: simplepoint-workflow
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["workflow:2666"]
+        labels:
+          service: workflow
+          application: workflow
+          deployment_mode: microservices
+
+  - job_name: simplepoint-scheduler
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["scheduler:2668"]
+        labels:
+          service: scheduler
+          application: scheduler
+          deployment_mode: microservices
+
+  - job_name: simplepoint-mcp-gateway
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["mcp-gateway:2890"]
+        labels:
+          service: mcp-gateway
+          application: mcp-gateway
+          deployment_mode: microservices
+
+  # ---------------------------------------------------------------------------
+  # SimplePoint Standalone Mode (/actuator/prometheus)
+  # Comment out the microservices jobs above when running standalone-only.
+  # ---------------------------------------------------------------------------
+  - job_name: simplepoint-standalone
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["standalone:8080"]
+        labels:
+          service: standalone
+          application: simplepoint-standalone
+          deployment_mode: standalone
+
+  # ---------------------------------------------------------------------------
+  # Platform Infrastructure Dependencies
+  # ---------------------------------------------------------------------------
+  - job_name: rabbitmq
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["rabbitmq:15692"]
+        labels:
+          component: rabbitmq
+
+  - job_name: consul
+    metrics_path: /v1/agent/metrics
+    params:
+      format: ["prometheus"]
+    static_configs:
+      - targets: ["consul:8500"]
+        labels:
+          component: consul
+
+  - job_name: otel-collector
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - otel-collector:8888
+          - otel-collector:8889
+        labels:
+          component: otel-collector

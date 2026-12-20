@@ -19,10 +19,12 @@ public class ContentPortalFeedController {
 
   private final ContentPortalFeedService service;
 
+  /** Creates the portal feed REST controller backed by the feed service. */
   public ContentPortalFeedController(final ContentPortalFeedService service) {
     this.service = service;
   }
 
+  /** Returns the latest visible announcements for the portal widget feed. */
   @GetMapping("/announcements")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.announcements.view')")
   public List<AnnouncementView> announcements(
@@ -32,6 +34,7 @@ public class ContentPortalFeedController {
     return service.latestAnnouncements(category, limit, unackedOnly);
   }
 
+  /** Returns the latest visible effective policies for the portal widget feed. */
   @GetMapping("/policies")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.policies.view')")
   public List<PolicyView> policies(
@@ -41,6 +44,7 @@ public class ContentPortalFeedController {
     return service.latestPolicies(category, limit, unackedOnly);
   }
 
+  /** Returns the latest visible news articles for the portal widget feed. */
   @GetMapping("/news")
   @PreAuthorize("hasRole('Administrator') or hasAuthority('content.news.view')")
   public List<NewsView> news(
@@ -50,6 +54,7 @@ public class ContentPortalFeedController {
     return service.latestNews(channel, limit, headlineOnly);
   }
 
+  /** Returns portal banner carousel slides according to the requested source mode. */
   @GetMapping("/banners")
   @PreAuthorize(
       "hasRole('Administrator') or hasAnyAuthority('content.news.view','content.announcements.view','portal.runtime.view')")

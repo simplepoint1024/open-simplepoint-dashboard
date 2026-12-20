@@ -3,6 +3,7 @@ package com.simplepoint.service.router.invocation;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.simplepoint.service.router.config.ServiceRouterProperties;
 import com.simplepoint.service.router.routing.ServiceRoute;
+import com.simplepoint.service.router.tracing.TraceHeaderPropagator;
 import java.net.URI;
 import org.springframework.http.MediaType;
 import org.springframework.util.StringUtils;
@@ -19,6 +20,8 @@ public class RestClientRemoteInvoker implements RemoteInvoker {
   private final ServiceRouterAccessTokenProvider accessTokenProvider;
 
   private final ServiceRouterJsonCodec codec;
+
+  private final TraceHeaderPropagator traceHeaderPropagator;
 
   /**
    * Creates a RestClient based remote invoker.
@@ -58,10 +61,35 @@ public class RestClientRemoteInvoker implements RemoteInvoker {
       final ServiceRouterProperties properties,
       final ServiceRouterAccessTokenProvider accessTokenProvider,
       final ObjectMapper objectMapper) {
+    this(
+        restClient,
+        properties,
+        accessTokenProvider,
+        objectMapper,
+        TraceHeaderPropagator.defaults());
+  }
+
+  /**
+   * Creates an invoker with explicit JSON configuration and distributed trace header propagation.
+   *
+   * @param restClient HTTP client
+   * @param properties router properties
+   * @param accessTokenProvider service access token provider
+   * @param objectMapper application JSON configuration
+   * @param traceHeaderPropagator trace header propagation strategy
+   */
+  public RestClientRemoteInvoker(
+      final RestClient restClient,
+      final ServiceRouterProperties properties,
+      final ServiceRouterAccessTokenProvider accessTokenProvider,
+      final ObjectMapper objectMapper,
+      final TraceHeaderPropagator traceHeaderPropagator) {
     this.restClient = restClient;
     this.properties = properties;
     this.accessTokenProvider = accessTokenProvider;
     this.codec = new ServiceRouterJsonCodec(objectMapper);
+    this.traceHeaderPropagator =
+        traceHeaderPropagator == null ? TraceHeaderPropagator.defaults() : traceHeaderPropagator;
   }
 
   @Override
@@ -91,6 +119,7 @@ public class RestClientRemoteInvoker implements RemoteInvoker {
   private RemoteResponse invokeAuthenticated(
       final URI uri, final RemoteRequest request, final String accessToken) {
     final RestClient.RequestBodySpec spec = restClient.post().uri(uri);
+    spec.headers(headers -> traceHeaderPropagator.inject(request, headers));
     if (isOauth2Mode()) {
       if (StringUtils.hasText(accessToken)) {
         spec.header("Authorization", "Bearer " + accessToken);

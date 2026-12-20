@@ -10,7 +10,7 @@ import '@simplepoint/components/Simplepoint.css';
 import 'antd/dist/reset.css';
 
 import React, {useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
-import {HashRouter, Routes} from 'react-router';
+import {HashRouter, Route, Routes, useLocation} from 'react-router';
 import {App as AntApp, ConfigProvider, Modal, Result} from 'antd';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {asyncComponent} from '@simplepoint/components/AsyncComponent';
@@ -59,6 +59,49 @@ export type RuntimeScopeContext = {
 
 const RUNTIME_SCOPE_EVENT = 'sp-runtime-scope';
 const ShortcutsTable = asyncComponent(() => import('@simplepoint/components/DataTable'));
+const MobileWorkbench = asyncComponent(() => import('@/views/mobile'));
+
+const HostShell: React.FC<{
+  routes?: import('@/store/routes').RouteInfo[];
+  leafRoutes: import('@/store/routes').RouteInfo[];
+  availablePaths?: ReadonlySet<string>;
+  remoteRegistryKey?: string;
+  queryScopeKey: string;
+  routesReady: boolean;
+  refreshKeyMap: Record<string, number>;
+  t: (key: string, fallback?: string) => string;
+  tenantType?: 'SYSTEM' | 'PLATFORM' | 'PERSONAL' | 'ORGANIZATION';
+}> = ({
+  routes,
+  leafRoutes,
+  availablePaths,
+  remoteRegistryKey,
+  queryScopeKey,
+  routesReady,
+  refreshKeyMap,
+  t,
+  tenantType,
+}) => {
+  const location = useLocation();
+  const isMobileRoute = location.pathname === '/m' || location.pathname.startsWith('/m/');
+
+  if (isMobileRoute) {
+    return (
+      <Routes key={`mobile:${queryScopeKey}`}>
+        <Route path="/m" element={<MobileWorkbench routes={routes ?? []} leafRoutes={leafRoutes} />} />
+        <Route path="/m/:tab" element={<MobileWorkbench routes={routes ?? []} leafRoutes={leafRoutes} />} />
+      </Routes>
+    );
+  }
+
+  return (
+    <NavigateBar data={routes} availablePaths={availablePaths} remoteRegistryKey={remoteRegistryKey}>
+      <Routes key={queryScopeKey}>
+        {routesReady ? renderRoutes(leafRoutes, refreshKeyMap, t, tenantType, remoteRegistryKey) : null}
+      </Routes>
+    </NavigateBar>
+  );
+};
 
 const FeedbackBridgeRegistrar: React.FC = () => {
   const {message, modal} = AntApp.useApp();
@@ -407,13 +450,17 @@ const App: React.FC = () => {
                   enabled={routesEnabled}
                   availablePaths={availablePaths}
                 >
-                  <NavigateBar data={res?.routes} availablePaths={availablePaths} remoteRegistryKey={remoteRegistryKey}>
-                    <Routes key={JSON.stringify(queryScope)}>
-                      {routesEnabled && remotesReady
-                        ? renderRoutes(leafRoutes, refreshKeyMap, t, currentTenantType, remoteRegistryKey)
-                        : null}
-                    </Routes>
-                  </NavigateBar>
+                  <HostShell
+                    routes={res?.routes}
+                    leafRoutes={leafRoutes}
+                    availablePaths={availablePaths}
+                    remoteRegistryKey={remoteRegistryKey}
+                    queryScopeKey={JSON.stringify(queryScope)}
+                    routesReady={routesEnabled && remotesReady}
+                    refreshKeyMap={refreshKeyMap}
+                    t={t}
+                    tenantType={currentTenantType}
+                  />
                 </NotificationProvider>
               )}
             </HashRouter>

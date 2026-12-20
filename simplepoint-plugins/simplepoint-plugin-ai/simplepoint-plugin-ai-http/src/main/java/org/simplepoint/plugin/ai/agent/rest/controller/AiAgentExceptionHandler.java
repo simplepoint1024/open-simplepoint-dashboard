@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @Slf4j
 public class AiAgentExceptionHandler {
 
+  /** Translates typed {@link AiAgentException} failures into structured HTTP error envelopes. */
   @ExceptionHandler(AiAgentException.class)
   public ResponseEntity<Map<String, Object>> handleDomain(final AiAgentException ex) {
     Map<String, Object> body = new LinkedHashMap<>();
@@ -24,6 +25,7 @@ public class AiAgentExceptionHandler {
     return ResponseEntity.status(ex.httpStatus()).body(body);
   }
 
+  /** Translates invalid argument exceptions into standardized 400 error envelopes. */
   @ExceptionHandler(IllegalArgumentException.class)
   public ResponseEntity<Map<String, Object>> handleBadRequest(final IllegalArgumentException ex) {
     Map<String, Object> body = new LinkedHashMap<>();
@@ -33,6 +35,7 @@ public class AiAgentExceptionHandler {
     return ResponseEntity.status(AiAgentErrorCode.AI_AGENT_INVALID_REQUEST.httpStatus()).body(body);
   }
 
+  /** Translates Spring Security access denied exceptions into standardized 403 error envelopes. */
   @ExceptionHandler(AccessDeniedException.class)
   public ResponseEntity<Map<String, Object>> handleDenied(final AccessDeniedException ex) {
     Map<String, Object> body = new LinkedHashMap<>();

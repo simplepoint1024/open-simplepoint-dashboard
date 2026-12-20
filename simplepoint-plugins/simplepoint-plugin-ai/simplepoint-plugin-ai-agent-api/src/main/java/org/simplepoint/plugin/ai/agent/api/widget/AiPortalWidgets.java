@@ -37,6 +37,7 @@ public final class AiPortalWidgets {
         List.of("帮我检索公司最新的费用报销与差旅规章制度", "列出我当前有权访问的业务应用与表单", "查看可用 DNA 数据目录与视图");
   }
 
+  /** Portal widget specification embedding a published enterprise AI agent chat card. */
   @PortalWidget(
       type = WIDGET_AGENT_CHAT,
       version = "1",

@@ -9,5 +9,7 @@ public enum ScheduledJobHandlerType {
   /** Invokes an allowlisted platform maintenance task (PLATFORM scope only). */
   PLATFORM_BUILTIN,
   /** Invokes tenant-scoped invoice red-flush/void re-verification patrol via trusted RPC. */
-  INVOICE_RED_FLUSH_PATROL
+  INVOICE_RED_FLUSH_PATROL,
+  /** Invokes Enterprise Content Center publish, expiry, or unread reminder callbacks via trusted RPC. */
+  CONTENT_LIFECYCLE
 }

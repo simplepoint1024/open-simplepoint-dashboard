@@ -13,7 +13,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /** Stable, namespaced error envelopes for contacts REST endpoints. */
-@RestControllerAdvice(assignableTypes = ContactsController.class)
+@RestControllerAdvice(
+    assignableTypes = {ContactsController.class, ContactsDirectoryConnectorController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class ContactsExceptionHandler {
 

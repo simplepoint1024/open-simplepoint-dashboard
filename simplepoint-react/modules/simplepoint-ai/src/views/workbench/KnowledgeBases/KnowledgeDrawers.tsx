@@ -4,14 +4,26 @@ import SafeMarkdown from '@simplepoint/components/Portal/SafeMarkdown';
 import ResourceDrawer from '@simplepoint/components/ResourceDrawer';
 import type {SFormHandle} from '@simplepoint/components/SForm';
 import SForm from '@simplepoint/components/SForm/Lazy';
+import StatusTag from '@simplepoint/components/StatusTag';
 import TableActions from '@simplepoint/components/Table/Actions';
+import DeleteConfirmation from '@simplepoint/components/Table/DeleteConfirmation';
+import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
+import {post} from '@simplepoint/shared/api/methods';
 import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import type {TableSchema} from '@simplepoint/shared/hooks/useSchema';
 import {InboxOutlined} from '@simplepoint/shared/types/icon';
-import {Alert, Space, Tag, Typography, Upload} from 'antd';
+import {Alert, App as AntdApp, Space, Tag, Typography, Upload} from 'antd';
 import type {UploadFile} from 'antd/es/upload/interface';
-import {useMemo, useRef} from 'react';
-import {formatBytes, scoreText, type KnowledgeBaseRow, type RetrievalResult, type SearchHit} from './types';
+import {useEffect, useMemo, useRef, useState} from 'react';
+import {
+  formatBytes,
+  scoreText,
+  type EmbeddingProbeResult,
+  type KnowledgeBaseRow,
+  type KnowledgeDocument,
+  type RetrievalResult,
+  type SearchHit,
+} from './types';
 
 export function KbFormDrawer({
   open,
@@ -37,7 +49,57 @@ export function KbFormDrawer({
   onClose: () => void;
 }) {
   const {t} = useI18n();
+  const {message} = AntdApp.useApp();
   const formRef = useRef<SFormHandle>(null);
+  const [probing, setProbing] = useState(false);
+  const [probeResult, setProbeResult] = useState<EmbeddingProbeResult | null>(null);
+  const [probeError, setProbeError] = useState('');
+
+  const selectedEmbeddingModelId =
+    typeof formData.embeddingModelId === 'string' ? formData.embeddingModelId.trim() : '';
+
+  useEffect(() => {
+    if (!open) {
+      setProbeResult(null);
+      setProbeError('');
+      setProbing(false);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    setProbeResult(null);
+    setProbeError('');
+  }, [selectedEmbeddingModelId]);
+
+  const handleProbeEmbedding = async () => {
+    if (!selectedEmbeddingModelId) return;
+    setProbing(true);
+    setProbeError('');
+    setProbeResult(null);
+    try {
+      const res = await post<EmbeddingProbeResult>(
+        `${baseUrl}/probe-embedding`,
+        {embeddingModelId: selectedEmbeddingModelId},
+        {notifyOnError: false},
+      );
+      setProbeResult(res);
+      if (res.status === 'OK' && typeof res.dimensions === 'number' && res.dimensions > 0) {
+        onChange({...formData, embeddingDimensions: res.dimensions});
+        message.success(
+          t('ai.knowledge-bases.probe.success', '探测成功：{dimensions} 维（{latencyMs} ms）', {
+            dimensions: res.dimensions,
+            latencyMs: res.latencyMs,
+          }),
+        );
+      } else {
+        setProbeError(res.errorMessage || t('ai.knowledge-bases.probe.failed', '维度探测失败'));
+      }
+    } catch (err) {
+      setProbeError(resolveApiErrorMessage(err, t('ai.knowledge-bases.probe.failed', '维度探测失败')));
+    } finally {
+      setProbing(false);
+    }
+  };
 
   const formSchema = useMemo<RJSFSchema>(() => {
     const base = structuredClone(schema ?? {type: 'object', properties: {}}) as RJSFSchema;
@@ -74,7 +136,7 @@ export function KbFormDrawer({
       placement="right"
       defaultWidth={680}
       minWidth={420}
-      locked={saving}
+      locked={saving || probing}
       title={editing ? t('ai.knowledge-bases.editTitle', '编辑知识库') : t('ai.knowledge-bases.createTitle', '新建知识库')}
       onClose={onClose}
       footer={
@@ -82,14 +144,24 @@ export function KbFormDrawer({
           selectedKeys={[]}
           selectedRows={[]}
           buttons={[
-            {key: 'cancel', sort: 0, text: t('cancel', '取消'), disabled: saving, onClick: onClose},
+            {key: 'cancel', sort: 0, text: t('cancel', '取消'), disabled: saving || probing, onClick: onClose},
+            {
+              key: 'probeEmbedding',
+              sort: 1,
+              icon: 'ApiOutlined',
+              text: t('ai.knowledge-bases.probe.button', '自动探测维度'),
+              loading: probing,
+              disabled: saving || !selectedEmbeddingModelId,
+              onClick: () => void handleProbeEmbedding(),
+            },
             {
               key: 'save',
-              sort: 1,
+              sort: 2,
               type: 'primary',
               icon: 'SaveOutlined',
               text: t('ok', '保存'),
               loading: saving,
+              disabled: probing,
               onClick: () => formRef.current?.submit(),
             },
           ]}
@@ -98,6 +170,18 @@ export function KbFormDrawer({
     >
       <Space orientation="vertical" size={12} style={{width: '100%'}}>
         {error ? <Alert type="error" showIcon title={error} /> : null}
+        {probeError ? <Alert type="error" showIcon title={probeError} /> : null}
+        {probeResult?.status === 'OK' && typeof probeResult.dimensions === 'number' ? (
+          <Space size={8} align="center" wrap>
+            <StatusTag tone="success" label={t('ai.knowledge-bases.probe.button', '自动探测维度')} />
+            <Typography.Text type="secondary">
+              {t('ai.knowledge-bases.probe.success', '探测成功：{dimensions} 维（{latencyMs} ms）', {
+                dimensions: probeResult.dimensions,
+                latencyMs: probeResult.latencyMs,
+              })}
+            </Typography.Text>
+          </Space>
+        ) : null}
         {open ? (
           <SForm
             key={editing?.id ?? 'new-kb'}
@@ -425,5 +509,52 @@ export function KbRetrieveDrawer({
         />
       </Space>
     </ResourceDrawer>
+  );
+}
+
+export function KbDeleteConfirmations({
+  deletingKb,
+  deletingDoc,
+  deleteBusy,
+  onCancelKb,
+  onConfirmKb,
+  onCancelDoc,
+  onConfirmDoc,
+}: {
+  deletingKb: KnowledgeBaseRow | null;
+  deletingDoc: KnowledgeDocument | null;
+  deleteBusy: boolean;
+  onCancelKb: () => void;
+  onConfirmKb: () => void;
+  onCancelDoc: () => void;
+  onConfirmDoc: () => void;
+}) {
+  const {t} = useI18n();
+  return (
+    <>
+      <DeleteConfirmation
+        open={Boolean(deletingKb)}
+        pending={deleteBusy}
+        title={t('ai.knowledge-bases.deleteConfirmTitle', '删除知识库')}
+        onCancel={onCancelKb}
+        onConfirm={onConfirmKb}
+      >
+        {t('ai.knowledge-bases.deleteConfirmDesc', '确定要删除知识库「{name}」及其全部文档和分块吗？', {
+          name: deletingKb?.name || deletingKb?.code || '',
+        })}
+      </DeleteConfirmation>
+
+      <DeleteConfirmation
+        open={Boolean(deletingDoc)}
+        pending={deleteBusy}
+        title={t('table.button.delete', '删除文档')}
+        onCancel={onCancelDoc}
+        onConfirm={onConfirmDoc}
+      >
+        {t('ai.knowledge-bases.deleteDocConfirmDesc', '确定要删除文档「{name}」及其索引分块吗？', {
+          name: deletingDoc?.name || deletingDoc?.fileName || '',
+        })}
+      </DeleteConfirmation>
+    </>
   );
 }

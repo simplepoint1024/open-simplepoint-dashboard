@@ -20,18 +20,22 @@ public enum ContentErrorCode {
     this.defaultMessage = defaultMessage;
   }
 
+  /** Returns the stable string identifier for this error code. */
   public String code() {
     return name();
   }
 
+  /** Returns the HTTP status code associated with this domain error. */
   public int httpStatus() {
     return httpStatus;
   }
 
+  /** Returns the i18n message key for translating this error. */
   public String messageKey() {
     return messageKey;
   }
 
+  /** Returns the default localized fallback message for this error. */
   public String defaultMessage() {
     return defaultMessage;
   }

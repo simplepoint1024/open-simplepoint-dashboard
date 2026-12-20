@@ -40,6 +40,7 @@ export interface AnnouncementView {
   ackProgressLabel: string;
   attachments: ContentAttachmentItem[];
   workflowDefinitionKey?: string | null;
+  workflowInstanceId?: string | null;
   publishedByName?: string | null;
   publishAt?: string | null;
   expireAt?: string | null;
@@ -86,6 +87,7 @@ export interface PolicyView {
   audienceIds: string[];
   attachments: ContentAttachmentItem[];
   workflowDefinitionKey?: string | null;
+  workflowInstanceId?: string | null;
   publishedByName?: string | null;
   publishedAt?: string | null;
   viewCount: number;
@@ -171,6 +173,12 @@ export interface ContentReceiptSummaryView {
   items: ContentReceiptView[];
 }
 
+export interface ContentRemindResult {
+  remindedCount: number;
+  totalAudience?: number;
+  alreadyAcknowledgedCount?: number;
+}
+
 export const contentUrls = {
   announcements: '/common/content/announcements',
   policies: '/common/content/policies',
@@ -186,6 +194,10 @@ export const contentApi = {
     post<AnnouncementView>(contentUrls.announcements, payload, {signal}),
   updateAnnouncement: (id: string, payload: Record<string, unknown>, signal?: AbortSignal) =>
     put<AnnouncementView>(`${contentUrls.announcements}/${encodeURIComponent(id)}`, payload, {signal}),
+  submitAnnouncementApproval: (id: string, signal?: AbortSignal) =>
+    post<AnnouncementView>(`${contentUrls.announcements}/${encodeURIComponent(id)}/submit-approval`, undefined, {
+      signal,
+    }),
   publishAnnouncement: (id: string, signal?: AbortSignal) =>
     post<AnnouncementView>(`${contentUrls.announcements}/${encodeURIComponent(id)}/publish`, undefined, {signal}),
   archiveAnnouncement: (id: string, signal?: AbortSignal) =>
@@ -193,9 +205,17 @@ export const contentApi = {
   ackAnnouncement: (id: string, remark?: string, signal?: AbortSignal) =>
     post<AnnouncementView>(`${contentUrls.announcements}/${encodeURIComponent(id)}/ack`, {remark}, {signal}),
   announcementReceipts: (id: string, signal?: AbortSignal) =>
-    get<ContentReceiptSummaryView>(`${contentUrls.announcements}/${encodeURIComponent(id)}/receipts`, undefined, {signal}),
+    get<ContentReceiptSummaryView>(`${contentUrls.announcements}/${encodeURIComponent(id)}/receipts`, undefined, {
+      signal,
+    }),
   remindAnnouncement: (id: string, signal?: AbortSignal) =>
-    post<{remindedCount: number}>(`${contentUrls.announcements}/${encodeURIComponent(id)}/remind`, undefined, {signal}),
+    post<ContentRemindResult>(`${contentUrls.announcements}/${encodeURIComponent(id)}/remind-unread`, undefined, {
+      signal,
+    }),
+  remindAnnouncementUnread: (id: string, signal?: AbortSignal) =>
+    post<ContentRemindResult>(`${contentUrls.announcements}/${encodeURIComponent(id)}/remind-unread`, undefined, {
+      signal,
+    }),
   deleteAnnouncement: (id: string, signal?: AbortSignal) =>
     request<void>(`${contentUrls.announcements}/${encodeURIComponent(id)}`, {method: 'DELETE', signal}),
 
@@ -207,6 +227,8 @@ export const contentApi = {
     post<PolicyView>(contentUrls.policies, payload, {signal}),
   updatePolicy: (id: string, payload: Record<string, unknown>, signal?: AbortSignal) =>
     put<PolicyView>(`${contentUrls.policies}/${encodeURIComponent(id)}`, payload, {signal}),
+  submitPolicyApproval: (id: string, signal?: AbortSignal) =>
+    post<PolicyView>(`${contentUrls.policies}/${encodeURIComponent(id)}/submit-approval`, undefined, {signal}),
   publishPolicy: (id: string, signal?: AbortSignal) =>
     post<PolicyView>(`${contentUrls.policies}/${encodeURIComponent(id)}/publish`, undefined, {signal}),
   revisePolicy: (id: string, payload: Record<string, unknown>, signal?: AbortSignal) =>
@@ -219,6 +241,8 @@ export const contentApi = {
     get<PolicyRevisionView[]>(`${contentUrls.policies}/${encodeURIComponent(id)}/revisions`, undefined, {signal}),
   policyReceipts: (id: string, signal?: AbortSignal) =>
     get<ContentReceiptSummaryView>(`${contentUrls.policies}/${encodeURIComponent(id)}/receipts`, undefined, {signal}),
+  remindPolicyUnread: (id: string, signal?: AbortSignal) =>
+    post<ContentRemindResult>(`${contentUrls.policies}/${encodeURIComponent(id)}/remind-unread`, undefined, {signal}),
   syncPolicyKnowledge: (id: string, signal?: AbortSignal) =>
     post<PolicyView>(`${contentUrls.policies}/${encodeURIComponent(id)}/sync-knowledge`, undefined, {signal}),
   deletePolicy: (id: string, signal?: AbortSignal) =>
@@ -243,7 +267,15 @@ export const contentApi = {
   addNewsComment: (id: string, body: string, signal?: AbortSignal) =>
     post<NewsCommentView>(`${contentUrls.news}/${encodeURIComponent(id)}/comments`, {body}, {signal}),
   deleteNewsComment: (id: string, commentId: string, signal?: AbortSignal) =>
-    request<void>(`${contentUrls.news}/${encodeURIComponent(id)}/comments/${encodeURIComponent(commentId)}`, {method: 'DELETE', signal}),
+    request<void>(`${contentUrls.news}/${encodeURIComponent(id)}/comments/${encodeURIComponent(commentId)}`, {
+      method: 'DELETE',
+      signal,
+    }),
   deleteNews: (id: string, signal?: AbortSignal) =>
     request<void>(`${contentUrls.news}/${encodeURIComponent(id)}`, {method: 'DELETE', signal}),
 };
+
+export const submitAnnouncementApproval = contentApi.submitAnnouncementApproval;
+export const remindAnnouncementUnread = contentApi.remindAnnouncementUnread;
+export const submitPolicyApproval = contentApi.submitPolicyApproval;
+export const remindPolicyUnread = contentApi.remindPolicyUnread;

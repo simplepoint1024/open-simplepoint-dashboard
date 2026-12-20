@@ -88,8 +88,8 @@ public class AiKnowledgeSyncPortImpl implements AiKnowledgeSyncPort {
     AiResourceScope scopeType =
         normalizedTenantId == null ? AiResourceScope.SYSTEM : AiResourceScope.TENANT;
     String code = requireText(command.knowledgeBaseCode(), "知识库编码不能为空");
-    String docName = requireText(command.documentName(), "文档名称不能为空");
-    String content = requireText(command.content(), "文档内容不能为空");
+    final String docName = requireText(command.documentName(), "文档名称不能为空");
+    final String content = requireText(command.content(), "文档内容不能为空");
 
     AiKnowledgeBase kb =
         knowledgeBaseRepository
@@ -173,9 +173,9 @@ public class AiKnowledgeSyncPortImpl implements AiKnowledgeSyncPort {
     if (command == null || trimToNull(command.query()) == null) {
       return new ScopedSearchResult("", List.of());
     }
-    String query = command.query().trim();
+    final String query = command.query().trim();
     String normalizedTenantId = trimToNull(command.tenantId());
-    int topK =
+    final int topK =
         command.topK() == null
             ? DEFAULT_TOP_K
             : Math.max(1, Math.min(20, command.topK()));

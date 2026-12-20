@@ -21,6 +21,7 @@ import {
 import {
   announcementCategoryLabel,
   audienceLabel,
+  formatRemindFeedback,
   priorityMeta,
   publishStatusMeta,
 } from '../contentLabels';
@@ -29,6 +30,7 @@ import {
   AnnouncementEditorDrawer,
   type AnnouncementFormValues,
   AnnouncementReceiptsDrawer,
+  buildAnnouncementRowButtons,
   defaultAnnouncementForm,
   toAnnouncementForm,
 } from './AnnouncementDrawers';
@@ -53,7 +55,7 @@ function AnnouncementsSession() {
     const ctrl = new AbortController();
     contentApi
       .announcementCapabilities(ctrl.signal)
-      .then(res => {
+      .then((res) => {
         if (!ctrl.signal.aborted) setCaps(res);
       })
       .catch(() => {});
@@ -90,7 +92,7 @@ function AnnouncementsSession() {
     const ctrl = new AbortController();
     contentApi
       .getAnnouncement(deepId, ctrl.signal)
-      .then(res => {
+      .then((res) => {
         if (!ctrl.signal.aborted) setDetailRecord(res);
       })
       .catch(() => {});
@@ -152,6 +154,8 @@ function AnnouncementsSession() {
           summary: values.summary?.trim() || null,
           contentMarkdown: values.contentMarkdown,
           workflowDefinitionKey: values.workflowDefinitionKey?.trim() || null,
+          publishAt: values.publishAt?.trim() || null,
+          expireAt: values.expireAt?.trim() || null,
         };
         if (editing) {
           await contentApi.updateAnnouncement(editing.id, payload, req.signal);
@@ -175,14 +179,41 @@ function AnnouncementsSession() {
     [editing, list, message, operation, t],
   );
 
+  const handleSubmitApproval = useCallback(
+    async (row: AnnouncementView) => {
+      const req = operation.begin();
+      if (!req) return;
+      try {
+        await contentApi.submitAnnouncementApproval(row.id, req.signal);
+        if (operation.current(req.signal)) {
+          message.success(t('content.announcements.submittedApproval', '已提交公告审批流程'));
+          await list.refresh();
+        }
+      } catch (err) {
+        if (operation.current(req.signal)) {
+          message.error(resolveApiErrorMessage(err, t('content.error.invalidState', '提交审批失败')));
+        }
+      } finally {
+        operation.finish(req);
+      }
+    },
+    [list, message, operation, t],
+  );
+
   const handlePublish = useCallback(
     async (row: AnnouncementView) => {
       const req = operation.begin();
       if (!req) return;
       try {
-        await contentApi.publishAnnouncement(row.id, req.signal);
+        const res = await contentApi.publishAnnouncement(row.id, req.signal);
         if (operation.current(req.signal)) {
-          message.success(t('content.announcements.published', '通知公告已发布'));
+          const notice =
+            res.status === 'IN_APPROVAL'
+              ? t('content.announcements.submittedApproval', '已提交公告审批流程')
+              : res.status === 'SCHEDULED'
+                ? t('content.announcements.scheduled', '已安排公告定时发布')
+                : t('content.announcements.published', '通知公告已发布');
+          message.success(notice);
           await list.refresh();
         }
       } catch (err) {
@@ -236,22 +267,24 @@ function AnnouncementsSession() {
 
   const handleRemind = useCallback(
     async (id: string) => {
+      const req = operation.begin();
+      if (!req) return;
       setReminding(true);
       try {
-        const res = await contentApi.remindAnnouncement(id);
-        message.success(
-          t('content.announcements.reminded', `已向 ${res.remindedCount} 位未签收成员发送提醒`).replace(
-            '{count}',
-            String(res.remindedCount),
-          ),
-        );
+        const res = await contentApi.remindAnnouncementUnread(id, req.signal);
+        if (operation.current(req.signal)) {
+          message.success(formatRemindFeedback(res, t));
+        }
       } catch (err) {
-        message.error(resolveApiErrorMessage(err, t('content.error.invalidState', '催办失败')));
+        if (operation.current(req.signal)) {
+          message.error(resolveApiErrorMessage(err, t('content.error.invalidState', '催办失败')));
+        }
       } finally {
-        setReminding(false);
+        operation.finish(req);
+        if (operation.current()) setReminding(false);
       }
     },
-    [message, t],
+    [message, operation, t],
   );
 
   const handleDelete = useCallback(async () => {
@@ -356,91 +389,48 @@ function AnnouncementsSession() {
         title: t('table.actions', '操作'),
         key: 'actions',
         fixed: 'right',
-        width: 240,
+        width: 340,
         render: (_: unknown, row) => (
           <TableActions
             appearance="row"
             selectedKeys={[row.id]}
             selectedRows={[row]}
-            buttons={[
-              {
-                key: 'read',
-                sort: 0,
-                icon: 'EyeOutlined',
-                text: t('content.button.read', '阅读'),
-                onClick: () => void openRead(row),
+            buttons={buildAnnouncementRowButtons({
+              row,
+              caps,
+              busy,
+              t,
+              onRead: (item) => void openRead(item),
+              onEdit: (item) => {
+                setEditing(item);
+                setFormData(toAnnouncementForm(item));
+                setEditorOpen(true);
               },
-              ...(caps?.canEdit
-                ? [
-                    {
-                      key: 'edit',
-                      sort: 1,
-                      icon: 'EditOutlined',
-                      text: t('table.button.edit', '编辑'),
-                      onClick: () => {
-                        setEditing(row);
-                        setFormData(toAnnouncementForm(row));
-                        setEditorOpen(true);
-                      },
-                    },
-                  ]
-                : []),
-              ...(caps?.canPublish && row.status !== 'PUBLISHED'
-                ? [
-                    {
-                      key: 'publish',
-                      sort: 2,
-                      icon: 'SendOutlined',
-                      text: t('content.button.publish', '发布'),
-                      onClick: () => void handlePublish(row),
-                    },
-                  ]
-                : []),
-              ...(caps?.canManage && row.status === 'PUBLISHED'
-                ? [
-                    {
-                      key: 'receipts',
-                      sort: 3,
-                      icon: 'AuditOutlined',
-                      text: t('content.button.receipts', '签收'),
-                      onClick: () => void openReceipts(row),
-                    },
-                    {
-                      key: 'archive',
-                      sort: 4,
-                      icon: 'InboxOutlined',
-                      text: t('content.button.archive', '归档'),
-                      onClick: () => void handleArchive(row),
-                    },
-                  ]
-                : []),
-              ...(caps?.canDelete
-                ? [
-                    {
-                      key: 'delete',
-                      sort: 5,
-                      icon: 'DeleteOutlined',
-                      text: t('table.button.delete', '删除'),
-                      danger: true,
-                      onClick: () => {
-                        setDeleteError('');
-                        setDeleting(row);
-                      },
-                    },
-                  ]
-                : []),
-            ]}
+              onSubmitApproval: (item) => void handleSubmitApproval(item),
+              onPublish: (item) => void handlePublish(item),
+              onRemind: (id) => void handleRemind(id),
+              onReceipts: (item) => void openReceipts(item),
+              onArchive: (item) => void handleArchive(item),
+              onDelete: (item) => {
+                setDeleteError('');
+                setDeleting(item);
+              },
+            })}
           />
         ),
       },
     ],
-    [caps, handleArchive, handlePublish, locale, openRead, openReceipts, t],
+    [busy, caps, handleArchive, handlePublish, handleRemind, handleSubmitApproval, locale, openRead, openReceipts, t],
   );
 
   return (
     <div style={{height: '100%', display: 'flex', flexDirection: 'column', gap: 8}}>
       {list.error ? (
-        <Alert type="error" showIcon title={resolveApiErrorMessage(list.error, t('content.error.internal', '加载失败'))} />
+        <Alert
+          type="error"
+          showIcon
+          title={resolveApiErrorMessage(list.error, t('content.error.internal', '加载失败'))}
+        />
       ) : null}
       <div style={{flex: 1, minHeight: 0}}>
         <DataTable<AnnouncementView>
@@ -486,7 +476,7 @@ function AnnouncementsSession() {
         formData={formData}
         saving={saving}
         onChange={setFormData}
-        onSubmit={values => void handleSave(values)}
+        onSubmit={(values) => void handleSave(values)}
         onClose={() => {
           if (!saving) {
             setEditorOpen(false);
@@ -509,7 +499,7 @@ function AnnouncementsSession() {
         summary={receiptsData}
         loading={receiptsLoading}
         reminding={reminding}
-        onRemind={id => void handleRemind(id)}
+        onRemind={(id) => void handleRemind(id)}
         onClose={() => {
           setReceiptsRecord(null);
           setReceiptsData(null);

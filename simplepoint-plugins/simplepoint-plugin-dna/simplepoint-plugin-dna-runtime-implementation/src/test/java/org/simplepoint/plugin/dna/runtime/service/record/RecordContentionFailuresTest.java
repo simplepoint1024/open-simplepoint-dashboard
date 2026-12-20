@@ -18,7 +18,15 @@ class RecordContentionFailuresTest {
     "postgresql,55P03,0",
     "mysql,40001,1213",
     "mysql,HY000,1205",
-    "mysql,40001,1205"
+    "mysql,40001,1205",
+    "kingbase,40001,0",
+    "kingbase,40P01,0",
+    "dm,40001,0",
+    "dm,HY000,-6001",
+    "oracle,61000,60",
+    "oracle,72000,8177",
+    "sqlserver,40001,1205",
+    "sqlserver,HY000,1222"
   })
   void recognizesOnlySupportedVendorDiagnostics(String dialect, String state, int code) {
     var sql = new SQLException("Opaque diagnostic", state, code);

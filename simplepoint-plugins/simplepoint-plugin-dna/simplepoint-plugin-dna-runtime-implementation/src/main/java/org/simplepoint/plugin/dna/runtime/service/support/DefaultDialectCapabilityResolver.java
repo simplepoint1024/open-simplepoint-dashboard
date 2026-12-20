@@ -1,6 +1,7 @@
 package org.simplepoint.plugin.dna.runtime.service.support;
 
 import java.util.List;
+import java.util.Objects;
 import org.simplepoint.plugin.dna.runtime.api.dialect.DatabaseIdentity;
 import org.simplepoint.plugin.dna.runtime.api.dialect.DialectCapabilityDescriptor;
 import org.simplepoint.plugin.dna.runtime.api.dialect.DialectCapabilityProvider;
@@ -19,11 +20,12 @@ public class DefaultDialectCapabilityResolver implements DialectCapabilityResolv
   public DefaultDialectCapabilityResolver(
       final List<DialectCapabilityProvider> providers
   ) {
-    this.providers = List.copyOf(providers);
+    this.providers = providers == null ? List.of() : List.copyOf(providers);
   }
 
   @Override
   public DialectCapabilityDescriptor resolve(final DatabaseIdentity database) {
+    Objects.requireNonNull(database, "database");
     List<DialectCapabilityProvider> matching = providers.stream()
         .filter(provider -> provider.supports(database))
         .toList();

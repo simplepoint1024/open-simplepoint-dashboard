@@ -3,10 +3,11 @@ import StatusTag from '@simplepoint/components/StatusTag';
 import type {TableButtonProps} from '@simplepoint/components/Table';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
-import {usePageActive} from '@simplepoint/shared/page/hooks';
-import {Alert, Card, Descriptions, Empty, Space, Spin, Tag, Typography} from 'antd';
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {usePageActive, usePageSelected} from '@simplepoint/shared/page/hooks';
+import {Alert, App as AntApp, Card, Descriptions, Empty, Space, Spin, Tag, Typography} from 'antd';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  evaluateInfraAlerts,
   fetchInfraSnapshot,
   type ConfigRevisionItem,
   type InfraMonitoringSnapshot,
@@ -14,20 +15,41 @@ import {
 } from '@/api/infra';
 import {HealthBadge, useInfraPageContext} from '../infraShared';
 import '../infra.css';
+import AlertEventsDrawer from './AlertEventsDrawer';
+import AlertRulesDrawer from './AlertRulesDrawer';
+import InfraTrendsCard from './InfraTrendsCard';
 
 function navigateTo(path: string) {
   window.location.hash = `#${path}`;
 }
 
 export default function InfraCockpitPage() {
-  const {t, scopeKey, capabilities, formatTime} = useInfraPageContext();
+  const {scopeKey} = useInfraPageContext();
+  return <ScopedInfraCockpitPage key={scopeKey} />;
+}
+
+function ScopedInfraCockpitPage() {
+  const {t, capabilities, formatTime} = useInfraPageContext();
+  const {message} = AntApp.useApp();
   const active = usePageActive();
+  const selected = usePageSelected();
+  const snapshotAbortRef = useRef<AbortController | null>(null);
   const [snapshot, setSnapshot] = useState<InfraMonitoringSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [evaluating, setEvaluating] = useState(false);
+  const [refreshToken, setRefreshToken] = useState(0);
+  const [rulesDrawerOpen, setRulesDrawerOpen] = useState(false);
+  const [eventsDrawerOpen, setEventsDrawerOpen] = useState(false);
 
   const load = useCallback(
-    (signal?: AbortSignal) => {
+    (externalSignal?: AbortSignal) => {
+      snapshotAbortRef.current?.abort();
+      const controller = externalSignal ? null : new AbortController();
+      if (controller) {
+        snapshotAbortRef.current = controller;
+      }
+      const signal = externalSignal ?? controller?.signal;
       setLoading(true);
       setError(null);
       fetchInfraSnapshot(signal)
@@ -50,8 +72,35 @@ export default function InfraCockpitPage() {
     if (!active) return;
     const controller = new AbortController();
     load(controller.signal);
-    return () => controller.abort();
-  }, [active, scopeKey, load]);
+    return () => {
+      controller.abort();
+      snapshotAbortRef.current?.abort();
+    };
+  }, [active, load]);
+
+  const handleEvaluateNow = useCallback(async () => {
+    setEvaluating(true);
+    try {
+      const summary = await evaluateInfraAlerts();
+      message.success(
+        `${t('infra.alert.evaluateSuccess', '已完成采集与告警评估')}：` +
+          `${t('infra.alert.evaluatedRules', '规则')} ${summary.evaluatedRules}，` +
+          `${t('infra.alert.firedCount', '触发')} ${summary.firedCount}，` +
+          `${t('infra.alert.resolvedCount', '恢复')} ${summary.resolvedCount}`,
+      );
+      load();
+      setRefreshToken((prev) => prev + 1);
+    } catch (err) {
+      message.error(resolveApiErrorMessage(err, t('infra.alert.evaluateFailed', '采集与告警评估失败')));
+    } finally {
+      setEvaluating(false);
+    }
+  }, [load, message, t]);
+
+  const handleRefreshAll = useCallback(() => {
+    load();
+    setRefreshToken((prev) => prev + 1);
+  }, [load]);
 
   const quickNavButtons = useMemo<TableButtonProps[]>(() => {
     const list: TableButtonProps[] = [
@@ -61,13 +110,29 @@ export default function InfraCockpitPage() {
         icon: 'ReloadOutlined',
         text: t('infra.common.refresh', '刷新'),
         loading,
-        onClick: () => load(),
+        onClick: handleRefreshAll,
+      },
+      {
+        key: 'alert-rules',
+        sort: 1,
+        icon: 'ControlOutlined',
+        text: t('infra.cockpit.alertRules', '告警规则管理'),
+        disabled: !selected,
+        onClick: () => setRulesDrawerOpen(true),
+      },
+      {
+        key: 'alert-events',
+        sort: 2,
+        icon: 'BellOutlined',
+        text: t('infra.cockpit.alertEvents', '告警事件记录'),
+        disabled: !selected,
+        onClick: () => setEventsDrawerOpen(true),
       },
     ];
     if (capabilities.canViewServices) {
       list.push({
         key: 'services',
-        sort: 1,
+        sort: 3,
         icon: 'CloudServerOutlined',
         text: t('infra.cockpit.goServices', '进入服务监控'),
         onClick: () => navigateTo('/monitoring/services'),
@@ -76,7 +141,7 @@ export default function InfraCockpitPage() {
     if (capabilities.canViewRoutes) {
       list.push({
         key: 'routes',
-        sort: 2,
+        sort: 4,
         icon: 'BranchesOutlined',
         text: t('infra.cockpit.goRoutes', '进入服务路由'),
         onClick: () => navigateTo('/monitoring/service-routes'),
@@ -85,7 +150,7 @@ export default function InfraCockpitPage() {
     if (capabilities.canViewMq) {
       list.push({
         key: 'mq',
-        sort: 3,
+        sort: 5,
         icon: 'ClusterOutlined',
         text: t('infra.cockpit.goMq', '进入消息队列'),
         onClick: () => navigateTo('/monitoring/mq'),
@@ -94,7 +159,7 @@ export default function InfraCockpitPage() {
     if (capabilities.canViewConfig) {
       list.push({
         key: 'config',
-        sort: 4,
+        sort: 6,
         icon: 'SlidersOutlined',
         text: t('infra.cockpit.goConfig', '进入配置中心'),
         onClick: () => navigateTo('/monitoring/config-center'),
@@ -103,14 +168,14 @@ export default function InfraCockpitPage() {
     if (capabilities.canViewProviders) {
       list.push({
         key: 'providers',
-        sort: 5,
+        sort: 7,
         icon: 'ApiOutlined',
         text: t('infra.cockpit.goProviders', '管理中间件连接器'),
         onClick: () => navigateTo('/monitoring/infra-providers'),
       });
     }
     return list;
-  }, [capabilities, load, loading, t]);
+  }, [capabilities, handleRefreshAll, loading, selected, t]);
 
   const serviceColumns = useMemo<ColumnsType<ServiceSummaryRow>>(
     () => [
@@ -173,9 +238,7 @@ export default function InfraCockpitPage() {
   );
 
   const deadEvents = (snapshot?.eventLedger.outboxDead ?? 0) + (snapshot?.eventLedger.inboxDead ?? 0);
-  const totalRoutes = snapshot
-    ? snapshot.rpcRouteCount + snapshot.httpRouteCount + snapshot.gatewayRouteCount
-    : 0;
+  const totalRoutes = snapshot ? snapshot.rpcRouteCount + snapshot.httpRouteCount + snapshot.gatewayRouteCount : 0;
 
   return (
     <div className="infra-bounded-page" style={{overflowY: 'auto', padding: 4}}>
@@ -238,6 +301,17 @@ export default function InfraCockpitPage() {
         </Spin>
       </Card>
 
+      <InfraTrendsCard
+        t={t}
+        active={active}
+        selected={selected}
+        canEvaluate={capabilities.canManageProviders}
+        evaluating={evaluating}
+        refreshToken={refreshToken}
+        formatTime={formatTime}
+        onEvaluateNow={handleEvaluateNow}
+      />
+
       {snapshot && (
         <div className="infra-cockpit-grid">
           <Card size="small" title={t('infra.cockpit.section.services', '微服务实例健康')}>
@@ -269,6 +343,28 @@ export default function InfraCockpitPage() {
           </Card>
         </div>
       )}
+
+      <AlertRulesDrawer
+        open={rulesDrawerOpen && selected}
+        onClose={() => setRulesDrawerOpen(false)}
+        t={t}
+        canManage={capabilities.canManageProviders}
+        evaluating={evaluating}
+        refreshToken={refreshToken}
+        formatTime={formatTime}
+        onEvaluateNow={handleEvaluateNow}
+      />
+
+      <AlertEventsDrawer
+        open={eventsDrawerOpen && selected}
+        onClose={() => setEventsDrawerOpen(false)}
+        t={t}
+        canManage={capabilities.canManageProviders}
+        evaluating={evaluating}
+        refreshToken={refreshToken}
+        formatTime={formatTime}
+        onEvaluateNow={handleEvaluateNow}
+      />
     </div>
   );
 }

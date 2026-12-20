@@ -200,6 +200,45 @@
             "TENANT",
             "PERSONAL"
           ]
+        },
+        {
+          "code": "contacts.connectors.view",
+          "name": "目录同步连接器",
+          "label": "目录同步连接器",
+          "title": "menu.contacts.connectors",
+          "type": "PAGE",
+          "path": "/contacts/connectors",
+          "component": "common/contacts/DirectorySync",
+          "icon": "SyncOutlined",
+          "routeKind": "item",
+          "description": "企业微信、钉钉、飞书与 LDAP/AD 外部企业目录同步连接器配置与同步历史",
+          "sort": 4,
+          "publicAccess": false,
+          "requireOrgTenant": true,
+          "grantable": true,
+          "disabled": false,
+          "scopeTypes": [
+            "TENANT"
+          ],
+          "children": [
+            {
+              "code": "contacts.connectors.manage",
+              "name": "管理目录同步连接器",
+              "label": "管理目录同步连接器",
+              "title": "contacts.connectors.perm.manage",
+              "type": "ACTION",
+              "icon": "SettingOutlined",
+              "description": "允许新建、编辑、删除目录同步连接器并执行连通性测试、Dry-Run 预览与同步",
+              "sort": 101,
+              "publicAccess": false,
+              "requireOrgTenant": true,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "TENANT"
+              ]
+            }
+          ]
         }
       ]
     },
@@ -4060,6 +4099,49 @@
                   "type": "ACTION",
                   "icon": "EditOutlined",
                   "description": "允许创建、编辑和删除当前作用域的邮件模板",
+                  "sort": 101,
+                  "grantable": true,
+                  "publicAccess": false,
+                  "requireOrgTenant": false,
+                  "disabled": false,
+                  "scopeTypes": [
+                    "SYSTEM",
+                    "PLATFORM",
+                    "TENANT"
+                  ]
+                }
+              ]
+            },
+            {
+              "code": "notifications.webhooks.view",
+              "name": "Webhook 订阅",
+              "label": "Webhook 订阅",
+              "title": "menu.platform.webhooks",
+              "type": "PAGE",
+              "path": "/platform/webhooks",
+              "component": "common/platform/Webhooks",
+              "icon": "ApiOutlined",
+              "routeKind": "item",
+              "description": "平台与组织级出站 Webhook 订阅、HMAC-SHA256 签名投递与死信重放管理",
+              "sort": 59,
+              "publicAccess": false,
+              "requireOrgTenant": false,
+              "grantable": true,
+              "disabled": false,
+              "scopeTypes": [
+                "SYSTEM",
+                "PLATFORM",
+                "TENANT"
+              ],
+              "children": [
+                {
+                  "code": "notifications.webhooks.manage",
+                  "name": "管理 Webhook 订阅与重放",
+                  "label": "管理 Webhook 订阅与重放",
+                  "title": "notifications.webhooks.perm.manage",
+                  "type": "ACTION",
+                  "icon": "EditOutlined",
+                  "description": "允许新建、编辑、删除出站 Webhook 订阅，发送测试 Ping 与重放死信投递",
                   "sort": 101,
                   "grantable": true,
                   "publicAccess": false,

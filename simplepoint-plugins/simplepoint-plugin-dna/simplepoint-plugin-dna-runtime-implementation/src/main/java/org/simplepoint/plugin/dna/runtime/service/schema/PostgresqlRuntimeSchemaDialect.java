@@ -70,7 +70,16 @@ public class PostgresqlRuntimeSchemaDialect extends AbstractRuntimeSchemaDialect
 
   @Override
   public boolean supports(final DatabaseIdentity database) {
-    return database.productName().toLowerCase(Locale.ROOT).contains("postgresql");
+    String product = database.productName().toLowerCase(Locale.ROOT);
+    return product.contains("postgresql") && !product.contains("kingbase");
+  }
+
+  @Override
+  String buildCreateNamespaceSql(
+      final JdbcDatabaseDialect coreDialect,
+      final JdbcDatabaseDialect.SupportContext context,
+      final String namespace) {
+    return "CREATE SCHEMA IF NOT EXISTS " + quoteIdentifier(coreDialect, context, namespace);
   }
 
   @Override

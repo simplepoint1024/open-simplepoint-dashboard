@@ -6,6 +6,7 @@ dependencies {
     implementation(project(":simplepoint-plugins:simplepoint-plugin-infra:simplepoint-plugin-infra-api"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-app:simplepoint-plugin-app-form-api"))
     implementation(project(":simplepoint-plugins:simplepoint-plugins-rbac:simplepoint-plugin-rbac-tenant-api"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-notification:simplepoint-plugin-notification-api"))
     implementation("org.springframework:spring-tx")
     implementation("org.springframework:spring-jdbc")
     implementation("org.springframework:spring-web")

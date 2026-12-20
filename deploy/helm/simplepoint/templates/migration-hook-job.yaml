@@ -1,0 +1,87 @@
+{{- include "simplepoint.validateMode" . }}
+{{- if .Values.migrationJob.enabled }}
+{{- $component := "migration" }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-%s-r%d" (include "simplepoint.fullname" . | trunc 48 | trimSuffix "-") $component .Release.Revision | trunc 63 | trimSuffix "-" }}
+  labels:
+    {{- include "simplepoint.componentLabels" (dict "root" . "component" $component) | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": {{ .Values.migrationJob.hookWeight | quote }}
+    "helm.sh/hook-delete-policy": {{ .Values.migrationJob.hookDeletePolicy | quote }}
+spec:
+  backoffLimit: {{ .Values.migrationJob.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migrationJob.activeDeadlineSeconds }}
+  ttlSecondsAfterFinished: {{ .Values.migrationJob.ttlSecondsAfterFinished }}
+  template:
+    metadata:
+      labels:
+        {{- include "simplepoint.componentLabels" (dict "root" . "component" $component) | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "simplepoint.serviceAccountName" . }}
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      restartPolicy: Never
+      containers:
+        - name: installer-migrate-verify
+          image: {{ include "simplepoint.image" (dict "root" . "image" .Values.migrationJob.image) | quote }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          command:
+            - /bin/sh
+            - -eu
+            - -c
+            - |
+              CONFIG_FILE="/private/installation.properties"
+              trap 'rm -f "$CONFIG_FILE"' EXIT
+              umask 077
+              install -m 600 /dev/null "$CONFIG_FILE"
+              {
+                printf 'simplepoint.modules.active=%s\n' "$SIMPLEPOINT_ACTIVE_MODULES"
+                printf 'simplepoint.datasource.default-name=postgres\n'
+                printf 'simplepoint.datasource.list[0].name=postgres\n'
+                printf 'simplepoint.datasource.list[0].driver-class-name=org.postgresql.Driver\n'
+                printf 'simplepoint.datasource.list[0].url=%s\n' "$SPRING_DATASOURCE_URL"
+                printf 'simplepoint.datasource.list[0].username=%s\n' "$SPRING_DATASOURCE_USERNAME"
+                printf 'simplepoint.datasource.list[0].password=%s\n' "$SPRING_DATASOURCE_PASSWORD"
+                printf 'spring.datasource.url=%s\n' "$SPRING_DATASOURCE_URL"
+                printf 'spring.datasource.username=%s\n' "$SPRING_DATASOURCE_USERNAME"
+                printf 'spring.datasource.password=%s\n' "$SPRING_DATASOURCE_PASSWORD"
+              } > "$CONFIG_FILE"
+              "$INSTALLER_BIN" migrate "$CONFIG_FILE"
+              "$INSTALLER_BIN" verify "$CONFIG_FILE"
+          env:
+            - name: INSTALLER_BIN
+              value: {{ .Values.migrationJob.binaryPath | quote }}
+            - name: SIMPLEPOINT_ACTIVE_MODULES
+              value: {{ .Values.migrationJob.activeModules | quote }}
+            - name: SPRING_DATASOURCE_URL
+              value: {{ printf "jdbc:postgresql://%s:%v/%s?sslmode=%s" .Values.postgres.host .Values.postgres.port .Values.postgres.database .Values.postgres.sslMode | quote }}
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretRefs.postgres.existingSecret | quote }}
+                  key: {{ .Values.secretRefs.postgres.usernameKey | quote }}
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretRefs.postgres.existingSecret | quote }}
+                  key: {{ .Values.secretRefs.postgres.passwordKey | quote }}
+          resources:
+            {{- toYaml .Values.migrationJob.resources | nindent 12 }}
+          volumeMounts:
+            - name: private-config
+              mountPath: /private
+      volumes:
+        - name: private-config
+          emptyDir:
+            medium: Memory
+            sizeLimit: 4Mi
+{{- end }}

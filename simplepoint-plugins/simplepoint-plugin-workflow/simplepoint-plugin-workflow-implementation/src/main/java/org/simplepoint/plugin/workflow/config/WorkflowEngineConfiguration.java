@@ -7,10 +7,12 @@ import org.simplepoint.events.api.ModuleEvents;
 import org.simplepoint.platform.composition.ModuleMigrations;
 import org.simplepoint.platform.composition.PlatformModule;
 import org.simplepoint.plugin.app.form.api.service.ApplicationFormWorkflowPort;
+import org.simplepoint.plugin.content.api.service.ContentLifecycleCallbackPort;
 import org.simplepoint.plugin.notification.api.service.NotificationDeliveryService;
 import org.simplepoint.plugin.rbac.tenant.api.service.AuditIdentityDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.service.MemberLabelDirectory;
 import org.simplepoint.plugin.rbac.tenant.api.service.TenantDirectory;
+import org.simplepoint.plugin.workflow.api.service.WorkflowAiToolPort;
 import org.simplepoint.plugin.workflow.api.service.WorkflowBusinessRuntimeService;
 import org.simplepoint.plugin.workflow.directory.WorkflowMemberLabelProperties;
 import org.simplepoint.plugin.workflow.service.WorkflowActivityBehaviorFactory;
@@ -28,13 +30,14 @@ import org.springframework.context.annotation.Configuration;
 @PlatformModule(
     id = "workflow",
     packages = "org.simplepoint.plugin.workflow",
-    provides = WorkflowBusinessRuntimeService.class,
+    provides = {WorkflowBusinessRuntimeService.class, WorkflowAiToolPort.class},
     consumes = {
       ApplicationFormWorkflowPort.class,
       NotificationDeliveryService.class,
       TenantDirectory.class,
       AuditIdentityDirectory.class,
-      MemberLabelDirectory.class
+      MemberLabelDirectory.class,
+      ContentLifecycleCallbackPort.class
     })
 @EnableConfigurationProperties(WorkflowMemberLabelProperties.class)
 @Configuration(proxyBeanMethods = false)

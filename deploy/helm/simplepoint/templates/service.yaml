@@ -1,0 +1,50 @@
+{{- include "simplepoint.validateMode" . }}
+{{- if eq .Values.deploymentMode "standalone" }}
+{{- $component := "standalone" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "simplepoint.componentFullname" (dict "root" . "component" $component) }}
+  labels:
+    {{- include "simplepoint.componentLabels" (dict "root" . "component" $component) | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "simplepoint.componentSelectorLabels" (dict "root" . "component" $component) | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.standalone.port }}
+      targetPort: http
+      protocol: TCP
+{{- else if eq .Values.deploymentMode "microservices" }}
+{{- $root := . }}
+{{- range $key, $svc := .Values.services }}
+{{- if $svc.enabled }}
+{{- $component := default $key $svc.serviceName }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "simplepoint.componentFullname" (dict "root" $root "component" $component) }}
+  labels:
+    {{- include "simplepoint.componentLabels" (dict "root" $root "component" $component) | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "simplepoint.componentSelectorLabels" (dict "root" $root "component" $component) | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $svc.port }}
+      targetPort: http
+      protocol: TCP
+    {{- if hasKey $svc "extraPorts" }}
+    {{- range $extraPort := $svc.extraPorts }}
+    - name: {{ $extraPort.name }}
+      port: {{ $extraPort.port }}
+      targetPort: {{ $extraPort.name }}
+      protocol: TCP
+    {{- end }}
+    {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

@@ -32,6 +32,21 @@ export type FormFieldWritePolicy = 'EDITABLE' | 'CREATE_ONLY' | 'UNTIL_SUBMITTED
 export type FormFieldValidation = {minLength?: number; maxLength?: number; pattern?: string; patternMessage?: string};
 export type FormFieldAccess = {readOnly?: boolean; create?: 'WRITE' | 'HIDDEN'; edit?: 'WRITE' | 'READ' | 'HIDDEN'};
 export type FormPresentation = {listFieldOrder: string[]; labelWidth?: number | null};
+export type FormPrintPaperSize = 'A4' | 'LETTER';
+export type FormPrintOrientation = 'PORTRAIT' | 'LANDSCAPE';
+export type FormPrintTemplate = {
+  enabled: boolean;
+  paperSize: FormPrintPaperSize;
+  orientation: FormPrintOrientation;
+  headerTitle?: string | null;
+  subtitle?: string | null;
+  logoObjectId?: string | null;
+  showQrCode: boolean;
+  watermarkText?: string | null;
+  signatureLabels?: string[];
+  footerNote?: string | null;
+  hiddenFieldIds?: string[];
+};
 export type FormReferenceValueMode = 'LIVE' | 'SERVER_SNAPSHOT' | 'EDITABLE_DEFAULT';
 export type FormRuntimeReference = {relationId: string; allowDrillThrough: boolean;
   contextual?: boolean | null; searchable?: boolean | null;
@@ -145,6 +160,7 @@ export type FormValidationConstraint = {
 
 export type ApplicationFormDocument = {
   presentation?: FormPresentation | null;
+  printTemplate?: FormPrintTemplate | null;
   constraints?: FormValidationConstraint[];
   contractVersion: string;
   details?: FormDetailDefinition[];

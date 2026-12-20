@@ -94,7 +94,8 @@ public record ScheduledJobExecutionView(
               "APP_FORM_CALLBACK",
               "NOTIFICATION_DISPATCH",
               "PLATFORM_BUILTIN",
-              "INVOICE_RED_FLUSH_PATROL"
+              "INVOICE_RED_FLUSH_PATROL",
+              "CONTENT_LIFECYCLE"
             },
             accessMode = Schema.AccessMode.READ_ONLY,
             extensions =

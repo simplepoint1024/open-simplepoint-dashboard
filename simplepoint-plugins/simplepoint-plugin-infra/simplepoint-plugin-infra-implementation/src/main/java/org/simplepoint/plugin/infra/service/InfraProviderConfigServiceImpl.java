@@ -129,6 +129,12 @@ public class InfraProviderConfigServiceImpl implements InfraProviderConfigServic
               .collect(Collectors.toSet());
       for (MessageBrokerType type : MessageBrokerType.values()) {
         boolean available = impl.contains(type.name());
+        boolean supportsWrite =
+            brokerProviders.stream()
+                .filter(p -> p.brokerType() == type)
+                .map(MessageBrokerProvider::supportsWrite)
+                .findFirst()
+                .orElse(false);
         String label =
             brokerProviders.stream()
                 .filter(p -> p.brokerType() == type)
@@ -141,7 +147,7 @@ public class InfraProviderConfigServiceImpl implements InfraProviderConfigServic
                 type.name(),
                 label,
                 available,
-                available,
+                supportsWrite,
                 available ? "已内置一级适配器" : "实现 MessageBrokerProvider SPI 即可无缝接入"));
       }
     }

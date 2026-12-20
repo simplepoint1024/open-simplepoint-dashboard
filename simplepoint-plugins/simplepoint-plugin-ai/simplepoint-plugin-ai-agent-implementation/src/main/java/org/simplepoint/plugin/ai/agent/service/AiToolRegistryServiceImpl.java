@@ -1,10 +1,18 @@
 package org.simplepoint.plugin.ai.agent.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetAddress;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -12,9 +20,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 import org.simplepoint.plugin.ai.agent.api.AiAgentErrorCode;
 import org.simplepoint.plugin.ai.agent.api.AiAgentException;
 import org.simplepoint.plugin.ai.agent.api.entity.AiToolDefinitionEntity;
@@ -25,22 +36,31 @@ import org.simplepoint.plugin.ai.agent.api.model.AiAgentModels.ToolSaveCommand;
 import org.simplepoint.plugin.ai.agent.api.model.AiAgentModels.ToolView;
 import org.simplepoint.plugin.ai.agent.api.service.AiToolRegistryService;
 import org.simplepoint.plugin.ai.agent.repository.AiToolDefinitionRepository;
+import org.simplepoint.plugin.ai.core.api.model.AiResourceScope;
 import org.simplepoint.plugin.ai.knowledge.api.service.AiKnowledgeSyncPort;
 import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeSyncModels.ScopedSearchCommand;
 import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeSyncModels.ScopedSearchResult;
+import org.simplepoint.plugin.ai.mcp.api.entity.AiMcpServerDefinition;
 import org.simplepoint.plugin.ai.mcp.api.model.PlatformMcpModels.PlatformToolCallResult;
+import org.simplepoint.plugin.ai.mcp.api.service.AiMcpServerDefinitionService;
 import org.simplepoint.plugin.ai.mcp.api.service.PlatformMcpService;
+import org.simplepoint.plugin.ai.runtime.api.entity.AiRuntimeWorkload;
+import org.simplepoint.plugin.ai.runtime.api.model.RuntimeWorkloadSubmitRequest;
+import org.simplepoint.plugin.ai.runtime.api.service.AiRuntimeWorkloadService;
 import org.simplepoint.plugin.app.form.api.service.AppAiToolPort;
 import org.simplepoint.plugin.content.api.service.ContentAiToolPort;
 import org.simplepoint.plugin.dna.federation.api.service.DnaAiToolPort;
+import org.simplepoint.plugin.workflow.api.service.WorkflowAiToolPort;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Unified AI Tool Registry aggregating platform cross-service tools (Content, APP, DNA, Knowledge,
- * Platform MCP) and custom HTTP/workflow tools with per-tool confirmation policy governance.
+ * Unified AI Tool Registry aggregating platform cross-service tools (Content, APP, DNA, Workflow,
+ * Knowledge, Platform MCP) and custom HTTP, MCP, WORKFLOW, APP_ACTION, and SANDBOX executors with
+ * per-tool confirmation policy governance.
  */
 @Service
 public class AiToolRegistryServiceImpl implements AiToolRegistryService {
@@ -49,6 +69,18 @@ public class AiToolRegistryServiceImpl implements AiToolRegistryService {
       Set.of("PLATFORM_BUILTIN", "MCP", "HTTP", "WORKFLOW", "APP_ACTION", "SANDBOX");
   private static final Set<String> RISK_LEVELS = Set.of("READ", "WRITE", "DESTRUCTIVE");
   private static final Set<String> CONFIRM_POLICIES = Set.of("AUTO", "HITL_CONFIRM", "DENY");
+  private static final Set<String> ALLOWED_HTTP_METHODS =
+      Set.of("GET", "POST", "PUT", "PATCH", "DELETE");
+  private static final int MAX_HTTP_RESPONSE_BYTES = 256 * 1024;
+  private static final long DEFAULT_SANDBOX_MEMORY_BYTES = 256L * 1024 * 1024;
+  private static final long DEFAULT_SANDBOX_NANO_CPUS = 500_000_000L;
+  private static final long DEFAULT_SANDBOX_PIDS_LIMIT = 128L;
+  private static final String DEFAULT_SANDBOX_IMAGE = "ghcr.io/simplepoint/sandbox-runner:latest";
+  private static final Pattern TEMPLATE_VAR = Pattern.compile("\\{\\{\\s*([A-Za-z0-9_.-]+)\\s*}}");
+  private static final Pattern MUTATING_SQL =
+      Pattern.compile(
+          "\\b(INSERT|UPDATE|DELETE|MERGE|UPSERT|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|COPY|EXECUTE|CALL)\\b",
+          Pattern.CASE_INSENSITIVE);
   private static final ObjectMapper MAPPER = new ObjectMapper().findAndRegisterModules();
 
   private final AiToolDefinitionRepository repository;
@@ -58,7 +90,12 @@ public class AiToolRegistryServiceImpl implements AiToolRegistryService {
   private final ObjectProvider<ContentAiToolPort> contentToolProvider;
   private final ObjectProvider<AppAiToolPort> appToolProvider;
   private final ObjectProvider<DnaAiToolPort> dnaToolProvider;
+  private final ObjectProvider<WorkflowAiToolPort> workflowToolProvider;
+  private final ObjectProvider<AiMcpServerDefinitionService> mcpServerServiceProvider;
+  private final ObjectProvider<AiRuntimeWorkloadService> runtimeWorkloadProvider;
 
+  /** Creates the unified AI tool registry service with all cross-domain tool ports. */
+  @Autowired
   public AiToolRegistryServiceImpl(
       final AiToolDefinitionRepository repository,
       final AiAgentActorSupport actorSupport,
@@ -66,7 +103,10 @@ public class AiToolRegistryServiceImpl implements AiToolRegistryService {
       final ObjectProvider<AiKnowledgeSyncPort> knowledgeSyncProvider,
       final ObjectProvider<ContentAiToolPort> contentToolProvider,
       final ObjectProvider<AppAiToolPort> appToolProvider,
-      final ObjectProvider<DnaAiToolPort> dnaToolProvider) {
+      final ObjectProvider<DnaAiToolPort> dnaToolProvider,
+      final ObjectProvider<WorkflowAiToolPort> workflowToolProvider,
+      final ObjectProvider<AiMcpServerDefinitionService> mcpServerServiceProvider,
+      final ObjectProvider<AiRuntimeWorkloadService> runtimeWorkloadProvider) {
     this.repository = repository;
     this.actorSupport = actorSupport;
     this.platformMcpProvider = platformMcpProvider;
@@ -74,6 +114,9 @@ public class AiToolRegistryServiceImpl implements AiToolRegistryService {
     this.contentToolProvider = contentToolProvider;
     this.appToolProvider = appToolProvider;
     this.dnaToolProvider = dnaToolProvider;
+    this.workflowToolProvider = workflowToolProvider;
+    this.mcpServerServiceProvider = mcpServerServiceProvider;
+    this.runtimeWorkloadProvider = runtimeWorkloadProvider;
   }
 
   @Override
@@ -127,7 +170,6 @@ public class AiToolRegistryServiceImpl implements AiToolRegistryService {
               throw new AiAgentException(
                   AiAgentErrorCode.AI_AGENT_CONFLICT, "工具编码已存在: " + code);
             });
-    Instant now = Instant.now();
     AiToolDefinitionEntity entity = new AiToolDefinitionEntity();
     entity.setId(UUID.randomUUID().toString());
     entity.setScopeType(actor.scopeType());
@@ -137,6 +179,7 @@ public class AiToolRegistryServiceImpl implements AiToolRegistryService {
     entity.setBuiltin(false);
     entity.setCreatedBy(actor.userId());
     entity.setCreatedByName(actor.displayName());
+    Instant now = Instant.now();
     entity.setCreatedAt(now);
     entity.setUpdatedAt(now);
     return toView(repository.save(entity));
@@ -176,7 +219,8 @@ public class AiToolRegistryServiceImpl implements AiToolRegistryService {
       throw new AiAgentException(AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, "策略更新不能为空");
     }
     String cleanKey = codeOrId == null ? "" : codeOrId.trim();
-    String lookupCode = cleanKey.startsWith("builtin:") ? cleanKey.substring("builtin:".length()) : cleanKey;
+    String lookupCode =
+        cleanKey.startsWith("builtin:") ? cleanKey.substring("builtin:".length()) : cleanKey;
 
     AiToolDefinitionEntity entity =
         repository
@@ -188,12 +232,11 @@ public class AiToolRegistryServiceImpl implements AiToolRegistryService {
             .orElse(null);
 
     if (entity == null) {
-      ToolView builtin =
+      final ToolView builtin =
           AiBuiltinOrchestrationCatalog.builtInTools().stream()
               .filter(t -> t.code().equals(lookupCode))
               .findFirst()
               .orElseThrow(() -> new AiAgentException(AiAgentErrorCode.AI_AGENT_NOT_FOUND));
-      Instant now = Instant.now();
       entity = new AiToolDefinitionEntity();
       entity.setId(UUID.randomUUID().toString());
       entity.setScopeType(actor.scopeType());
@@ -212,11 +255,11 @@ public class AiToolRegistryServiceImpl implements AiToolRegistryService {
       entity.setBuiltin(true);
       entity.setCreatedBy(actor.userId());
       entity.setCreatedByName(actor.displayName());
+      Instant now = Instant.now();
       entity.setCreatedAt(now);
       entity.setUpdatedAt(now);
     } else if (!actor.canManageOwned(entity.getScopeType(), entity.getTenantId())) {
       // Clone a tenant-level governance override for a SYSTEM-owned tool.
-      Instant now = Instant.now();
       AiToolDefinitionEntity override = new AiToolDefinitionEntity();
       override.setId(UUID.randomUUID().toString());
       override.setScopeType(actor.scopeType());
@@ -236,6 +279,7 @@ public class AiToolRegistryServiceImpl implements AiToolRegistryService {
       override.setBuiltin(entity.isBuiltin());
       override.setCreatedBy(actor.userId());
       override.setCreatedByName(actor.displayName());
+      Instant now = Instant.now();
       override.setCreatedAt(now);
       override.setUpdatedAt(now);
       entity = override;
@@ -274,6 +318,10 @@ public class AiToolRegistryServiceImpl implements AiToolRegistryService {
     repository.save(entity);
   }
 
+  /**
+   * Executes an authorized tool across all 6 source types strictly outside {@code @Transactional}
+   * so outbound HTTP, MCP JSON-RPC, workflow RPC, APP RPC, and sandbox calls never hold DB locks.
+   */
   @Override
   public Map<String, Object> executeTool(
       final String toolCode, final Map<String, Object> arguments) {
@@ -296,10 +344,19 @@ public class AiToolRegistryServiceImpl implements AiToolRegistryService {
     }
 
     Map<String, Object> args = arguments == null ? Map.of() : arguments;
-    if ("HTTP".equalsIgnoreCase(tool.sourceType())) {
-      return executeCustomHttpTool(tool, args);
-    }
-    return executeBuiltInTool(tool.code(), args, actor);
+    String sourceType =
+        tool.sourceType() == null ? "PLATFORM_BUILTIN" : tool.sourceType().toUpperCase(Locale.ROOT);
+    return switch (sourceType) {
+      case "PLATFORM_BUILTIN" -> executeBuiltInTool(tool.code(), args, actor);
+      case "HTTP" -> executeCustomHttpTool(tool, args);
+      case "MCP" -> executeMcpTool(tool, args, actor);
+      case "WORKFLOW" -> executeWorkflowTool(tool, args, actor);
+      case "APP_ACTION" -> executeAppActionTool(tool, args, actor);
+      case "SANDBOX" -> executeSandboxTool(tool, args);
+      default ->
+          throw new AiAgentException(
+              AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, "不支持的工具来源类型: " + sourceType);
+    };
   }
 
   private Map<String, Object> executeBuiltInTool(
@@ -350,11 +407,7 @@ public class AiToolRegistryServiceImpl implements AiToolRegistryService {
         AiKnowledgeSyncPort port = requirePort(knowledgeSyncProvider.getIfAvailable(), "AI 知识库服务");
         String query = str(args.get("query"));
         String kbCode = str(args.get("knowledgeBaseCode"));
-        @SuppressWarnings("unchecked")
-        List<String> kbIds =
-            args.get("knowledgeBaseIds") instanceof List<?> list
-                ? list.stream().map(String::valueOf).toList()
-                : null;
+        List<String> kbIds = stringList(args.get("knowledgeBaseIds"));
         if ((kbIds == null || kbIds.isEmpty()) && kbCode == null) {
           kbCode = "enterprise-policies";
         }
@@ -408,16 +461,13 @@ public class AiToolRegistryServiceImpl implements AiToolRegistryService {
       }
       case "app_submit_record" -> {
         AppAiToolPort port = requirePort(appToolProvider.getIfAvailable(), "APP 应用服务");
-        @SuppressWarnings("unchecked")
-        Map<String, Object> values =
-            args.get("values") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
         yield port.submitRecord(
             actor.tenantId(),
             actor.userId(),
             actor.contextId(),
             requireArg(args, "applicationId"),
             requireArg(args, "pageId"),
-            values,
+            mapArg(args.get("values")),
             Boolean.TRUE.equals(args.get("asDraft")));
       }
       case "app_get_form_designer_summary" -> {
@@ -428,6 +478,58 @@ public class AiToolRegistryServiceImpl implements AiToolRegistryService {
             actor.contextId(),
             requireArg(args, "applicationId"),
             requireArg(args, "formId"));
+      }
+      case "app_list_actions" -> {
+        AppAiToolPort port = requirePort(appToolProvider.getIfAvailable(), "APP 应用服务");
+        List<Map<String, Object>> rows =
+            port.listExternalActions(
+                actor.tenantId(),
+                actor.userId(),
+                actor.contextId(),
+                str(args.get("keyword")),
+                intVal(args.get("limit"), 20));
+        yield Map.of("count", rows.size(), "actions", rows);
+      }
+      case "app_invoke_action" -> {
+        AppAiToolPort port = requirePort(appToolProvider.getIfAvailable(), "APP 应用服务");
+        yield port.invokeExternalAction(
+            actor.tenantId(),
+            actor.userId(),
+            actor.contextId(),
+            requireArg(args, "actionKey"),
+            mapArg(args.get("payload")));
+      }
+      case "workflow_list_definitions" -> {
+        WorkflowAiToolPort port = requirePort(workflowToolProvider.getIfAvailable(), "工作流审批服务");
+        List<Map<String, Object>> rows =
+            port.listStartableDefinitions(
+                actor.tenantId(),
+                actor.userId(),
+                str(args.get("keyword")),
+                intVal(args.get("limit"), 20));
+        yield Map.of("count", rows.size(), "definitions", rows);
+      }
+      case "workflow_my_pending_tasks" -> {
+        WorkflowAiToolPort port = requirePort(workflowToolProvider.getIfAvailable(), "工作流审批服务");
+        List<Map<String, Object>> rows =
+            port.listMyPendingTasks(
+                actor.tenantId(), actor.userId(), intVal(args.get("limit"), 20));
+        yield Map.of("count", rows.size(), "tasks", rows);
+      }
+      case "workflow_start_process" -> {
+        WorkflowAiToolPort port = requirePort(workflowToolProvider.getIfAvailable(), "工作流审批服务");
+        yield port.startProcessByKey(
+            actor.tenantId(),
+            actor.userId(),
+            requireArg(args, "definitionKey"),
+            str(args.get("businessKey")),
+            str(args.get("title")),
+            mapArg(args.get("variables")));
+      }
+      case "workflow_instance_status" -> {
+        WorkflowAiToolPort port = requirePort(workflowToolProvider.getIfAvailable(), "工作流审批服务");
+        yield port.getProcessInstanceStatus(
+            actor.tenantId(), actor.userId(), requireArg(args, "processInstanceId"));
       }
       case "dna_list_catalogs" -> {
         DnaAiToolPort port = requirePort(dnaToolProvider.getIfAvailable(), "DNA 数据平台服务");
@@ -492,10 +594,440 @@ public class AiToolRegistryServiceImpl implements AiToolRegistryService {
     };
   }
 
-  private static final Pattern MUTATING_SQL =
-      Pattern.compile(
-          "\\b(INSERT|UPDATE|DELETE|MERGE|UPSERT|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|COPY|EXECUTE|CALL)\\b",
-          Pattern.CASE_INSENSITIVE);
+  private Map<String, Object> executeCustomHttpTool(
+      final ToolView tool, final Map<String, Object> args) {
+    Map<String, Object> config = AiAgentActorSupport.readMap(tool.executionConfigJson());
+    String url = str(config.get("url"));
+    if (url == null) {
+      throw new AiAgentException(AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, "自定义 HTTP 工具缺少有效 URL");
+    }
+    boolean allowPrivate = Boolean.TRUE.equals(config.get("allowPrivateNetwork"));
+    URI uri = validateOutboundUri(url, allowPrivate, "自定义 HTTP 工具");
+    String rawMethod = str(config.get("method"));
+    String method = rawMethod == null ? "POST" : rawMethod.toUpperCase(Locale.ROOT);
+    if (!ALLOWED_HTTP_METHODS.contains(method)) {
+      throw new AiAgentException(
+          AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, "不支持的 HTTP 方法: " + method);
+    }
+    int timeoutSec = Math.max(3, Math.min(60, tool.timeoutSeconds()));
+    try {
+      HttpClient client =
+          HttpClient.newBuilder()
+              .connectTimeout(Duration.ofSeconds(Math.min(15, timeoutSec)))
+              .followRedirects(HttpClient.Redirect.NEVER)
+              .build();
+      HttpRequest.Builder req =
+          HttpRequest.newBuilder()
+              .uri(uri)
+              .timeout(Duration.ofSeconds(timeoutSec))
+              .header("Content-Type", "application/json")
+              .header("Accept", "application/json, text/plain;q=0.9");
+      applyCustomHeaders(req, config.get("headers"));
+      if ("GET".equals(method)) {
+        req.GET();
+      } else {
+        req.method(method, HttpRequest.BodyPublishers.ofString(MAPPER.writeValueAsString(args)));
+      }
+      HttpResponse<InputStream> resp =
+          client.send(req.build(), HttpResponse.BodyHandlers.ofInputStream());
+      String body = readBoundedBody(resp.body(), MAX_HTTP_RESPONSE_BYTES);
+      Map<String, Object> out = new LinkedHashMap<>();
+      out.put("statusCode", resp.statusCode());
+      out.put("body", body.length() > 4000 ? body.substring(0, 4000) + "..." : body);
+      return out;
+    } catch (AiAgentException ex) {
+      throw ex;
+    } catch (InterruptedException ex) {
+      Thread.currentThread().interrupt();
+      throw new AiAgentException(AiAgentErrorCode.AI_AGENT_EXECUTION_FAILED, "自定义 HTTP 工具调用被中断");
+    } catch (Exception ex) {
+      throw new AiAgentException(
+          AiAgentErrorCode.AI_AGENT_EXECUTION_FAILED, "自定义 HTTP 工具调用失败: " + ex.getMessage());
+    }
+  }
+
+  private Map<String, Object> executeMcpTool(
+      final ToolView tool,
+      final Map<String, Object> args,
+      final AiAgentActorSupport.Actor actor) {
+    Map<String, Object> config = AiAgentActorSupport.readMap(tool.executionConfigJson());
+    String mcpServerId = str(config.get("mcpServerId"));
+    if (mcpServerId == null) {
+      throw new AiAgentException(
+          AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, "MCP 工具配置缺少 mcpServerId");
+    }
+    String mcpToolName = str(config.get("mcpToolName"));
+    if (mcpToolName == null) {
+      mcpToolName = tool.code();
+    }
+    AiMcpServerDefinitionService mcpService =
+        requirePort(mcpServerServiceProvider.getIfAvailable(), "MCP 服务注册中心");
+    AiMcpServerDefinition server =
+        mcpService
+            .findActiveById(mcpServerId)
+            .orElseThrow(
+                () ->
+                    new AiAgentException(
+                        AiAgentErrorCode.AI_AGENT_NOT_FOUND, "MCP Server 不存在或不可访问: " + mcpServerId));
+    if (!Boolean.TRUE.equals(server.getEnabled())) {
+      throw new AiAgentException(
+          AiAgentErrorCode.AI_AGENT_TOOL_DENIED, "MCP Server 已停用: " + server.getName());
+    }
+    if (!isMcpServerVisibleToActor(server, actor)) {
+      throw new AiAgentException(
+          AiAgentErrorCode.AI_AGENT_ACCESS_DENIED, "无权访问目标 MCP Server: " + mcpServerId);
+    }
+    String endpointUrl = str(server.getEndpointUrl());
+    if (endpointUrl == null) {
+      throw new AiAgentException(
+          AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, "MCP Server 缺少 endpointUrl");
+    }
+    URI uri =
+        validateOutboundUri(
+            endpointUrl, Boolean.TRUE.equals(server.getAllowPrivateNetwork()), "MCP Server");
+
+    Map<String, Object> rpcParams = new LinkedHashMap<>();
+    rpcParams.put("name", mcpToolName);
+    rpcParams.put("arguments", args);
+    Map<String, Object> rpcBody = new LinkedHashMap<>();
+    rpcBody.put("jsonrpc", "2.0");
+    rpcBody.put("id", UUID.randomUUID().toString());
+    rpcBody.put("method", "tools/call");
+    rpcBody.put("params", rpcParams);
+
+    int timeoutSec = Math.max(5, Math.min(60, tool.timeoutSeconds()));
+    try {
+      HttpClient client =
+          HttpClient.newBuilder()
+              .connectTimeout(Duration.ofSeconds(Math.min(15, timeoutSec)))
+              .followRedirects(HttpClient.Redirect.NEVER)
+              .build();
+      HttpRequest.Builder req =
+          HttpRequest.newBuilder()
+              .uri(uri)
+              .timeout(Duration.ofSeconds(timeoutSec))
+              .header("Content-Type", "application/json")
+              .header("Accept", "application/json, text/event-stream")
+              .POST(HttpRequest.BodyPublishers.ofString(MAPPER.writeValueAsString(rpcBody)));
+      applyCustomHeaders(req, config.get("headers"));
+      HttpResponse<InputStream> resp =
+          client.send(req.build(), HttpResponse.BodyHandlers.ofInputStream());
+      final String rawBody = readBoundedBody(resp.body(), MAX_HTTP_RESPONSE_BYTES);
+      if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+        throw new AiAgentException(
+            AiAgentErrorCode.AI_AGENT_EXECUTION_FAILED,
+            "MCP Server 返回 HTTP " + resp.statusCode());
+      }
+      Map<String, Object> out = new LinkedHashMap<>();
+      out.put("mcpServerId", mcpServerId);
+      out.put("mcpToolName", mcpToolName);
+      out.put("statusCode", resp.statusCode());
+      JsonNode root = MAPPER.readTree(rawBody.isBlank() ? "{}" : rawBody);
+      if (root.has("error") && !root.get("error").isNull()) {
+        JsonNode errNode = root.get("error");
+        String errMsg = errNode.path("message").asText("MCP JSON-RPC error");
+        throw new AiAgentException(
+            AiAgentErrorCode.AI_AGENT_EXECUTION_FAILED, "MCP 工具调用返回错误: " + errMsg);
+      }
+      if (root.has("result")) {
+        Object parsedResult = MAPPER.convertValue(root.get("result"), Object.class);
+        out.put("result", parsedResult);
+        out.put("isError", root.path("result").path("isError").asBoolean(false));
+      } else {
+        out.put("result", rawBody.length() > 4000 ? rawBody.substring(0, 4000) + "..." : rawBody);
+        out.put("isError", false);
+      }
+      return out;
+    } catch (AiAgentException ex) {
+      throw ex;
+    } catch (InterruptedException ex) {
+      Thread.currentThread().interrupt();
+      throw new AiAgentException(AiAgentErrorCode.AI_AGENT_EXECUTION_FAILED, "MCP 工具调用被中断");
+    } catch (Exception ex) {
+      throw new AiAgentException(
+          AiAgentErrorCode.AI_AGENT_EXECUTION_FAILED, "MCP 工具调用失败: " + ex.getMessage());
+    }
+  }
+
+  private Map<String, Object> executeWorkflowTool(
+      final ToolView tool,
+      final Map<String, Object> args,
+      final AiAgentActorSupport.Actor actor) {
+    Map<String, Object> config = AiAgentActorSupport.readMap(tool.executionConfigJson());
+    String definitionKey = str(config.get("workflowDefinitionKey"));
+    if (definitionKey == null) {
+      definitionKey = str(config.get("definitionKey"));
+    }
+    if (definitionKey == null) {
+      definitionKey = str(args.get("definitionKey"));
+    }
+    if (definitionKey == null) {
+      throw new AiAgentException(
+          AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, "WORKFLOW 工具配置缺少 workflowDefinitionKey");
+    }
+    String titleTemplate = str(config.get("titleTemplate"));
+    String title =
+        titleTemplate != null
+            ? renderTemplate(titleTemplate, args)
+            : (str(args.get("title")) != null ? str(args.get("title")) : tool.name());
+    String businessKey =
+        str(args.get("businessKey")) != null
+            ? str(args.get("businessKey"))
+            : str(config.get("businessKey"));
+    Map<String, Object> variables = new LinkedHashMap<>(mapArg(config.get("defaultVariables")));
+    Map<String, Object> explicitVars = mapArg(args.get("variables"));
+    if (!explicitVars.isEmpty()) {
+      variables.putAll(explicitVars);
+    } else {
+      args.forEach(
+          (k, v) -> {
+            if (!"definitionKey".equals(k) && !"businessKey".equals(k) && !"title".equals(k)) {
+              variables.put(k, v);
+            }
+          });
+    }
+    WorkflowAiToolPort port = requirePort(workflowToolProvider.getIfAvailable(), "工作流审批服务");
+    return port.startProcessByKey(
+        actor.tenantId(), actor.userId(), definitionKey, businessKey, title, variables);
+  }
+
+  private Map<String, Object> executeAppActionTool(
+      final ToolView tool,
+      final Map<String, Object> args,
+      final AiAgentActorSupport.Actor actor) {
+    Map<String, Object> config = AiAgentActorSupport.readMap(tool.executionConfigJson());
+    String actionKey = str(config.get("actionKey"));
+    if (actionKey == null) {
+      actionKey = str(args.get("actionKey"));
+    }
+    String applicationId = str(config.get("applicationId"));
+    String pageId = str(config.get("pageId"));
+    if (actionKey == null && applicationId != null && pageId != null) {
+      actionKey = applicationId + ":" + pageId;
+    }
+    if (actionKey == null) {
+      throw new AiAgentException(
+          AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, "APP_ACTION 工具配置缺少 actionKey");
+    }
+    Map<String, Object> payload = new LinkedHashMap<>(mapArg(config.get("defaultPayload")));
+    if (applicationId != null) {
+      payload.putIfAbsent("applicationId", applicationId);
+    }
+    if (pageId != null) {
+      payload.putIfAbsent("pageId", pageId);
+    }
+    Map<String, Object> explicitPayload = mapArg(args.get("payload"));
+    if (!explicitPayload.isEmpty()) {
+      payload.putAll(explicitPayload);
+    } else {
+      args.forEach(
+          (k, v) -> {
+            if (!"actionKey".equals(k)) {
+              payload.put(k, v);
+            }
+          });
+    }
+    AppAiToolPort port = requirePort(appToolProvider.getIfAvailable(), "APP 应用服务");
+    return port.invokeExternalAction(
+        actor.tenantId(), actor.userId(), actor.contextId(), actionKey, payload);
+  }
+
+  private Map<String, Object> executeSandboxTool(
+      final ToolView tool, final Map<String, Object> args) {
+    Map<String, Object> config = AiAgentActorSupport.readMap(tool.executionConfigJson());
+    String poolId = str(config.get("poolId"));
+    String serverId = str(config.get("serverId"));
+    if (serverId == null) {
+      serverId = poolId != null ? poolId : "sandbox-" + tool.code();
+    }
+    String imageReference = str(config.get("imageReference"));
+    if (imageReference == null) {
+      imageReference = DEFAULT_SANDBOX_IMAGE;
+    }
+    String imageDigest = str(config.get("imageDigest"));
+    final String command = str(config.get("command"));
+    List<String> commandArgs = stringList(config.get("args"));
+    if (commandArgs == null) {
+      commandArgs = List.of();
+    }
+    long memoryBytes = longVal(config.get("memoryBytes"), DEFAULT_SANDBOX_MEMORY_BYTES);
+    long nanoCpus = longVal(config.get("nanoCpus"), DEFAULT_SANDBOX_NANO_CPUS);
+    long pidsLimit = longVal(config.get("pidsLimit"), DEFAULT_SANDBOX_PIDS_LIMIT);
+    long timeoutSeconds =
+        Math.max(5L, Math.min(600L, longVal(config.get("timeoutSeconds"), tool.timeoutSeconds())));
+    String networkMode = str(config.get("networkMode")) == null ? "none" : str(config.get("networkMode"));
+    List<String> egressAllowlist = stringList(config.get("egressAllowlist"));
+    List<String> secretIds = stringList(config.get("secretIds"));
+    String executionId = "tool-" + UUID.randomUUID().toString().replace("-", "").substring(0, 24);
+
+    AiRuntimeWorkloadService workloadService =
+        requirePort(runtimeWorkloadProvider.getIfAvailable(), "AI 沙箱运行时服务");
+    RuntimeWorkloadSubmitRequest request =
+        new RuntimeWorkloadSubmitRequest(
+            executionId,
+            serverId,
+            imageReference,
+            imageDigest,
+            memoryBytes,
+            nanoCpus,
+            pidsLimit,
+            timeoutSeconds,
+            networkMode,
+            egressAllowlist == null ? List.of() : egressAllowlist,
+            secretIds == null ? List.of() : secretIds);
+    AiRuntimeWorkload submitted = workloadService.submit(request);
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("workloadId", submitted.getId());
+    out.put("executionId", submitted.getExecutionId() != null ? submitted.getExecutionId() : executionId);
+    out.put("status", submitted.getStatus() == null ? "PENDING" : submitted.getStatus().name());
+    out.put("poolId", submitted.getPoolId() != null ? submitted.getPoolId() : poolId);
+    out.put("serverId", submitted.getServerId() != null ? submitted.getServerId() : serverId);
+    out.put("imageReference", submitted.getImageReference());
+    if (command != null) {
+      out.put("command", command);
+    }
+    if (!commandArgs.isEmpty()) {
+      out.put("args", commandArgs);
+    }
+    if (!args.isEmpty()) {
+      out.put("inputArguments", args);
+    }
+    if (submitted.getDeadlineAt() != null) {
+      out.put("deadlineAt", submitted.getDeadlineAt().toString());
+    }
+    return out;
+  }
+
+  private static boolean isMcpServerVisibleToActor(
+      final AiMcpServerDefinition server, final AiAgentActorSupport.Actor actor) {
+    AiResourceScope scope = server.getScopeType();
+    if (scope == null || scope == AiResourceScope.SYSTEM) {
+      return true;
+    }
+    return "TENANT".equalsIgnoreCase(actor.scopeType())
+        && actor.tenantId() != null
+        && Objects.equals(actor.tenantId(), server.getTenantId());
+  }
+
+  /** SSRF-hardened URI validation blocking localhost, link-local, RFC1918, CGNAT, and userinfo. */
+  static URI validateOutboundUri(
+      final String rawUrl, final boolean allowPrivateNetwork, final String label) {
+    final URI uri;
+    try {
+      uri = URI.create(rawUrl.trim());
+    } catch (IllegalArgumentException ex) {
+      throw new AiAgentException(AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, label + " URL 格式无效");
+    }
+    String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+    if ((!"http".equals(scheme) && !"https".equals(scheme))
+        || uri.getHost() == null
+        || uri.getHost().isBlank()
+        || uri.getUserInfo() != null) {
+      throw new AiAgentException(
+          AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, label + " 仅支持不含凭证的有效 http/https 地址");
+    }
+    if (allowPrivateNetwork) {
+      return uri;
+    }
+    String host = uri.getHost().toLowerCase(Locale.ROOT);
+    if ("localhost".equals(host) || host.endsWith(".localhost")) {
+      throw new AiAgentException(
+          AiAgentErrorCode.AI_AGENT_TOOL_DENIED, label + " 不允许访问本机或内网地址");
+    }
+    try {
+      InetAddress[] addresses = InetAddress.getAllByName(host);
+      if (addresses.length == 0) {
+        throw new AiAgentException(AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, label + " 主机无法解析");
+      }
+      for (InetAddress address : addresses) {
+        if (isRestrictedAddress(address)) {
+          throw new AiAgentException(
+              AiAgentErrorCode.AI_AGENT_TOOL_DENIED,
+              label + " 解析到受限内网地址，已被 SSRF 防护拦截");
+        }
+      }
+    } catch (UnknownHostException ex) {
+      throw new AiAgentException(AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, label + " 主机无法解析: " + host);
+    }
+    return uri;
+  }
+
+  private static boolean isRestrictedAddress(final InetAddress address) {
+    if (address.isAnyLocalAddress()
+        || address.isLoopbackAddress()
+        || address.isLinkLocalAddress()
+        || address.isSiteLocalAddress()
+        || address.isMulticastAddress()) {
+      return true;
+    }
+    byte[] bytes = address.getAddress();
+    if (bytes.length == 4) {
+      int first = Byte.toUnsignedInt(bytes[0]);
+      int second = Byte.toUnsignedInt(bytes[1]);
+      return first == 0
+          || (first == 100 && second >= 64 && second <= 127)
+          || (first == 192 && second == 0)
+          || (first == 198 && (second == 18 || second == 19))
+          || first >= 240;
+    }
+    int first = Byte.toUnsignedInt(bytes[0]);
+    return (first & 0xfe) == 0xfc;
+  }
+
+  private static void applyCustomHeaders(
+      final HttpRequest.Builder req, final @Nullable Object rawHeaders) {
+    if (!(rawHeaders instanceof Map<?, ?> headerMap)) {
+      return;
+    }
+    for (Map.Entry<?, ?> entry : headerMap.entrySet()) {
+      if (entry.getKey() == null || entry.getValue() == null) {
+        continue;
+      }
+      String name = String.valueOf(entry.getKey()).trim();
+      String value = String.valueOf(entry.getValue()).trim();
+      if (name.isEmpty()
+          || name.contains("\r")
+          || name.contains("\n")
+          || value.contains("\r")
+          || value.contains("\n")
+          || "host".equalsIgnoreCase(name)
+          || "content-length".equalsIgnoreCase(name)) {
+        continue;
+      }
+      req.header(name, value);
+    }
+  }
+
+  private static String readBoundedBody(final InputStream input, final int maxBytes)
+      throws IOException {
+    if (input == null) {
+      return "";
+    }
+    try (InputStream stream = input) {
+      ByteArrayOutputStream out = new ByteArrayOutputStream();
+      byte[] buf = new byte[4096];
+      int remaining = maxBytes;
+      int read;
+      while (remaining > 0 && (read = stream.read(buf, 0, Math.min(buf.length, remaining))) != -1) {
+        out.write(buf, 0, read);
+        remaining -= read;
+      }
+      return out.toString(StandardCharsets.UTF_8);
+    }
+  }
+
+  private static String renderTemplate(final String template, final Map<String, Object> args) {
+    Matcher matcher = TEMPLATE_VAR.matcher(template);
+    StringBuilder sb = new StringBuilder();
+    while (matcher.find()) {
+      String key = matcher.group(1);
+      Object val = args.get(key);
+      String replacement = val == null ? "" : String.valueOf(val);
+      matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+    }
+    matcher.appendTail(sb);
+    return sb.toString().trim();
+  }
 
   private static String validateReadonlySql(final String raw) {
     String trimmed = raw == null ? "" : raw.trim();
@@ -521,43 +1053,6 @@ public class AiToolRegistryServiceImpl implements AiToolRegistryService {
     return trimmed;
   }
 
-  private Map<String, Object> executeCustomHttpTool(
-      final ToolView tool, final Map<String, Object> args) {
-    Map<String, Object> config = AiAgentActorSupport.readMap(tool.executionConfigJson());
-    String url = str(config.get("url"));
-    if (url == null
-        || (!url.toLowerCase(Locale.ROOT).startsWith("https://")
-            && !url.toLowerCase(Locale.ROOT).startsWith("http://"))) {
-      throw new AiAgentException(AiAgentErrorCode.AI_AGENT_INVALID_REQUEST, "自定义 HTTP 工具缺少有效 URL");
-    }
-    String method = str(config.get("method")) == null ? "POST" : str(config.get("method")).toUpperCase(Locale.ROOT);
-    try {
-      HttpClient client =
-          HttpClient.newBuilder()
-              .connectTimeout(Duration.ofSeconds(Math.max(3, Math.min(30, tool.timeoutSeconds()))))
-              .build();
-      HttpRequest.Builder req =
-          HttpRequest.newBuilder()
-              .uri(URI.create(url))
-              .timeout(Duration.ofSeconds(Math.max(5, Math.min(60, tool.timeoutSeconds()))))
-              .header("Content-Type", "application/json");
-      if ("GET".equals(method)) {
-        req.GET();
-      } else {
-        req.method(method, HttpRequest.BodyPublishers.ofString(MAPPER.writeValueAsString(args)));
-      }
-      HttpResponse<String> resp = client.send(req.build(), HttpResponse.BodyHandlers.ofString());
-      Map<String, Object> out = new LinkedHashMap<>();
-      out.put("statusCode", resp.statusCode());
-      String body = resp.body() == null ? "" : resp.body();
-      out.put("body", body.length() > 4000 ? body.substring(0, 4000) + "..." : body);
-      return out;
-    } catch (Exception ex) {
-      throw new AiAgentException(
-          AiAgentErrorCode.AI_AGENT_EXECUTION_FAILED, "自定义 HTTP 工具调用失败: " + ex.getMessage());
-    }
-  }
-
   private List<ToolView> mergeVisibleTools(
       final AiAgentActorSupport.Actor actor, final boolean includeDisabled) {
     Map<String, ToolView> merged = new LinkedHashMap<>();
@@ -565,7 +1060,6 @@ public class AiToolRegistryServiceImpl implements AiToolRegistryService {
       merged.put(builtin.code(), builtin);
     }
     List<AiToolDefinitionEntity> persisted = repository.findVisibleForScope(actor.tenantId());
-    // Apply SYSTEM persisted entries first, then TENANT overrides so tenant policies win in tenant scope.
     persisted.stream()
         .filter(e -> "SYSTEM".equalsIgnoreCase(e.getScopeType()))
         .forEach(e -> merged.put(e.getCode(), toView(e)));
@@ -677,15 +1171,45 @@ public class AiToolRegistryServiceImpl implements AiToolRegistryService {
     return val;
   }
 
-  private static String str(final Object value) {
+  private static @Nullable String str(final @Nullable Object value) {
     return value == null || String.valueOf(value).isBlank() ? null : String.valueOf(value).trim();
   }
 
-  private static int intVal(final Object value, final int fallback) {
-    if (value instanceof Number n) return n.intValue();
+  private static Map<String, Object> mapArg(final @Nullable Object value) {
+    if (value instanceof Map<?, ?> m) {
+      return MAPPER.convertValue(m, new TypeReference<>() {});
+    }
+    return Map.of();
+  }
+
+  private static @Nullable List<String> stringList(final @Nullable Object value) {
+    if (value instanceof List<?> list) {
+      return list.stream().filter(Objects::nonNull).map(String::valueOf).toList();
+    }
+    return null;
+  }
+
+  private static int intVal(final @Nullable Object value, final int fallback) {
+    if (value instanceof Number n) {
+      return n.intValue();
+    }
     if (value instanceof String s) {
       try {
         return Integer.parseInt(s.trim());
+      } catch (NumberFormatException ignored) {
+        return fallback;
+      }
+    }
+    return fallback;
+  }
+
+  private static long longVal(final @Nullable Object value, final long fallback) {
+    if (value instanceof Number n) {
+      return n.longValue();
+    }
+    if (value instanceof String s) {
+      try {
+        return Long.parseLong(s.trim());
       } catch (NumberFormatException ignored) {
         return fallback;
       }

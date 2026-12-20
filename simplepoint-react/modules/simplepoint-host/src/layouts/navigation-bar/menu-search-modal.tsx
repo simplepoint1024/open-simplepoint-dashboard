@@ -1,258 +1,154 @@
-import React, {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react';
-import {Input, List, Modal, Tag, Typography, type InputRef} from 'antd';
-import {SearchOutlined} from '@simplepoint/shared/types/icon';
-import {createIcon} from '@simplepoint/shared/types/icon';
-import {openGlobalAiCopilot} from '@simplepoint/components/AiCopilot/pageContext';
-import TableActions from '@simplepoint/components/Table/Actions';
 import type {RouteInfo} from '@/store/routes';
-import {flattenRoutes} from '@/store/routes';
+import {hasVisibleNavigation} from '@/store/routes/visibility';
 
-interface MenuSearchModalProps {
-  open: boolean;
-  onClose: () => void;
-  menus: RouteInfo[];
-  openTabs: OpenTabSearchItem[];
-  onNavigate: (path: string) => void;
-  t: (key: string, fallback: string) => string;
-}
-
-interface OpenTabSearchItem {
+export interface OpenTabSearchItem {
   path: string;
   label: string;
   icon?: string;
 }
 
-type SearchItem = RouteInfo & {
-  openedTab?: boolean;
-};
+export interface MenuSearchEntry {
+  id: string;
+  path: string;
+  label: string;
+  breadcrumbs: string[];
+  icon?: string;
+  openedTab: boolean;
+}
 
-const MenuSearchModal: React.FC<MenuSearchModalProps> = ({
-  open,
-  onClose,
-  menus,
-  openTabs,
-  onNavigate,
-  t,
-}) => {
-  const listId = useId();
-  const [keyword, setKeyword] = useState('');
-  const [activeIndex, setActiveIndex] = useState(0);
-  const inputRef = useRef<InputRef>(null);
-  const listRef = useRef<HTMLDivElement | null>(null);
+type TranslateFn = (key: string, fallback: string) => string;
 
-  const leafMenus = useMemo(() => flattenRoutes(menus), [menus]);
-  const searchItems = useMemo<SearchItem[]>(() => {
-    const openedPaths = new Set(openTabs.map(tab => tab.path));
-    return [
-      ...openTabs.map(tab => ({
-        path: tab.path,
-        label: tab.label,
-        icon: tab.icon,
-        openedTab: true,
-      })),
-      ...leafMenus
-        .filter(menu => menu.routeKind !== 'divider' && menu.path && !openedPaths.has(menu.path))
-        .map(menu => ({...menu, openedTab: false})),
-    ];
-  }, [leafMenus, openTabs]);
+function resolveParentLabel(m: RouteInfo, t: TranslateFn): string {
+  return t(m.title || '', m.label || m.title || '');
+}
 
-  const term = keyword.trim();
-  const filtered = useMemo(() => {
-    if (!term) return searchItems;
-    const lower = term.toLowerCase();
-    return searchItems.filter(m => {
-      const label = (m.openedTab
-        ? (m.label || m.title || '')
-        : t(m.title || '', m.label || m.title || '')).toLowerCase();
-      const path = (m.path || '').toLowerCase();
-      return label.includes(lower) || path.includes(lower);
+function resolveLeafLabel(item: RouteInfo, t: TranslateFn): string {
+  return t(item.title || '', item.label || item.title || '');
+}
+
+function collectRouteEntries(
+  nodes: RouteInfo[],
+  trail: string[],
+  t: TranslateFn,
+  out: MenuSearchEntry[],
+): void {
+  for (const node of nodes) {
+    const children = node.children ?? [];
+    if (children.length > 0) {
+      const childOut: MenuSearchEntry[] = [];
+      const parentTitle = resolveParentLabel(node, t);
+      const nextTrail = parentTitle ? [...trail, parentTitle] : trail;
+      collectRouteEntries(children, nextTrail, t, childOut);
+      if (!hasVisibleNavigation(node, childOut.length)) continue;
+      out.push(...childOut);
+      continue;
+    }
+    if (!hasVisibleNavigation(node, 0)) continue;
+    if (node.routeKind === 'divider' || !node.path || node.disabled) continue;
+    const label = resolveLeafLabel(node, t) || node.path;
+    out.push({
+      id: `menu:${node.uuid ?? node.id ?? node.path}`,
+      path: node.path,
+      label,
+      breadcrumbs: trail,
+      icon: node.icon,
+      openedTab: false,
     });
-  }, [term, searchItems, t]);
+  }
+}
 
-  const visibleResults = useMemo(() => filtered.slice(0, 50), [filtered]);
-  useEffect(() => { setActiveIndex(0); }, [visibleResults]);
+/** Builds searchable menu & open-tab entries with resolved localized titles and breadcrumb trails. */
+export function buildMenuSearchEntries(
+  menus: RouteInfo[],
+  openTabs: OpenTabSearchItem[],
+  t: TranslateFn,
+): MenuSearchEntry[] {
+  const leafEntries: MenuSearchEntry[] = [];
+  collectRouteEntries(menus, [], t, leafEntries);
 
-  useEffect(() => {
-    if (!open) {
-      setKeyword('');
-      setActiveIndex(0);
+  const byPath = new Map<string, MenuSearchEntry>();
+  for (const entry of leafEntries) {
+    if (!byPath.has(entry.path)) {
+      byPath.set(entry.path, entry);
     }
-  }, [open]);
+  }
 
-  // 高亮关键词
-  const highlightText = useCallback((text: string): React.ReactNode => {
-    if (!term) return text;
-    const idx = text.toLowerCase().indexOf(term.toLowerCase());
-    if (idx === -1) return text;
-    return (
-      <>
-        {text.slice(0, idx)}
-        <mark style={{ background: 'rgba(22,119,255,0.15)', color: 'var(--ant-color-primary,#1677ff)', padding: 0, borderRadius: 2 }}>
-          {text.slice(idx, idx + term.length)}
-        </mark>
-        {text.slice(idx + term.length)}
-      </>
-    );
-  }, [term]);
+  const result: MenuSearchEntry[] = [];
+  const seen = new Set<string>();
 
-  // 自动滚动 active 项到可见区域
-  useEffect(() => {
-    if (!listRef.current) return;
-    const item = listRef.current.querySelector(`[data-idx="${activeIndex}"]`) as HTMLElement | null;
-    item?.scrollIntoView({ block: 'nearest' });
-  }, [activeIndex]);
+  for (const tab of openTabs) {
+    if (!tab.path || seen.has(tab.path)) continue;
+    seen.add(tab.path);
+    const matched = byPath.get(tab.path);
+    result.push({
+      id: `tab:${tab.path}`,
+      path: tab.path,
+      label: tab.label || matched?.label || tab.path,
+      breadcrumbs: matched?.breadcrumbs ?? [],
+      icon: tab.icon ?? matched?.icon,
+      openedTab: true,
+    });
+  }
 
-  const handleSelect = useCallback((menu: SearchItem) => {
-    if (menu.path) {
-      onNavigate(menu.path);
-      onClose();
+  for (const entry of leafEntries) {
+    if (seen.has(entry.path)) continue;
+    seen.add(entry.path);
+    result.push(entry);
+  }
+
+  return result;
+}
+
+function subsequenceScore(text: string, query: string): number {
+  let qi = 0;
+  let consecutive = 0;
+  let bonus = 0;
+  for (let i = 0; i < text.length && qi < query.length; i += 1) {
+    if (text[i] === query[qi]) {
+      qi += 1;
+      consecutive += 1;
+      bonus += consecutive;
+    } else {
+      consecutive = 0;
     }
-  }, [onNavigate, onClose]);
+  }
+  return qi === query.length ? 10 + Math.min(bonus, 25) : 0;
+}
 
-  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) {
-      e.stopPropagation();
-      return;
-    }
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setActiveIndex(prev => Math.max(0, Math.min(prev + 1, visibleResults.length - 1)));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setActiveIndex(prev => Math.max(prev - 1, 0));
-    } else if (e.key === 'Enter' && visibleResults[activeIndex]) {
-      handleSelect(visibleResults[activeIndex]);
-    }
-  }, [visibleResults, activeIndex, handleSelect]);
+function scoreMenuEntry(entry: MenuSearchEntry, queryLower: string, tokens: string[]): number {
+  const label = entry.label.toLowerCase();
+  const path = entry.path.toLowerCase();
+  const breadcrumb = entry.breadcrumbs.join(' / ').toLowerCase();
+  const combined = `${label} ${breadcrumb} ${path}`;
 
-  return (
-    <Modal
-      className="nb-menu-search"
-      open={open}
-      afterOpenChange={isOpen => {if (isOpen) inputRef.current?.focus();}}
-      onCancel={onClose}
-      footer={null}
-      closable={false}
-      width={520}
-      styles={{
-        body: { padding: 0 },
-        container: { padding: 0, borderRadius: 'var(--nb-search-dialog-radius, 8px)', overflow: 'hidden' },
-      }}
-    >
-      {/* 搜索输入 */}
-      <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--ant-color-border-secondary, rgba(0,0,0,0.06))' }}>
-        <Input
-          ref={inputRef}
-          role="combobox"
-          aria-autocomplete="list"
-          aria-expanded={open}
-          aria-controls={listId}
-          aria-activedescendant={visibleResults[activeIndex] ? `${listId}-${activeIndex}` : undefined}
-          size="large"
-          prefix={<SearchOutlined style={{ color: 'var(--ant-color-text-quaternary)', fontSize: 16 }} />}
-          placeholder={t('menu.search.placeholder', '搜索菜单或已打开页签…')}
-          value={keyword}
-          onChange={e => setKeyword(e.target.value)}
-          onKeyDown={handleKeyDown}
-          allowClear
-          bordered={false}
-          style={{ fontSize: 15, padding: 'var(--nb-search-input-padding, 0)' }}
-        />
-      </div>
+  if (label === queryLower) return 120 + (entry.openedTab ? 5 : 0);
+  if (label.startsWith(queryLower)) return 100 + (entry.openedTab ? 5 : 0);
+  if (label.includes(queryLower)) return 85 + (entry.openedTab ? 5 : 0);
+  if (breadcrumb.includes(queryLower)) return 65 + (entry.openedTab ? 5 : 0);
+  if (path.includes(queryLower)) return 55 + (entry.openedTab ? 5 : 0);
 
-      {/* 结果列表 */}
-      <div ref={listRef} id={listId} role="listbox" aria-label={t('menu.search.placeholder', '搜索菜单或已打开页签…')}
-        style={{ maxHeight: 380, overflow: 'auto', padding: '4px 0' }}>
-        <List
-          size="small"
-          dataSource={visibleResults}
-          locale={{ emptyText: (
-            <div style={{ padding: '32px 0', textAlign: 'center', opacity: 0.4 }}>
-              {t('menu.search.empty', '没有匹配的菜单或页签')}
-            </div>
-          )}}
-          renderItem={(item, index) => (
-            <List.Item
-              key={item.path || String(item.id)}
-              id={`${listId}-${index}`}
-              role="option"
-              aria-selected={index === activeIndex}
-              data-idx={index}
-              onClick={() => handleSelect(item)}
-              onMouseEnter={() => setActiveIndex(index)}
-              style={{
-                cursor: 'pointer',
-                padding: '6px 16px',
-                margin: '0 4px',
-                borderRadius: 4,
-                background: index === activeIndex ? 'var(--ant-color-primary-bg, #e6f4ff)' : 'transparent',
-                borderBottom: 'none',
-                transition: 'background 0.12s',
-              }}
-            >
-              <List.Item.Meta
-                avatar={item.icon
-                  ? <span style={{ fontSize: 16, opacity: 0.75 }}>{createIcon(item.icon)}</span>
-                  : undefined
-                }
-                title={
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: index === activeIndex ? 600 : 400 }}>
-                    {highlightText(item.openedTab
-                      ? (item.label || item.title || '')
-                      : t(item.title || '', item.label || item.title || ''))}
-                    {item.openedTab ? (
-                      <Tag color="blue" bordered={false} style={{marginInlineEnd: 0, fontSize: 10, lineHeight: '18px'}}>
-                        {t('menu.search.openedTab', '已打开')}
-                      </Tag>
-                    ) : null}
-                  </span>
-                }
-                description={
-                  <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                    {highlightText(item.path || '')}
-                  </Typography.Text>
-                }
-              />
-            </List.Item>
-          )}
-        />
-      </div>
+  if (tokens.length > 1 && tokens.every(token => combined.includes(token))) {
+    return 50 + (entry.openedTab ? 5 : 0);
+  }
 
-      {/* 底部快捷键说明 */}
-      <div style={{
-        padding: '6px 16px',
-        borderTop: '1px solid var(--ant-color-border-secondary, rgba(0,0,0,0.06))',
-        fontSize: 11,
-        display: 'flex',
-        alignItems: 'center',
-        gap: 12,
-      }}>
-        <span style={{opacity: 0.45}}>↑↓ {t('menu.search.hint.navigate', '导航')}</span>
-        <span style={{opacity: 0.45}}>↵ {t('menu.search.hint.open', '打开')}</span>
-        <span style={{opacity: 0.45}}>Esc {t('menu.search.hint.close', '关闭')}</span>
-        <TableActions
-          selectedKeys={[]}
-          selectedRows={[]}
-          buttons={[
-            {
-              key: 'askAi',
-              sort: 0,
-              type: 'link',
-              size: 'small',
-              icon: 'RobotOutlined',
-              text: term ? `${t('ai.copilot.askAi', '向 AI 助手提问')}：“${term.slice(0, 18)}”` : t('ai.copilot.askAi', '向 AI 助手提问'),
-              onClick: () => {
-                const q = term;
-                onClose();
-                openGlobalAiCopilot({prompt: q || undefined, autoSend: Boolean(q)});
-              },
-            },
-          ]}
-        />
-        <span style={{ marginLeft: 'auto', opacity: 0.45 }}>{visibleResults.length < filtered.length ? `${visibleResults.length} / ${filtered.length}` : visibleResults.length} {t('menu.search.hint.results', '个结果')}</span>
-      </div>
-    </Modal>
-  );
-};
+  const subLabel = subsequenceScore(label, queryLower);
+  if (subLabel > 0) return subLabel + (entry.openedTab ? 3 : 0);
 
-export default MenuSearchModal;
+  const subPath = subsequenceScore(path, queryLower);
+  return subPath > 0 ? Math.max(1, subPath - 5) : 0;
+}
+
+/** Client-side fuzzy matcher over authorized menus and open tabs (title, breadcrumbs, path). */
+export function filterMenuSearchEntries(entries: MenuSearchEntry[], rawQuery: string, limit = 12): MenuSearchEntry[] {
+  const query = rawQuery.trim().toLowerCase();
+  if (!query) {
+    return entries.slice(0, limit);
+  }
+  const tokens = query.split(/\s+/).filter(Boolean);
+  return entries
+    .map(entry => ({entry, score: scoreMenuEntry(entry, query, tokens)}))
+    .filter(item => item.score > 0)
+    .sort((a, b) => b.score - a.score || a.entry.label.localeCompare(b.entry.label))
+    .slice(0, limit)
+    .map(item => item.entry);
+}

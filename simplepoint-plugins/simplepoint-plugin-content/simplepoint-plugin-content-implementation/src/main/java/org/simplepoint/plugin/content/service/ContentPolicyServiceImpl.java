@@ -4,11 +4,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.simplepoint.plugin.ai.knowledge.api.service.AiKnowledgeSyncPort;
 import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeSyncModels.RemoveDocumentCommand;
 import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeSyncModels.UpsertDocumentCommand;
@@ -36,9 +38,12 @@ import org.simplepoint.plugin.notification.api.model.NotificationPriority;
 import org.simplepoint.plugin.notification.api.service.NotificationDeliveryService;
 import org.simplepoint.plugin.notification.api.vo.NotificationDeliveryCommand;
 import org.simplepoint.plugin.rbac.tenant.api.vo.ContactsDirectoryModels.MemberSnapshot;
+import org.simplepoint.plugin.scheduler.api.service.SchedulerControlPort;
+import org.simplepoint.plugin.workflow.api.service.WorkflowAiToolPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -79,8 +84,11 @@ public class ContentPolicyServiceImpl implements ContentPolicyService {
   private final ContentActorAccess actorAccess;
   private final NotificationDeliveryService notificationDelivery;
   private final ObjectProvider<AiKnowledgeSyncPort> knowledgeSyncProvider;
+  private final @Nullable ObjectProvider<SchedulerControlPort> schedulerControlProvider;
+  private final @Nullable ObjectProvider<WorkflowAiToolPort> workflowAiToolProvider;
   private final TransactionTemplate tx;
 
+  /** Creates the policy service without optional scheduler/workflow providers (test convenience). */
   public ContentPolicyServiceImpl(
       final ContentPolicyRepository repository,
       final ContentPolicyRevisionRepository revisionRepository,
@@ -89,12 +97,38 @@ public class ContentPolicyServiceImpl implements ContentPolicyService {
       final NotificationDeliveryService notificationDelivery,
       final ObjectProvider<AiKnowledgeSyncPort> knowledgeSyncProvider,
       final PlatformTransactionManager txManager) {
+    this(
+        repository,
+        revisionRepository,
+        receiptRepository,
+        actorAccess,
+        notificationDelivery,
+        knowledgeSyncProvider,
+        null,
+        null,
+        txManager);
+  }
+
+  /** Creates the policy service with persistence, notification, AI sync, scheduler, workflow, and transaction dependencies. */
+  @Autowired
+  public ContentPolicyServiceImpl(
+      final ContentPolicyRepository repository,
+      final ContentPolicyRevisionRepository revisionRepository,
+      final ContentReceiptRepository receiptRepository,
+      final ContentActorAccess actorAccess,
+      final NotificationDeliveryService notificationDelivery,
+      final ObjectProvider<AiKnowledgeSyncPort> knowledgeSyncProvider,
+      final @Nullable ObjectProvider<SchedulerControlPort> schedulerControlProvider,
+      final @Nullable ObjectProvider<WorkflowAiToolPort> workflowAiToolProvider,
+      final PlatformTransactionManager txManager) {
     this.repository = repository;
     this.revisionRepository = revisionRepository;
     this.receiptRepository = receiptRepository;
     this.actorAccess = actorAccess;
     this.notificationDelivery = notificationDelivery;
     this.knowledgeSyncProvider = knowledgeSyncProvider;
+    this.schedulerControlProvider = schedulerControlProvider;
+    this.workflowAiToolProvider = workflowAiToolProvider;
     this.tx = new TransactionTemplate(txManager);
   }
 
@@ -238,6 +272,102 @@ public class ContentPolicyServiceImpl implements ContentPolicyService {
   }
 
   @Override
+  public PolicyView submitForApproval(final String id) {
+    ContentActorAccess.Actor actor = actorAccess.requireActor();
+    if (!actor.hasAuthority("content.policies.publish")
+        && !actor.hasAuthority("content.policies.edit")) {
+      throw new ContentException(ContentErrorCode.CONTENT_ACCESS_DENIED);
+    }
+
+    PolicyApprovalPreparation prep =
+        tx.execute(
+            status -> {
+              ContentPolicyEntity entity = requireManageable(id, actor);
+              String defKey = ContentSupport.optionalText(entity.getWorkflowDefinitionKey(), 128);
+              if (defKey == null) {
+                throw new ContentException(
+                    ContentErrorCode.CONTENT_INVALID_STATE, "未配置关联审批流程，无法提交审批");
+              }
+              if (!ContentSchedulerSupport.isSubmittableStatus(entity.getStatus())) {
+                throw new ContentException(
+                    ContentErrorCode.CONTENT_INVALID_STATE, "仅草稿或已驳回状态的制度可提交审批");
+              }
+              if (entity.getTenantId() == null || entity.getTenantId().isBlank()) {
+                throw new ContentException(
+                    ContentErrorCode.CONTENT_INVALID_STATE, "平台级全局制度暂不支持租户审批流，请直接发布");
+              }
+              final String previousStatus = entity.getStatus();
+              entity.setStatus("IN_APPROVAL");
+              entity.setUpdatedBy(actor.userId());
+              entity.setUpdatedAt(Instant.now());
+              ContentPolicyEntity saved = repository.save(entity);
+              return new PolicyApprovalPreparation(
+                  saved.getId(),
+                  saved.getTenantId(),
+                  saved.getDocumentNumber(),
+                  saved.getTitle(),
+                  saved.getCategory(),
+                  saved.getVersionLabel(),
+                  defKey,
+                  previousStatus);
+            });
+
+    WorkflowAiToolPort workflowPort =
+        workflowAiToolProvider == null ? null : workflowAiToolProvider.getIfAvailable();
+    if (workflowPort == null) {
+      restoreApprovalStatus(prep.id(), prep.previousStatus(), actor.userId());
+      throw new ContentException(
+          ContentErrorCode.CONTENT_INVALID_STATE, "审批流服务暂不可用，请稍后重试");
+    }
+
+    // Start Flowable process strictly OUTSIDE any database transaction.
+    Map<String, Object> variables = new LinkedHashMap<>();
+    variables.put("contentType", TYPE);
+    variables.put("contentId", prep.id());
+    variables.put("documentNumber", prep.documentNumber());
+    variables.put("title", prep.title());
+    variables.put("category", prep.category());
+    variables.put("versionLabel", prep.versionLabel());
+    Map<String, Object> started;
+    try {
+      started =
+          workflowPort.startProcessByKey(
+              prep.tenantId(),
+              actor.userId(),
+              prep.workflowDefinitionKey(),
+              ContentSchedulerSupport.workflowBusinessKey(TYPE, prep.id()),
+              "[制度审批] " + prep.title() + " (" + prep.versionLabel() + ")",
+              variables);
+    } catch (RuntimeException ex) {
+      log.warn("Failed to start policy approval workflow for {}: {}", prep.id(), ex.getMessage());
+      restoreApprovalStatus(prep.id(), prep.previousStatus(), actor.userId());
+      throw new ContentException(
+          ContentErrorCode.CONTENT_INVALID_STATE, "发起制度审批流程失败，请确认审批流已发布");
+    }
+
+    String processInstanceId =
+        started == null || started.get("processInstanceId") == null
+            ? null
+            : ContentSupport.optionalText(started.get("processInstanceId").toString(), 64);
+
+    return tx.execute(
+        status -> {
+          ContentPolicyEntity managed = requireManageable(prep.id(), actor);
+          if (processInstanceId != null) {
+            managed.setWorkflowInstanceId(processInstanceId);
+          }
+          managed.setUpdatedBy(actor.userId());
+          managed.setUpdatedAt(Instant.now());
+          ContentPolicyEntity saved = repository.save(managed);
+          ContentReceiptEntity receipt =
+              receiptRepository
+                  .findByContentTypeAndContentIdAndUserId(TYPE, saved.getId(), actor.userId())
+                  .orElse(null);
+          return toView(saved, receipt);
+        });
+  }
+
+  @Override
   public PolicyView publish(final String id) {
     ContentActorAccess.Actor actor = actorAccess.requireActor();
     requireAuthority(actor, "content.policies.publish");
@@ -249,66 +379,11 @@ public class ContentPolicyServiceImpl implements ContentPolicyService {
     if (!actor.canManageScope(preCheck.getScopeType(), preCheck.getTenantId())) {
       throw new ContentException(ContentErrorCode.CONTENT_ACCESS_DENIED);
     }
-    List<MemberSnapshot> targets =
-        actorAccess.resolveTargetMembers(
-            preCheck.getTenantId(),
-            preCheck.getAudienceType(),
-            ContentSupport.readStringList(preCheck.getAudienceIdsJson()));
-
-    // Commit DB state transition & supersede any prior effective version in the same series.
-    PublishTransition transition =
-        tx.execute(
-            status -> {
-              ContentPolicyEntity entity = requireManageable(id, actor);
-              if ("REPEALED".equals(entity.getStatus()) || "SUPERSEDED".equals(entity.getStatus())) {
-                throw new ContentException(ContentErrorCode.CONTENT_INVALID_STATE, "该版本已替代或废止，无法再次发布");
-              }
-              Instant now = Instant.now();
-              String priorDocId = entity.getAiKnowledgeDocumentId();
-              String priorKbId = entity.getAiKnowledgeBaseId();
-
-              List<ContentPolicyEntity> siblings =
-                  repository.findByPolicySeriesIdAndDeletedAtIsNullOrderByVersionNumberDesc(
-                      entity.getPolicySeriesId());
-              for (ContentPolicyEntity sibling : siblings) {
-                if (!sibling.getId().equals(entity.getId()) && "EFFECTIVE".equals(sibling.getStatus())) {
-                  sibling.setStatus("SUPERSEDED");
-                  sibling.setAiKnowledgeSyncStatus("REMOVED");
-                  sibling.setUpdatedAt(now);
-                  if (priorDocId == null && sibling.getAiKnowledgeDocumentId() != null) {
-                    priorDocId = sibling.getAiKnowledgeDocumentId();
-                    priorKbId = sibling.getAiKnowledgeBaseId();
-                  }
-                  repository.save(sibling);
-                }
-              }
-
-              entity.setStatus("EFFECTIVE");
-              if (entity.getEffectiveDate() == null) {
-                entity.setEffectiveDate(LocalDate.now());
-              }
-              entity.setPublishedBy(actor.userId());
-              entity.setPublishedByName(actor.displayName());
-              entity.setPublishedAt(now);
-              entity.setTargetUserCount(targets.size());
-              entity.setUpdatedBy(actor.userId());
-              entity.setUpdatedAt(now);
-              ContentPolicyEntity saved = repository.save(entity);
-              recordRevisionSnapshot(saved);
-              return new PublishTransition(saved, priorKbId, priorDocId);
-            });
-
-    // Execute outbound AI Knowledge Base sync & notification delivery OUTSIDE DB transaction!
-    ContentPolicyEntity finalEntity =
-        syncKnowledgeOutsideTransaction(transition.entity(), transition.priorDocumentId());
-    if (finalEntity.isRequireAck()) {
-      deliverPolicyNotifications(finalEntity, targets);
+    if (ContentSupport.optionalText(preCheck.getWorkflowDefinitionKey(), 128) != null
+        && ContentSchedulerSupport.isSubmittableStatus(preCheck.getStatus())) {
+      return submitForApproval(id);
     }
-    ContentReceiptEntity receipt =
-        receiptRepository
-            .findByContentTypeAndContentIdAndUserId(TYPE, finalEntity.getId(), actor.userId())
-            .orElse(null);
-    return toView(finalEntity, receipt);
+    return publishNowInternal(preCheck, actor.userId(), actor.displayName(), actor.userId());
   }
 
   @Override
@@ -398,6 +473,8 @@ public class ContentPolicyServiceImpl implements ContentPolicyService {
             });
 
     removeKnowledgeOutsideTransaction(updated);
+    ContentSchedulerSupport.cancelRecordJobs(
+        schedulerControlProvider, updated.getTenantId(), updated.getId(), actor.userId());
     ContentReceiptEntity receipt =
         receiptRepository
             .findByContentTypeAndContentIdAndUserId(TYPE, updated.getId(), actor.userId())
@@ -498,6 +575,18 @@ public class ContentPolicyServiceImpl implements ContentPolicyService {
   }
 
   @Override
+  public Map<String, Object> remindUnread(final String id) {
+    ContentActorAccess.Actor actor = actorAccess.requireActor();
+    requireAuthority(actor, "content.policies.manage");
+    ContentPolicyEntity entity = requireManageable(id, actor);
+    if (!"EFFECTIVE".equals(entity.getStatus()) || !entity.isRequireAck()) {
+      throw new ContentException(
+          ContentErrorCode.CONTENT_INVALID_STATE, "仅现行有效且要求签收的制度可发起催办");
+    }
+    return remindUnreadInternal(entity);
+  }
+
+  @Override
   public PolicyView syncToKnowledgeBase(final String id) {
     ContentActorAccess.Actor actor = actorAccess.requireActor();
     requireAuthority(actor, "content.policies.manage");
@@ -527,6 +616,269 @@ public class ContentPolicyServiceImpl implements ContentPolicyService {
               return repository.save(entity);
             });
     removeKnowledgeOutsideTransaction(deleted);
+    ContentSchedulerSupport.cancelRecordJobs(
+        schedulerControlProvider, deleted.getTenantId(), deleted.getId(), actor.userId());
+  }
+
+  /** Executes an idempotent scheduled lifecycle action invoked by {@link ContentLifecycleCallbackPortImpl}. */
+  Map<String, Object> executeScheduledAction(
+      final @Nullable String tenantId, final String id, final String action) {
+    ContentPolicyEntity entity = repository.findByIdAndDeletedAtIsNull(id).orElse(null);
+    if (entity == null
+        || !ContentSchedulerSupport.tenantMatches(
+            entity.getScopeType(), entity.getTenantId(), tenantId)) {
+      return Map.of("executed", false, "status", "SKIPPED", "reason", "NOT_FOUND");
+    }
+    String normalized = action == null ? "" : action.trim().toUpperCase(Locale.ROOT);
+    return switch (normalized) {
+      case ContentSchedulerSupport.ACTION_PUBLISH -> {
+        if ("EFFECTIVE".equals(entity.getStatus())
+            || "REPEALED".equals(entity.getStatus())
+            || "SUPERSEDED".equals(entity.getStatus())) {
+          yield Map.of(
+              "executed", false,
+              "status", entity.getStatus(),
+              "reason", "ALREADY_" + entity.getStatus());
+        }
+        PolicyView published =
+            publishNowInternal(
+                entity,
+                entity.getCreatedBy() != null ? entity.getCreatedBy() : "scheduler",
+                entity.getCreatedByName() != null ? entity.getCreatedByName() : "定时调度",
+                null);
+        yield Map.of(
+            "executed", true,
+            "status", published.status(),
+            "aiKnowledgeSyncStatus", published.aiKnowledgeSyncStatus(),
+            "summary", "制度已按计划自动发布生效：" + published.title());
+      }
+      case ContentSchedulerSupport.ACTION_EXPIRE -> {
+        if ("REPEALED".equals(entity.getStatus())) {
+          yield Map.of("executed", false, "status", "REPEALED", "reason", "ALREADY_REPEALED");
+        }
+        if (!"EFFECTIVE".equals(entity.getStatus())) {
+          yield Map.of(
+              "executed", false, "status", entity.getStatus(), "reason", "NOT_EFFECTIVE");
+        }
+        ContentPolicyEntity repealed =
+            tx.execute(
+                status -> {
+                  ContentPolicyEntity managed =
+                      repository.findByIdAndDeletedAtIsNull(id).orElse(null);
+                  if (managed == null || !"EFFECTIVE".equals(managed.getStatus())) {
+                    return null;
+                  }
+                  Instant now = Instant.now();
+                  managed.setStatus("REPEALED");
+                  managed.setRepealedAt(now);
+                  managed.setRepealReason("定时到期自动废止");
+                  managed.setAiKnowledgeSyncStatus("REMOVED");
+                  managed.setUpdatedBy("scheduler");
+                  managed.setUpdatedAt(now);
+                  ContentPolicyEntity saved = repository.save(managed);
+                  recordRevisionSnapshot(saved);
+                  return saved;
+                });
+        if (repealed != null) {
+          removeKnowledgeOutsideTransaction(repealed);
+        }
+        yield Map.of(
+            "executed", true,
+            "status", "REPEALED",
+            "summary", "制度已到期自动废止：" + entity.getTitle());
+      }
+      case ContentSchedulerSupport.ACTION_REMIND_UNREAD -> {
+        if (!"EFFECTIVE".equals(entity.getStatus()) || !entity.isRequireAck()) {
+          yield Map.of(
+              "executed", false, "status", entity.getStatus(), "reason", "NOT_ELIGIBLE");
+        }
+        Map<String, Object> counts = new LinkedHashMap<>(remindUnreadInternal(entity));
+        counts.put("executed", true);
+        counts.put("status", entity.getStatus());
+        counts.put(
+            "summary",
+            "已向 " + counts.get("remindedCount") + " 位未签收成员发送制度提醒：" + entity.getTitle());
+        yield counts;
+      }
+      default ->
+          throw new ContentException(
+              ContentErrorCode.CONTENT_INVALID_REQUEST, "不支持的制度定时动作: " + action);
+    };
+  }
+
+  /** Applies an idempotent workflow decision callback invoked by {@link ContentLifecycleCallbackPortImpl}. */
+  Map<String, Object> applyWorkflowDecision(
+      final @Nullable String tenantId,
+      final String id,
+      final String processInstanceId,
+      final String decision,
+      final @Nullable String comment) {
+    ContentPolicyEntity entity = repository.findByIdAndDeletedAtIsNull(id).orElse(null);
+    if (entity == null
+        || !ContentSchedulerSupport.tenantMatches(
+            entity.getScopeType(), entity.getTenantId(), tenantId)) {
+      return Map.of("applied", false, "status", "NOT_FOUND");
+    }
+    if (entity.getWorkflowInstanceId() != null
+        && !entity.getWorkflowInstanceId().isBlank()
+        && processInstanceId != null
+        && !processInstanceId.isBlank()
+        && !entity.getWorkflowInstanceId().equals(processInstanceId)) {
+      return Map.of(
+          "applied", false, "status", entity.getStatus(), "reason", "STALE_WORKFLOW_INSTANCE");
+    }
+    String normalized = decision == null ? "" : decision.trim().toUpperCase(Locale.ROOT);
+    if (!ContentSchedulerSupport.isPendingApproval(entity.getStatus())) {
+      return Map.of(
+          "applied", false, "status", entity.getStatus(), "reason", "ALREADY_" + entity.getStatus());
+    }
+    return switch (normalized) {
+      case "APPROVED" -> {
+        PolicyView published =
+            publishNowInternal(
+                entity,
+                entity.getCreatedBy() != null ? entity.getCreatedBy() : "workflow",
+                entity.getCreatedByName() != null ? entity.getCreatedByName() : "审批流自动发布",
+                null);
+        yield Map.of(
+            "applied", true,
+            "status", published.status(),
+            "aiKnowledgeSyncStatus", published.aiKnowledgeSyncStatus(),
+            "decision", "APPROVED");
+      }
+      case "REJECTED", "CANCELLED", "CANCELED", "WITHDRAWN" -> {
+        tx.executeWithoutResult(
+            status -> {
+              ContentPolicyEntity managed = repository.findByIdAndDeletedAtIsNull(id).orElse(null);
+              if (managed != null && ContentSchedulerSupport.isPendingApproval(managed.getStatus())) {
+                managed.setStatus("DRAFT");
+                managed.setUpdatedBy("workflow");
+                managed.setUpdatedAt(Instant.now());
+                repository.save(managed);
+              }
+            });
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("applied", true);
+        result.put("status", "DRAFT");
+        result.put("decision", "REJECTED".equals(normalized) ? "REJECTED" : "CANCELLED");
+        if (comment != null && !comment.isBlank()) {
+          result.put("comment", comment.trim());
+        }
+        yield result;
+      }
+      default ->
+          throw new ContentException(
+              ContentErrorCode.CONTENT_INVALID_REQUEST, "不支持的审批决策类型: " + decision);
+    };
+  }
+
+  private PolicyView publishNowInternal(
+      final ContentPolicyEntity snapshot,
+      final @Nullable String publisherId,
+      final @Nullable String publisherName,
+      final @Nullable String receiptViewerUserId) {
+    // Resolve target members strictly OUTSIDE DB transaction.
+    List<MemberSnapshot> targets =
+        actorAccess.resolveTargetMembers(
+            snapshot.getTenantId(),
+            snapshot.getAudienceType(),
+            ContentSupport.readStringList(snapshot.getAudienceIdsJson()));
+
+    // Commit DB state transition & supersede any prior effective version in the same series.
+    PublishTransition transition =
+        tx.execute(
+            status -> {
+              ContentPolicyEntity entity =
+                  repository
+                      .findByIdAndDeletedAtIsNull(snapshot.getId())
+                      .orElseThrow(() -> new ContentException(ContentErrorCode.CONTENT_NOT_FOUND));
+              if ("REPEALED".equals(entity.getStatus())
+                  || "SUPERSEDED".equals(entity.getStatus())) {
+                throw new ContentException(
+                    ContentErrorCode.CONTENT_INVALID_STATE, "该版本已替代或废止，无法再次发布");
+              }
+              Instant now = Instant.now();
+              String priorDocId = entity.getAiKnowledgeDocumentId();
+              String priorKbId = entity.getAiKnowledgeBaseId();
+
+              List<ContentPolicyEntity> siblings =
+                  repository.findByPolicySeriesIdAndDeletedAtIsNullOrderByVersionNumberDesc(
+                      entity.getPolicySeriesId());
+              for (ContentPolicyEntity sibling : siblings) {
+                if (!sibling.getId().equals(entity.getId())
+                    && "EFFECTIVE".equals(sibling.getStatus())) {
+                  sibling.setStatus("SUPERSEDED");
+                  sibling.setAiKnowledgeSyncStatus("REMOVED");
+                  sibling.setUpdatedAt(now);
+                  if (priorDocId == null && sibling.getAiKnowledgeDocumentId() != null) {
+                    priorDocId = sibling.getAiKnowledgeDocumentId();
+                    priorKbId = sibling.getAiKnowledgeBaseId();
+                  }
+                  repository.save(sibling);
+                }
+              }
+
+              entity.setStatus("EFFECTIVE");
+              if (entity.getEffectiveDate() == null) {
+                entity.setEffectiveDate(LocalDate.now());
+              }
+              entity.setPublishedBy(publisherId);
+              entity.setPublishedByName(publisherName);
+              entity.setPublishedAt(now);
+              entity.setTargetUserCount(targets.size());
+              entity.setUpdatedBy(publisherId);
+              entity.setUpdatedAt(now);
+              ContentPolicyEntity saved = repository.save(entity);
+              recordRevisionSnapshot(saved);
+              return new PublishTransition(saved, priorKbId, priorDocId);
+            });
+
+    // Execute outbound AI Knowledge Base sync & notification delivery OUTSIDE DB transaction!
+    ContentPolicyEntity finalEntity =
+        syncKnowledgeOutsideTransaction(transition.entity(), transition.priorDocumentId());
+    if (finalEntity.isRequireAck()) {
+      deliverPolicyNotifications(finalEntity, targets, "publish");
+    }
+    ContentReceiptEntity receipt =
+        receiptViewerUserId == null
+            ? null
+            : receiptRepository
+                .findByContentTypeAndContentIdAndUserId(
+                    TYPE, finalEntity.getId(), receiptViewerUserId)
+                .orElse(null);
+    return toView(finalEntity, receipt);
+  }
+
+  private Map<String, Object> remindUnreadInternal(final ContentPolicyEntity entity) {
+    List<MemberSnapshot> targets =
+        actorAccess.resolveTargetMembers(
+            entity.getTenantId(),
+            entity.getAudienceType(),
+            ContentSupport.readStringList(entity.getAudienceIdsJson()));
+    Set<String> ackedUsers =
+        receiptRepository.findByContentTypeAndContentIdOrderByReadAtDesc(TYPE, entity.getId()).stream()
+            .filter(ContentReceiptEntity::isAcknowledged)
+            .map(ContentReceiptEntity::getUserId)
+            .collect(Collectors.toSet());
+    List<MemberSnapshot> unacked =
+        targets.stream().filter(m -> !ackedUsers.contains(m.userId())).toList();
+    deliverPolicyNotifications(entity, unacked, "remind-" + Instant.now().getEpochSecond());
+    return ContentSchedulerSupport.buildRemindResult(
+        unacked.size(), targets.size(), ackedUsers.size());
+  }
+
+  private void restoreApprovalStatus(
+      final String id, final String previousStatus, final String actorId) {
+    tx.executeWithoutResult(
+        status -> {
+          ContentPolicyEntity managed = repository.findByIdAndDeletedAtIsNull(id).orElse(null);
+          if (managed != null && ContentSchedulerSupport.isPendingApproval(managed.getStatus())) {
+            managed.setStatus(previousStatus);
+            managed.setUpdatedBy(actorId);
+            managed.setUpdatedAt(Instant.now());
+            repository.save(managed);
+          }
+        });
   }
 
   private ContentPolicyEntity syncKnowledgeOutsideTransaction(
@@ -624,7 +976,7 @@ public class ContentPolicyServiceImpl implements ContentPolicyService {
   }
 
   private void deliverPolicyNotifications(
-      final ContentPolicyEntity entity, final List<MemberSnapshot> targets) {
+      final ContentPolicyEntity entity, final List<MemberSnapshot> targets, final String keyPrefix) {
     if (notificationDelivery == null || targets.isEmpty()) {
       return;
     }
@@ -636,7 +988,7 @@ public class ContentPolicyServiceImpl implements ContentPolicyService {
         notificationDelivery.deliver(
             new NotificationDeliveryCommand(
                 "content.policy",
-                "pol:" + entity.getId() + ":" + member.userId(),
+                "pol:" + entity.getId() + ":" + keyPrefix + ":" + member.userId(),
                 member.userId(),
                 "【规章制度签收】" + entity.getTitle() + " (" + entity.getVersionLabel() + ")",
                 entity.getSummary() != null ? entity.getSummary() : "新制度已生效，请阅读并完成合规签收。",
@@ -795,4 +1147,14 @@ public class ContentPolicyServiceImpl implements ContentPolicyService {
 
   private record PublishTransition(
       ContentPolicyEntity entity, String priorKbId, String priorDocumentId) {}
+
+  private record PolicyApprovalPreparation(
+      String id,
+      String tenantId,
+      String documentNumber,
+      String title,
+      String category,
+      String versionLabel,
+      String workflowDefinitionKey,
+      String previousStatus) {}
 }

@@ -114,7 +114,7 @@ class PlatformDeploymentPlanTest {
     assertEquals(Set.of("/common/contacts"), paths.get("contacts-http"));
     assertEquals(Set.of("/common/portal"), paths.get("portal-http"));
     assertEquals(
-        Set.of("/common/notifications", "/common/system/notifications"),
+        Set.of("/common/notifications", "/common/system/notifications", "/common/notification/webhooks"),
         paths.get("notification-http"));
     assertEquals(
         Set.of("/common/system/mail/accounts", "/common/mail/templates", "/common/mail/messages"),
@@ -208,7 +208,7 @@ class PlatformDeploymentPlanTest {
     assertEquals(dictionaries, ModuleDictionaryPlan.declarations(mixed));
     assertEquals(92, dictionaries.values().stream().mapToInt(d -> d.dictionaries().size()).sum());
     assertEquals(
-        393,
+        395,
         dictionaries.values().stream()
             .flatMap(d -> d.dictionaries().stream())
             .mapToInt(d -> d.items().size())
@@ -316,7 +316,7 @@ class PlatformDeploymentPlanTest {
       actual.add(contract);
     }
     assertEquals(actual, declared);
-    assertEquals(43, actual.size());
+    assertEquals(46, actual.size());
   }
 
   @Test

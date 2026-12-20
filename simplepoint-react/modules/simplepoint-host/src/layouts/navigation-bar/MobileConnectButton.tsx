@@ -1,4 +1,5 @@
 import React, {useMemo, useState} from 'react';
+import {useNavigate} from 'react-router';
 import {App as AntdApp, Modal, QRCode, Space, Tooltip, Typography} from 'antd';
 import TableActions from '@simplepoint/components/Table/Actions';
 import {useI18n} from '@/layouts/i18n/useI18n';
@@ -8,9 +9,11 @@ import {useI18n} from '@/layouts/i18n/useI18n';
  * can connect the native SimplePoint Mobile app to this self-hosted deployment with one scan.
  */
 export const MobileConnectButton: React.FC<{type?: 'text' | 'default'}> = React.memo(({type = 'text'}) => {
-  const {t} = useI18n();
+  const {t, locale} = useI18n();
+  const navigate = useNavigate();
   const {message} = AntdApp.useApp();
   const [open, setOpen] = useState(false);
+  const isEn = locale?.toLowerCase().startsWith('en') ?? false;
 
   const serverOrigin = useMemo(() => {
     try {
@@ -67,7 +70,7 @@ export const MobileConnectButton: React.FC<{type?: 'text' | 'default'}> = React.
         destroyOnHidden
         title={t('nav.mobileConnectTitle', '扫码连接 SimplePoint 移动端')}
       >
-        <Space direction="vertical" align="center" size={14} style={{width: '100%', padding: '12px 0 4px'}}>
+        <Space orientation="vertical" align="center" size={14} style={{width: '100%', padding: '12px 0 4px'}}>
           {connectUri && (
             <QRCode
               value={connectUri}
@@ -80,8 +83,26 @@ export const MobileConnectButton: React.FC<{type?: 'text' | 'default'}> = React.
           <Typography.Text type="secondary" style={{textAlign: 'center', fontSize: 13}}>
             {t('nav.mobileConnectHint', '打开 SimplePoint 移动端 App，点击“扫码连接”扫描此二维码即可自动填入当前服务器并登录。')}
           </Typography.Text>
+          <TableActions
+            selectedKeys={[]}
+            selectedRows={[]}
+            buttons={[
+              {
+                key: 'openMobileH5',
+                sort: 0,
+                type: 'primary',
+                size: 'middle',
+                icon: 'MobileOutlined',
+                text: isEn ? 'Open Mobile Workbench (H5)' : '打开移动工作台 (H5)',
+                onClick: () => {
+                  setOpen(false);
+                  void navigate('/m');
+                },
+              },
+            ]}
+          />
           {serverOrigin && (
-            <Space direction="vertical" align="center" size={6} style={{width: '100%'}}>
+            <Space orientation="vertical" align="center" size={6} style={{width: '100%'}}>
               <Typography.Text code style={{wordBreak: 'break-all', textAlign: 'center'}}>
                 {serverOrigin}
               </Typography.Text>

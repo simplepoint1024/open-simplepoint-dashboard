@@ -25,6 +25,7 @@ import org.simplepoint.plugin.ai.core.api.repository.AiModelDefinitionRepository
 import org.simplepoint.plugin.ai.core.api.repository.AiProviderDefinitionRepository;
 import org.simplepoint.plugin.ai.core.api.service.AiModelDefinitionService;
 import org.simplepoint.plugin.ai.core.repository.AiEmbeddingModelOptionsQuery;
+import org.simplepoint.plugin.ai.core.service.support.AiModelCircuitBreaker;
 import org.simplepoint.plugin.ai.core.service.support.AiScopeAccessPolicy;
 import org.simplepoint.plugin.ai.core.service.support.AiScopeAccessPolicy.ScopeAssignment;
 import org.springframework.data.domain.Page;
@@ -211,6 +212,13 @@ public class AiModelDefinitionServiceImpl
     entity.setModelId(requireValue(entity.getModelId(), "模型 ID 不能为空"));
     entity.setDisplayName(trimToNull(entity.getDisplayName()));
     entity.setDescription(trimToNull(entity.getDescription()));
+    entity.setFallbackModelIdsJson(
+        AiModelCircuitBreaker.normalizeFallbackModelIdsJson(
+            entity.getFallbackModelIdsJson(), currentId));
+    AiModelCircuitBreaker.validateThresholds(
+        entity.getCircuitErrorThreshold(),
+        entity.getCircuitOpenSeconds(),
+        entity.getLatencyThresholdMs());
     normalizePricing(entity);
     if (entity.getModelType() == null) {
       entity.setModelType(AiModelType.LLM);

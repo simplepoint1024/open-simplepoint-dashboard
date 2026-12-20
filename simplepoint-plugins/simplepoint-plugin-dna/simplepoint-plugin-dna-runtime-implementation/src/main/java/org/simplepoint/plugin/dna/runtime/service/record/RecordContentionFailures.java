@@ -12,11 +12,17 @@ import org.springframework.security.access.AccessDeniedException;
 /** Exact vendor diagnostics only; this classification alone never authorizes transaction replay. */
 final class RecordContentionFailures {
   private static final Set<String> POSTGRES_STATES = Set.of("40001", "40P01", "55P03");
+  private static final Set<String> DM_STATES = Set.of("40001", "40P01");
+  private static final Set<Integer> DM_CODES = Set.of(-6001, -6003, -6004);
+  private static final Set<Integer> ORACLE_CODES = Set.of(54, 60, 8177);
+  private static final Set<Integer> SQLSERVER_CODES = Set.of(1205, 1222);
+  private static final Set<String> SUPPORTED_DIALECTS =
+      Set.of("postgresql", "mysql", "kingbase", "dm", "oracle", "sqlserver");
 
   private RecordContentionFailures() {}
 
   static boolean retryable(final String dialect, final Throwable failure) {
-    if (!"postgresql".equals(dialect) && !"mysql".equals(dialect)) {
+    if (dialect == null || !SUPPORTED_DIALECTS.contains(dialect)) {
       return false;
     }
     var pending = new ArrayDeque<Throwable>();
@@ -37,12 +43,7 @@ final class RecordContentionFailures {
       }
       if (current instanceof SQLException sql) {
         String state = sql.getSQLState();
-        boolean matches =
-            "postgresql".equals(dialect)
-                ? POSTGRES_STATES.contains(state == null ? "" : state)
-                : "40001".equals(state) && sql.getErrorCode() == 1213
-                    || ("HY000".equals(state) || "40001".equals(state))
-                        && sql.getErrorCode() == 1205;
+        boolean matches = matchesDialectContention(dialect, state, sql.getErrorCode());
         if (matches) {
           found = true;
         } else if (state != null || sql.getErrorCode() != 0) {
@@ -59,5 +60,20 @@ final class RecordContentionFailures {
       // Suppressed cleanup failures do not turn the primary failure into contention.
     }
     return found;
+  }
+
+  private static boolean matchesDialectContention(
+      final String dialect, final String state, final int errorCode) {
+    String safeState = state == null ? "" : state;
+    return switch (dialect) {
+      case "postgresql", "kingbase" -> POSTGRES_STATES.contains(safeState);
+      case "mysql" ->
+          "40001".equals(safeState) && errorCode == 1213
+              || ("HY000".equals(safeState) || "40001".equals(safeState)) && errorCode == 1205;
+      case "dm" -> DM_STATES.contains(safeState) || DM_CODES.contains(errorCode);
+      case "oracle" -> ORACLE_CODES.contains(errorCode);
+      case "sqlserver" -> SQLSERVER_CODES.contains(errorCode);
+      default -> false;
+    };
   }
 }

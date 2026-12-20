@@ -34,6 +34,7 @@ public class AiSkillServiceImpl implements AiSkillService {
   private final AiSkillDefinitionRepository repository;
   private final AiAgentActorSupport actorSupport;
 
+  /** Creates the AI skill service backed by the skill definition repository. */
   public AiSkillServiceImpl(
       final AiSkillDefinitionRepository repository, final AiAgentActorSupport actorSupport) {
     this.repository = repository;
@@ -96,7 +97,6 @@ public class AiSkillServiceImpl implements AiSkillService {
               throw new AiAgentException(
                   AiAgentErrorCode.AI_AGENT_CONFLICT, "技能编码已存在: " + code);
             });
-    Instant now = Instant.now();
     AiSkillDefinitionEntity entity = new AiSkillDefinitionEntity();
     entity.setId(UUID.randomUUID().toString());
     entity.setScopeType(actor.scopeType());
@@ -106,6 +106,7 @@ public class AiSkillServiceImpl implements AiSkillService {
     entity.setBuiltin(false);
     entity.setCreatedBy(actor.userId());
     entity.setCreatedByName(actor.displayName());
+    Instant now = Instant.now();
     entity.setCreatedAt(now);
     entity.setUpdatedAt(now);
     return toView(repository.save(entity));
@@ -127,7 +128,6 @@ public class AiSkillServiceImpl implements AiSkillService {
                   actor.scopeType(), actor.tenantId(), code)
               .orElse(null);
       if (existing == null) {
-        Instant now = Instant.now();
         existing = new AiSkillDefinitionEntity();
         existing.setId(UUID.randomUUID().toString());
         existing.setScopeType(actor.scopeType());
@@ -136,7 +136,7 @@ public class AiSkillServiceImpl implements AiSkillService {
         existing.setBuiltin(true);
         existing.setCreatedBy(actor.userId());
         existing.setCreatedByName(actor.displayName());
-        existing.setCreatedAt(now);
+        existing.setCreatedAt(Instant.now());
       }
       applyFields(existing, command);
       existing.setUpdatedAt(Instant.now());
@@ -227,7 +227,9 @@ public class AiSkillServiceImpl implements AiSkillService {
 
   private static List<SkillView> filterSkills(
       final List<SkillView> all, final Map<String, String> query) {
-    if (query == null || query.isEmpty()) return all;
+    if (query == null || query.isEmpty()) {
+      return all;
+    }
     String codeQ = AiAgentActorSupport.stripFilterPrefix(query.get("code")).toLowerCase(Locale.ROOT);
     String nameQ = AiAgentActorSupport.stripFilterPrefix(query.get("name")).toLowerCase(Locale.ROOT);
     String catQ = AiAgentActorSupport.stripFilterPrefix(query.get("category"));

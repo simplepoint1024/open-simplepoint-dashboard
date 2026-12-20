@@ -50,7 +50,12 @@ public final class SchedulerDictionaries implements DictionaryDefinitions {
                           "INVOICE_RED_FLUSH_PATROL",
                           "发票红冲作废巡检",
                           "scheduler.handler.INVOICE_RED_FLUSH_PATROL",
-                          40))),
+                          40),
+                      item(
+                          "CONTENT_LIFECYCLE",
+                          "企业内容生命周期",
+                          "scheduler.handler.CONTENT_LIFECYCLE",
+                          50))),
               new DictionaryDeclaration(
                   SchedulerDictionaryCodes.JOB_STATUS,
                   "定时任务状态",
@@ -94,7 +99,8 @@ public final class SchedulerDictionaries implements DictionaryDefinitions {
                       item("attendance", "考勤管理", "scheduler.sourceModule.attendance", 50),
                       item("mail", "企业邮件", "scheduler.sourceModule.mail", 60),
                       item("dna", "数据底座", "scheduler.sourceModule.dna", 70),
-                      item("system", "系统维护", "scheduler.sourceModule.system", 80)))));
+                      item("system", "系统维护", "scheduler.sourceModule.system", 80),
+                      item("content", "企业内容中心", "scheduler.sourceModule.content", 90)))));
 
   /** Public metadata constructor for module planning. */
   public SchedulerDictionaries() {}

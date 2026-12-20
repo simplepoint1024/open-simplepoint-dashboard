@@ -77,6 +77,7 @@ import org.simplepoint.plugin.workflow.entity.WorkflowBusinessLinkEntity;
 import org.simplepoint.plugin.workflow.entity.WorkflowDefinitionEntity;
 import org.simplepoint.plugin.workflow.entity.WorkflowDefinitionVersionEntity;
 import org.simplepoint.plugin.workflow.entity.WorkflowInstanceEntity;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -100,7 +101,7 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
   private final WorkflowRuntimeFormSupport runtimeForms;
   private final WorkflowTaskCollaborationSupport collaboration;
 
-  /** Creates the workflow domain service. */
+  /** Creates the workflow domain service (test-compatible constructor without content callback hook). */
   public WorkflowCenterServiceImpl(
       final EntityManager entityManager,
       final RepositoryService repositoryService,
@@ -113,6 +114,36 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
       final AuditIdentityDirectory auditIdentities,
       final List<WorkflowFormProvider> formProviders,
       @Nullable final WorkflowSubmissionJournal submissions) {
+    this(
+        entityManager,
+        repositoryService,
+        runtimeService,
+        taskService,
+        historyService,
+        bpmnValidator,
+        objectMapper,
+        tenantService,
+        auditIdentities,
+        formProviders,
+        submissions,
+        null);
+  }
+
+  /** Creates the workflow domain service with optional content lifecycle completion hook. */
+  @Autowired
+  public WorkflowCenterServiceImpl(
+      final EntityManager entityManager,
+      final RepositoryService repositoryService,
+      final RuntimeService runtimeService,
+      final TaskService taskService,
+      final HistoryService historyService,
+      final BpmnDefinitionValidator bpmnValidator,
+      final ObjectMapper objectMapper,
+      final TenantDirectory tenantService,
+      final AuditIdentityDirectory auditIdentities,
+      final List<WorkflowFormProvider> formProviders,
+      @Autowired(required = false) @Nullable final WorkflowSubmissionJournal submissions,
+      @Autowired(required = false) @Nullable final WorkflowContentCallbackHook contentCallbacks) {
     this.entityManager = entityManager;
     this.runtimeService = runtimeService;
     this.taskService = taskService;
@@ -134,7 +165,8 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
             auditIdentities,
             this.formContracts,
             submissions,
-            this.formProviders);
+            this.formProviders,
+            contentCallbacks);
     this.definitions =
         new WorkflowDefinitionLifecycleSupport(
             entityManager,
@@ -381,6 +413,7 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
       if (running) {
         engineSync.enqueueTaskNotifications(instance);
       } else {
+        engineSync.notifyContentTerminal(instance);
         engineSync.enqueueInstanceCompleted(instance);
       }
       return instanceViews.instanceSummary(instance);
@@ -789,9 +822,9 @@ public class WorkflowCenterServiceImpl implements WorkflowCenterService {
     runtimeService.deleteProcessInstance(
         instance.getProcessInstanceId(), "simplepoint:" + outcome);
     instance.setStatus(outcome);
-    engineSync.publishTerminal(instance);
     instance.setCancelReason(reason);
     instance.setEndedAt(Instant.now());
+    engineSync.publishTerminal(instance);
     engineSync.recordAction(instance, decisionTask, outcome, reason);
     String title =
         switch (outcome) {

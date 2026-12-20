@@ -17,6 +17,8 @@ import org.simplepoint.plugin.ai.knowledge.api.error.AiKnowledgeValidationExcept
 import org.simplepoint.plugin.ai.knowledge.api.service.AiKnowledgeBaseService;
 import org.simplepoint.plugin.ai.knowledge.api.service.AiKnowledgeDocumentService;
 import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeChunkView;
+import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeEvalModels.EmbeddingProbeRequest;
+import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeEvalModels.RagEvalRequest;
 import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeRetrievalRequest;
 import org.simplepoint.plugin.ai.knowledge.api.vo.AiKnowledgeTextDocumentRequest;
 import org.slf4j.Logger;
@@ -266,6 +268,27 @@ public class AiKnowledgeBaseController
       @PathVariable("knowledgeBaseId") final String knowledgeBaseId,
       @RequestBody final AiKnowledgeRetrievalRequest request) {
     return invoke(() -> service.retrieve(knowledgeBaseId, request));
+  }
+
+  /** Runs a bounded batch Recall@K and MRR evaluation across retrieval modes. */
+  @PostMapping("/{knowledgeBaseId}/evaluate")
+  @PreAuthorize("hasRole('Administrator') or hasAuthority('ai.workbench.knowledge-bases.retrieve')")
+  @Operation(summary = "批量评测知识库 RAG 召回率 (Recall@K / MRR)")
+  public Response<?> evaluate(
+      @PathVariable("knowledgeBaseId") final String knowledgeBaseId,
+      @RequestBody final RagEvalRequest request) {
+    return invoke(() -> service.evaluate(knowledgeBaseId, request));
+  }
+
+  /** Probes an accessible embedding model to auto-detect its live vector dimensions and latency. */
+  @PostMapping("/probe-embedding")
+  @PreAuthorize(
+      "hasRole('Administrator') or hasAuthority('ai.workbench.knowledge-bases.view')"
+          + " or hasAuthority('ai.workbench.knowledge-bases.create')"
+          + " or hasAuthority('ai.workbench.knowledge-bases.edit')")
+  @Operation(summary = "自动探测 Embedding 模型输出维度与耗时")
+  public Response<?> probeEmbedding(@RequestBody final EmbeddingProbeRequest request) {
+    return invoke(() -> service.probeEmbedding(request));
   }
 
   private Response<?> invoke(final java.util.function.Supplier<?> operation) {

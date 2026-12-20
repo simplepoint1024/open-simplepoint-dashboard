@@ -81,7 +81,17 @@ public class MysqlRuntimeSchemaDialect extends AbstractRuntimeSchemaDialect {
   @Override
   public boolean supports(final DatabaseIdentity database) {
     String product = database.productName().toLowerCase(Locale.ROOT);
-    return product.contains("mysql") && !product.contains("mariadb");
+    return product.contains("mysql")
+        && !product.contains("mariadb")
+        && !product.contains("kingbase");
+  }
+
+  @Override
+  String buildCreateNamespaceSql(
+      final JdbcDatabaseDialect coreDialect,
+      final JdbcDatabaseDialect.SupportContext context,
+      final String namespace) {
+    return "CREATE DATABASE IF NOT EXISTS " + quoteIdentifier(coreDialect, context, namespace);
   }
 
   @Override

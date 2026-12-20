@@ -33,10 +33,12 @@ public class ContentPortalWidgetContributor extends AnnotatedPortalWidgetContrib
   public static final String WIDGET_POLICIES = "content.policies";
   public static final String WIDGET_NEWS_FEED = "content.news-feed";
 
+  /** Creates the widget contributor with default schema generator and object mapper settings. */
   public ContentPortalWidgetContributor() {
     super();
   }
 
+  /** Creates the widget contributor using Spring-provided schema generator and object mapper beans. */
   @Autowired
   public ContentPortalWidgetContributor(
       final ObjectProvider<JsonSchemaGenerator> schemaGeneratorProvider,
@@ -63,6 +65,7 @@ public class ContentPortalWidgetContributor extends AnnotatedPortalWidgetContrib
     public boolean unackedOnly = false;
   }
 
+  /** Portal widget specification for displaying company announcements. */
   @PortalWidget(
       type = WIDGET_ANNOUNCEMENTS,
       version = "1",
@@ -110,6 +113,7 @@ public class ContentPortalWidgetContributor extends AnnotatedPortalWidgetContrib
     public boolean unackedOnly = false;
   }
 
+  /** Portal widget specification for quick lookup of effective company policies. */
   @PortalWidget(
       type = WIDGET_POLICIES,
       version = "1",
@@ -156,6 +160,7 @@ public class ContentPortalWidgetContributor extends AnnotatedPortalWidgetContrib
     public boolean headlineOnly = false;
   }
 
+  /** Portal widget specification for rendering the enterprise news card feed. */
   @PortalWidget(
       type = WIDGET_NEWS_FEED,
       version = "1",

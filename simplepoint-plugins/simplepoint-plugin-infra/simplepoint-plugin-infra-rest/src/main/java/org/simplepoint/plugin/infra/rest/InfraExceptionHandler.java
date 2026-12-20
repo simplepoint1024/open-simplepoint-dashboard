@@ -23,7 +23,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
       InfraProviderConfigController.class,
       InfraMessageBrokerController.class,
       InfraServiceMonitorController.class,
-      InfraConfigCenterController.class
+      InfraConfigCenterController.class,
+      InfraObservabilityController.class
     })
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class InfraExceptionHandler {

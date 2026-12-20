@@ -28,6 +28,7 @@ public class ContentActorAccess {
 
   private final ContactsDirectory contactsDirectory;
 
+  /** Creates the actor access resolver backed by the contacts directory. */
   public ContentActorAccess(final ContactsDirectory contactsDirectory) {
     this.contactsDirectory = contactsDirectory;
   }
@@ -44,10 +45,12 @@ public class ContentActorAccess {
       Set<String> authorities,
       Set<String> roles) {
 
+    /** Returns whether the actor holds the requested authority or is a global administrator. */
     public boolean hasAuthority(final String authority) {
       return administrator || (authority != null && authorities.contains(authority));
     }
 
+    /** Returns whether the actor can read content belonging to the given scope and tenant. */
     public boolean canAccessScope(final String entityScope, final @Nullable String entityTenantId) {
       if ("PLATFORM".equalsIgnoreCase(entityScope)) {
         return true;
@@ -55,6 +58,7 @@ public class ContentActorAccess {
       return tenantId != null && tenantId.equals(entityTenantId);
     }
 
+    /** Returns whether the actor can manage content belonging to the given scope and tenant. */
     public boolean canManageScope(final String entityScope, final @Nullable String entityTenantId) {
       if ("PLATFORM".equalsIgnoreCase(scopeType)) {
         return "PLATFORM".equalsIgnoreCase(entityScope);

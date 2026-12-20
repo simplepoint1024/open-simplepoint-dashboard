@@ -99,6 +99,14 @@ public class InfraMessageBrokerServiceImpl implements InfraMessageBrokerService 
     return InfraTableQuerySupport.pageList(queues, filters, pageable, defaultOrder);
   }
 
+  List<BrokerQueueView> listQueuesInternal(
+      final @Nullable String providerCode, final @Nullable String vhost) {
+    ProviderRuntimeConfig runtime =
+        providerService.resolveActiveRuntimeConfig(ProviderCategory.MESSAGE_BROKER, providerCode);
+    MessageBrokerProvider adapter = providerService.resolveBrokerProvider(runtime.providerType());
+    return adapter.listQueues(runtime, vhost, null);
+  }
+
   @Override
   public List<BrokerExchangeView> listExchanges(
       final @Nullable String providerCode,

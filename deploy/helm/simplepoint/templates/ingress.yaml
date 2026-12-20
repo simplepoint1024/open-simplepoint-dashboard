@@ -1,0 +1,51 @@
+{{- include "simplepoint.validateMode" . }}
+{{- if .Values.ingress.enabled }}
+{{- $backendComponent := "host" }}
+{{- $backendPort := 8080 }}
+{{- if eq .Values.deploymentMode "standalone" }}
+{{- $backendComponent = "standalone" }}
+{{- $backendPort = .Values.standalone.port }}
+{{- else if and .Values.services .Values.services.host }}
+{{- $backendPort = .Values.services.host.port }}
+{{- end }}
+{{- $backendServiceName := include "simplepoint.componentFullname" (dict "root" . "component" $backendComponent) }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "simplepoint.fullname" . }}
+  labels:
+    {{- include "simplepoint.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if .Values.ingress.className }}
+  ingressClassName: {{ .Values.ingress.className | quote }}
+  {{- end }}
+  {{- if .Values.ingress.tls }}
+  tls:
+    {{- range .Values.ingress.tls }}
+    - hosts:
+        {{- range .hosts }}
+        - {{ . | quote }}
+        {{- end }}
+      secretName: {{ .secretName | quote }}
+    {{- end }}
+  {{- end }}
+  rules:
+    {{- range .Values.ingress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range .paths }}
+          - path: {{ .path }}
+            pathType: {{ default "Prefix" .pathType }}
+            backend:
+              service:
+                name: {{ $backendServiceName }}
+                port:
+                  number: {{ $backendPort }}
+          {{- end }}
+    {{- end }}
+{{- end }}

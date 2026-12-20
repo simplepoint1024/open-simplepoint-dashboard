@@ -117,7 +117,9 @@ public final class AiSkillMarkdownCodec {
           List<String> items = new ArrayList<>();
           for (String part : inner.split(",")) {
             String clean = unquote(part.trim());
-            if (!clean.isEmpty()) items.add(clean);
+            if (!clean.isEmpty()) {
+              items.add(clean);
+            }
           }
           lists.put(key, items);
         } else {
@@ -191,7 +193,9 @@ public final class AiSkillMarkdownCodec {
 
   private static String firstNonBlank(final String... vals) {
     for (String v : vals) {
-      if (v != null && !v.isBlank()) return v.trim();
+      if (v != null && !v.isBlank()) {
+        return v.trim();
+      }
     }
     return "";
   }

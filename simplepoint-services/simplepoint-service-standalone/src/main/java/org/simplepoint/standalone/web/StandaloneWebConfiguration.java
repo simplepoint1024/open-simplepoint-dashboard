@@ -36,7 +36,9 @@ public class StandaloneWebConfiguration {
   @Bean
   @Order(30)
   public SecurityFilterChain standaloneAssets(HttpSecurity http) throws Exception {
-    var paths = new ArrayList<String>(List.of("/assets/**", "/favicon.ico", "/svg.svg"));
+    var paths =
+        new ArrayList<String>(
+            List.of("/assets/**", "/favicon.ico", "/manifest.webmanifest", "/svg.svg"));
     for (String mount : packagedFrontendMounts()) {
       paths.add(mount + "**");
     }
@@ -69,7 +71,7 @@ public class StandaloneWebConfiguration {
       @Override
       public void addResourceHandlers(ResourceHandlerRegistry registry) {
         registry
-            .addResourceHandler("/favicon.ico", "/svg.svg")
+            .addResourceHandler("/favicon.ico", "/manifest.webmanifest", "/svg.svg")
             .addResourceLocations("classpath:/static/")
             .setCacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePublic());
         registry

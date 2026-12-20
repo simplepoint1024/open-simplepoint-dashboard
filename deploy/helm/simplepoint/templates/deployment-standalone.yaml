@@ -1,0 +1,145 @@
+{{- include "simplepoint.validateMode" . }}
+{{- if eq .Values.deploymentMode "standalone" }}
+{{- $component := "standalone" }}
+{{- $standaloneAutoscaling := default (dict) .Values.standalone.autoscaling }}
+{{- $autoscalingEnabled := .Values.autoscaling.enabled }}
+{{- if hasKey $standaloneAutoscaling "enabled" }}
+{{- $autoscalingEnabled = $standaloneAutoscaling.enabled }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "simplepoint.componentFullname" (dict "root" . "component" $component) }}
+  labels:
+    {{- include "simplepoint.componentLabels" (dict "root" . "component" $component) | nindent 4 }}
+spec:
+  {{- if not $autoscalingEnabled }}
+  replicas: {{ .Values.standalone.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "simplepoint.componentSelectorLabels" (dict "root" . "component" $component) | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- include "simplepoint.prometheusAnnotations" (dict "root" . "port" .Values.standalone.port) | nindent 8 }}
+      labels:
+        {{- include "simplepoint.componentLabels" (dict "root" . "component" $component) | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "simplepoint.serviceAccountName" . }}
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      terminationGracePeriodSeconds: {{ .Values.standalone.terminationGracePeriodSeconds }}
+      containers:
+        - name: standalone
+          image: {{ include "simplepoint.image" (dict "root" . "image" .Values.standalone.image) | quote }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.standalone.port }}
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: {{ include "simplepoint.fullname" . }}-config
+          env:
+            - name: SERVER_PORT
+              value: {{ .Values.standalone.port | quote }}
+            {{- if .Values.standalone.jvmOpts }}
+            - name: JAVA_TOOL_OPTIONS
+              value: {{ .Values.standalone.jvmOpts | quote }}
+            {{- end }}
+            {{- include "simplepoint.secretEnv" (dict "root" . "dbRequired" true "serviceClientSecretKey" "") | nindent 12 }}
+            {{- if .Values.secretRefs.serviceAuth.existingSecret }}
+            - name: SIMPLEPOINT_STORAGE_CREDENTIAL_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretRefs.serviceAuth.existingSecret | quote }}
+                  key: "SIMPLEPOINT_STORAGE_CREDENTIAL_ENCRYPTION_KEY"
+                  optional: true
+            - name: SIMPLEPOINT_OAUTH2_EXTERNAL_PROVIDER_CREDENTIAL_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretRefs.serviceAuth.existingSecret | quote }}
+                  key: "SIMPLEPOINT_OAUTH2_EXTERNAL_PROVIDER_CREDENTIAL_ENCRYPTION_KEY"
+                  optional: true
+            - name: SIMPLEPOINT_AI_CREDENTIAL_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretRefs.serviceAuth.existingSecret | quote }}
+                  key: "SIMPLEPOINT_AI_CREDENTIAL_ENCRYPTION_KEY"
+                  optional: true
+            - name: SIMPLEPOINT_AI_API_KEY_HASH_PEPPER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretRefs.serviceAuth.existingSecret | quote }}
+                  key: "SIMPLEPOINT_AI_API_KEY_HASH_PEPPER"
+                  optional: true
+            {{- end }}
+            {{- with .Values.standalone.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          startupProbe:
+            httpGet:
+              path: {{ .Values.standalone.livenessPath | quote }}
+              port: http
+            failureThreshold: 30
+            periodSeconds: 5
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.standalone.healthPath | quote }}
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.standalone.livenessPath | quote }}
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.standalone.resources | nindent 12 }}
+          {{- if .Values.secretRefs.authKeyring.enabled }}
+          volumeMounts:
+            - name: auth-keyring
+              mountPath: {{ .Values.secretRefs.authKeyring.mountPath | quote }}
+              readOnly: true
+          {{- end }}
+      {{- if .Values.secretRefs.authKeyring.enabled }}
+      volumes:
+        - name: auth-keyring
+          secret:
+            secretName: {{ .Values.secretRefs.authKeyring.existingSecret | quote }}
+            defaultMode: 0400
+            optional: true
+      {{- end }}
+      {{- with .Values.standalone.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.standalone.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.standalone.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

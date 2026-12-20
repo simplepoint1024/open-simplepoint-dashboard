@@ -12,6 +12,7 @@ import org.simplepoint.plugin.app.form.api.model.ApplicationFormRuntimeFieldDefi
 import org.simplepoint.plugin.app.form.api.model.FormComponentDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormCondition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
+import org.simplepoint.plugin.app.form.api.model.FormPrintTemplate;
 import org.simplepoint.plugin.app.form.api.model.FormRuleDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormSceneDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormStorageMode;
@@ -181,7 +182,29 @@ public class FormRuntimeDocumentCompiler {
                 form.document().presentation().listFieldOrder().stream()
                     .filter(id -> accessByField.get(id) != FieldAccess.HIDDEN)
                     .toList(),
-                form.document().presentation().labelWidth()));
+                form.document().presentation().labelWidth()),
+        projectPrintTemplate(form.document().printTemplate(), accessByField));
+  }
+
+  private static FormPrintTemplate projectPrintTemplate(
+      final FormPrintTemplate template, final Map<String, FieldAccess> accessByField) {
+    if (template == null) {
+      return null;
+    }
+    return new FormPrintTemplate(
+        template.enabled(),
+        template.paperSize(),
+        template.orientation(),
+        template.headerTitle(),
+        template.subtitle(),
+        template.logoObjectId(),
+        template.showQrCode(),
+        template.watermarkText(),
+        template.signatureLabels(),
+        template.footerNote(),
+        template.hiddenFieldIds().stream()
+            .filter(id -> accessByField.get(id) != FieldAccess.HIDDEN)
+            .toList());
   }
 
   private static ApplicationFormRuntimeFieldDefinition runtimeField(

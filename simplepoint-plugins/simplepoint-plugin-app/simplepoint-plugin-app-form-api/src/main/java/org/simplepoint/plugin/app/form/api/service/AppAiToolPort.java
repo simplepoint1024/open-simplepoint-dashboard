@@ -76,4 +76,22 @@ public interface AppAiToolPort {
       @Nullable String contextId,
       String applicationId,
       String formId);
+
+  /** Lists published external form actions visible and executable by the caller in the tenant. */
+  @RemoteOperation(idempotent = true)
+  List<Map<String, Object>> listExternalActions(
+      String tenantId,
+      String userId,
+      @Nullable String contextId,
+      @Nullable String keyword,
+      int limit);
+
+  /** Invokes an authorized published external form action respecting user RBAC and tenant scope. */
+  @RemoteOperation(idempotent = false)
+  Map<String, Object> invokeExternalAction(
+      String tenantId,
+      String userId,
+      @Nullable String contextId,
+      String actionKey,
+      Map<String, Object> payload);
 }

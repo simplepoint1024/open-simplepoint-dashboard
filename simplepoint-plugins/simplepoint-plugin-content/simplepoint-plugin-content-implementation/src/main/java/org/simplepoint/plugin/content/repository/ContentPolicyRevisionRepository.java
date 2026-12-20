@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface ContentPolicyRevisionRepository
     extends JpaRepository<ContentPolicyRevisionEntity, String> {
 
+  /** Lists immutable revision snapshots for a policy series ordered by version number descending. */
   List<ContentPolicyRevisionEntity> findByPolicySeriesIdOrderByVersionNumberDesc(
       String policySeriesId);
 }

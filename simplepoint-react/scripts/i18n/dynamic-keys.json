@@ -775,7 +775,7 @@
     },
     {
       "file": "libs/components/FormRuntime/import/RecordImportDrawer.tsx",
-      "expression": "'app.import.file.' + cause.reason",
+      "expression": "`app.import.file.${cause.reason}`",
       "expectedOccurrences": 1,
       "mode": "finite",
       "resolvedKeys": [
@@ -786,7 +786,7 @@
     },
     {
       "file": "libs/components/FormRuntime/import/RecordImportDrawer.tsx",
-      "expression": "'app.import.status.' + entry.status",
+      "expression": "`app.import.status.${status}`",
       "expectedOccurrences": 1,
       "mode": "finite",
       "resolvedKeys": [

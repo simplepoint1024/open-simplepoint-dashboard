@@ -6,6 +6,7 @@ dependencies {
     api(project(":simplepoint-plugins:simplepoint-plugin-workflow:simplepoint-plugin-workflow-api"))
     implementation(project(":simplepoint-data:simplepoint-data-jpa"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-app:simplepoint-plugin-app-form-api"))
+    implementation(project(":simplepoint-plugins:simplepoint-plugin-content:simplepoint-plugin-content-api"))
     implementation(project(":simplepoint-plugins:simplepoint-plugins-rbac:simplepoint-plugin-rbac-tenant-api"))
     implementation(project(":simplepoint-plugins:simplepoint-plugin-notification:simplepoint-plugin-notification-api"))
     implementation(platform("org.flowable:flowable-bom:${rootProject.libs.versions.flowable.get()}"))

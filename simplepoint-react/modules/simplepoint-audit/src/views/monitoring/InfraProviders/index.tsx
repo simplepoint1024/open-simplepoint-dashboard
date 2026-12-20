@@ -9,7 +9,7 @@ import TableActions from '@simplepoint/components/Table/Actions';
 import DeleteConfirmation from '@simplepoint/components/Table/DeleteConfirmation';
 import {resolveApiErrorMessage} from '@simplepoint/shared/api/client';
 import {usePageActive, usePageSelected} from '@simplepoint/shared/page/hooks';
-import {Alert, App as AntApp, Tag} from 'antd';
+import {Alert, App as AntApp, Space, Tag} from 'antd';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   createInfraProvider,
@@ -24,6 +24,16 @@ import {
 } from '@/api/infra';
 import {HealthBadge, useInfraPageContext} from '../infraShared';
 import '../infra.css';
+import {
+  buildCreateProviderFormData,
+  buildEditProviderFormData,
+  buildProviderFormSchema,
+  buildSaveProviderPayload,
+  formatAdapterDisplayLabel,
+  formatCategoryLabel,
+  normalizeProviderFormChange,
+  resolveCategoryAdapters,
+} from './providerForm';
 
 export default function InfraProvidersPage() {
   const {scopeKey} = useInfraPageContext();
@@ -61,43 +71,27 @@ function ScopedInfraProvidersPage() {
   }, [active]);
 
   const selectedCategory = String(formData.category ?? 'MESSAGE_BROKER') as ProviderCategory;
+  const selectedProviderType = String(formData.providerType ?? '');
   const categoryAdapters = useMemo(
-    () => adapters.filter((a) => a.category === selectedCategory),
+    () => resolveCategoryAdapters(adapters, selectedCategory),
     [adapters, selectedCategory],
   );
   const selectedAdapter = useMemo(
-    () => categoryAdapters.find((a) => a.providerType === String(formData.providerType ?? '')),
-    [categoryAdapters, formData.providerType],
+    () => categoryAdapters.find((a) => a.providerType === selectedProviderType),
+    [categoryAdapters, selectedProviderType],
   );
 
   const openCreate = useCallback(() => {
     setActionError('');
     setEditingRow(null);
-    setFormData({
-      category: 'MESSAGE_BROKER',
-      providerType: 'RABBITMQ',
-      enabled: true,
-      defaultProvider: false,
-    });
+    setFormData(buildCreateProviderFormData(adapters));
     setEditorOpen(true);
-  }, []);
+  }, [adapters]);
 
   const openEdit = useCallback((row: ProviderConfigRow) => {
     setActionError('');
     setEditingRow(row);
-    setFormData({
-      code: row.code,
-      name: row.name,
-      category: row.category,
-      providerType: row.providerType,
-      endpoint: row.endpoint ?? '',
-      username: row.username ?? '',
-      secret: '',
-      namespaceOrVhost: row.namespaceOrVhost ?? '',
-      optionsJson: row.optionsJson ?? '',
-      enabled: row.enabled,
-      defaultProvider: row.defaultProvider,
-    });
+    setFormData(buildEditProviderFormData(row));
     setEditorOpen(true);
   }, []);
 
@@ -120,19 +114,7 @@ function ScopedInfraProvidersPage() {
   const handleSave = async (values: Record<string, unknown>) => {
     setBusy(true);
     setActionError('');
-    const payload = {
-      code: String(values.code ?? '').trim(),
-      name: String(values.name ?? '').trim(),
-      category: String(values.category ?? 'MESSAGE_BROKER') as ProviderCategory,
-      providerType: String(values.providerType ?? '').trim(),
-      endpoint: values.endpoint ? String(values.endpoint).trim() : undefined,
-      username: values.username ? String(values.username).trim() : undefined,
-      secret: values.secret ? String(values.secret) : undefined,
-      namespaceOrVhost: values.namespaceOrVhost ? String(values.namespaceOrVhost).trim() : undefined,
-      optionsJson: values.optionsJson ? String(values.optionsJson).trim() : undefined,
-      enabled: values.enabled !== false,
-      defaultProvider: Boolean(values.defaultProvider),
-    };
+    const payload = buildSaveProviderPayload(values);
     try {
       if (editingRow) {
         await updateInfraProvider(editingRow.id, payload);
@@ -174,25 +156,42 @@ function ScopedInfraProvidersPage() {
           title: t('infra.provider.category', '中间件分类'),
           dataIndex: 'category',
           key: 'category',
-          width: 145,
-          render: (val: string) => <Tag color="blue">{val}</Tag>,
+          width: 135,
+          render: (val: string) => <Tag color="blue">{formatCategoryLabel(t, val)}</Tag>,
         },
         {
           title: t('infra.provider.providerType', '适配器类型'),
           dataIndex: 'providerType',
           key: 'providerType',
-          width: 145,
-          render: (val: string) => <Tag color="geekblue">{val}</Tag>,
+          width: 220,
+          ellipsis: true,
+          render: (val: string, row) => (
+            <Tag color="geekblue">{formatAdapterDisplayLabel(adapters, row.category, val)}</Tag>
+          ),
         },
-        {title: t('infra.provider.endpoint', '接入地址'), dataIndex: 'endpoint', key: 'endpoint', width: 220, ellipsis: true},
-        {title: t('infra.provider.namespaceOrVhost', '命名空间 / VHost'), dataIndex: 'namespaceOrVhost', key: 'namespaceOrVhost', width: 130},
+        {
+          title: t('infra.provider.endpoint', '接入地址'),
+          dataIndex: 'endpoint',
+          key: 'endpoint',
+          width: 220,
+          ellipsis: true,
+        },
+        {
+          title: t('infra.provider.namespaceOrVhost', '命名空间 / VHost'),
+          dataIndex: 'namespaceOrVhost',
+          key: 'namespaceOrVhost',
+          width: 140,
+        },
         {
           title: t('infra.provider.enabled', '启用状态'),
           dataIndex: 'enabled',
           key: 'enabled',
           width: 95,
           render: (val: boolean) => (
-            <StatusTag tone={val ? 'success' : 'neutral'} label={val ? t('infra.common.yes', '是') : t('infra.common.no', '否')} />
+            <StatusTag
+              tone={val ? 'success' : 'neutral'}
+              label={val ? t('infra.common.yes', '是') : t('infra.common.no', '否')}
+            />
           ),
         },
         {
@@ -266,17 +265,20 @@ function ScopedInfraProvidersPage() {
           },
         },
       ]),
-    [busy, capabilities.canManageProviders, formatTime, handleTest, list, openEdit, selected, t, testingId],
+    [adapters, busy, capabilities.canManageProviders, formatTime, handleTest, list, openEdit, selected, t, testingId],
   );
 
-  const adapterTypeEnum =
-    categoryAdapters.length > 0
-      ? categoryAdapters.map((a) => a.providerType)
-      : selectedCategory === 'MESSAGE_BROKER'
-        ? ['RABBITMQ', 'KAFKA', 'ROCKETMQ', 'PULSAR']
-        : selectedCategory === 'SERVICE_REGISTRY'
-          ? ['CONSUL', 'LOCAL_STANDALONE', 'NACOS', 'EUREKA', 'KUBERNETES']
-          : ['CONSUL_KV', 'LOCAL_PROFILE', 'NACOS', 'APOLLO', 'SPRING_CLOUD_CONFIG'];
+  const {schema: formSchema, uiSchema: formUiSchema} = useMemo(
+    () =>
+      buildProviderFormSchema({
+        t,
+        editingRow,
+        category: selectedCategory,
+        providerType: selectedProviderType,
+        categoryAdapters,
+      }),
+    [categoryAdapters, editingRow, selectedCategory, selectedProviderType, t],
+  );
 
   return (
     <div className="infra-bounded-page">
@@ -326,7 +328,7 @@ function ScopedInfraProvidersPage() {
       </div>
 
       <ResourceDrawer
-        open={editorOpen}
+        open={editorOpen && selected}
         placement="right"
         defaultWidth={680}
         locked={busy}
@@ -341,13 +343,45 @@ function ScopedInfraProvidersPage() {
             selectedKeys={[]}
             selectedRows={[]}
             buttons={[
-              {key: 'cancel', sort: 1, text: t('infra.common.cancel', '取消'), disabled: busy, onClick: () => setEditorOpen(false)},
-              {key: 'submit', sort: 2, type: 'primary', text: t('infra.common.submit', '确认提交'), loading: busy, onClick: () => formRef.current?.submit()},
+              {
+                key: 'cancel',
+                sort: 1,
+                text: t('infra.common.cancel', '取消'),
+                disabled: busy,
+                onClick: () => setEditorOpen(false),
+              },
+              {
+                key: 'submit',
+                sort: 2,
+                type: 'primary',
+                text: t('infra.common.submit', '确认提交'),
+                loading: busy,
+                onClick: () => formRef.current?.submit(),
+              },
             ]}
           />
         }
       >
         {actionError && <Alert type="error" showIcon title={actionError} style={{marginBottom: 12}} />}
+        {selectedAdapter && (
+          <Space size={8} wrap style={{marginBottom: 12}}>
+            <StatusTag
+              tone={selectedAdapter.implemented ? 'success' : 'warning'}
+              label={
+                selectedAdapter.implemented
+                  ? t('infra.provider.adapter.implemented', '一级生产适配器已就绪')
+                  : t('infra.provider.adapter.reserved', 'SPI 预留扩展点')
+              }
+            />
+            {selectedAdapter.implemented && (
+              <Tag color={selectedAdapter.supportsWrite ? 'blue' : 'default'}>
+                {selectedAdapter.supportsWrite
+                  ? t('infra.provider.adapter.readWrite', '支持读写与运维操作')
+                  : t('infra.provider.adapter.readOnly', '支持只读探测与监控')}
+              </Tag>
+            )}
+          </Space>
+        )}
         {selectedAdapter && !selectedAdapter.implemented && (
           <Alert
             type="warning"
@@ -361,48 +395,19 @@ function ScopedInfraProvidersPage() {
           hideSubmit
           disabled={busy}
           formData={formData}
-          onChange={({formData: next}) => setFormData(next as Record<string, unknown>)}
+          onChange={({formData: next}) =>
+            setFormData((prev) => normalizeProviderFormChange(prev, next as Record<string, unknown>, adapters))
+          }
           onSubmit={({formData: values}) => {
             void handleSave(values as Record<string, unknown>);
           }}
-          schema={{
-            type: 'object',
-            required: ['code', 'name', 'category', 'providerType'],
-            properties: {
-              code: {type: 'string', minLength: 2, title: t('infra.provider.code', '连接编码'), readOnly: Boolean(editingRow)},
-              name: {type: 'string', minLength: 1, title: t('infra.provider.name', '连接名称')},
-              category: {
-                type: 'string',
-                title: t('infra.provider.category', '中间件分类'),
-                enum: ['MESSAGE_BROKER', 'SERVICE_REGISTRY', 'CONFIG_CENTER'],
-              },
-              providerType: {
-                type: 'string',
-                title: t('infra.provider.providerType', '适配器类型'),
-                enum: adapterTypeEnum,
-              },
-              endpoint: {type: 'string', title: t('infra.provider.endpoint', '接入地址')},
-              username: {type: 'string', title: t('infra.provider.username', '认证账号')},
-              secret: {
-                type: 'string',
-                title: t('infra.provider.secret', '认证密钥 / 令牌'),
-                description: editingRow ? t('infra.provider.secretPlaceholder', '留空则保留已有密钥不变') : undefined,
-              },
-              namespaceOrVhost: {type: 'string', title: t('infra.provider.namespaceOrVhost', '命名空间 / VHost')},
-              optionsJson: {type: 'string', title: t('infra.provider.optionsJson', '扩展参数（JSON）')},
-              enabled: {type: 'boolean', title: t('infra.provider.enabled', '启用状态')},
-              defaultProvider: {type: 'boolean', title: t('infra.provider.defaultProvider', '默认连接器')},
-            },
-          }}
-          uiSchema={{
-            secret: {'ui:widget': 'password'},
-            optionsJson: {'ui:widget': 'textarea', 'ui:options': {rows: 3}},
-          }}
+          schema={formSchema}
+          uiSchema={formUiSchema}
         />
       </ResourceDrawer>
 
       <DeleteConfirmation
-        open={Boolean(deletingRow)}
+        open={Boolean(deletingRow) && selected}
         pending={busy}
         error={actionError}
         onConfirm={() => {

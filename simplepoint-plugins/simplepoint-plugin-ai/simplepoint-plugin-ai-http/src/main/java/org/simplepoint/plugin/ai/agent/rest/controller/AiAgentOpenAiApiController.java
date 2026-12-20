@@ -60,6 +60,7 @@ public class AiAgentOpenAiApiController {
   private final Executor inferenceExecutor;
   private final AiProperties properties;
 
+  /** Creates the OpenAI-compatible published agent chat completions controller. */
   public AiAgentOpenAiApiController(
       final AiGatewayAccessService accessService,
       final AiAgentService agentService,
@@ -75,6 +76,7 @@ public class AiAgentOpenAiApiController {
     this.properties = properties;
   }
 
+  /** Handles synchronous or streaming OpenAI-compatible chat completions for a published agent. */
   @PostMapping("/{agentCode}/chat/completions")
   @Operation(summary = "OpenAI Chat Completions 兼容智能体调用接口（支持流式与非流式）")
   public ResponseEntity<?> chatCompletions(

@@ -25,6 +25,7 @@ import org.simplepoint.plugin.app.form.api.model.FormComponentDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormCondition;
 import org.simplepoint.plugin.app.form.api.model.FormFieldDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormIndexDefinition;
+import org.simplepoint.plugin.app.form.api.model.FormPrintTemplate;
 import org.simplepoint.plugin.app.form.api.model.FormRuleDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormSceneDefinition;
 import org.simplepoint.plugin.app.form.api.model.FormValue;
@@ -137,7 +138,26 @@ public class FormDocumentCodec {
                 Comparator.comparing(
                     org.simplepoint.plugin.app.form.api.model.relation.FormRelationDefinition
                         ::relationId))
-            .toList());
+            .toList(),
+        canonicalPrintTemplate(document.printTemplate()));
+  }
+
+  private static FormPrintTemplate canonicalPrintTemplate(final FormPrintTemplate template) {
+    if (template == null) {
+      return null;
+    }
+    return new FormPrintTemplate(
+        template.enabled(),
+        template.paperSize(),
+        template.orientation(),
+        template.headerTitle(),
+        template.subtitle(),
+        template.logoObjectId(),
+        template.showQrCode(),
+        template.watermarkText(),
+        template.signatureLabels(),
+        template.footerNote(),
+        template.hiddenFieldIds().stream().sorted().toList());
   }
 
   private FormFieldDefinition canonicalField(final FormFieldDefinition field) {

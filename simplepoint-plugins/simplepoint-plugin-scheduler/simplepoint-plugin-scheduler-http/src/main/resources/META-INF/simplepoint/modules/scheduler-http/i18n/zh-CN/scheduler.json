@@ -69,6 +69,7 @@
   "scheduler.handler.NOTIFICATION_DISPATCH": "站内通知提醒",
   "scheduler.handler.PLATFORM_BUILTIN": "平台内置维护",
   "scheduler.handler.INVOICE_RED_FLUSH_PATROL": "发票红冲定时巡检",
+  "scheduler.handler.CONTENT_LIFECYCLE": "企业内容生命周期",
   "scheduler.builtin.heartbeat": "调度中心心跳自检",
   "scheduler.builtin.prune": "清理过期执行历史日志",
   "scheduler.status.ACTIVE": "运行中",
@@ -132,5 +133,6 @@
   "scheduler.sourceModule.attendance": "考勤管理",
   "scheduler.sourceModule.mail": "企业邮件",
   "scheduler.sourceModule.dna": "数据底座",
-  "scheduler.sourceModule.system": "系统维护"
+  "scheduler.sourceModule.system": "系统维护",
+  "scheduler.sourceModule.content": "企业内容中心"
 }

@@ -65,7 +65,7 @@ public final class PhysicalModelOwnershipRegistry {
       ManagedRuntimeDataSourceProvider.ManagedRuntimeDataSource handle)
       throws SQLException {
     return switch (handle.runtimeDialect().dialectId()) {
-      case "postgresql" -> {
+      case "postgresql", "kingbase" -> {
         if (handle.metadataCatalog() != null
             && !handle.metadataCatalog().equals(connection.getCatalog())) {
           throw new DnaRuntimeException(
@@ -75,6 +75,7 @@ public final class PhysicalModelOwnershipRegistry {
         yield handle.metadataSchema();
       }
       case "mysql" -> handle.metadataCatalog();
+      case "dm", "oracle", "sqlserver" -> handle.metadataSchema();
       default ->
           throw new DnaRuntimeException(
               DnaRuntimeErrorCode.PHYSICAL_OWNERSHIP_UNAVAILABLE,

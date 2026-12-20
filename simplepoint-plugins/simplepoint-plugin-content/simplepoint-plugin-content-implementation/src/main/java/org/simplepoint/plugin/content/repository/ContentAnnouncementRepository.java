@@ -14,8 +14,10 @@ public interface ContentAnnouncementRepository
     extends JpaRepository<ContentAnnouncementEntity, String>,
         JpaSpecificationExecutor<ContentAnnouncementEntity> {
 
+  /** Finds a non-deleted announcement by its identifier. */
   Optional<ContentAnnouncementEntity> findByIdAndDeletedAtIsNull(String id);
 
+  /** Finds published announcements visible within the given tenant or platform scope. */
   @Query(
       "select a from ContentAnnouncementEntity a "
           + "where a.deletedAt is null and a.status = 'PUBLISHED' "

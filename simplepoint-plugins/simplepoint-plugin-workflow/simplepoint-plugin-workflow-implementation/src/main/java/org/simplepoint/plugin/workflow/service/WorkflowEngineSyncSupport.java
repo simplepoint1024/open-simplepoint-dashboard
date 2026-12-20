@@ -71,6 +71,7 @@ final class WorkflowEngineSyncSupport {
   private final WorkflowFormContracts formContracts;
   private final @Nullable WorkflowSubmissionJournal submissions;
   private final Map<String, WorkflowFormProvider> formProviders;
+  private final @Nullable WorkflowContentCallbackHook contentCallbacks;
 
   WorkflowEngineSyncSupport(
       final EntityManager entityManager,
@@ -82,6 +83,30 @@ final class WorkflowEngineSyncSupport {
       final WorkflowFormContracts formContracts,
       final @Nullable WorkflowSubmissionJournal submissions,
       final Map<String, WorkflowFormProvider> formProviders) {
+    this(
+        entityManager,
+        taskService,
+        historyService,
+        objectMapper,
+        tenantService,
+        auditIdentities,
+        formContracts,
+        submissions,
+        formProviders,
+        null);
+  }
+
+  WorkflowEngineSyncSupport(
+      final EntityManager entityManager,
+      final TaskService taskService,
+      final HistoryService historyService,
+      final ObjectMapper objectMapper,
+      final TenantDirectory tenantService,
+      final AuditIdentityDirectory auditIdentities,
+      final WorkflowFormContracts formContracts,
+      final @Nullable WorkflowSubmissionJournal submissions,
+      final Map<String, WorkflowFormProvider> formProviders,
+      final @Nullable WorkflowContentCallbackHook contentCallbacks) {
     this.entityManager = entityManager;
     this.taskService = taskService;
     this.historyService = historyService;
@@ -91,6 +116,7 @@ final class WorkflowEngineSyncSupport {
     this.formContracts = formContracts;
     this.submissions = submissions;
     this.formProviders = formProviders;
+    this.contentCallbacks = contentCallbacks;
   }
 
   /** Native-job pre-commit boundary; does not acquire any platform lock or create a message. */
@@ -158,6 +184,13 @@ final class WorkflowEngineSyncSupport {
   void publishTerminal(final WorkflowInstanceEntity instance) {
     if (submissions != null) {
       submissions.terminal(instance);
+    }
+    notifyContentTerminal(instance);
+  }
+
+  void notifyContentTerminal(final WorkflowInstanceEntity instance) {
+    if (contentCallbacks != null) {
+      contentCallbacks.notifyTerminal(instance);
     }
   }
 

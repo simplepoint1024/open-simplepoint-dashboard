@@ -123,7 +123,8 @@ class SchedulerJobControllerMockMvcTest {
                     "APP_FORM_CALLBACK",
                     "NOTIFICATION_DISPATCH",
                     "PLATFORM_BUILTIN",
-                    "INVOICE_RED_FLUSH_PATROL")))
+                    "INVOICE_RED_FLUSH_PATROL",
+                    "CONTENT_LIFECYCLE")))
         .andExpect(jsonPath("$.schema.properties.nextFireAt.format").value("date-time"))
         .andExpect(jsonPath("$.schema['x-query'].maxPageSize").value(TablePagination.MAX_PAGE_SIZE))
         .andExpect(jsonPath("$.schema['x-query'].fields.code.sortable").value(true))

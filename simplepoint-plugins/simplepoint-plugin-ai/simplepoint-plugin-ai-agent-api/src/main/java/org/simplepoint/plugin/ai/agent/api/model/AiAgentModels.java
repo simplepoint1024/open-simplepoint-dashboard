@@ -23,9 +23,11 @@ public final class AiAgentModels {
 
   private AiAgentModels() {}
 
+  /** Generic paginated result envelope for AI workbench list endpoints. */
   public record AiPageView<T>(
       List<T> content, int number, int size, long totalElements, int totalPages) {}
 
+  /** Caller capability summary governing create, edit, manage, delete, and execute actions. */
   public record AiWorkbenchCapabilitiesView(
       String scopeType,
       @Nullable String tenantId,
@@ -37,6 +39,7 @@ public final class AiAgentModels {
 
   // ==================== Tools ====================
 
+  /** Command payload for creating or updating a custom AI tool definition. */
   public record ToolSaveCommand(
       String code,
       String name,
@@ -51,9 +54,11 @@ public final class AiAgentModels {
       @Nullable Integer timeoutSeconds,
       @Nullable Boolean enabled) {}
 
+  /** Partial patch payload for updating a tool's confirmation policy or enabled status. */
   public record ToolPolicyPatchCommand(
       @Nullable String confirmationPolicy, @Nullable Boolean enabled) {}
 
+  /** Table and detail view of a registered AI tool definition. */
   @ButtonDeclarations({
     @ButtonDeclaration(
         title = PublicButtonKeys.ADD_TITLE,
@@ -168,6 +173,7 @@ public final class AiAgentModels {
 
   // ==================== Skills ====================
 
+  /** Command payload for creating or updating an AI skill definition. */
   public record SkillSaveCommand(
       @Nullable String code,
       String name,
@@ -184,10 +190,13 @@ public final class AiAgentModels {
       @Nullable List<String> tags,
       @Nullable Boolean enabled) {}
 
+  /** Command payload for importing a skill definition from standard {@code SKILL.md} text. */
   public record SkillImportMarkdownCommand(String markdown, @Nullable Boolean overwriteExisting) {}
 
+  /** Exported {@code SKILL.md} filename and markdown document content. */
   public record SkillMarkdownExportView(String fileName, String markdown) {}
 
+  /** Table and detail view of an AI skill definition. */
   @ButtonDeclarations({
     @ButtonDeclaration(
         title = PublicButtonKeys.ADD_TITLE,
@@ -321,9 +330,11 @@ public final class AiAgentModels {
 
   // ==================== Agents ====================
 
+  /** Selectable chat model option exposed for agent configuration and runtime switching. */
   public record AgentModelOption(
       String id, String modelId, String displayName, String modelType, String scopeType) {}
 
+  /** Command payload for creating or updating an AI agent definition. */
   public record AgentSaveCommand(
       @Nullable String code,
       String name,
@@ -353,15 +364,8 @@ public final class AiAgentModels {
       @Nullable String status,
       @Nullable Boolean enabled) {}
 
+  /** Table and detail view of an AI agent definition. */
   @ButtonDeclarations({
-    @ButtonDeclaration(
-        title = PublicButtonKeys.ADD_TITLE,
-        key = PublicButtonKeys.ADD_KEY,
-        icon = Icons.PLUS_CIRCLE,
-        sort = 0,
-        argumentMinSize = 0,
-        argumentMaxSize = 0,
-        authority = "ai.workbench.agents.manage"),
     @ButtonDeclaration(
         title = PublicButtonKeys.EDIT_TITLE,
         key = PublicButtonKeys.EDIT_KEY,
@@ -516,6 +520,24 @@ public final class AiAgentModels {
       @Nullable String sqlText,
       @Nullable Map<String, Object> extra) {}
 
+  /** Multimodal image or document attachment accompanying a user chat turn. */
+  public record ChatAttachment(
+      @Nullable String objectId,
+      @Nullable String fileName,
+      @Nullable String mimeType,
+      @Nullable Long size,
+      @Nullable String kind,
+      @Nullable String base64Data) {}
+
+  /** Persisted attachment metadata stored on a user message without inline binary payloads. */
+  public record MessageAttachmentMeta(
+      @Nullable String objectId,
+      String fileName,
+      @Nullable String mimeType,
+      @Nullable Long size,
+      String kind) {}
+
+  /** Command payload for sending a user message turn to the AI assistant runtime. */
   public record AssistantChatCommand(
       @Nullable String conversationId,
       @Nullable String agentCode,
@@ -523,10 +545,34 @@ public final class AiAgentModels {
       @Nullable String thinkingEffort,
       String message,
       @Nullable PageContextPayload pageContext,
-      @Nullable List<String> extraKnowledgeBaseIds) {}
+      @Nullable List<String> extraKnowledgeBaseIds,
+      @Nullable List<ChatAttachment> attachments) {
 
+    /** Backward-compatible constructor omitting multimodal attachments. */
+    public AssistantChatCommand(
+        final @Nullable String conversationId,
+        final @Nullable String agentCode,
+        final @Nullable String modelDefinitionId,
+        final @Nullable String thinkingEffort,
+        final String message,
+        final @Nullable PageContextPayload pageContext,
+        final @Nullable List<String> extraKnowledgeBaseIds) {
+      this(
+          conversationId,
+          agentCode,
+          modelDefinitionId,
+          thinkingEffort,
+          message,
+          pageContext,
+          extraKnowledgeBaseIds,
+          null);
+    }
+  }
+
+  /** Command payload recording a user's approval or rejection of a pending tool action. */
   public record PendingActionDecisionCommand(String decision, @Nullable String modifiedArgumentsJson) {}
 
+  /** Trace record describing a single tool invocation executed during an assistant turn. */
   public record ToolTraceItem(
       String toolCode,
       String toolName,
@@ -536,17 +582,20 @@ public final class AiAgentModels {
       @Nullable String resultPreview,
       long durationMillis) {}
 
+  /** Grounding citation pointing to a knowledge snippet or business source referenced by an answer. */
   public record CitationItem(
       String sourceType,
       String title,
       @Nullable String snippet,
       @Nullable String linkUrl) {}
 
+  /** Structured UI action emitted by an assistant turn for the host client to execute. */
   public record ClientActionItem(
       String actionType,
       String label,
       Map<String, Object> payload) {}
 
+  /** View of a human-in-the-loop tool invocation awaiting or recording user confirmation. */
   public record PendingToolActionView(
       String id,
       String conversationId,
@@ -560,6 +609,7 @@ public final class AiAgentModels {
       Instant createdAt,
       @Nullable Instant decidedAt) {}
 
+  /** View of a persisted user or assistant message within a conversation. */
   public record ConversationMessageView(
       String id,
       String conversationId,
@@ -575,8 +625,47 @@ public final class AiAgentModels {
       @Nullable Integer inputTokens,
       @Nullable Integer outputTokens,
       @Nullable Long durationMillis,
-      Instant createdAt) {}
+      Instant createdAt,
+      List<MessageAttachmentMeta> attachments) {
 
+    /** Backward-compatible constructor omitting attachment metadata. */
+    public ConversationMessageView(
+        final String id,
+        final String conversationId,
+        final String role,
+        final @Nullable String content,
+        final @Nullable String reasoningContent,
+        final @Nullable String modelId,
+        final @Nullable String thinkingEffort,
+        final List<ToolTraceItem> toolTraces,
+        final List<CitationItem> citations,
+        final List<ClientActionItem> clientActions,
+        final @Nullable PendingToolActionView pendingAction,
+        final @Nullable Integer inputTokens,
+        final @Nullable Integer outputTokens,
+        final @Nullable Long durationMillis,
+        final Instant createdAt) {
+      this(
+          id,
+          conversationId,
+          role,
+          content,
+          reasoningContent,
+          modelId,
+          thinkingEffort,
+          toolTraces,
+          citations,
+          clientActions,
+          pendingAction,
+          inputTokens,
+          outputTokens,
+          durationMillis,
+          createdAt,
+          List.of());
+    }
+  }
+
+  /** Table summary view of an AI assistant conversation. */
   @TableQuery(
       value = {
         @QueryField("title"),
@@ -652,12 +741,15 @@ public final class AiAgentModels {
           Instant lastMessageAt,
       @Schema(hidden = true) Instant createdAt) {}
 
+  /** Detailed view combining conversation summary metadata and ordered message history. */
   public record ConversationDetailView(
       ConversationSummaryView conversation, List<ConversationMessageView> messages) {}
 
+  /** Synchronous result of a completed assistant chat or action-decision turn. */
   public record AssistantTurnResult(
       ConversationSummaryView conversation, ConversationMessageView assistantMessage) {}
 
+  /** Server-sent event payload emitted while streaming an assistant chat turn. */
   public record AssistantStreamEvent(
       String type,
       @Nullable String conversationId,
@@ -670,6 +762,7 @@ public final class AiAgentModels {
       @Nullable AssistantTurnResult result,
       @Nullable String errorMessage) {}
 
+  /** View of a persisted per-user memory preference entry. */
   public record UserMemoryView(
       String id,
       @Nullable String agentId,
@@ -677,5 +770,6 @@ public final class AiAgentModels {
       String memoryValue,
       Instant updatedAt) {}
 
+  /** Command payload for saving or updating a user memory entry. */
   public record UserMemorySaveCommand(@Nullable String agentId, String memoryKey, String memoryValue) {}
 }

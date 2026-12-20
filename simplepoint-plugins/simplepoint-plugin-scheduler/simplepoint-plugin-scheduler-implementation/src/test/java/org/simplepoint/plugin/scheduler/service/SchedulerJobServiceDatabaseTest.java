@@ -36,6 +36,7 @@ import org.simplepoint.core.query.InvalidQueryException;
 import org.simplepoint.core.query.TablePagination;
 import org.simplepoint.plugin.app.form.api.model.FormScheduleCallbackResult;
 import org.simplepoint.plugin.app.form.api.service.AppFormScheduleCallbackPort;
+import org.simplepoint.plugin.content.api.service.ContentLifecycleCallbackPort;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoicePatrolExecutionCommand;
 import org.simplepoint.plugin.invoice.api.model.InvoiceModels.InvoicePatrolExecutionResult;
 import org.simplepoint.plugin.invoice.api.service.InvoicePatrolCallbackPort;
@@ -1150,6 +1151,104 @@ class SchedulerJobServiceDatabaseTest {
     assertThat(history).hasSize(2);
     assertThat(history).allMatch(e -> e.status() == ExecutionStatus.SUCCEEDED);
     assertThat(history).allMatch(e -> e.finishedAt() != null && e.durationMs() != null);
+  }
+
+  @Test
+  void contentLifecycleDispatchesOutsideTransactionAndTrustsContentModuleClient() {
+    ContentLifecycleCallbackPort contentCallbacks = mock(ContentLifecycleCallbackPort.class);
+    JpaTransactionManager txManager = new JpaTransactionManager(emf);
+    EntityManager sharedEm = SharedEntityManagerCreator.createSharedEntityManager(emf);
+    @SuppressWarnings("unchecked")
+    ObjectProvider<SchedulerDispatchBackend> backendProvider = mock(ObjectProvider.class);
+    when(backendProvider.getIfAvailable()).thenReturn(fakeBackend);
+    var calendarService = new SchedulerCalendarService(calendarDirectory);
+    var txExecutionService =
+        new SchedulerExecutionService(
+            sharedEm,
+            calendarService,
+            properties,
+            backendProvider,
+            notificationDelivery,
+            appFormCallbacks,
+            invoicePatrolCallbacks,
+            contentCallbacks,
+            txManager);
+    var txJobService =
+        new SchedulerJobService(
+            sharedEm, calendarService, properties, backendProvider, txExecutionService, txManager);
+    var controlPort = new SchedulerControlPortImpl(txJobService, properties);
+
+    String clientId = "simplepoint-module-content-deployment-0123456789abcdef0123456789abcdef";
+    var principal =
+        new DefaultOAuth2AuthenticatedPrincipal(
+            clientId,
+            Map.of("client_id", clientId, "grant_type", "client_credentials"),
+            List.of());
+    var serviceToken = new TestingAuthenticationToken(principal, "", "SCOPE_service-router.invoke");
+    serviceToken.setAuthenticated(true);
+    SecurityContextHolder.getContext().setAuthentication(serviceToken);
+
+    TransactionTemplate writeTx = new TransactionTemplate(txManager);
+    var contentJob =
+        writeTx.execute(
+            status ->
+                controlPort.upsertManagedJob(
+                    new ScheduledJobUpsertRequest(
+                        "tenant-content",
+                        "content",
+                        "content:ANNOUNCEMENT:ann-99:PUBLISH",
+                        "ann-99",
+                        "[定时发布] 年度公告",
+                        "企业内容定时发布",
+                        ScheduledJobHandlerType.CONTENT_LIFECYCLE,
+                        Map.of(
+                            "contentType", "ANNOUNCEMENT",
+                            "contentId", "ann-99",
+                            "action", "PUBLISH"),
+                        new ScheduleRuleSpec(
+                            ScheduleMode.ONCE,
+                            Instant.now().plusSeconds(300),
+                            null,
+                            null,
+                            "Asia/Shanghai",
+                            null,
+                            HolidayPolicy.RUN,
+                            null,
+                            null),
+                        2,
+                        60,
+                        "content-admin")));
+
+    assertThat(contentJob.handlerType()).isEqualTo(ScheduledJobHandlerType.CONTENT_LIFECYCLE);
+
+    AtomicBoolean txActiveDuringCallback = new AtomicBoolean(true);
+    when(contentCallbacks.executeScheduledLifecycle("tenant-content", "ANNOUNCEMENT", "ann-99", "PUBLISH"))
+        .thenAnswer(
+            inv -> {
+              txActiveDuringCallback.set(
+                  TransactionSynchronizationManager.isActualTransactionActive());
+              return Map.of(
+                  "executed", true,
+                  "status", "PUBLISHED",
+                  "summary", "公告已按计划自动发布：年度公告");
+            });
+
+    txExecutionService.executeTask(
+        new SchedulerTaskPayload(contentJob.id(), 1L, "SCHEDULED", 1, null), Instant.now());
+
+    verify(contentCallbacks)
+        .executeScheduledLifecycle("tenant-content", "ANNOUNCEMENT", "ann-99", "PUBLISH");
+    assertThat(txActiveDuringCallback.get())
+        .as("CONTENT_LIFECYCLE callback must execute outside any DB transaction")
+        .isFalse();
+
+    setTenantContext("content-admin", "tenant-content");
+    var refreshed = txJobService.get(contentJob.id());
+    assertThat(refreshed.status()).isEqualTo(ScheduledJobStatus.COMPLETED);
+    assertThat(refreshed.lastStatus()).isEqualTo(ExecutionStatus.SUCCEEDED);
+    var executions = txJobService.executions(contentJob.id(), PageRequest.of(0, 10)).getContent();
+    assertThat(executions).hasSize(1);
+    assertThat(executions.get(0).resultSummary()).contains("公告已按计划自动发布");
   }
 
   private static void setPlatformContext(final String userId) {

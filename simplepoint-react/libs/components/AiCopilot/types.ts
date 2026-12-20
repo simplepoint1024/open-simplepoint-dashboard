@@ -72,6 +72,23 @@ export interface RegisteredPageAiContext extends PageContextPayload {
   preferredAgentCode?: string;
 }
 
+export interface ChatAttachment {
+  objectId?: string | null;
+  fileName?: string | null;
+  mimeType?: string | null;
+  size?: number | null;
+  kind?: 'IMAGE' | 'DOCUMENT' | string | null;
+  base64Data?: string | null;
+}
+
+export interface MessageAttachmentMeta {
+  objectId?: string | null;
+  fileName: string;
+  mimeType?: string | null;
+  size?: number | null;
+  kind: string;
+}
+
 export interface AssistantChatCommand {
   conversationId?: string | null;
   agentCode?: string | null;
@@ -80,6 +97,7 @@ export interface AssistantChatCommand {
   message: string;
   pageContext?: PageContextPayload | null;
   extraKnowledgeBaseIds?: string[] | null;
+  attachments?: ChatAttachment[] | null;
 }
 
 export interface ToolTraceItem {
@@ -135,6 +153,7 @@ export interface ConversationMessageView {
   outputTokens?: number | null;
   durationMillis?: number | null;
   createdAt: string;
+  attachments?: MessageAttachmentMeta[] | null;
 }
 
 export interface ConversationSummaryView {

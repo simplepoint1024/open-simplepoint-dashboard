@@ -37,6 +37,7 @@ import org.simplepoint.plugin.dna.runtime.api.schema.LogicalIndexDefinition;
 import org.simplepoint.plugin.dna.runtime.api.schema.LogicalValue;
 import org.simplepoint.plugin.dna.runtime.api.schema.LogicalValueKind;
 import org.simplepoint.plugin.dna.runtime.api.schema.PhysicalColumnSnapshot;
+import org.simplepoint.plugin.dna.runtime.api.schema.PhysicalForeignKeySnapshot;
 import org.simplepoint.plugin.dna.runtime.api.schema.PhysicalIndexSnapshot;
 import org.simplepoint.plugin.dna.runtime.api.schema.PhysicalSchemaDefinition;
 import org.simplepoint.plugin.dna.runtime.api.schema.PhysicalStorageType;
@@ -340,14 +341,14 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
     String catalog = metadataCatalog(coreDialect, context, target);
     String schema = metadataSchema(coreDialect, context, target);
     String tableName = target.metadataTarget().tableName();
-    TableIdentity table = findTable(metadata, catalog, schema, tableName);
+    TableIdentity table = findTable(connection, metadata, catalog, schema, tableName);
     if (table == null) {
       return snapshotCodec.snapshot(false, List.of(), List.of(), null);
     }
     List<PhysicalColumnSnapshot> columns =
-        loadColumns(metadata, table.catalog(), table.schema(), table.name());
+        loadColumns(connection, metadata, table.catalog(), table.schema(), table.name());
     List<PhysicalIndexSnapshot> indexes =
-        loadIndexes(metadata, table.catalog(), table.schema(), table.name());
+        loadIndexes(connection, metadata, table.catalog(), table.schema(), table.name());
     return snapshotCodec.snapshot(
         true,
         columns,
@@ -370,7 +371,7 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
   }
 
   @Override
-  public final RecordReferenceSql recordReferenceSql(
+  public RecordReferenceSql recordReferenceSql(
       JdbcDatabaseDialect core,
       JdbcDatabaseDialect.SupportContext context,
       PhysicalSchemaTarget target,
@@ -378,7 +379,7 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
     return RecordReferenceSql.compile(
         qualifiedTable(core, context, target),
         column,
-        identifier -> core.quoteIdentifier(identifier, context));
+        identifier -> quoteIdentifier(core, context, identifier));
   }
 
   @Override
@@ -388,9 +389,9 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       PhysicalSchemaTarget edge,
       String sourceColumn,
       String targetColumn) {
-    String source = core.quoteIdentifier(sourceColumn, context);
-    String target = core.quoteIdentifier(targetColumn, context);
-    String version = core.quoteIdentifier("record_version", context);
+    String source = quoteIdentifier(core, context, sourceColumn);
+    String target = quoteIdentifier(core, context, targetColumn);
+    String version = quoteIdentifier(core, context, "record_version");
     return "UPDATE "
         + qualifiedTable(core, context, edge)
         + " SET "
@@ -402,17 +403,17 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
         + " = "
         + version
         + " + 1, "
-        + core.quoteIdentifier("updated_by", context)
+        + quoteIdentifier(core, context, "updated_by")
         + " = ?, "
-        + core.quoteIdentifier("updated_at", context)
+        + quoteIdentifier(core, context, "updated_at")
         + " = ? WHERE "
-        + core.quoteIdentifier("tenant_id", context)
+        + quoteIdentifier(core, context, "tenant_id")
         + " = ? AND "
         + source
         + " IS NOT NULL AND "
         + target
         + " IS NOT NULL AND "
-        + core.quoteIdentifier("deleted_at", context)
+        + quoteIdentifier(core, context, "deleted_at")
         + " IS NULL";
   }
 
@@ -452,7 +453,11 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
             maxParameterCount()));
     declareAdditionalCapabilities(capabilities);
     return new DialectCapabilityDescriptor(
-        dialectId(), database, DialectSupportTier.SUPPORTED, capabilities);
+        dialectId(), database, supportTier(), capabilities);
+  }
+
+  DialectSupportTier supportTier() {
+    return DialectSupportTier.SUPPORTED;
   }
 
   void declareAdditionalCapabilities(
@@ -460,12 +465,51 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
     // Initial publication intentionally declares only evidence-backed capabilities.
   }
 
+  String quoteIdentifier(
+      final JdbcDatabaseDialect coreDialect,
+      final JdbcDatabaseDialect.SupportContext context,
+      final String identifier) {
+    return coreDialect.quoteIdentifier(identifier, context);
+  }
+
+  boolean defaultBeforeNullability() {
+    return false;
+  }
+
+  PhysicalForeignKeySnapshot.Action foreignKeyAction() {
+    return PhysicalForeignKeySnapshot.Action.RESTRICT;
+  }
+
+  String foreignKeyReferentialClause() {
+    return " ON UPDATE RESTRICT ON DELETE RESTRICT";
+  }
+
+  String buildSingleRowProbeSql(final String selectSql) {
+    return selectSql + " LIMIT 1";
+  }
+
+  String buildCreateNamespaceSql(
+      final JdbcDatabaseDialect coreDialect,
+      final JdbcDatabaseDialect.SupportContext context,
+      final String namespace) {
+    throw new DnaRuntimeException(
+        DnaRuntimeErrorCode.DIALECT_OPERATION_UNSUPPORTED,
+        "Dialect " + dialectId() + " does not support CREATE_NAMESPACE");
+  }
+
+  String buildDropTableSql(
+      final JdbcDatabaseDialect coreDialect,
+      final JdbcDatabaseDialect.SupportContext context,
+      final String qualifiedTable) {
+    return "DROP TABLE " + qualifiedTable;
+  }
+
   String buildDropForeignKeySql(
       JdbcDatabaseDialect core,
       JdbcDatabaseDialect.SupportContext context,
       String table,
       String name) {
-    return "ALTER TABLE " + table + " DROP CONSTRAINT " + core.quoteIdentifier(name, context);
+    return "ALTER TABLE " + table + " DROP CONSTRAINT " + quoteIdentifier(core, context, name);
   }
 
   abstract int minimumMajorVersion();
@@ -535,7 +579,7 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       final List<ColumnSpec> columns) {
     List<String> definitions = new ArrayList<>();
     columns.forEach(column -> definitions.add(columnDefinition(coreDialect, context, column)));
-    definitions.add("PRIMARY KEY (" + coreDialect.quoteIdentifier("id", context) + ")");
+    definitions.add("PRIMARY KEY (" + quoteIdentifier(coreDialect, context, "id") + ")");
     return "CREATE TABLE " + qualifiedTable + " (" + String.join(", ", definitions) + ")";
   }
 
@@ -546,12 +590,12 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       final PhysicalIndexSnapshot index) {
     String columns =
         index.columns().stream()
-            .map(value -> coreDialect.quoteIdentifier(value, context))
+            .map(value -> quoteIdentifier(coreDialect, context, value))
             .collect(java.util.stream.Collectors.joining(", "));
     return "CREATE "
         + (index.unique() ? "UNIQUE " : "")
         + "INDEX "
-        + coreDialect.quoteIdentifier(index.name(), context)
+        + quoteIdentifier(coreDialect, context, index.name())
         + " ON "
         + qualifiedTable
         + " ("
@@ -559,20 +603,29 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
         + ")";
   }
 
-  final String columnDefinition(
+  String columnDefinition(
       final JdbcDatabaseDialect coreDialect,
       final JdbcDatabaseDialect.SupportContext context,
       final ColumnSpec column) {
     StringBuilder sql =
         new StringBuilder()
-            .append(coreDialect.quoteIdentifier(column.snapshot().name(), context))
+            .append(quoteIdentifier(coreDialect, context, column.snapshot().name()))
             .append(' ')
             .append(nativeType(column.snapshot()));
-    if (!column.snapshot().nullable()) {
-      sql.append(" NOT NULL");
-    }
-    if (column.defaultSql() != null) {
-      sql.append(" DEFAULT ").append(column.defaultSql());
+    if (defaultBeforeNullability()) {
+      if (column.defaultSql() != null) {
+        sql.append(" DEFAULT ").append(column.defaultSql());
+      }
+      if (!column.snapshot().nullable()) {
+        sql.append(" NOT NULL");
+      }
+    } else {
+      if (!column.snapshot().nullable()) {
+        sql.append(" NOT NULL");
+      }
+      if (column.defaultSql() != null) {
+        sql.append(" DEFAULT ").append(column.defaultSql());
+      }
     }
     return sql.toString();
   }
@@ -931,15 +984,16 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
     return DialectOperation.ALTER_COLUMN_DEFAULT;
   }
 
-  private static boolean hasRows(final Connection connection, final String qualifiedTable)
+  private boolean hasRows(final Connection connection, final String qualifiedTable)
       throws SQLException {
+    String sql = buildSingleRowProbeSql("SELECT 1 FROM " + qualifiedTable);
     try (Statement statement = connection.createStatement();
-        ResultSet result = statement.executeQuery("SELECT 1 FROM " + qualifiedTable + " LIMIT 1")) {
+        ResultSet result = statement.executeQuery(sql)) {
       return result.next();
     }
   }
 
-  private static boolean containsNull(
+  private boolean containsNull(
       final Connection connection,
       final String qualifiedTable,
       final JdbcDatabaseDialect coreDialect,
@@ -947,11 +1001,12 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
       final String column)
       throws SQLException {
     String sql =
-        "SELECT 1 FROM "
-            + qualifiedTable
-            + " WHERE "
-            + coreDialect.quoteIdentifier(column, context)
-            + " IS NULL LIMIT 1";
+        buildSingleRowProbeSql(
+            "SELECT 1 FROM "
+                + qualifiedTable
+                + " WHERE "
+                + quoteIdentifier(coreDialect, context, column)
+                + " IS NULL");
     try (Statement statement = connection.createStatement();
         ResultSet result = statement.executeQuery(sql)) {
       return result.next();
@@ -1111,7 +1166,8 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
     }
   }
 
-  private List<PhysicalColumnSnapshot> loadColumns(
+  List<PhysicalColumnSnapshot> loadColumns(
+      final Connection connection,
       final DatabaseMetaData metadata,
       final String catalog,
       final String schema,
@@ -1150,7 +1206,8 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
     return columns;
   }
 
-  private List<PhysicalIndexSnapshot> loadIndexes(
+  List<PhysicalIndexSnapshot> loadIndexes(
+      final Connection connection,
       final DatabaseMetaData metadata,
       final String catalog,
       final String schema,
@@ -1195,7 +1252,8 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
     return indexes;
   }
 
-  private TableIdentity findTable(
+  TableIdentity findTable(
+      final Connection connection,
       final DatabaseMetaData metadata,
       final String catalog,
       final String schema,
@@ -1365,7 +1423,7 @@ abstract class AbstractRuntimeSchemaDialect implements RuntimeSchemaDialect {
   /** Compiled column carries normalized verification data and its safe native default. */
   record ColumnSpec(PhysicalColumnSnapshot snapshot, String defaultSql) {}
 
-  private record TableIdentity(String catalog, String schema, String name, String comment) {}
+  record TableIdentity(String catalog, String schema, String name, String comment) {}
 
   private record IndexAccumulator(boolean unique, TreeMap<Integer, String> columns) {
     private IndexAccumulator(final boolean unique) {

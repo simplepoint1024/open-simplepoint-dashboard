@@ -17,6 +17,23 @@ public class ServiceRouterMetricsRegistry {
 
   private final ConcurrentHashMap<MetricsKey, CounterBucket> buckets = new ConcurrentHashMap<>();
 
+  private final MeterRecorder meterRecorder;
+
+  /** Creates a standalone in-JVM metrics registry without external meter export. */
+  public ServiceRouterMetricsRegistry() {
+    this(null);
+  }
+
+  /**
+   * Creates a metrics registry that optionally forwards bounded RPC observations to an external
+   * meter recorder (such as Micrometer/Prometheus).
+   *
+   * @param meterRecorder optional external meter recorder
+   */
+  public ServiceRouterMetricsRegistry(final MeterRecorder meterRecorder) {
+    this.meterRecorder = meterRecorder;
+  }
+
   /** Records a completed routed invocation (either local or remote). */
   public void record(
       final String capability,
@@ -29,11 +46,15 @@ public class ServiceRouterMetricsRegistry {
     if (capability == null || capability.isBlank()) {
       return;
     }
+    final String normalizedMethod = methodId == null ? "" : methodId;
+    final String normalizedTarget =
+        targetServiceId == null || targetServiceId.isBlank() ? "local" : targetServiceId;
+    final long safeDurationNanos = Math.max(0L, durationNanos);
     MetricsKey key =
         new MetricsKey(
             capability,
-            methodId == null ? "" : methodId,
-            targetServiceId == null || targetServiceId.isBlank() ? "local" : targetServiceId,
+            normalizedMethod,
+            normalizedTarget,
             localCall);
     CounterBucket bucket = buckets.get(key);
     if (bucket == null) {
@@ -42,7 +63,17 @@ public class ServiceRouterMetricsRegistry {
       }
       bucket = buckets.computeIfAbsent(key, ignored -> new CounterBucket());
     }
-    bucket.record(success, Math.max(0L, durationNanos), errorCode);
+    bucket.record(success, safeDurationNanos, errorCode);
+    if (meterRecorder != null) {
+      meterRecorder.record(
+          capability,
+          normalizedMethod,
+          normalizedTarget,
+          localCall,
+          success,
+          safeDurationNanos,
+          errorCode);
+    }
   }
 
   /** Returns an immutable snapshot of all recorded RPC route metrics sorted by call volume. */
@@ -118,4 +149,29 @@ public class ServiceRouterMetricsRegistry {
       double avgLatencyMs,
       Instant lastInvokedAt,
       String lastErrorCode) {}
+
+  /** Optional callback for exporting bounded Service Router RPC observations to external meters. */
+  @FunctionalInterface
+  public interface MeterRecorder {
+
+    /**
+     * Records a single completed RPC invocation.
+     *
+     * @param capability routed capability identifier ({@code service:version})
+     * @param methodId routed method identifier
+     * @param targetServiceId target service id or {@code "local"}
+     * @param localCall {@code true} if dispatched locally
+     * @param success {@code true} if the invocation succeeded
+     * @param durationNanos non-negative elapsed duration in nanoseconds
+     * @param errorCode optional error code when unsuccessful
+     */
+    void record(
+        String capability,
+        String methodId,
+        String targetServiceId,
+        boolean localCall,
+        boolean success,
+        long durationNanos,
+        String errorCode);
+  }
 }

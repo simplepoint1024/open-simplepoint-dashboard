@@ -318,7 +318,8 @@ public class ApplicationBundleRebindService {
               details,
               doc.constraints(),
               doc.presentation(),
-              relations);
+              relations,
+              doc.printTemplate());
       documentValidator.validate(updated);
       final FormDocumentCodec.EncodedDocument encoded = documentCodec.encode(updated);
       long nextRevision = lockedForm.getDraftRevision() + 1L;

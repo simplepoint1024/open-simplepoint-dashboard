@@ -62,9 +62,10 @@ export const GlobalAiCopilotDrawer: React.FC<{navigate: (path: string) => void}>
     };
   }, []);
 
-  // Listen to Ctrl/Cmd+J shortcut and cross-MFE sp-open-ai-copilot events.
+  // Listen to Ctrl/Cmd+J shortcut and cross-MFE sp-open-ai-copilot / simplepoint:open-ai-copilot events.
   useEffect(() => {
     const onKeydown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
         e.preventDefault();
         setOpen(prev => !prev);
@@ -83,9 +84,11 @@ export const GlobalAiCopilotDrawer: React.FC<{navigate: (path: string) => void}>
     };
     window.addEventListener('keydown', onKeydown);
     window.addEventListener(SP_OPEN_AI_COPILOT_EVENT, onOpenEvent);
+    window.addEventListener('simplepoint:open-ai-copilot', onOpenEvent);
     return () => {
       window.removeEventListener('keydown', onKeydown);
       window.removeEventListener(SP_OPEN_AI_COPILOT_EVENT, onOpenEvent);
+      window.removeEventListener('simplepoint:open-ai-copilot', onOpenEvent);
     };
   }, []);
 

@@ -8,6 +8,10 @@ export const AUDIENCE_OPTIONS = ['ALL', 'DEPARTMENT', 'ROLE', 'USER'] as const;
 export const POLICY_CATEGORIES = ['HR', 'FINANCE', 'IT_SECURITY', 'COMPLIANCE', 'ADMIN', 'OPERATIONS'] as const;
 export const NEWS_CHANNELS = ['COMPANY', 'PRODUCT', 'CULTURE', 'HONOR', 'EVENT', 'INDUSTRY'] as const;
 
+export function isSubmittableStatus(status: string): boolean {
+  return status === 'DRAFT' || status === 'REJECTED';
+}
+
 export function publishStatusMeta(status: string, t: TranslateFn): {label: string; tone: StatusTone} {
   switch (status) {
     case 'PUBLISHED':
@@ -15,7 +19,10 @@ export function publishStatusMeta(status: string, t: TranslateFn): {label: strin
     case 'SCHEDULED':
       return {label: t('content.publishStatus.SCHEDULED', '定时待发'), tone: 'processing'};
     case 'IN_APPROVAL':
+    case 'PENDING_REVIEW':
       return {label: t('content.publishStatus.IN_APPROVAL', '审批中'), tone: 'warning'};
+    case 'REJECTED':
+      return {label: t('content.publishStatus.REJECTED', '已驳回'), tone: 'error'};
     case 'ARCHIVED':
       return {label: t('content.publishStatus.ARCHIVED', '已归档'), tone: 'neutral'};
     default:
@@ -28,7 +35,10 @@ export function policyStatusMeta(status: string, t: TranslateFn): {label: string
     case 'EFFECTIVE':
       return {label: t('content.policyStatus.EFFECTIVE', '现行有效'), tone: 'success'};
     case 'IN_APPROVAL':
+    case 'PENDING_REVIEW':
       return {label: t('content.policyStatus.IN_APPROVAL', '审批中'), tone: 'warning'};
+    case 'REJECTED':
+      return {label: t('content.policyStatus.REJECTED', '已驳回'), tone: 'error'};
     case 'SUPERSEDED':
       return {label: t('content.policyStatus.SUPERSEDED', '已修订替代'), tone: 'neutral'};
     case 'REPEALED':
@@ -108,6 +118,20 @@ export function audienceLabel(audience: string, t: TranslateFn): string {
     USER: t('content.audienceType.USER', '指定人员'),
   };
   return map[audience] ?? audience;
+}
+
+export function formatRemindFeedback(
+  result: {remindedCount: number; totalAudience?: number; alreadyAcknowledgedCount?: number},
+  t: TranslateFn,
+): string {
+  const count = result.remindedCount ?? 0;
+  const base = t('content.announcements.reminded', `已向 ${count} 位未签收成员发送提醒`).replace(
+    '{count}',
+    String(count),
+  );
+  return typeof result.totalAudience === 'number' && result.totalAudience > 0
+    ? `${base}（${result.alreadyAcknowledgedCount ?? 0}/${result.totalAudience}）`
+    : base;
 }
 
 export function openGlobalAiCopilot(prompt: string, contextTitle?: string) {

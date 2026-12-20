@@ -13,6 +13,7 @@ export function TitleSync({
   useEffect(() => {
     const current = leafRoutes.find(n => n.path === location.pathname);
     const localizedPageTitle = location.pathname === '/dashboard' ? t('menu.home', '首页')
+      : location.pathname === '/m' || location.pathname.startsWith('/m/') ? 'SimplePoint Mobile'
       : current?.title ? t(current.title, current.label || current.title) : current?.label || '';
     const appTitle = t('app.title', DEFAULT_APP_TITLE);
     document.title = resolveDocumentTitle(localizedPageTitle, appTitle);

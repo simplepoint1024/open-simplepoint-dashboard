@@ -11,6 +11,8 @@ import org.simplepoint.plugin.ai.knowledge.api.service.AiKnowledgeSyncPort;
 import org.simplepoint.plugin.app.form.api.service.AppAiToolPort;
 import org.simplepoint.plugin.content.api.service.ContentAiToolPort;
 import org.simplepoint.plugin.dna.federation.api.service.DnaAiToolPort;
+import org.simplepoint.plugin.storage.api.service.ObjectStorageSourceService;
+import org.simplepoint.plugin.workflow.api.service.WorkflowAiToolPort;
 
 /**
  * Declares the AI Orchestration module ({@code ai-agent}) providing Unified Tools, Skills (with
@@ -31,6 +33,7 @@ import org.simplepoint.plugin.dna.federation.api.service.DnaAiToolPort;
     requires = {
       @ModuleDependency(id = "ai-core"),
       @ModuleDependency(id = "ai-knowledge"),
+      @ModuleDependency(id = "ai-runtime"),
       @ModuleDependency(id = "ai-mcp")
     },
     initializers = DictionaryModuleInitializer.class,
@@ -38,7 +41,9 @@ import org.simplepoint.plugin.dna.federation.api.service.DnaAiToolPort;
       AiKnowledgeSyncPort.class,
       ContentAiToolPort.class,
       AppAiToolPort.class,
-      DnaAiToolPort.class
+      DnaAiToolPort.class,
+      WorkflowAiToolPort.class,
+      ObjectStorageSourceService.class
     })
 public final class AiAgentModule {
 

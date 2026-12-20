@@ -1,0 +1,55 @@
+{{- include "simplepoint.validateMode" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "simplepoint.fullname" . }}-config
+  labels:
+    {{- include "simplepoint.labels" . | nindent 4 }}
+data:
+  SPRING_PROFILES_ACTIVE: {{ .Values.global.springProfilesActive | quote }}
+  TZ: {{ .Values.global.timezone | quote }}
+  SERVER_PUBLIC_SCHEME: {{ .Values.global.publicScheme | quote }}
+  SERVER_PUBLIC_HOST: {{ .Values.global.publicHost | quote }}
+  SIMPLEPOINT_SESSION_COOKIE_SECURE: {{ ternary "true" "false" (eq .Values.global.publicScheme "https") | quote }}
+  SIMPLEPOINT_POSTGRES_HOST: {{ .Values.postgres.host | quote }}
+  SIMPLEPOINT_POSTGRES_PORT: {{ .Values.postgres.port | quote }}
+  SIMPLEPOINT_POSTGRES_DATABASE: {{ .Values.postgres.database | quote }}
+  SPRING_DATASOURCE_URL: {{ printf "jdbc:postgresql://%s:%v/%s?sslmode=%s" .Values.postgres.host .Values.postgres.port .Values.postgres.database .Values.postgres.sslMode | quote }}
+  SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: {{ .Values.postgres.maxPoolSize | quote }}
+  SIMPLEPOINT_REDIS_HOST: {{ .Values.redis.host | quote }}
+  SIMPLEPOINT_REDIS_PORT: {{ .Values.redis.port | quote }}
+  SPRING_DATA_REDIS_HOST: {{ .Values.redis.host | quote }}
+  SPRING_DATA_REDIS_PORT: {{ .Values.redis.port | quote }}
+  SPRING_DATA_REDIS_DATABASE: {{ .Values.redis.database | quote }}
+  SPRING_DATA_REDIS_SSL_ENABLED: {{ .Values.redis.ssl | quote }}
+  {{- if .Values.rabbitmq.enabled }}
+  SPRING_RABBITMQ_HOST: {{ .Values.rabbitmq.host | quote }}
+  SPRING_RABBITMQ_PORT: {{ .Values.rabbitmq.port | quote }}
+  SPRING_RABBITMQ_VIRTUAL_HOST: {{ .Values.rabbitmq.virtualHost | quote }}
+  SPRING_RABBITMQ_SSL_ENABLED: {{ .Values.rabbitmq.ssl | quote }}
+  {{- end }}
+  {{- if and .Values.consul.enabled (eq .Values.deploymentMode "microservices") }}
+  SPRING_CLOUD_CONSUL_ENABLED: "true"
+  SPRING_CLOUD_CONSUL_HOST: {{ .Values.consul.host | quote }}
+  SPRING_CLOUD_CONSUL_PORT: {{ .Values.consul.port | quote }}
+  SPRING_CLOUD_CONSUL_SCHEME: {{ .Values.consul.scheme | quote }}
+  CONSUL_HTTP_ADDR: {{ printf "%s://%s:%v" .Values.consul.scheme .Values.consul.host .Values.consul.port | quote }}
+  {{- else }}
+  SPRING_CLOUD_CONSUL_ENABLED: "false"
+  {{- end }}
+  {{- if .Values.minio.enabled }}
+  SIMPLEPOINT_STORAGE_BOOTSTRAP_MINIO_ENABLED: {{ .Values.minio.bootstrapDefaultProvider | quote }}
+  SIMPLEPOINT_STORAGE_BOOTSTRAP_MINIO_ENDPOINT: {{ .Values.minio.endpoint | quote }}
+  SIMPLEPOINT_MINIO_BUCKET: {{ .Values.minio.bucket | quote }}
+  {{- end }}
+  SIMPLEPOINT_OBSERVABILITY_ENVIRONMENT: {{ .Values.observability.environment | quote }}
+  MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: {{ ternary "health,info,prometheus,metrics" "health,info,metrics" .Values.observability.prometheus.enabled | quote }}
+  SIMPLEPOINT_OTEL_ENABLED: {{ .Values.observability.otel.enabled | quote }}
+  {{- if .Values.observability.otel.endpoint }}
+  OTEL_EXPORTER_OTLP_ENDPOINT: {{ .Values.observability.otel.endpoint | quote }}
+  {{- end }}
+  MANAGEMENT_TRACING_SAMPLING_PROBABILITY: {{ .Values.observability.otel.samplingProbability | quote }}
+  {{- if .Values.secretRefs.authKeyring.enabled }}
+  SIMPLEPOINT_AUTHENTICATION_KEY_RING_FILE: {{ printf "%s/%s" .Values.secretRefs.authKeyring.mountPath .Values.secretRefs.authKeyring.fileName | quote }}
+  {{- end }}

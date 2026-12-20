@@ -1,6 +1,6 @@
 import type {ItemType} from "antd/es/menu/interface";
 import {App as AntdApp, Avatar, Button, Dropdown, Popover, MenuProps, Tooltip, Popconfirm} from "antd";
-import {AppstoreOutlined, DesktopOutlined, DownOutlined, EditOutlined, FontSizeOutlined, FullscreenExitOutlined, FullscreenOutlined, GithubOutlined, GlobalOutlined, HomeOutlined, LogoutOutlined, MoonOutlined, QuestionCircleOutlined, SafetyCertificateOutlined, SearchOutlined, SettingOutlined, SunOutlined, UserOutlined} from "@simplepoint/shared/types/icon";
+import {AppstoreOutlined, DesktopOutlined, DownOutlined, EditOutlined, FontSizeOutlined, FullscreenExitOutlined, FullscreenOutlined, GithubOutlined, GlobalOutlined, HomeOutlined, LogoutOutlined, MobileOutlined, MoonOutlined, QuestionCircleOutlined, SafetyCertificateOutlined, SearchOutlined, SettingOutlined, SunOutlined, UserOutlined} from "@simplepoint/shared/types/icon";
 import {useAppearance} from '@/appearance/useAppearance';
 import React, {useEffect, useRef, useState} from 'react';
 import TableActions from '@simplepoint/components/Table/Actions';
@@ -593,19 +593,27 @@ const LanguageButton: React.FC<{ compact?: boolean }> = ({ compact }) => {
   );
 };
 
+const MobileWorkbenchLabel: React.FC = () => {
+  const { locale } = useI18n();
+  return <>{locale?.toLowerCase().startsWith('en') ? 'Mobile Workbench' : '移动工作台'}</>;
+};
+
 /**
  * Header 搜索条（独立组件，直接挂到 Header flex 布局中）
  */
 export const HeaderSearchBar: React.FC<{ onOpen: () => void }> = ({ onOpen }) => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform);
+  const isEn = locale?.toLowerCase().startsWith('en') ?? false;
   return (
     <button className="nb-search-bar" type="button" onClick={onOpen} aria-haspopup="dialog"
       aria-label={t('menu.search.placeholder', '搜索菜单…')}
     >
       <SearchOutlined className="nb-search-bar-icon" />
-      <span className="nb-search-bar-placeholder">{t('menu.search.placeholder', '搜索菜单…')}</span>
-      <kbd className="nb-search-bar-kbd" aria-hidden="true">{isMac ? '⌘K' : 'Ctrl+K'}</kbd>
+      <span className="nb-search-bar-placeholder">
+        {isEn ? 'Search menus, policies, people, approvals...' : '搜索菜单、制度、成员、待办...'}
+      </span>
+      <kbd className="nb-search-bar-kbd" aria-hidden="true">{isMac ? '⌘ K' : 'Ctrl K'}</kbd>
     </button>
   );
 };
@@ -707,6 +715,7 @@ export const avatarConfig = (
         type: 'group',
         label: <I18nText k='group.app' fallback='应用'/>,
         children: [
+          { key: 'mobile-workbench', label: <MobileWorkbenchLabel/>, icon: <MobileOutlined/>, onClick: () => navigate('/m') },
           { key: 'settings', label: <I18nText k='menu.settings' fallback='系统设置'/>, icon: <SettingOutlined/>, onClick: () => navigate('/settings') },
         ]
       },

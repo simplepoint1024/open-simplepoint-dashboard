@@ -1,0 +1,102 @@
+{{- include "simplepoint.validateMode" . }}
+{{- if eq .Values.deploymentMode "standalone" }}
+{{- $cfg := default (dict) .Values.standalone.autoscaling }}
+{{- $enabled := .Values.autoscaling.enabled }}
+{{- if hasKey $cfg "enabled" }}
+{{- $enabled = $cfg.enabled }}
+{{- end }}
+{{- if $enabled }}
+{{- $component := "standalone" }}
+{{- $minReplicas := .Values.autoscaling.minReplicas }}
+{{- if hasKey $cfg "minReplicas" }}{{- $minReplicas = $cfg.minReplicas }}{{- end }}
+{{- $maxReplicas := .Values.autoscaling.maxReplicas }}
+{{- if hasKey $cfg "maxReplicas" }}{{- $maxReplicas = $cfg.maxReplicas }}{{- end }}
+{{- $targetCPU := .Values.autoscaling.targetCPUUtilizationPercentage }}
+{{- if hasKey $cfg "targetCPUUtilizationPercentage" }}{{- $targetCPU = $cfg.targetCPUUtilizationPercentage }}{{- end }}
+{{- $targetMemory := .Values.autoscaling.targetMemoryUtilizationPercentage }}
+{{- if hasKey $cfg "targetMemoryUtilizationPercentage" }}{{- $targetMemory = $cfg.targetMemoryUtilizationPercentage }}{{- end }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "simplepoint.componentFullname" (dict "root" . "component" $component) }}
+  labels:
+    {{- include "simplepoint.componentLabels" (dict "root" . "component" $component) | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "simplepoint.componentFullname" (dict "root" . "component" $component) }}
+  minReplicas: {{ $minReplicas }}
+  maxReplicas: {{ $maxReplicas }}
+  metrics:
+    {{- if $targetCPU }}
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ $targetCPU }}
+    {{- end }}
+    {{- if $targetMemory }}
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: {{ $targetMemory }}
+    {{- end }}
+{{- end }}
+{{- else if eq .Values.deploymentMode "microservices" }}
+{{- $root := . }}
+{{- range $key, $svc := .Values.services }}
+{{- if $svc.enabled }}
+{{- $cfg := default (dict) $svc.autoscaling }}
+{{- $enabled := $root.Values.autoscaling.enabled }}
+{{- if hasKey $cfg "enabled" }}
+{{- $enabled = $cfg.enabled }}
+{{- end }}
+{{- if $enabled }}
+{{- $component := default $key $svc.serviceName }}
+{{- $minReplicas := $root.Values.autoscaling.minReplicas }}
+{{- if hasKey $cfg "minReplicas" }}{{- $minReplicas = $cfg.minReplicas }}{{- end }}
+{{- $maxReplicas := $root.Values.autoscaling.maxReplicas }}
+{{- if hasKey $cfg "maxReplicas" }}{{- $maxReplicas = $cfg.maxReplicas }}{{- end }}
+{{- $targetCPU := $root.Values.autoscaling.targetCPUUtilizationPercentage }}
+{{- if hasKey $cfg "targetCPUUtilizationPercentage" }}{{- $targetCPU = $cfg.targetCPUUtilizationPercentage }}{{- end }}
+{{- $targetMemory := $root.Values.autoscaling.targetMemoryUtilizationPercentage }}
+{{- if hasKey $cfg "targetMemoryUtilizationPercentage" }}{{- $targetMemory = $cfg.targetMemoryUtilizationPercentage }}{{- end }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "simplepoint.componentFullname" (dict "root" $root "component" $component) }}
+  labels:
+    {{- include "simplepoint.componentLabels" (dict "root" $root "component" $component) | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "simplepoint.componentFullname" (dict "root" $root "component" $component) }}
+  minReplicas: {{ $minReplicas }}
+  maxReplicas: {{ $maxReplicas }}
+  metrics:
+    {{- if $targetCPU }}
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ $targetCPU }}
+    {{- end }}
+    {{- if $targetMemory }}
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: {{ $targetMemory }}
+    {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

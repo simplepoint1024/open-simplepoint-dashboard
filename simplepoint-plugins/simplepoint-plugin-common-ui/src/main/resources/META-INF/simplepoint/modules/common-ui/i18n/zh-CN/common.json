@@ -590,5 +590,6 @@
   "markdown.editor.emptyPreview": "左侧输入 Markdown 后，此处将实时渲染预览效果",
   "markdown.editor.gfmHint": "支持 GFM 表格、代码块、任务列表与安全链接",
   "markdown.editor.lines": "行",
-  "markdown.editor.chars": "字"
+  "markdown.editor.chars": "字",
+  "common.none": "未配置"
 }

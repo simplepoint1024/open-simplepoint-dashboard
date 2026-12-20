@@ -7,6 +7,98 @@ import {useI18n} from '@simplepoint/shared/hooks/useI18n';
 import {Alert, Input, Space, Typography} from 'antd';
 import {useMemo, useRef, useState} from 'react';
 import {testToolExecution, type ToolSaveCommand, type ToolView} from '@/api/agent';
+import {toolSourceLabel} from '../agentLabels';
+
+const TOOL_SOURCE_TYPES = [
+  'HTTP',
+  'MCP',
+  'WORKFLOW',
+  'APP_ACTION',
+  'SANDBOX',
+  'PLATFORM_BUILTIN',
+] as const;
+
+const EXECUTION_CONFIG_EXAMPLES: Record<string, string> = {
+  HTTP: JSON.stringify(
+    {
+      url: 'https://api.example.com/v1/query',
+      method: 'POST',
+      headers: {'X-Api-Key': 'replace-me'},
+      allowPrivateNetwork: false,
+    },
+    null,
+    2,
+  ),
+  MCP: JSON.stringify(
+    {
+      mcpServerId: 'mcp-server-id',
+      mcpToolName: 'search_docs',
+      headers: {},
+    },
+    null,
+    2,
+  ),
+  WORKFLOW: JSON.stringify(
+    {
+      workflowDefinitionKey: 'leave_approval',
+      titleTemplate: '审批申请 - {{applicant}}',
+      businessKey: '',
+      defaultVariables: {},
+    },
+    null,
+    2,
+  ),
+  APP_ACTION: JSON.stringify(
+    {
+      actionKey: 'app_code:action_name',
+      applicationId: 'application-id',
+      pageId: 'page-id',
+      defaultPayload: {},
+    },
+    null,
+    2,
+  ),
+  SANDBOX: JSON.stringify(
+    {
+      poolId: 'runtime-pool-id',
+      serverId: 'sandbox-runner',
+      imageReference: 'ghcr.io/simplepoint/sandbox-runner:latest',
+      command: 'python3',
+      args: ['-c', "print('ok')"],
+      memoryBytes: 268435456,
+      nanoCpus: 500000000,
+      pidsLimit: 128,
+      timeoutSeconds: 60,
+      networkMode: 'none',
+      egressAllowlist: [],
+      secretIds: [],
+    },
+    null,
+    2,
+  ),
+  PLATFORM_BUILTIN: '{}',
+};
+
+const KNOWN_EXAMPLES = new Set(Object.values(EXECUTION_CONFIG_EXAMPLES).map(item => item.trim()));
+
+function executionConfigHint(sourceType: string): string {
+  switch (sourceType) {
+    case 'HTTP':
+      return '必填 url；可选 method (GET/POST/PUT/PATCH/DELETE)、headers、allowPrivateNetwork';
+    case 'MCP':
+      return '必填 mcpServerId（引用已注册 MCP Server ID）；可选 mcpToolName、headers';
+    case 'WORKFLOW':
+      return '必填 workflowDefinitionKey；可选 titleTemplate（支持 {{arg}} 模板）、businessKey、defaultVariables';
+    case 'APP_ACTION':
+      return '必填 actionKey（或 applicationId + pageId）；可选 defaultPayload';
+    case 'SANDBOX':
+      return '可选 poolId、serverId、imageReference、command、args、memoryBytes、nanoCpus、pidsLimit、networkMode、egressAllowlist、secretIds';
+    case 'PLATFORM_BUILTIN':
+      return '平台内置工具由系统按工具编码直接路由，无需额外执行配置 JSON';
+    default:
+      return '';
+  }
+}
 
 export interface ToolFormValues {
   code: string;
@@ -37,11 +129,7 @@ export function defaultToolForm(): ToolFormValues {
       null,
       2,
     ),
-    executionConfigJson: JSON.stringify(
-      {url: 'https://httpbin.org/get', method: 'GET', headers: {}},
-      null,
-      2,
-    ),
+    executionConfigJson: EXECUTION_CONFIG_EXAMPLES.HTTP,
     requiredAuthority: '',
     timeoutSeconds: 30,
     enabled: true,
@@ -82,13 +170,6 @@ export function toToolSaveCommand(form: ToolFormValues): ToolSaveCommand {
   };
 }
 
-const TOOL_UI_SCHEMA = {
-  description: {'ui:widget': 'textarea', 'ui:options': {rows: 2}},
-  inputSchemaJson: {'ui:widget': 'textarea', 'ui:options': {rows: 6}},
-  executionConfigJson: {'ui:widget': 'textarea', 'ui:options': {rows: 5}},
-  enabled: {'ui:widget': 'Switch'},
-};
-
 export function ToolEditorDrawer({
   open,
   editing,
@@ -109,6 +190,9 @@ export function ToolEditorDrawer({
   const {t} = useI18n();
   const formRef = useRef<SFormHandle>(null);
 
+  const activeSourceType = formData.sourceType || 'HTTP';
+  const currentExample = EXECUTION_CONFIG_EXAMPLES[activeSourceType] ?? '{}';
+
   const schema = useMemo<RJSFSchema>(
     () => ({
       type: 'object',
@@ -120,14 +204,8 @@ export function ToolEditorDrawer({
         sourceType: {
           type: 'string',
           title: t('ai.tools.field.sourceType', '来源类型'),
-          enum: ['HTTP', 'PLATFORM_BUILTIN', 'MCP', 'WORKFLOW', 'APP_ACTION'],
-          enumNames: [
-            t('ai.tools.source.HTTP', '自定义 HTTP'),
-            t('ai.tools.source.BUILTIN', '平台内置'),
-            t('ai.tools.source.MCP', 'MCP 能力'),
-            'WORKFLOW',
-            'APP_ACTION',
-          ],
+          enum: [...TOOL_SOURCE_TYPES],
+          enumNames: TOOL_SOURCE_TYPES.map(item => toolSourceLabel(t, item)),
           readOnly: Boolean(editing?.builtin),
         },
         category: {type: 'string', title: t('ai.tools.field.category', '所属分类')},
@@ -152,22 +230,60 @@ export function ToolEditorDrawer({
           ],
         },
         requiredAuthority: {type: 'string', title: t('ai.tools.field.requiredAuthority', '所需权限编码')},
-        timeoutSeconds: {type: 'integer', title: t('ai.tools.field.timeoutSeconds', '超时时间(秒)'), minimum: 3, maximum: 120},
+        timeoutSeconds: {
+          type: 'integer',
+          title: t('ai.tools.field.timeoutSeconds', '超时时间(秒)'),
+          minimum: 3,
+          maximum: 600,
+        },
         enabled: {type: 'boolean', title: t('ai.tools.field.enabled', '启用状态')},
         inputSchemaJson: {type: 'string', title: t('ai.tools.field.inputSchemaJson', '参数 JSON Schema')},
-        executionConfigJson: {type: 'string', title: t('ai.tools.field.executionConfigJson', 'HTTP 执行配置 JSON')},
+        executionConfigJson: {
+          type: 'string',
+          title: `${t('ai.tools.field.executionConfigJson', '执行配置 JSON')} (${toolSourceLabel(t, activeSourceType)})`,
+          description: executionConfigHint(activeSourceType),
+        },
       },
     }),
-    [editing, t],
+    [activeSourceType, editing, t],
   );
+
+  const uiSchema = useMemo(
+    () => ({
+      description: {'ui:widget': 'textarea', 'ui:options': {rows: 2}},
+      inputSchemaJson: {'ui:widget': 'textarea', 'ui:options': {rows: 5}},
+      executionConfigJson: {
+        'ui:widget': 'textarea',
+        'ui:placeholder': currentExample,
+        'ui:options': {rows: 7},
+      },
+      enabled: {'ui:widget': 'Switch'},
+    }),
+    [currentExample],
+  );
+
+  const handleFormChange = (next: ToolFormValues) => {
+    if (!editing && next.sourceType !== formData.sourceType) {
+      const currentRaw = (next.executionConfigJson || '').trim();
+      const shouldReplace = !currentRaw || currentRaw === '{}' || KNOWN_EXAMPLES.has(currentRaw);
+      if (shouldReplace) {
+        onChange({
+          ...next,
+          executionConfigJson: EXECUTION_CONFIG_EXAMPLES[next.sourceType] ?? '{}',
+        });
+        return;
+      }
+    }
+    onChange(next);
+  };
 
   return (
     <ResourceDrawer
       open={open}
       placement="right"
-      defaultWidth={640}
+      defaultWidth={680}
       locked={saving}
-      title={editing ? t('ai.tools.drawer.editTitle', '编辑工具配置') : t('ai.tools.drawer.createTitle', '新建自定义 HTTP 工具')}
+      title={editing ? t('ai.tools.drawer.editTitle', '编辑工具配置') : t('ai.tools.button.create', '新建自定义工具')}
       onClose={onClose}
       footer={
         <TableActions
@@ -175,10 +291,27 @@ export function ToolEditorDrawer({
           selectedRows={[]}
           buttons={[
             {key: 'cancel', sort: 0, text: t('cancel', '取消'), disabled: saving, onClick: onClose},
+            ...(!editing?.builtin
+              ? [
+                  {
+                    key: 'fillTemplate',
+                    sort: 1,
+                    icon: 'FileTextOutlined',
+                    disabled: saving,
+                    text: t('ai.tools.button.fillExample', '填入配置示例'),
+                    onClick: () =>
+                      onChange({
+                        ...formData,
+                        executionConfigJson: currentExample,
+                      }),
+                  },
+                ]
+              : []),
             {
               key: 'save',
-              sort: 1,
+              sort: 2,
               type: 'primary',
+              icon: 'SaveOutlined',
               loading: saving,
               text: t('ok', '保存'),
               onClick: () => formRef.current?.submit(),
@@ -190,11 +323,11 @@ export function ToolEditorDrawer({
       <SForm
         ref={formRef}
         schema={schema}
-        uiSchema={TOOL_UI_SCHEMA}
+        uiSchema={uiSchema}
         formData={formData}
         hideSubmit
         i18nNamespaces={['ai-agent', 'common']}
-        onChange={e => onChange((e.formData ?? formData) as ToolFormValues)}
+        onChange={e => handleFormChange((e.formData ?? formData) as ToolFormValues)}
         onSubmit={e => onSubmit((e.formData ?? formData) as ToolFormValues)}
       />
     </ResourceDrawer>

@@ -18,7 +18,10 @@ import java.time.Instant;
           columnList = "workspace, owner_user_id, deleted_at, created_at"),
       @Index(
           name = "idx_contacts_external_workspace_scope",
-          columnList = "workspace, scope_type, deleted_at, created_at")
+          columnList = "workspace, scope_type, deleted_at, created_at"),
+      @Index(
+          name = "idx_contacts_external_source_key",
+          columnList = "workspace, external_source_key, deleted_at")
     })
 public class ExternalContactEntity {
 
@@ -64,6 +67,9 @@ public class ExternalContactEntity {
 
   @Column(name = "remark", length = 500)
   private String remark;
+
+  @Column(name = "external_source_key", length = 255)
+  private String externalSourceKey;
 
   @Column(name = "created_at", nullable = false)
   private Instant createdAt;
@@ -194,6 +200,14 @@ public class ExternalContactEntity {
 
   public void setRemark(final String remark) {
     this.remark = remark;
+  }
+
+  public String getExternalSourceKey() {
+    return externalSourceKey;
+  }
+
+  public void setExternalSourceKey(final String externalSourceKey) {
+    this.externalSourceKey = externalSourceKey;
   }
 
   public Instant getCreatedAt() {

@@ -1,6 +1,5 @@
 import api from '@/api';
 import type {QuerySchema, TableQueryState} from '@simplepoint/components/DataTable';
-import DeleteConfirmation from '@simplepoint/components/Table/DeleteConfirmation';
 import {transportFilters} from '@simplepoint/components/Table/query';
 import {request, resolveApiErrorMessage} from '@simplepoint/shared/api/client';
 import {del, get, post, put, useData} from '@simplepoint/shared/api/methods';
@@ -10,42 +9,35 @@ import {useQueryScope} from '@simplepoint/shared/hooks/useQueryScope';
 import {useSchema} from '@simplepoint/shared/hooks/useSchema';
 import {usePageRetention, usePageSelected} from '@simplepoint/shared/page/hooks';
 import {usePagePolling} from '@simplepoint/shared/page/usePagePolling';
-import {normalizePage, type Page, type RawPage} from '@simplepoint/shared/types/request';
+import {normalizePage, type RawPage} from '@simplepoint/shared/types/request';
 import {App} from 'antd';
 import type {UploadFile} from 'antd/es/upload/interface';
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 import {localizeWorkbenchOperationError} from '../workbenchErrorCodes';
 import {KnowledgeBaseSidebar} from './KnowledgeBaseSidebar';
 import './KnowledgeBases.css';
 import {type DocumentViewMode, KnowledgeDocumentPanel} from './KnowledgeDocumentPanel';
-import {KbFormDrawer, KbRetrieveDrawer, KbTextDocDrawer, KbUploadDrawer} from './KnowledgeDrawers';
+import {
+  KbDeleteConfirmations,
+  KbFormDrawer,
+  KbRetrieveDrawer,
+  KbTextDocDrawer,
+  KbUploadDrawer,
+} from './KnowledgeDrawers';
+import {KnowledgeEvalDrawer} from './KnowledgeEvalDrawer';
 import {KnowledgeInspectDrawer} from './KnowledgeInspectDrawer';
+import {
+  defaultKbFormValues,
+  EMPTY_DOCUMENTS_PAGE,
+  useKbRetrieve,
+  useKnowledgeBaseList,
+} from './useKnowledgeBaseList';
 import {
   isDocumentIndexing,
   type KnowledgeBaseRow,
   type KnowledgeDocument,
   type KnowledgeDocumentDetail,
-  type RetrievalResult,
 } from './types';
-
-const KB_PAGE_SIZE = 20;
-const emptyDocuments: Page<KnowledgeDocument> = {
-  content: [],
-  page: {number: 0, size: 50, totalElements: 0, totalPages: 0},
-};
-
-function defaultKbFormValues(): Record<string, unknown> {
-  return {
-    retrievalMode: 'KEYWORD',
-    chunkSize: 1000,
-    chunkOverlap: 150,
-    topK: 10,
-    scoreThreshold: 0,
-    vectorWeight: 0.7,
-    keywordWeight: 0.3,
-    enabled: true,
-  };
-}
 
 function KnowledgeBasesSession() {
   const baseConfig = api['ai-workbench.knowledge-bases'];
@@ -68,84 +60,27 @@ function KnowledgeBasesSession() {
   const canRetrieve = !kbSchemaQuery.error && buttons.some(b => b.key === 'retrieve');
 
   // Left sidebar: infinite-scroll KB cards
-  const [keyword, setKeyword] = useState('');
-  const [debouncedKeyword, setDebouncedKeyword] = useState('');
-  const [kbItems, setKbItems] = useState<KnowledgeBaseRow[]>([]);
-  const [kbTotal, setKbTotal] = useState(0);
-  const [kbPage, setKbPage] = useState(0);
-  const [kbHasMore, setKbHasMore] = useState(false);
-  const [kbLoading, setKbLoading] = useState(false);
-  const [kbLoadingMore, setKbLoadingMore] = useState(false);
-  const [selectedKb, setSelectedKb] = useState<KnowledgeBaseRow | null>(null);
-  const kbFetchSeq = useRef(0);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedKeyword(keyword.trim()), 260);
-    return () => window.clearTimeout(timer);
-  }, [keyword]);
-
-  const fetchKbPage = useCallback(
-    async (pageNum: number, append: boolean, searchTerm: string) => {
-      const seq = ++kbFetchSeq.current;
-      if (append) setKbLoadingMore(true);
-      else setKbLoading(true);
-      try {
-        const raw = await get<RawPage<KnowledgeBaseRow>>(baseConfig.baseUrl, {
-          page: pageNum,
-          size: KB_PAGE_SIZE,
-          sort: 'createdAt,desc',
-          ...(searchTerm ? {name: `like:${searchTerm}`} : {}),
-        });
-        if (seq !== kbFetchSeq.current) return;
-        const normalized = normalizePage(raw);
-        setKbTotal(normalized.page.totalElements);
-        setKbPage(pageNum);
-        setKbHasMore(pageNum + 1 < normalized.page.totalPages);
-        setKbItems(prev => {
-          const next = append
-            ? [...prev, ...normalized.content.filter(item => !prev.some(p => p.id === item.id))]
-            : normalized.content;
-          setSelectedKb(curr => {
-            if (curr) {
-              const refreshed = next.find(item => item.id === curr.id);
-              if (refreshed) return refreshed;
-            }
-            return next[0] ?? null;
-          });
-          return next;
-        });
-      } catch (err) {
-        if (seq === kbFetchSeq.current) {
-          message.error(
-            localizeWorkbenchOperationError(t, err, {
-              key: 'ai.error.operationFailed',
-              fallback: '知识库列表加载失败',
-            }),
-          );
-        }
-      } finally {
-        if (seq === kbFetchSeq.current) {
-          setKbLoading(false);
-          setKbLoadingMore(false);
-        }
-      }
-    },
-    [baseConfig.baseUrl, message, t],
-  );
-
-  useEffect(() => {
-    if (!pageSelected) return;
-    void fetchKbPage(0, false, debouncedKeyword);
-  }, [debouncedKeyword, fetchKbPage, pageSelected]);
-
-  const refreshKbList = useCallback(() => {
-    void fetchKbPage(0, false, debouncedKeyword);
-  }, [debouncedKeyword, fetchKbPage]);
-
-  const loadMoreKbs = useCallback(() => {
-    if (kbLoading || kbLoadingMore || !kbHasMore) return;
-    void fetchKbPage(kbPage + 1, true, debouncedKeyword);
-  }, [debouncedKeyword, fetchKbPage, kbHasMore, kbLoading, kbLoadingMore, kbPage]);
+  const notifyKbError = useCallback((msg: string) => {
+    message.error(msg);
+  }, [message]);
+  const {
+    keyword,
+    setKeyword,
+    kbItems,
+    kbTotal,
+    kbHasMore,
+    kbLoading,
+    kbLoadingMore,
+    selectedKb,
+    setSelectedKb,
+    refreshKbList,
+    loadMoreKbs,
+  } = useKnowledgeBaseList({
+    baseUrl: baseConfig.baseUrl,
+    pageSelected,
+    t,
+    onError: notifyKbError,
+  });
 
   // Right panel: linked documents (List / Card toggle)
   const [viewMode, setViewMode] = useState<DocumentViewMode>('list');
@@ -192,7 +127,7 @@ function KnowledgeBasesSession() {
     {enabled: canDocuments && pageSelected, retry: false, staleTime: 30_000},
   );
 
-  const documents = documentsPageQuery.data ?? emptyDocuments;
+  const documents = documentsPageQuery.data ?? EMPTY_DOCUMENTS_PAGE;
   const documentsLoading = documentsSchema.isFetching || documentsPageQuery.isFetching;
   const documentsError = documentsSchema.error ?? documentsPageQuery.error;
 
@@ -229,12 +164,22 @@ function KnowledgeBasesSession() {
 
   const [inspectDoc, setInspectDoc] = useState<KnowledgeDocument | null>(null);
 
-  const [retrieveOpen, setRetrieveOpen] = useState(false);
-  const [retrieveTargetKb, setRetrieveTargetKb] = useState<KnowledgeBaseRow | null>(null);
-  const [retrieveValues, setRetrieveValues] = useState<Record<string, unknown>>({});
-  const [retrieving, setRetrieving] = useState(false);
-  const [retrieveResult, setRetrieveResult] = useState<RetrievalResult | null>(null);
-  const [retrieveError, setRetrieveError] = useState('');
+  const notifyEmpty = useCallback((msg: string) => {
+    message.info(msg);
+  }, [message]);
+  const {
+    retrieveOpen,
+    setRetrieveOpen,
+    retrieveTargetKb,
+    retrieveValues,
+    setRetrieveValues,
+    retrieving,
+    retrieveResult,
+    retrieveError,
+    openRetrieveForKb,
+    handleRetrieve,
+  } = useKbRetrieve({baseUrl: baseConfig.baseUrl, t, onEmpty: notifyEmpty});
+  const [evalOpen, setEvalOpen] = useState(false);
 
   const [deletingKb, setDeletingKb] = useState<KnowledgeBaseRow | null>(null);
   const [deletingDoc, setDeletingDoc] = useState<KnowledgeDocument | null>(null);
@@ -246,6 +191,7 @@ function KnowledgeBasesSession() {
     textOpen ||
     Boolean(inspectDoc) ||
     retrieveOpen ||
+    evalOpen ||
     Boolean(deletingKb) ||
     Boolean(deletingDoc);
   const locked =
@@ -259,8 +205,8 @@ function KnowledgeBasesSession() {
   );
   const pollActive = useCallback(async () => {
     await refreshDocuments();
-    void fetchKbPage(0, false, debouncedKeyword);
-  }, [debouncedKeyword, fetchKbPage, refreshDocuments]);
+    refreshKbList();
+  }, [refreshDocuments, refreshKbList]);
   usePagePolling(pollActive, Boolean(selectedKbId) && hasIndexing && !hasOverlay && !locked, 2500);
 
   // KB CRUD Handlers
@@ -483,40 +429,6 @@ function KnowledgeBasesSession() {
     }
   };
 
-  const openRetrieveForKb = (kb: KnowledgeBaseRow) => {
-    setRetrieveTargetKb(kb);
-    setRetrieveResult(null);
-    setRetrieveError('');
-    setRetrieveValues({
-      query: '',
-      mode: kb.retrievalMode || 'KEYWORD',
-      topK: kb.topK ?? 10,
-      scoreThreshold: kb.scoreThreshold ?? 0,
-    });
-    setRetrieveOpen(true);
-  };
-
-  const handleRetrieve = async (values: Record<string, unknown>) => {
-    if (!retrieveTargetKb) return;
-    setRetrieving(true);
-    setRetrieveError('');
-    try {
-      const res = await post<RetrievalResult>(
-        `${baseConfig.baseUrl}/${encodeURIComponent(retrieveTargetKb.id)}/retrieve`,
-        values,
-        {notifyOnError: false},
-      );
-      setRetrieveResult(res);
-      if (!res.hits?.length) {
-        message.info(t('ai.knowledge-bases.retrieve.empty', '没有找到达到相关度要求的内容'));
-      }
-    } catch (err) {
-      setRetrieveError(resolveApiErrorMessage(err, t('ai.knowledge-bases.error.retrieve', '知识检索失败')));
-    } finally {
-      setRetrieving(false);
-    }
-  };
-
   return (
     <div className="sp-kb-workspace">
       <KnowledgeBaseSidebar
@@ -576,6 +488,9 @@ function KnowledgeBasesSession() {
         onAddText={openAddTextDoc}
         onRetrieve={() => {
           if (selectedKb) openRetrieveForKb(selectedKb);
+        }}
+        onEvaluate={() => {
+          if (selectedKb) setEvalOpen(true);
         }}
         onReindexFailed={() => void handleReindexFailed()}
         onInspect={setInspectDoc}
@@ -650,33 +565,27 @@ function KnowledgeBasesSession() {
         }}
       />
 
-      <DeleteConfirmation
-        open={Boolean(deletingKb)}
-        pending={deleteBusy}
-        title={t('ai.knowledge-bases.deleteConfirmTitle', '删除知识库')}
-        onCancel={() => {
+      <KnowledgeEvalDrawer
+        open={evalOpen}
+        knowledgeBase={selectedKb}
+        documents={documents.content}
+        baseUrl={baseConfig.baseUrl}
+        onClose={() => setEvalOpen(false)}
+      />
+
+      <KbDeleteConfirmations
+        deletingKb={deletingKb}
+        deletingDoc={deletingDoc}
+        deleteBusy={deleteBusy}
+        onCancelKb={() => {
           if (!deleteBusy) setDeletingKb(null);
         }}
-        onConfirm={() => void handleConfirmDeleteKb()}
-      >
-        {t('ai.knowledge-bases.deleteConfirmDesc', '确定要删除知识库「{name}」及其全部文档和分块吗？', {
-          name: deletingKb?.name || deletingKb?.code || '',
-        })}
-      </DeleteConfirmation>
-
-      <DeleteConfirmation
-        open={Boolean(deletingDoc)}
-        pending={deleteBusy}
-        title={t('table.button.delete', '删除文档')}
-        onCancel={() => {
+        onConfirmKb={() => void handleConfirmDeleteKb()}
+        onCancelDoc={() => {
           if (!deleteBusy) setDeletingDoc(null);
         }}
-        onConfirm={() => void handleConfirmDeleteDoc()}
-      >
-        {t('ai.knowledge-bases.deleteDocConfirmDesc', '确定要删除文档「{name}」及其索引分块吗？', {
-          name: deletingDoc?.name || deletingDoc?.fileName || '',
-        })}
-      </DeleteConfirmation>
+        onConfirmDoc={() => void handleConfirmDeleteDoc()}
+      />
     </div>
   );
 }
